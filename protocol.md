@@ -149,6 +149,27 @@ research tasks do not fabricate a RED test; they mark G3 `not_applicable` with t
 named tooling changes the bindings, not the truth of the acceptance criteria. Independent review
 required by a risk floor is preserved even under quota pressure.
 
+## Advisor, strategy cards and the frontier budget
+
+The frontier tier (F) advises at decision points and is capped at **10% of dispatches**; at most 3%
+are exploratory upgrades, inside that cap. What a frontier model decides is kept as a strategy card,
+so the routed tier handles the same class of task next time. The rules are in
+[learning](policies/learning.md); the sequence is:
+
+| When | Command | Effect |
+|---|---|---|
+| Building a shard whose phase is a decision phase (plan, design, hypothesis, synthesis, analysis), or any shard about to use tier F | `strategy decide` | One action: `inject`, `advisor`, `explore` or `normal`; it prints the signature and the tags |
+| Before every dispatch | `budget spend` | Checks the cap and writes one ledger line in one locked step. Exit 2 on tier F: nothing is written, stay on the routed tier |
+| A dispatch that already happened without a spend | `budget record` | Writes the line whatever the cap says; warns when it was over |
+| After an exploratory upgrade | `strategy explored` | Same or different direction, kept per task class |
+| After G4 and G5, when a card was used | `strategy outcome` | The card's counters move; status follows |
+| After G4 and G5, when a frontier model was consulted and the task passed | `strategy add` | The advisor's answer is stored as a provisional card |
+
+The cap counts what the orchestrator declares: no hook sees which model a harness ran, so an
+orchestrator that never calls `budget spend` is not capped.
+A matched card or a spent cap never lowers a review floor and never removes an independent reviewer.
+A frontier review that a risk floor requires always runs and is counted.
+
 ## Harness compatibility
 
 The protocol is harness-neutral; only the mechanisms differ.

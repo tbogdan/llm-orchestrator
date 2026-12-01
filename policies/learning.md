@@ -1,0 +1,336 @@
+<!-- llm-orchestrator · created by Bogdan-Gabriel Torcescu · https://www.linkedin.com/in/bogdantorcescu/ · keep this credit when copying or deriving -->
+# Learning — Advisor, Strategy Cards and the Frontier Budget
+
+Goal: **use a frontier model once per kind of decision, keep what it decided, and let the routed
+tier do that kind of task from then on.** Answers get better over time on small models, mostly for
+task and answer types that come back.
+
+Three rules hold everywhere in this file:
+
+1. **The frontier tier advises; it does not do the work.** F is consulted at a decision point and the
+   routed tier executes.
+2. **Distillation is passive.** One frontier run, its answer becomes a strategy card, then the
+   normal model. No replay of the same task, no with-and-without comparison run.
+3. **The cap is counted, not estimated.** At most 10% of dispatches run on F; at most 3% are
+   exploratory upgrades, inside that 10%. The count is the orchestrator's own declaration; see
+   [What is enforced and what is not](#what-is-enforced-and-what-is-not).
+
+## Machine-readable form
+
+`registries/learning.json` (schema: `schemas/learning.schema.json`) holds every number below.
+`lib/budget.mjs`, `lib/strategy-store.mjs` and `lib/learning.mjs` apply them, and the CLI exposes
+them:
+
+```bash
+llm-orchestrator strategy decide --task-type FEATURE --phase plan --area api-crud --tags rest,pagination --complexity COMPLEX --task T-42
+llm-orchestrator budget spend --tier F --kind advisor --signature "FEATURE/plan/api-crud" --task T-42   # exit 0 recorded, exit 2 refused
+llm-orchestrator budget spend --tier S --signature "FEATURE/plan/api-crud" --task T-42                  # every other dispatch
+llm-orchestrator strategy add --task-type FEATURE --phase plan --area api-crud --tags rest,pagination --title "…" --file -
+llm-orchestrator strategy outcome --id s-… --result pass
+llm-orchestrator strategy explored --task-type FEATURE --phase implementation --area api-crud --result same
+llm-orchestrator budget status
+```
+
+Thresholds are starting defaults, not measured optima. A project may tighten them. It may not raise
+the frontier cap; the schema refuses a registry that does.
+
+**The project** is the repository root: the nearest directory at or above the working directory
+that holds a `.git` entry. The ledger and the project's card scope belong to it, so a session started
+in a subdirectory reads and writes the same ones.
+
+**The task class** is `--task-type`, `--phase` and `--area`, and the CLI refuses a value it does
+not know, listing the accepted ones:
+
+- `--task-type` is one of the nine task types of the protocol.
+- `--phase` is a phase of the flow, under its name in `registries/routing-matrix.json` or its label
+  in the workflow's "Roles and routing by phase" table. `plan`, `Plan / design` and `planning` are
+  the same phase; so are `synthesis`, `Hypothesis / synthesis` and `Evidence synthesis`. The
+  aliases are `advisor.phase_aliases` in the registry.
+- `--area` is a risk-floor area of [routing](routing.md) (`api-crud`, `auth`, `payments`, …), or is
+  left out when no risk-floor area fits.
+
+## The decision
+
+Run `strategy decide` for **every shard whose phase is a decision phase, and for any shard about to
+use tier F**, when the shard is built and before its dispatch. It may be run for any other shard as
+well; that is how a card stored for an implementation phase is found and how an exploratory upgrade
+is offered. It returns one action:
+
+| Action | Meaning | What the orchestrator does |
+|---|---|---|
+| `inject` | A stored card matches this task | Dispatch on the routed tier with the card in the brief. No frontier call |
+| `advisor` | A hard or novel decision with no usable card, or a failed verifier the ladder did not fix | `budget spend --tier F --kind advisor`; on exit 0 consult the advisor once, then dispatch the routed tier with the advice |
+| `explore` | A small task of a class that came back in an earlier task, while frontier headroom is unused | `budget spend --tier F --kind exploration`; on exit 0 one exploratory upgrade, then `strategy explored` |
+| `normal` | None of the above, or the cap is spent | Dispatch as routed |
+
+The decision phases are `plan`, `design`, `hypothesis`, `synthesis` and `analysis`: the plan of a
+FEATURE, CONFIG or DEPLOY flow, the hypothesis of a BUG_FIX, the synthesis of an INCIDENT,
+INVESTIGATION or RESEARCH flow, the analysis of a REFACTOR. A REVIEW flow has no decision phase of
+its own: a review is never handed to the advisor.
+
+`strategy decide` prints the `signature` of the task class and the normalised `tags`. Pass that
+signature to `budget spend`, and use those tags the next time the same kind of task comes up.
+
+The shard records the result in a `learning` block beside `routing`, with these six names:
+`action`, `strategy_id`, `strategy_status`, `budget_kind`, `capture`, `reason`. The routing block is
+unchanged. The decision never changes the tier of the worker and never touches a review floor.
+
+## Frontier budget
+
+- **Unit and window.** The unit is one dispatch. The window is the last 100 dispatches recorded for
+  the project. "Frontier" means tier F on any provider. The main session's own model is not a
+  dispatch and is not counted.
+- **Spend before every dispatch.** `budget spend --tier <W|S|X|F> --kind <task|advisor|exploration|review-floor>`,
+  with the `--signature` that `strategy decide` printed and the task's id as `--task`. It checks the
+  cap and writes the ledger line as one locked step, so shards dispatched in parallel cannot each
+  take the same last frontier slot. Exit 0: recorded, dispatch. Exit 2: refused, nothing recorded —
+  do not dispatch on F. Tiers below F are never refused, except an exploratory upgrade.
+- **When the dispatch already happened.** `budget record` takes the same options and always writes
+  the line. When that dispatch was over the cap it prints `over_cap: true` and a warning. Use it
+  only to repair a missed `spend`; it is not the normal path.
+- **`budget check` only reads.** It answers whether one more dispatch would fit, and reserves
+  nothing. Two parallel checks can both say yes; only `spend` decides.
+- **The cap.** A frontier dispatch is refused when it would pass 10% of the window. A short window
+  is measured against at least 20 dispatches, so the first frontier call is allowed and a
+  five-dispatch flow cannot spend a fifth of its work on F.
+- **A risk-floor dispatch always runs.** A frontier dispatch that a risk-floor row requires is
+  spent with `--kind review-floor --area <area>`. The area must be one whose review or
+  implementation floor is tier F in the routing matrix — today `major-architecture` (review) and
+  `cross-system-redesign` (implementation and review). Any other area, or no area, is an error.
+  It is counted and never refused; it uses up room that optional frontier work would have had.
+  Never give up a risk-floor dispatch to stay under the cap. Because it is never refused, a
+  project with many such dispatches can stand above 10% on F; optional frontier work is then
+  refused until the window is back under the cap.
+- **When the cap is spent.** Continue on the routed tier and escalate on the ladder below F, as
+  [routing](routing.md) describes. Say in the handoff that the cap decided it.
+- **What the ledger holds.** One line per dispatch: a timestamp, the tier, the kind, a hash of the
+  signature, a hash of the task id, and the area of a risk-floor dispatch. No prompt and no answer.
+
+## Advisor
+
+The advisor is the `advisor` role: read-only, tier F, thinking T3 by default.
+
+**Consult it when** `strategy decide` answers `advisor`. That happens in three cases:
+
+- The phase is a decision phase, no card matched, and the task is COMPLEX or CRITICAL or the
+  decision is novel for the project (`--novel`). These are the decision points of gates G0 and G2
+  and of evidence synthesis.
+- A card matched, but it has more failures than passes and the decision is CRITICAL or novel. The
+  advisor is given that card (`--existing`) and asked for a better one.
+- The routed tier failed a deterministic check (`--verifier-failed`) **and** the task is COMPLEX or
+  CRITICAL, or the ladder below the frontier was already tried (`--escalated`). On a SIMPLE or
+  MODERATE task the answer is `normal` with "escalate one step on the ladder first":
+  [routing](routing.md) allows one targeted escalation after a failed attempt, and that step comes
+  before the frontier.
+
+**Do not consult it for** mechanical work, evidence collection, a task a card already covers, or a
+visual task whose real gap is a missing screenshot.
+
+**At most two consults per task:** one after orientation, when the evidence is in and before the
+approach is fixed; one before the final decision. A consult forced before every step lowers quality
+and spends the cap.
+
+**The decision packet** is at most 50 lines and contains only:
+
+- the decision to make, as one question;
+- the evidence, as `file:line` references and observed results, not as a transcript;
+- the options considered, with what each trades off;
+- the constraints: risk-floor area, invariants, what must not change;
+- the existing strategy card or the usual approach, when there is one.
+
+Never send the full conversation, raw private logs, secrets or credential-bearing code. The retention
+rule in [routing](routing.md) applies to the advisor as to any frontier dispatch.
+
+### Consulting the advisor on any harness
+
+No harness is required to have an advisor feature of its own. `strategy advisor --packet <file>
+--harness <harness> --model <frontier id>` prints the advisor's complete brief — charter, answer
+shape, card format and the bounded packet — as plain text, and the ways this harness can reach a
+larger model. Use the first that applies:
+
+| Mode | When | How |
+|---|---|---|
+| `native` | The harness exposes an advisor tool of its own | Call it. It sees the transcript, so no packet is needed |
+| `subagent` | The harness can dispatch a subagent on a different model | Dispatch the `advisor` role on the frontier model, with the brief as its prompt |
+| `cli` | A subagent cannot run on a different model, but the harness has a headless CLI | `strategy advisor … --run` runs that same harness's CLI once on the frontier model and prints the answer |
+| `same-model` | No larger model is exposed at all | A fresh-context subagent on the strongest exposed model at its highest effort. Declare it as `degraded: advisor (no larger model)` |
+
+- Claude Code: the Agent tool with the `advisor` agent and its `model` parameter. Codex:
+  `spawn_agent` with a model override and `fork_turns="none"`; Codex has no agent files, so the brief
+  is the whole prompt. OpenCode and Kilo take a subagent's model from its agent file: install with
+  `--with-agents --advisor-model <provider/model>` so the `advisor` agent is pinned to the frontier
+  model.
+- The frontier model id comes from the routing resolution of `F T3` against the live inventory, as
+  for any dispatch. When the inventory exposes no tier F model, the advisor is the tier X seat and is
+  spent as `budget spend --tier X --kind advisor`; only tier F counts against the cap.
+- The `cli` mode calls the CLI of the harness the session already runs in. Calling another
+  harness's CLI is a different provider relationship and needs the project's explicit binding.
+- `strategy advisor … --run` spends from the budget itself, before it calls the model: `--tier`
+  (default F), kind `advisor`, or `exploration` with `--exploration`. When the cap is spent it exits
+  2 and does not call the model. When the call then fails, the dispatch stays recorded — the model
+  may have been called — and the error says so. Do not also run `budget spend` for a `--run` consult.
+  For the `native`, `subagent` and `same-model` modes, run `budget spend` yourself first.
+- The OpenCode and Kilo headless commands were not verified against those CLIs; the command says so
+  when it prints them. Check the flags before relying on `--run` there.
+- A degraded advisor still answers as a card, and the card is validated like any other.
+
+**The answer is a strategy card.** The advisor returns its recommendation, the condition that would
+reverse it, and the card below. Capture therefore needs no second frontier call.
+
+## Strategy cards
+
+A card records decisions, not output. It must fit in 60 lines.
+
+```markdown
+## When
+- <cue that identifies this kind of task>
+
+## Steps
+1. When <cue>, do <one action>; check <observable result>.
+2. …
+
+## Traps
+- <the mistake a standard-tier model makes here, and what to do instead>
+
+## Verify
+- <the command or observation that proves the task is done>
+```
+
+- **One cue, one action, one check per step.** A standard-tier model follows single steps; it loses
+  multi-step prose.
+- **Keep only the delta.** Write what the routed tier would get wrong unaided. Leave out what it
+  already does correctly.
+- **No finished output.** At most 40 lines of code in total. A card that carries the solution teaches
+  nothing for the next variant of the task.
+- **An exploration card** adds `## Direction`: what was different, and the cue that leads there.
+- **Headings.** `When`, `Steps` and `Verify` are required, at heading level 2 or 3. `Verification`
+  is read as `Verify` and `When to use` as `When`. `When` and `Steps` are lists; `Verify` may be
+  one sentence.
+
+**Capture only when all of these hold:** a frontier model was used; the task passed its gates; the
+class of task can come back. Then store the card with `strategy add`.
+
+**Never capture:** environment or tooling failures; claims that a tool is broken; attempts that did
+not pass their gates; one-off tasks; finished output; secrets, credentials, personal data or private
+paths. `strategy add` refuses a card that matches a known pattern: private keys, provider API keys
+and tokens, bearer headers, credential assignments, credentials inside a URL, a person's home
+directory on any platform, an email address. That scan is incomplete — a secret in a shape it does
+not know passes — so read the card before adding it.
+
+**Adding.** `strategy add … --file card.md`, or `--file -` to pass the card on standard input, which
+is how a role that cannot write files stores one.
+
+**Scope.** A card is stored for the project by default. Use `--scope global` only for a card that
+names nothing of the project. `project` and `global` are the only scopes. Cards live under the
+package state root, outside every repository. Mirroring a card to project memory is allowed; the
+store stays the source the matcher reads.
+
+**Same title, same class: a revision.** Adding a card with the task type, phase, area and title of
+an existing one replaces its text. New text has earned nothing yet: the card is `provisional` again
+and its counters start at zero. The totals of the text it replaces are kept in the card's
+`history`, and the earlier text is kept on disk. Adding the same text again changes nothing but the
+tags.
+
+**The store is written by the CLI only**, one writer at a time, and each write leaves the previous
+index beside it as `index.json.bak`. An index that cannot be read stops every command with an error
+that names the file; it is never treated as an empty store.
+
+### Choosing tags
+
+Tags are what a card is matched on. A card needs at least two; a task asked without tags matches no
+card.
+
+- Give **2 to 5** tags, nouns: the technology (`rest`, `graphql`, `websocket`, `grpc`, `docker`) and
+  the operation or object (`pagination`, `validation`, `migration`, `cache`, `form`).
+- Take them from the vocabulary first: `strategy.tag_synonyms` in `registries/learning.json`, fewer
+  than fifty tags across backend, frontend, data, infrastructure and testing. Its synonyms are folded in
+  on both sides: `paging`, `paginate` and `pagination` are one tag, as are `rest-api` and `rest`.
+- A tag outside the vocabulary is allowed and is matched literally. Reuse the spelling
+  `strategy decide` printed the last time.
+- Do not tag with the task type, the phase or the area; they are matched on their own. Do not tag
+  with names of files, people or tickets.
+
+## Matching
+
+`strategy decide` and `strategy match` return **one card or none**.
+
+- Task type must be equal. Phase and area must be equal, or a wildcard on the card.
+- A match always rests on shared tags: the tags in common must be at least a third of all the tags
+  of the card and the task together. A card that names no area needs two tags in common. There is
+  no match without tags and no match on a wildcard alone.
+- Among several, the higher score wins, then the better balance of passes over failures. A project
+  card wins a tie over a global one.
+- Retired cards are not matched. Neither are cards that were neither used nor revised for 90 days.
+
+Injecting a card that does not fit is worse than injecting none: a model follows what it is given.
+When no card matches, do not go looking for a near one.
+
+**Injection.** Put the card in the shard's brief under a heading that says it is a stored strategy
+from an earlier task, with its status. Tell the worker to follow it where its cues hold and to report
+any step that did not fit. A card is advice to the worker and never a change to acceptance checks.
+
+## Validation at no extra cost
+
+A new card is `provisional`. It is validated by the next real task of its class: the routed tier runs
+with the card injected and the task's own gates decide.
+
+- After **G4** and **G5** resolve, record `strategy outcome --id <id> --result pass|fail` once per
+  task that used a card.
+- `fail` means the task failed a gate on work the card directed. A failure from an environment
+  problem or an unrelated regression is not recorded against the card.
+- Three passes and **no failure at all** in the current revision promote a card. One failure takes
+  a promoted card back to `provisional`. Two failures that are not outnumbered by passes retire it.
+  A retired card is kept and no longer matched; a new revision of it starts again as `provisional`.
+- Work with no deterministic verifier has nothing to record an outcome against. Its cards stay
+  provisional and its decisions stay on the advisor path.
+
+A bad card is therefore found at its second use, not before. That is the accepted price of not
+running comparisons. Keep it small: one card per dispatch, short cards, and record failures promptly.
+
+## Exploration
+
+Exploration answers one question: would a frontier model take this small task in a significantly
+different direction?
+
+- **Eligible** only when `strategy decide` answers `explore`. All of these hold: the task is SIMPLE
+  or MODERATE; its phase is one where a direction can still change (`advisor.exploration_phases`:
+  the decision phases and `implementation`, `fix`, `change` — never a review, a verification, a
+  test or a mechanical step); an **earlier task** of the same class was dispatched; the class was
+  not explored with the result `same` in the last 90 days; frontier share is under 7%; exploration
+  share is under 3%; at least 10 dispatches have passed since the last exploration.
+- **Earlier tasks, not earlier dispatches.** Pass `--task <id>` to `strategy decide` and to
+  `budget spend`: sibling shards of the task in hand are then not counted as a repeat of its
+  class. A ledger line without a task id counts as one earlier task.
+- **Spend it** with `budget spend --tier F --kind exploration`. The share, headroom and gap rules
+  apply on whichever tier the upgrade runs, and it counts inside the 10%.
+- **One run.** The frontier model receives the task with the existing card or the usual approach and
+  states `same direction` or `different direction`, with the cue that leads to the different one. Do
+  not run the task a second time to compare.
+- **Record the result** with `strategy explored … --result same|different`.
+- **Same direction:** store nothing else. The class is left alone for 90 days.
+- **Different direction:** carry out the task in that direction. When it passes its gates, store the
+  card with `--kind exploration`, including the `## Direction` section, so the routed tier learns how
+  the different direction is reached.
+
+## What is enforced and what is not
+
+- **Enforced by the CLI:** a `budget spend` past the cap is refused and writes nothing, also when
+  many run at once; `strategy advisor --run` spends before it calls a model; `review-floor` is
+  accepted only for an area with a tier-F floor; a card with too few tags, an unknown class, a
+  known secret pattern or an unknown scope is not stored.
+- **Not enforced, by design:** no hook sees which model a harness ran. The ledger is what the
+  orchestrator declares. **An orchestrator that never calls the CLI is not capped**, and one that
+  dispatches on F after an exit 2 is not stopped. `budget record` writes a dispatch that is over
+  the cap, with a warning, because that dispatch already happened. Risk-floor dispatches are never
+  refused, so they can take the F share above 10%. Do not present the ledger's
+  shares as measured usage.
+- **Not verified:** that a `--kind review-floor` dispatch was in fact the review the floor requires,
+  that the tags describe the task, or that a card's steps are right. The next task's gates find a
+  wrong card; nothing finds a mislabelled dispatch.
+
+## What never changes
+
+- A strategy card never lowers a review floor and never removes an independent reviewer.
+- The cap never removes a risk-floor review or a risk-floor implementation.
+- No model rewrites the strategy store or its counters; the CLI does.
+- No raw transcript, private reasoning or full conversation is stored or sent anywhere.

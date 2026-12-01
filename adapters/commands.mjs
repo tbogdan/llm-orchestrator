@@ -68,6 +68,13 @@ D1. \`impeccable\` (ui.design_system) — \`/impeccable shape\` (or \`critique\`
     ui-ux-pro-max, frontend-design, design-system, ui-styling and web-design-guidelines complement
     it — never substitute for it silently.
 
+Text for people — when the task writes, rewrites, edits, reviews or localises text people will read
+outside a UI surface (marketing and product copy, emails, store listings, social posts, release
+notes, docs prose), use \`copywriting\` for new or rewritten text and \`copy-editing\` for existing
+text (content.copywriting): diagnose before writing, no invented proof, keep the language and voice
+of the text, a point edit stays a point edit. UI strings stay with D1. Recommended by design: a
+missing skill is named once with its install and never blocks the task.
+
 Questions: native, batched, once — every question to the user (mandatory-tool gap, batched
 "skip or fix?" minor findings, destructive confirmation, surviving scope ambiguity) goes through the
 harness's native question mechanism (user.native_question), batched into ONE question at the decision
@@ -94,7 +101,12 @@ time against the live inventory, filling its \`routing\` block (\`pair\`, \`tier
 thinking level in the routing policy, with risk floors and an independent reviewer seat that is
 never cut — never one pair for the whole task, never a silent downgrade below a tier floor
 (\`blocked: no eligible model\` instead), and on an inventory change re-route the remaining shards
-only; enforce G0–G6; checkpoint to memory every 6–8 tool calls or before
+only; before a decision shard (plan, design, hypothesis, synthesis) and before any
+frontier-tier dispatch run \`strategy decide\` and follow it — inject the stored strategy card,
+consult the \`advisor\` once, or dispatch as routed — and pass every dispatch through
+\`budget spend\` first (frontier tier at most 10% of dispatches; exit 2 means stay on the routed
+tier; see the learning policy); enforce G0–G6;
+checkpoint to memory every 6–8 tool calls or before
 compaction. If a child returns \`Streaming response failed\` with a resumable id, record
 \`subagent_stream_recovery_pending\`, resume that exact child with its original phase contract
 (max three attempts), else one fresh child only from a complete handoff, else

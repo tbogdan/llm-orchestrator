@@ -46,10 +46,13 @@
             "incumbents": {
               "type": "object",
               "required": ["claude", "codex"],
+              "description": "Seat-holder per hard-coded ladder. Another provider ladder may add its own key; a harness without one takes its seats from the inventory ladder.",
               "properties": {
                 "claude": { "type": "string" },
                 "codex": { "type": "string" }
-              }
+              },
+              "patternProperties": { "^[a-z][a-z0-9-]*$": { "type": "string" } },
+              "additionalProperties": false
             },
             "capped_exception": { "type": "object" },
             "fallbacks": {
@@ -59,6 +62,7 @@
                 "claude": { "type": "array", "items": { "type": "string" } },
                 "codex": { "type": "array", "items": { "type": "string" } }
               },
+              "patternProperties": { "^[a-z][a-z0-9-]*$": { "type": "array", "items": { "type": "string" } } },
               "additionalProperties": false
             }
           },
@@ -86,6 +90,17 @@
     },
     "thinking_level_order": { "type": "array", "items": { "type": "string" }, "minItems": 6 },
     "haiku_budget_rule": { "type": "string" },
+    "inventory_ladder": {
+      "type": "object",
+      "description": "How a seat is derived when the harness or provider has no hard-coded ladder.",
+      "required": ["applies_when", "order", "never"],
+      "properties": {
+        "applies_when": { "type": "string" },
+        "order": { "type": "array", "minItems": 1, "items": { "type": "string" } },
+        "never": { "type": "array", "minItems": 1, "items": { "type": "string" } }
+      },
+      "additionalProperties": false
+    },
     "resolution": {
       "type": "object",
       "patternProperties": {
@@ -93,10 +108,14 @@
           "type": "object",
           "required": ["claude", "codex"],
           "properties": {
-            "claude": { "type": ["object", "null"] },
+            "claude": { "type": ["object", "null"], "description": "The seat for this pair on one ladder; null means the ladder has no seat here and the router escalates. `critical_seat` is the model a review, independent-review or independent-review-bound dispatch gets where it differs (an unmeasured successor is never promoted into one); `alternative` is the model listed behind the seat-holder, with the reason it is not seated.", "required": ["model", "effort"], "properties": { "model": { "type": "string", "minLength": 1 }, "effort": { "type": ["string", "null"] }, "alternate_effort": { "type": "string" }, "note": { "type": "string" }, "independent_second_reviewer": { "type": "object", "required": ["model", "effort"], "properties": { "model": { "type": "string", "minLength": 1 }, "effort": { "type": ["string", "null"] } }, "additionalProperties": false }, "critical_seat": { "type": "object", "required": ["model", "effort"], "properties": { "model": { "type": "string", "minLength": 1 }, "effort": { "type": ["string", "null"] } }, "additionalProperties": false }, "alternative": { "type": "object", "required": ["model", "effort", "reason"], "properties": { "model": { "type": "string", "minLength": 1 }, "effort": { "type": ["string", "null"] }, "reason": { "type": "string", "minLength": 1 } }, "additionalProperties": false } }, "additionalProperties": false },
             "claude_note": { "type": "string" },
-            "codex": { "type": ["object", "null"] },
+            "codex": { "type": ["object", "null"], "description": "The seat for this pair on one ladder; null means the ladder has no seat here and the router escalates. `critical_seat` is the model a review, independent-review or independent-review-bound dispatch gets where it differs (an unmeasured successor is never promoted into one); `alternative` is the model listed behind the seat-holder, with the reason it is not seated.", "required": ["model", "effort"], "properties": { "model": { "type": "string", "minLength": 1 }, "effort": { "type": ["string", "null"] }, "alternate_effort": { "type": "string" }, "note": { "type": "string" }, "independent_second_reviewer": { "type": "object", "required": ["model", "effort"], "properties": { "model": { "type": "string", "minLength": 1 }, "effort": { "type": ["string", "null"] } }, "additionalProperties": false }, "critical_seat": { "type": "object", "required": ["model", "effort"], "properties": { "model": { "type": "string", "minLength": 1 }, "effort": { "type": ["string", "null"] } }, "additionalProperties": false }, "alternative": { "type": "object", "required": ["model", "effort", "reason"], "properties": { "model": { "type": "string", "minLength": 1 }, "effort": { "type": ["string", "null"] }, "reason": { "type": "string", "minLength": 1 } }, "additionalProperties": false } }, "additionalProperties": false },
             "codex_note": { "type": "string" }
+          },
+          "patternProperties": {
+            "^[a-z][a-z0-9-]*_note$": { "type": "string" },
+            "^[a-z][a-z0-9-]*$": { "type": ["object", "null"], "description": "The seat for this pair on one ladder; null means the ladder has no seat here and the router escalates. `critical_seat` is the model a review, independent-review or independent-review-bound dispatch gets where it differs (an unmeasured successor is never promoted into one); `alternative` is the model listed behind the seat-holder, with the reason it is not seated.", "required": ["model", "effort"], "properties": { "model": { "type": "string", "minLength": 1 }, "effort": { "type": ["string", "null"] }, "alternate_effort": { "type": "string" }, "note": { "type": "string" }, "independent_second_reviewer": { "type": "object", "required": ["model", "effort"], "properties": { "model": { "type": "string", "minLength": 1 }, "effort": { "type": ["string", "null"] } }, "additionalProperties": false }, "critical_seat": { "type": "object", "required": ["model", "effort"], "properties": { "model": { "type": "string", "minLength": 1 }, "effort": { "type": ["string", "null"] } }, "additionalProperties": false }, "alternative": { "type": "object", "required": ["model", "effort", "reason"], "properties": { "model": { "type": "string", "minLength": 1 }, "effort": { "type": ["string", "null"] }, "reason": { "type": "string", "minLength": 1 } }, "additionalProperties": false } }, "additionalProperties": false }
           },
           "additionalProperties": false
         }
@@ -169,6 +188,7 @@
         "claude": { "type": "array", "minItems": 2, "items": { "type": "object", "required": ["model", "effort"] } },
         "codex": { "type": "array", "minItems": 2, "items": { "type": "object", "required": ["model", "effort"] } }
       },
+      "patternProperties": { "^[a-z][a-z0-9-]*$": { "type": "array", "minItems": 2, "items": { "type": "object", "required": ["model", "effort"] } } },
       "additionalProperties": false
     },
     "escalation_rules": { "type": "array", "items": { "type": "string" } },

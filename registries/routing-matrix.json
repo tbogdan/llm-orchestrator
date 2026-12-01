@@ -1,32 +1,33 @@
 {
   "_attribution": "llm-orchestrator · created by Bogdan-Gabriel Torcescu · https://www.linkedin.com/in/bogdantorcescu/ · keep this credit when copying or deriving",
   "schema_version": 1,
-  "observed_at": "2026-09-22",
+  "observed_at": "2026-12-01",
   "source_of_truth": "policies/routing.md",
   "note": "Machine-readable encoding of policies/routing.md. The prose remains authoritative for intent; this registry is what lib/router.mjs and bin/route.mjs execute. Model prices and measured cost per task live in models/top-models.json.",
   "tiers": {
     "W": {
       "name": "worker",
       "responsibility": "Local, mechanical, repetitive, well-defined: code search, classification, extraction, small edits, boilerplate, simple tests, consistency checks, scoped transforms.",
-      "incumbents": {"claude": "claude-haiku-4-5", "codex": "gpt-6-luna"},
-      "fallbacks": {"codex": ["gpt-5.6-luna"]}
+      "incumbents": {"claude": "claude-haiku-5-5", "codex": "gpt-6-luna"},
+      "fallbacks": {"claude": ["claude-haiku-4-5"], "codex": ["gpt-5.6-luna"]}
     },
     "S": {
       "name": "standard",
       "responsibility": "Default software-engineering model: normal implementation, frontend/backend, moderate debugging, tests, reasonable multi-file refactors, codebase analysis, tool use.",
-      "incumbents": {"claude": "claude-sonnet-5", "codex": "gpt-6-sol"},
-      "fallbacks": {"codex": ["gpt-5.6-terra"]}
+      "incumbents": {"claude": "claude-sonnet-5-5", "codex": "gpt-6-sol"},
+      "fallbacks": {"claude": ["claude-sonnet-5"], "codex": ["gpt-6.1-terra", "gpt-5.6-terra"]}
     },
     "X": {
       "name": "senior",
       "responsibility": "Hard debugging, architecture, concurrency, migrations, security, auth, payments, billing, backwards compatibility, critical code review, many invariants.",
-      "incumbents": {"claude": "claude-opus-5-5", "codex": "gpt-6-sol"},
-      "fallbacks": {"claude": ["claude-opus-5"], "codex": ["gpt-5.6-sol"]}
+      "incumbents": {"claude": "claude-opus-5-5", "codex": "gpt-6.2-sol"},
+      "fallbacks": {"claude": ["claude-opus-5"], "codex": ["gpt-6-sol", "gpt-5.6-sol", "gpt-6.1-sol"]}
     },
     "F": {
       "name": "frontier",
       "responsibility": "Exceptional escalation: very ambiguous, long-horizon, cross-system, major architecture, very large codebase, planning under heavy constraints, or when X fails to produce a solid solution.",
-      "incumbents": {"claude": "claude-fable-5", "codex": "gpt-6-astra"},
+      "incumbents": {"claude": "claude-fable-5-2", "codex": "gpt-6.2-astra"},
+      "fallbacks": {"claude": ["claude-fable-5"], "codex": ["gpt-6-astra"]},
       "capped_exception": {"claude": "claude-fable-5-1"}
     }
   },
@@ -36,6 +37,7 @@
       "use": "Mechanical: copy, grep, formatting, trivial edit.",
       "claude_effort": null,
       "codex_reasoning_effort": "low",
+      "codex_note": "T0 shares the W T0-T1 seat, which defaults to `low`. Where the runtime lists `none` and not `low` for a model whose registry efforts include `none` (GPT-6 Luna), the seat runs at `none`.",
       "haiku_budget": "thinking off"
     },
     "T1": {
@@ -60,7 +62,7 @@
       "use": "Very hard debugging, security, money, concurrency, migrations, architecture, critical compatibility.",
       "claude_effort": "xhigh",
       "codex_reasoning_effort": "high",
-      "codex_note": "No usable effort above `high` on the gpt-5.6 family: T4 is `high` plus an independent second reviewer. Astra expresses T4 as `xhigh`.",
+      "codex_note": "No usable effort above `high` on the Sol and Terra families: T4 is `high` plus an independent second reviewer. Astra expresses T4 as `xhigh`, and Luna expresses W T3 as `xhigh`; both are declared per model as `thinking.tier_effort` in models/top-models.json.",
       "haiku_budget": "not available — escalate to S instead of inflating the budget"
     },
     "T5": {
@@ -72,14 +74,34 @@
     }
   },
   "thinking_level_order": ["T0", "T1", "T2", "T3", "T4", "T5"],
-  "haiku_budget_rule": "The Claude W model has no `effort` parameter — only `thinking: enabled` + `budget_tokens`. T0/T1 = thinking off, T2 = small budget, T3 = moderate budget. If a task would need T4+, escalate to S instead of inflating the budget: a small model that thinks a lot does not become a frontier model.",
+  "haiku_budget_rule": "Applies to the Claude W fallback, Haiku 4.5 (the W seat, Haiku 5.5, takes `effort`). Haiku 4.5 has no `effort` parameter — only `thinking: enabled` + `budget_tokens`. T0/T1 = thinking off, T2 = small budget, T3 = moderate budget. If a task would need T4+, escalate to S instead of inflating the budget: a small model that thinks a lot does not become a frontier model.",
+  "inventory_ladder": {
+    "applies_when": "The active harness or provider has no hard-coded ladder in this matrix (anything other than the Claude and Codex ladders), or the caller passes a runtime inventory.",
+    "order": [
+      "Keep the inventory entries marked exposed or verified whose id normalises to exactly one registry model.",
+      "For the pair's tier, take the registry models eligible there: an incumbent's tier seat or a candidate's tier_bands placement.",
+      "Apply every admission rule and cap unchanged.",
+      "Rank by measured USD per task, then by the token price index; a supersedes successor at or below its predecessor's list price ranks directly ahead of it.",
+      "On a T4/T5 pair, an independent-review seat or a review row, rank every model the benchmark has scored ahead of every model it has not: list price is not evidence of quality.",
+      "The first admitted model holds the seat, under the id the inventory uses."
+    ],
+    "never": [
+      "Never seat a candidate on a T4/T5 pair, an independent-review seat or a risk-floor review row.",
+      "Never seat a free variant or a gateway variant (an id whose vendor segments do not name the model's provider) on a T4/T5 pair, an independent-review seat or a review row.",
+      "Never promote an unmeasured successor into a T4/T5 pair, an independent-review seat or a review row while a measured model is available: the measured predecessor keeps the seat and the successor is listed as the alternative.",
+      "Never seat a ladder's model on a pair whose resolution row is null for that ladder: the row says escalate.",
+      "Never seat an unrated model: an inventory id with no registry match, or a registry model without a tier.",
+      "Never fill an empty tier from a quieter tier or from the Claude or Codex ladder: the result is blocked, no eligible model.",
+      "Never treat a registry entry as evidence of exposure: without an inventory a ladder-less harness is blocked."
+    ]
+  },
   "resolution": {
     "W T0-T1": {
-      "claude": {"model": "claude-haiku-4-5", "effort": null, "thinking": "off"},
+      "claude": {"model": "claude-haiku-5-5", "effort": "low", "critical_seat": {"model": "claude-haiku-4-5", "effort": null}},
       "codex": {"model": "gpt-6-luna", "effort": "low"}
     },
     "W T2": {
-      "claude": {"model": "claude-haiku-4-5", "effort": null, "thinking": "small budget"},
+      "claude": {"model": "claude-haiku-5-5", "effort": "medium", "critical_seat": {"model": "claude-haiku-4-5", "effort": "enabled"}},
       "codex": {"model": "gpt-6-luna", "effort": "medium"}
     },
     "W T3": {
@@ -88,40 +110,40 @@
       "codex": {"model": "gpt-6-luna", "effort": "xhigh", "alternate_effort": "max"}
     },
     "S T1": {
-      "claude": {"model": "claude-sonnet-5", "effort": "low"},
+      "claude": {"model": "claude-sonnet-5-5", "effort": "low", "critical_seat": {"model": "claude-sonnet-5", "effort": "low"}},
       "codex": {"model": "gpt-6-sol", "effort": "low"}
     },
     "S T2": {
-      "claude": {"model": "claude-sonnet-5", "effort": "medium"},
+      "claude": {"model": "claude-sonnet-5-5", "effort": "medium", "critical_seat": {"model": "claude-sonnet-5", "effort": "medium"}},
       "codex": {"model": "gpt-6-sol", "effort": "low"}
     },
     "S T3": {
-      "claude": {"model": "claude-sonnet-5", "effort": "high"},
+      "claude": {"model": "claude-sonnet-5-5", "effort": "high", "critical_seat": {"model": "claude-sonnet-5", "effort": "high"}},
       "codex": {"model": "gpt-6-sol", "effort": "medium"}
     },
     "X T2": {
       "claude": {"model": "claude-opus-5-5", "effort": "medium"},
-      "codex": {"model": "gpt-6-sol", "effort": "medium"}
+      "codex": {"model": "gpt-6.2-sol", "effort": "medium", "critical_seat": {"model": "gpt-6-sol", "effort": "medium"}}
     },
     "X T3": {
       "claude": {"model": "claude-opus-5-5", "effort": "high"},
-      "codex": {"model": "gpt-6-sol", "effort": "high"}
+      "codex": {"model": "gpt-6.2-sol", "effort": "high", "critical_seat": {"model": "gpt-6-sol", "effort": "high"}}
     },
     "X T4": {
       "claude": {"model": "claude-opus-5-5", "effort": "xhigh"},
-      "codex": {"model": "gpt-6-sol", "effort": "high", "independent_second_reviewer": {"model": "gpt-6-sol", "effort": "high"}}
+      "codex": {"model": "gpt-6-sol", "effort": "high", "independent_second_reviewer": {"model": "gpt-6-sol", "effort": "high"}, "alternative": {"model": "gpt-6.2-sol", "effort": "high", "reason": "unmeasured: not seated for critical review"}}
     },
     "F T3": {
-      "claude": {"model": "claude-fable-5", "effort": "high"},
-      "codex": {"model": "gpt-6-astra", "effort": "high"}
+      "claude": {"model": "claude-fable-5-2", "effort": "high", "critical_seat": {"model": "claude-fable-5", "effort": "high"}, "note": "The unmeasured successor holds the non-critical F T3 seat only; a review or independent-review F T3 seat keeps Fable 5."},
+      "codex": {"model": "gpt-6.2-astra", "effort": "high", "critical_seat": {"model": "gpt-6-astra", "effort": "high"}, "note": "The unmeasured successor holds the non-critical F T3 seat only; a review or independent-review F T3 seat keeps GPT-6 Astra."}
     },
     "F T4": {
-      "claude": {"model": "claude-fable-5", "effort": "xhigh"},
-      "codex": {"model": "gpt-6-astra", "effort": "xhigh"}
+      "claude": {"model": "claude-fable-5", "effort": "xhigh", "alternative": {"model": "claude-fable-5-2", "effort": "xhigh", "reason": "unmeasured: not seated for critical review"}},
+      "codex": {"model": "gpt-6-astra", "effort": "xhigh", "alternative": {"model": "gpt-6.2-astra", "effort": "xhigh", "reason": "unmeasured: not seated for critical review"}}
     },
     "F T5": {
-      "claude": {"model": "claude-fable-5", "effort": "max", "note": "Essentially never. Fable 5.1 only under the ≤2% cap."},
-      "codex": {"model": "gpt-6-astra", "effort": "max", "note": "Essentially never."}
+      "claude": {"model": "claude-fable-5", "effort": "max", "note": "Essentially never. Fable 5.1 only under the ≤2% cap.", "alternative": {"model": "claude-fable-5-2", "effort": "max", "reason": "unmeasured: not seated for critical review"}},
+      "codex": {"model": "gpt-6-astra", "effort": "max", "note": "Essentially never.", "alternative": {"model": "gpt-6.2-astra", "effort": "max", "reason": "unmeasured: not seated for critical review"}}
     }
   },
   "pair_normalization": {
@@ -256,6 +278,7 @@
   "risk_floor_rule": "Project rows in the consuming project's `## Orchestration bindings (project)` section override these upward, never downward. A cheaper frontier config never overrides a risk-floor row. The reviewer must be an independent agent — a separate child with no full-history fork.",
   "agent_defaults": {
     "orchestrator": "S T3",
+    "advisor": "F T3",
     "production-telemetry-collector": "W T0-T1",
     "route-data-flow-tracer": "W T0-T1",
     "explore": "W T0-T1",
@@ -278,14 +301,14 @@
   },
   "escalation_ladder": {
     "claude": [
-      {"model": "claude-haiku-4-5", "effort": null},
-      {"model": "claude-sonnet-5", "effort": "low"},
-      {"model": "claude-sonnet-5", "effort": "medium"},
-      {"model": "claude-sonnet-5", "effort": "high"},
+      {"model": "claude-haiku-5-5", "effort": "low"},
+      {"model": "claude-sonnet-5-5", "effort": "low"},
+      {"model": "claude-sonnet-5-5", "effort": "medium"},
+      {"model": "claude-sonnet-5-5", "effort": "high"},
       {"model": "claude-opus-5-5", "effort": "high"},
       {"model": "claude-opus-5-5", "effort": "xhigh"},
-      {"model": "claude-fable-5", "effort": "high"},
-      {"model": "claude-fable-5", "effort": "xhigh"},
+      {"model": "claude-fable-5-2", "effort": "high"},
+      {"model": "claude-fable-5", "effort": "xhigh", "note": "T4/T5 keep the measured model; Fable 5.2 is unmeasured and is the alternative."},
       {"model": "claude-fable-5", "effort": "max"},
       {"model": "claude-fable-5-1", "effort": "high", "requires_explicit_flag": true, "note": "≤2% cap, explicit request or documented Fable 5 F-T4 failure only."}
     ],
@@ -296,10 +319,10 @@
       {"model": "gpt-6-luna", "effort": "max"},
       {"model": "gpt-6-sol", "effort": "low"},
       {"model": "gpt-6-sol", "effort": "medium"},
-      {"model": "gpt-6-sol", "effort": "high"},
-      {"model": "gpt-6-sol", "effort": "high", "independent_second_reviewer": true},
-      {"model": "gpt-6-astra", "effort": "high"},
-      {"model": "gpt-6-astra", "effort": "xhigh"},
+      {"model": "gpt-6.2-sol", "effort": "high"},
+      {"model": "gpt-6-sol", "effort": "high", "independent_second_reviewer": true, "note": "X T4 keeps the measured model; GPT-6.2 Sol is unmeasured and is the alternative."},
+      {"model": "gpt-6.2-astra", "effort": "high"},
+      {"model": "gpt-6-astra", "effort": "xhigh", "note": "T4/T5 keep the measured model; GPT-6.2 Astra is unmeasured and is the alternative."},
       {"model": "gpt-6-astra", "effort": "max", "note": "Essentially never."}
     ]
   },
@@ -326,7 +349,7 @@
     "W": [30, 40],
     "S": [40, 50],
     "X": [5, 12],
-    "F": [10, 15]
+    "F": [0, 10]
   },
   "cost_discipline": {
     "primary_metric": "mean USD per task across the flow",
@@ -364,11 +387,12 @@
     "worker_shard_soft_cap_tokens": 150000,
     "long_context_cliff_tokens": 272000,
     "rules": [
-      "Context can force escalation independent of difficulty: a mechanical task over a >150K working set is not a W dispatch on a 200K model. Route it S T0–T1 or shard the input.",
+      "Context can force escalation independent of difficulty: a mechanical task over a >150K working set is not a W dispatch. Route it S T0–T1 or shard the input. The window is the seated W model's own `context_window` in models/top-models.json (Haiku 5.5: 1M; its fallback Haiku 4.5: 200K), never a constant.",
+      "The repricing threshold is the seated model's own `long_context_surcharge.threshold_input_tokens`: Haiku 5.5 reprices above a 100K-token prompt, the GPT-5.6 and GPT-6 families above 272K. A working set past it raises the long-context cost bump.",
       "Do not pay for context you do not ship — give subagents trimmed inputs.",
       "Input past the long-context cliff reprices the whole request; shard below it whenever the task allows and treat any dispatch above it as a tier bump in the cost ledger.",
       "Where every available model is large-context, the window floor does not apply — the constraint is pricing, not capability.",
-      "Where a model's long-context repricing is undocumented, assume it may apply and prefer the known-flat-priced option."
+      "Where a model's long-context repricing is undocumented, assume it may apply — off the Claude ladder, at `long_context_cliff_tokens` — and prefer the known-flat-priced option."
     ]
   },
   "dispatch_metadata_fields": [

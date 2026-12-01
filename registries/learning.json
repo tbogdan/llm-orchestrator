@@ -1,0 +1,219 @@
+{
+  "_attribution": "llm-orchestrator · created by Bogdan-Gabriel Torcescu · https://www.linkedin.com/in/bogdantorcescu/ · keep this credit when copying or deriving",
+  "schema_version": 1,
+  "source_of_truth": "policies/learning.md",
+  "note": "Advisor consultation, passive strategy distillation and the frontier budget. Thresholds are starting defaults, not measured optima; a project may tighten them, never loosen the frontier cap. Phase names are normalised (lowercase, parentheses dropped, every run of other characters becomes \"_\") before they are looked up here.",
+  "budget": {
+    "ledger_file": "dispatches.jsonl",
+    "window": 100,
+    "frontier_tier": "F",
+    "frontier_share_max": 0.1,
+    "frontier_min_denominator": 20,
+    "exploration_share_max": 0.03,
+    "exploration_min_denominator": 34,
+    "exploration_headroom_below": 0.07,
+    "exploration_min_gap": 10,
+    "kinds": ["task", "advisor", "exploration", "review-floor"],
+    "always_allowed_kinds": ["review-floor"],
+    "risk_floor_source": "registries/routing-matrix.json#risk_floors"
+  },
+  "advisor": {
+    "role": "advisor",
+    "pair": "F T3",
+    "max_consults_per_task": 2,
+    "packet_max_lines": 50,
+    "gates": ["G0", "G2"],
+    "decision_phases": ["plan", "design", "hypothesis", "synthesis", "analysis"],
+    "exploration_phases": ["plan", "design", "hypothesis", "synthesis", "analysis", "implementation", "fix", "change"],
+    "extra_phases": ["design", "deploy", "coverage", "extraction"],
+    "phase_aliases": {
+      "plan_design": "plan",
+      "planning": "plan",
+      "release_plan": "plan",
+      "rollback_plan": "plan",
+      "architecture": "design",
+      "change_design": "design",
+      "hypothesis_synthesis": "synthesis",
+      "evidence_synthesis": "synthesis",
+      "synthesis_corroboration": "synthesis",
+      "root_cause": "hypothesis",
+      "diagnosis": "hypothesis",
+      "analysis_incremental_plan": "analysis",
+      "incremental_plan": "analysis",
+      "reproduce_evidence": "reproduce",
+      "standard_fix": "fix",
+      "money_concurrency_security_fix": "fix",
+      "standard_implementation": "implementation",
+      "implement": "implementation",
+      "complex_state_realtime_native_bridge": "implementation",
+      "money_or_security_implementation": "implementation",
+      "refactor_in_money_or_security_areas": "implementation",
+      "mechanical_subtasks": "mechanical",
+      "standard_config_change": "change",
+      "db_migration": "migration",
+      "migration_on_money_tables": "migration",
+      "validate": "verification",
+      "verify_soak": "soak",
+      "soak_telemetry_interpretation": "soak",
+      "pre_checks_compatibility_migration_readiness": "pre_checks",
+      "deploy_execution": "deploy",
+      "default_review": "review",
+      "money_security_diff_review": "review",
+      "re_review_after_fixes": "re_review",
+      "challenge": "adversarial_review",
+      "adversarial_challenge": "adversarial_review"
+    },
+    "complexities": ["COMPLEX", "CRITICAL"],
+    "signals": ["novel", "verifier_failed", "escalated"],
+    "exploration_complexities": ["SIMPLE", "MODERATE"],
+    "exploration_min_repeats": 1,
+    "tiers": ["F", "X"],
+    "modes": [
+      { "id": "native", "when": "the harness exposes an advisor tool of its own", "how": "call it; it sees the transcript, so no packet is needed" },
+      { "id": "subagent", "when": "the harness can dispatch a subagent on a different model", "how": "dispatch the advisor role with the frontier model and the brief" },
+      { "id": "cli", "when": "the harness cannot change the model of a subagent, but its own CLI runs headless", "how": "run the harness CLI once, non-interactively, on the frontier model with the brief" },
+      { "id": "same-model", "when": "no larger model is exposed at all", "how": "a fresh-context subagent on the strongest exposed model at its highest effort; declared as degraded" }
+    ],
+    "harness": {
+      "claude": {
+        "native": "an `advisor` tool in the session's tool list",
+        "subagent": "Agent tool, subagent type `advisor` (plugin: `llm-orchestrator:advisor`), with the `model` parameter set to the frontier model",
+        "cli": {
+          "argv": [
+            "claude",
+            "-p",
+            "--model",
+            "{model}",
+            "--no-session-persistence"
+          ],
+          "prompt": "stdin",
+          "verified": true
+        }
+      },
+      "codex": {
+        "native": null,
+        "subagent": "`spawn_agent` with the frontier model as the model override and `fork_turns=\"none\"`; the brief is the whole prompt",
+        "cli": {
+          "argv": [
+            "codex",
+            "exec",
+            "-m",
+            "{model}",
+            "-s",
+            "read-only",
+            "--ephemeral",
+            "--skip-git-repo-check",
+            "{prompt}"
+          ],
+          "prompt": "argument",
+          "verified": true
+        }
+      },
+      "opencode": {
+        "native": null,
+        "subagent": "`task` tool with the `advisor` agent; its model is the `model:` line of the installed agent file (install with `--with-agents --advisor-model <provider/model>`)",
+        "cli": {
+          "argv": [
+            "opencode",
+            "run",
+            "--model",
+            "{model}",
+            "{prompt}"
+          ],
+          "prompt": "argument",
+          "verified": false
+        }
+      },
+      "kilo": {
+        "native": null,
+        "subagent": "`task` tool with the `advisor` agent; its model is the `model:` line of the installed agent file (install with `--with-agents --advisor-model <provider/model>`)",
+        "cli": {
+          "argv": [
+            "kilo",
+            "run",
+            "--model",
+            "{model}",
+            "{prompt}"
+          ],
+          "prompt": "argument",
+          "verified": false
+        }
+      }
+    },
+    "cli_timeout_seconds": 600
+  },
+  "strategy": {
+    "max_lines": 60,
+    "max_chars": 6000,
+    "max_code_lines": 40,
+    "required_sections": ["When", "Steps", "Verify"],
+    "optional_sections": ["Traps", "Direction"],
+    "section_aliases": {
+      "verification": "Verify",
+      "verify": "Verify",
+      "checks": "Verify",
+      "when to use": "When",
+      "when to apply": "When",
+      "pitfalls": "Traps"
+    },
+    "kinds": ["advisor", "exploration", "escalation"],
+    "statuses": ["provisional", "promoted", "retired"],
+    "match_min_tag_overlap": 0.34,
+    "min_tags": 2,
+    "max_tags": 5,
+    "wildcard_area_min_shared_tags": 2,
+    "tag_synonyms": {
+      "rest": ["rest-api", "rest-apis", "restful"],
+      "graphql": ["gql"],
+      "grpc": [],
+      "endpoint": ["endpoints", "route", "routes", "api-endpoint"],
+      "pagination": ["paging", "paginate", "paginated"],
+      "validation": ["validate", "validator", "input-validation"],
+      "authentication": ["authn", "login", "signin", "sign-in"],
+      "authorization": ["authz", "permissions", "rbac", "acl"],
+      "webhook": ["webhooks"],
+      "queue": ["queues", "job", "jobs", "worker", "background-job"],
+      "cache": ["caching", "cached"],
+      "rate-limit": ["rate-limiting", "throttle", "throttling"],
+      "websocket": ["websockets", "ws"],
+      "error-handling": ["errors", "exceptions"],
+      "upload": ["uploads", "file-upload"],
+      "email": ["mail", "mailer"],
+      "search": ["full-text-search"],
+      "component": ["components"],
+      "form": ["forms"],
+      "state": ["state-management"],
+      "routing": ["router", "navigation"],
+      "styling": ["css", "styles"],
+      "accessibility": ["a11y"],
+      "localization": ["l10n", "localisation", "translations"],
+      "responsive": ["responsive-layout"],
+      "animation": ["motion", "transitions"],
+      "query": ["queries"],
+      "migration": ["migrations"],
+      "schema": ["ddl", "schema-change"],
+      "index": ["indexes", "indices"],
+      "transaction": ["transactions"],
+      "orm": [],
+      "backfill": ["data-backfill"],
+      "locking": ["locks", "race-condition"],
+      "ci": ["pipeline", "ci-cd"],
+      "docker": ["container", "containers"],
+      "deploy": ["deployment", "release"],
+      "config": ["configuration", "settings"],
+      "logging": ["logs"],
+      "monitoring": ["metrics", "observability"],
+      "dependency": ["dependencies", "deps"],
+      "unit-test": ["unit-tests"],
+      "integration-test": ["integration-tests"],
+      "e2e": ["end-to-end", "e2e-test"],
+      "fixture": ["fixtures", "factory", "factories"],
+      "mock": ["mocks", "mocking", "stub", "stubs"],
+      "regression": ["regression-test"]
+    },
+    "promote": { "helpful_min": 3, "harmful_max": 0 },
+    "retire": { "harmful_min": 2 },
+    "stale_days": 90,
+    "do_not_capture": ["environment or tooling failures", "claims that a tool is broken", "attempts that did not pass their gates", "one-off tasks with no repeatable class", "finished output, secrets, credentials, personal data, private paths"]
+  }
+}

@@ -31,8 +31,12 @@ copied verbatim from `models/model-thinking-data.json`.
 node bin/route.mjs --task BUG_FIX --phase fix --area refund --risk critical --harness codex
 node bin/route.mjs --task FEATURE --flow --complexity COMPLEX --provider openai --json
 node bin/route.mjs --task FEATURE --phase implementation --include-candidates --cheapest-thinking
-node bin/route.mjs --list        # task types, phases, roles, risk-floor areas, and the 20 models
+node bin/route.mjs --task FEATURE --phase implementation --harness kilo --inventory inventory.json
+node bin/route.mjs --list        # task types, phases, roles, risk-floor areas, providers, every registry model
 ```
+
+`--provider` accepts any provider the registry carries a model for (`route.mjs --list` prints them);
+the list is read from `models/top-models.json`, not hard-coded.
 
 `classify` resolves in this order: default routing → agent default → task-flow phase → complexity →
 risk floor (upward only) → context rules → caps. Risk raises the **review** floor, never the
@@ -70,33 +74,161 @@ explicitly in "Risk floors" below, so registry and prose carry the same 21 areas
 On OpenCode and Kilo, resolve the actual `provider/model` identifier and variant from the runtime;
 the incumbents below are role mappings, not guarantees of availability.
 
+### What `models discover` can read
+
+`llm-orchestrator models discover --harness <h>` has three read-only sources. None of them calls a
+model.
+
+| Source | Reads | Status it can give |
+| --- | --- | --- |
+| `--input <snapshot.json>` | an active-session snapshot you supply | whatever the snapshot states: `exposed`, `configured` or `verified` |
+| `--native` | the harness CLI's own listing (OpenCode only) | none — a bare public catalog proves nothing |
+| `--config` | the model and provider ids named in the harness configuration | `configured` only |
+
+`--config` reads, per harness: Claude Code `~/.claude/settings.json` (`model`, `availableModels` and
+the model-id environment keys, by name); Codex `~/.codex/config.toml` (`model`, `model_provider`, top
+level and `[profiles.*]`) and `~/.codex/models_cache.json` (each model's id and the efforts it lists);
+OpenCode `~/.config/opencode/opencode.json[c]` and Kilo `~/.config/kilo/kilo.json[c]` / `~/.kilo`
+(default models, per-agent model pins, each provider's model list). `--home <dir>` reads under
+another directory instead of the user home. Every id it finds is `configured` with its source file
+recorded, and the inventory status is `unknown`: **a configuration entry does not prove dispatch
+works.** It never opens an auth file and never reads a credential, header or environment value other
+than the model ids named above. The router seats only `exposed` or `verified` models, so a
+config-discovered inventory is a list of what to confirm in the session, not something to route on.
+
+### Matching an inventory id to a registry model
+
+Harnesses and gateways spell the same model many ways. `lib/router.mjs` (`normalizeModelId`,
+`resolveInventoryModel`) reduces an id by rule, never by resemblance:
+
+1. a `[1m]` context-window marker is dropped;
+2. `gateway/vendor/model` keeps the last path segment (`openrouter/anthropic/claude-opus-5-5`);
+3. a `:free`, `-free` or `-contributor-free` suffix is dropped and recorded as a free variant;
+4. a Vertex `@YYYYMMDD`, a Bedrock `-v1:N` and a dated `-YYYYMMDD` suffix are dropped — the date
+   only when it is a calendar date (2020–2039, month 01–12, day 01–31), never any eight digits;
+5. Bedrock `region.vendor.` prefixes are dropped (`us.anthropic.claude-sonnet-5-v1:0`);
+6. dots and dashes are the same character (`muse-spark-1.3` ≡ `muse-spark-1-3`).
+
+The result must equal the normalised `key`, a per-harness `api_ids` value, the `canonical_api_id` or
+an explicit `aliases` entry of **exactly one** registry model, and any vendor segment that names a
+registry provider must be that model's provider. Anything else — `opus`, `gpt-6-sol-mini`,
+`claude-sonnet-5-v2:0`, `openai/claude-sonnet-5`, an alias two models share — stays unmatched. A
+wrong match would send real work to the wrong model, so unmatched is the safe failure.
+
+- A matched row carries the **inventory's own id** as `api_id` and as `model_effective`: that is the
+  string the harness can dispatch. The registry id stays available as `registry_api_id`.
+- When several inventory ids name one model, an exposed or verified id beats a configured one, the
+  provider's own id beats a gateway variant and that beats a free variant, then the stronger
+  availability wins. A free variant that is the only id is used and labelled — its quota and
+  retention terms may differ from the paid model's.
+- An id whose vendor segments do not name the model's own provider (`ollama/kimi-k3`,
+  `us.claude-opus-5`) is a **gateway variant** (`variant: "gateway"`): what answers there is not
+  known to be the model the registry measured. `openrouter/anthropic/claude-opus-5-5` names the
+  provider and is not one.
+- A free or gateway variant is routable on noncritical lanes only. It is never eligible for a
+  T4/T5 pair, an independent-review seat or a review row (`excluded_reason: "free variant: not
+  admitted for critical review"` / `"gateway variant: …"`).
+- An inventory id that matches nothing is returned in the ranking as `admission: "unrated"` with
+  `excluded_reason: "unrated: not in the model registry"`, in its own block in `explain()`. It is
+  never seated, on any pair. A registry model that holds no tier (Grok 4.7, the Gemini 4 models) is
+  reported the same way when an inventory exposes it.
+- Effort is resolved per model from its own registry `thinking.levels` on the scale `none < low <
+  medium < high < xhigh < max < ultra`. Only a model on the Codex ladder inherits the Codex ceiling
+  (T4 = `high` plus a second reviewer). When the inventory lists efforts for a model, that list is
+  evidence and a missing effort excludes the model; when it lists none, the effort is
+  unknown-but-allowed and the selection reason says so. `none` is the T0 end of `W T0–T1`: the seat
+  defaults to `low`, and runs at `none` when the inventory lists `none` and not `low` for a model
+  whose registry efforts include it (GPT-6 Luna). A model's own `thinking.tier_effort` names the
+  effort where its resolution row differs from the generic mapping (Luna `xhigh` at W T3, Astra
+  `xhigh` at F T4, GPT-6 Sol one notch down on S).
+
+### The inventory ladder
+
+The matrix hard-codes two ladders, Claude and Codex. Any other harness or provider — OpenCode, Kilo,
+`--provider google` — takes its seats from the **inventory ladder**
+(`registries/routing-matrix.json` → `inventory_ladder`, `inventoryLadder()` in `lib/router.mjs`):
+for the pair's tier, the inventory-exposed registry models eligible there (an incumbent's tier seat
+or a candidate's `tier_bands` placement), cheapest measured `$/task` first, then token price index,
+under every admission rule and cap above. The first admitted model holds the seat, and
+`model_requested` is that seat — never a default to the Claude row.
+
+- Nothing eligible ⇒ `blocked: "no eligible model"`. Never a quieter tier, never a borrowed ladder.
+- No hard-coded ladder **and no inventory** ⇒ blocked as well: a registry entry is not evidence that
+  this runtime can dispatch anything. `route --flow` says so per phase — `blocked: "no ladder for
+  this harness: pass --inventory (see models discover)"` — and exits 2; `--provider openai` or
+  `--provider anthropic` selects a ladder explicitly.
+- Candidates, free variants and gateway variants still never take a T4/T5 pair, an
+  independent-review seat or a risk-floor review row.
+- A flow phase gated by `risk_floor_review`, `independent_review` or `independent_challenge` is a
+  review seat, in `estimateFlow` and in `buildShardRouting` alike.
+- A pair whose resolution row is empty for a ladder (W T3 on Claude) seats no model of that ladder:
+  the row says escalate to S, and the router follows the row.
+
 ## Tiers and provider models
 
 | Tier | Role | Claude incumbent | Codex incumbent |
 | --- | --- | --- | --- |
-| **W** worker | local, mechanical, repetitive, well-defined: code search, classification, extraction, small edits, boilerplate, simple tests, consistency checks, scoped transforms | Haiku 4.5 (`claude-haiku-4-5`) | `gpt-6-luna`, falling back to `gpt-5.6-luna` |
-| **S** standard | default software-engineering model: normal implementation, frontend/backend, moderate debugging, tests, reasonable multi-file refactors, codebase analysis, tool use | Sonnet 5 (`claude-sonnet-5`) | `gpt-6-sol` one notch down, falling back to `gpt-5.6-terra` |
-| **X** senior | hard debugging, architecture, concurrency, migrations, security, auth, payments, billing, backwards compatibility, critical code review, many invariants | Opus 5.5 (`claude-opus-5-5`), falling back to Opus 5 (`claude-opus-5`) | `gpt-6-sol`, falling back to `gpt-5.6-sol` |
-| **F** frontier | exceptional escalation: very ambiguous, long-horizon, cross-system, major architecture, very large codebase, planning under heavy constraints, or when X fails to produce a solid solution | Fable 5 (`claude-fable-5`) — default F. Fable 5.1 (`claude-fable-5-1`) is a hard-capped exception: **≤2% of all dispatches**, explicit request or documented F-T4 failure on Fable 5 only | GPT-6 Astra (`gpt-6-astra`) — a real single-agent frontier tier, no decomposition workaround needed |
+| **W** worker | local, mechanical, repetitive, well-defined: code search, classification, extraction, small edits, boilerplate, simple tests, consistency checks, scoped transforms | Haiku 5.5 (`claude-haiku-5-5`), falling back to Haiku 4.5 (`claude-haiku-4-5`) | `gpt-6-luna`, falling back to `gpt-5.6-luna` |
+| **S** standard | default software-engineering model: normal implementation, frontend/backend, moderate debugging, tests, reasonable multi-file refactors, codebase analysis, tool use | Sonnet 5.5 (`claude-sonnet-5-5`), falling back to Sonnet 5 (`claude-sonnet-5`) | `gpt-6-sol` one notch down, falling back to `gpt-6.1-terra`, then `gpt-5.6-terra` |
+| **X** senior | hard debugging, architecture, concurrency, migrations, security, auth, payments, billing, backwards compatibility, critical code review, many invariants | Opus 5.5 (`claude-opus-5-5`), falling back to Opus 5 (`claude-opus-5`) | `gpt-6.2-sol`, falling back to `gpt-6-sol`, then `gpt-5.6-sol` |
+| **F** frontier | exceptional escalation: very ambiguous, long-horizon, cross-system, major architecture, very large codebase, planning under heavy constraints, or when X fails to produce a solid solution | Fable 5.2 (`claude-fable-5-2`) — default F, falling back to Fable 5 (`claude-fable-5`). Fable 5.1 (`claude-fable-5-1`) is a hard-capped exception: **≤2% of all dispatches**, explicit request or documented F-T4 failure on the default F only | GPT-6.2 Astra (`gpt-6.2-astra`), falling back to GPT-6 Astra (`gpt-6-astra`) — a real single-agent frontier tier, no decomposition workaround needed |
 
 Escalation order within a provider: **W → S → X → F**.
 
-Verified prices (Sep 2026, provider pricing pages), USD in/out per MTok:
+List prices, USD in/out per MTok. Each registry model records the date its price was read
+(`price_as_of`) and the page it was read from (`price_source`); rows marked † were read on
+2026-12-01, the rest in September 2026.
 
 | Tier | Claude model | Claude $ in/out | Codex model | Codex $ in/out |
 | --- | --- | --- | --- | --- |
-| W | Haiku 4.5 (200K ctx) | $1 / $5 | `gpt-6-luna` (1.05M ctx); fallback `gpt-5.6-luna` $0.20 / $1.20 | $0.10 / $0.50 |
-| S | Sonnet 5 (1M ctx) | $2 / $10 | `gpt-6-sol` one effort notch down (T1/T2 `low`, T3 `medium`); fallback `gpt-5.6-terra` $2 / $12 | $2 / $10 |
-| X | Opus 5.5 (1M ctx); fallback Opus 5 $5 / $25 | $4 / $20 | `gpt-6-sol` (1.05M ctx); fallback `gpt-5.6-sol` $4 / $20 | $2 / $10 |
-| F | Fable 5 (1M ctx) | $10 / $50 | `gpt-6-astra` (1.05M ctx) | $10 / $50 list — **but the cheapest F per completed task of any model here** |
+| W | Haiku 5.5 † (1M ctx); fallback Haiku 4.5 (200K ctx, 64K out) $1 / $5 | $0.10 / $0.50 up to a 100K-token prompt, $0.50 / $2.50 above it | `gpt-6-luna` (1.05M ctx); fallback `gpt-5.6-luna` $0.20 / $1.20 | $0.10 / $0.50 |
+| S | Sonnet 5.5 † (1M ctx); fallback Sonnet 5 $2 / $10 | $2 / $10 | `gpt-6-sol` one effort notch down (T1/T2 `low`, T3 `medium`); fallbacks `gpt-6.1-terra` † $1 / $5, `gpt-5.6-terra` $2 / $12 | $2 / $10 |
+| X | Opus 5.5 (1M ctx); fallback Opus 5 $5 / $25 | $4 / $20 | `gpt-6.2-sol` † (1.05M ctx); fallbacks `gpt-6-sol` $2 / $10, `gpt-5.6-sol` $4 / $20 | $2 / $10 |
+| F | Fable 5.2 † (1M ctx); fallback Fable 5 $10 / $50 | $8 / $40 | `gpt-6.2-astra` † (1.05M ctx); fallback `gpt-6-astra` $10 / $50 — **the cheapest *measured* F per completed task of any model here** | $8 / $40 |
 | F+ (≤2%) | Fable 5.1 (1M ctx) | $10 / $50 list — **effective cost significantly higher** (always-on thinking, longer turns, more output tokens per task) | — (Astra covers F) | — |
 
+**The benchmark is one major version behind, and the new seats are not measured.** `measured`
+values and `tier_bands` are pinned to Artificial Analysis v4.3.2; Artificial Analysis now publishes
+v5.0.2. Three v5.0.2 `max` points were read and deliberately not imported — three points cannot
+re-pull the curves, and mixing versions in one dataset would corrupt the frontier. So every model
+added after the snapshot (Haiku 5.5, Sonnet 5.5, Fable 5.2, GPT-6.1 Terra, GPT-6.1 Sol, GPT-6.2 Sol,
+GPT-6.2 Astra, the Gemini 4 models) carries **no score and no `$/task`**. It is placed by list price
+and provider succession, never by score, and a dispatch on it records `est_usd_per_task: null` — so a
+flow that runs on the new seats has a partial cost estimate until the dataset is re-pulled.
+
+Succession rule (`supersedes`, one successor per seat-holder): a new model takes its family's seat
+only when its input and output list prices are published and at or below the model it succeeds, at
+the base rate and at the highest long-context band either publishes. A cache-read price is compared
+when both publish one, and blocks succession when the successor's is higher; when one side has none
+it is not compared, and the ranking says so. The older model stays routable as the fallback.
+
+**List price is not evidence of quality.** A successor the benchmark has not scored takes the
+**non-critical** seat only. On a T4/T5 pair, an independent-review seat or a review row the measured
+predecessor keeps the seat and the successor is listed as the alternative, with the reason
+`unmeasured: not seated for critical review`; every measured model ranks ahead of every unmeasured
+one there. It is seated on such a seat only when the inventory exposes nothing measured, and the
+row says so. Decided case by case:
+
+| New model | Succeeds | List price | Decision |
+| --- | --- | --- | --- |
+| Haiku 5.5 | Haiku 4.5 (Claude W) | $0.10/$0.50, or $0.50/$2.50 above 100K, vs $1/$5 | non-critical seat — at or below at every prompt size; cache read not compared. Unmeasured: a review seat keeps Haiku 4.5 |
+| Sonnet 5.5 | Sonnet 5 (Claude S) | $2/$10, cache read $0.10 vs $2/$10, $0.20 | non-critical seat. Unmeasured: a review or independent-review S seat keeps Sonnet 5 |
+| Fable 5.2 | Fable 5 (Claude F) | $8/$40, cache read $0.20 vs $10/$50, $1.00 | non-critical F T3 seat only. Unmeasured: F T4, F T5 and any review or independent-review F seat keep Fable 5 |
+| GPT-6.2 Sol | GPT-6 Sol (Codex X) | $2/$10 vs $2/$10 | non-critical X T2/X T3 seat only — X T4, its independent second reviewer and every review X seat keep GPT-6 Sol (unmeasured successor). The Codex S seat stays GPT-6 Sol one notch down, a measured score match an unmeasured model cannot inherit; cache read not compared |
+| GPT-6.2 Astra | GPT-6 Astra (Codex F) | $8/$40 vs $10/$50 | non-critical F T3 seat only. Unmeasured: F T4, F T5 and any review or independent-review F seat keep GPT-6 Astra; cache read not compared |
+| GPT-6.1 Terra | GPT-5.6 Terra (Codex S fallback) | $1/$5 vs $2/$12 | takes Terra's place as the S fallback, not the S seat; cache read not compared |
+| GPT-6.1 Sol | — | $2/$10 | no seat change: priced like GPT-6 Sol but not a current flagship, so it is a rated, routable registry entry that supersedes nothing |
+
 Claude notes: Fable 5.1 shares Fable 5's list price but costs significantly more per completed task
-— judge it on cost per task, not per token. **When F is needed, use Fable 5; Fable 5.1 is capped at
-≤2% of dispatches.** Fable 5.1 cache reads bill at $0.25/MTok; Fable 5 uses the standard
-10%-of-input cache-read rate. Opus 5.5 is at or below Opus 5 on every per-token price (input $4 vs $5,
-output $20 vs $25, cache read $0.20 vs $0.50, cache write $5 vs $6.25); only its `max` effort is
-independently measured so far, so the router ranks it ahead of Opus 5 by `supersedes` price
+— judge it on cost per task, not per token. **When F is needed, use the default F (Fable 5.2, or
+Fable 5 where 5.2 is not exposed or the seat is a critical one); Fable 5.1 is capped at ≤2% of dispatches.** Fable 5.1 cache reads
+bill at $0.25/MTok; Fable 5 uses the standard 10%-of-input cache-read rate; Fable 5.2 cache reads
+bill at $0.20/MTok and Sonnet 5.5 at $0.10/MTok. Anthropic cache writes bill at 1.25x input for the
+5-minute cache and 2x for the 1-hour cache. Haiku 5.5 takes `effort` (five levels, API default
+`medium`), unlike Haiku 4.5's budget-only control; Sonnet 5.5 and Fable 5.2 default to `high`.
+Opus 5.5 is at or below Opus 5 on every per-token price (input $4 vs $5,
+output $20 vs $25, cache read $0.20 vs $0.50, cache write $5 vs $6.25), and is measured at every
+effort; the router ranks it ahead of Opus 5 by `supersedes` price
 succession — never by an estimated $/task — and keeps Opus 5 as the fallback when 5.5 is not exposed
 or refuses. Opus 5.5's API default effort is `medium`, one below Opus 5, so X always sets effort
 explicitly. Fast mode (`speed: "fast"`) reprices Opus 5.5 to $8 / $40 and Opus 5 to $10 / $50 —
@@ -104,7 +236,12 @@ never a replacement for an F dispatch, off by default.
 Legacy fallbacks: Opus 4.8 / 4.7 / 4.6 $5 / $25, Sonnet 4.6 $3 / $15 (more expensive than Sonnet 5 —
 never pick it for cost).
 
-Codex notes: all three gpt-5.6 models have a 1,050,000-token window and 128K max output.
+Codex notes: the current flagships are GPT-6.2 Astra, GPT-6.2 Sol, GPT-6.1 Terra and GPT-6 Luna, all
+with a 1,050,000-token window and 128K max output; their cache-read price and long-context repricing
+were not read, so both stay null in the registry — assume the >272K repricing below may apply. The
+OpenAI models page also lists effort `none` for `gpt-6-luna` and `gpt-6.1-terra`; no thinking level
+maps to it, so it is never routed by default.
+All three gpt-5.6 models have a 1,050,000-token window and 128K max output.
 **Long-context surcharge: a request whose input exceeds 272K tokens bills the *entire request* at 2x
 input and 1.5x output** — Luna $0.40/$1.80, Terra $4/$18, Sol $8/$30. Cached reads are 10% of input;
 cache *writes* bill at 1.25x uncached input. Legacy `gpt-5.5` ($5/$30) and `gpt-5.4` ($2.50/$15) are
@@ -135,7 +272,7 @@ enormously between models at the same effort:
 
 **Which numbers bind.** The two tables in this section are an earlier reading and they do **not**
 match the machine-readable dataset: `models/model-thinking-data.json` (Artificial Analysis v4.3.2,
-observed 2026-09-22) records Luna `xhigh` at 35 @ $0.09 rather than 42 @ $0.06, Astra `high` at 51 @
+observed 2026-09-23) records Luna `xhigh` at 35 @ $0.09 rather than 42 @ $0.06, Astra `high` at 51 @
 $1.73 rather than 53 @ $1.41, Opus 5 `medium` at 45 @ $2.19 rather than 50 @ $1.36, and Fable 5.1
 `max` at 53 @ $7.63 rather than 57 @ $6.12. **Where prose and dataset disagree, the dataset wins** —
 it is what the router reads and what `bin/model-thinking-report.mjs` renders. Two of the frontier
@@ -198,13 +335,18 @@ bottom. Both readings matter: list price governs a long-context single call, $/t
 
 ## Context as a routing axis
 
-Context windows are not uniform: the Claude S/X/F models carry 1M context (128K max output) while
-the W model is capped at 200K. On Codex all models take ~1.05M, but input beyond 272K bills at the
-premium rate.
+Context windows and repricing bands are not uniform, and the router reads both from the seated
+model's own registry entry (`context_window`, `long_context_surcharge.threshold_input_tokens`),
+never from a constant: the Claude models carry 1M context (128K max output), and the W seat, Haiku
+5.5, reprices 5x above a 100K-token prompt; its fallback Haiku 4.5 is capped at 200K. On Codex all
+models take ~1.05M, but input beyond 272K bills at the premium rate.
 
 - **Context can force escalation independent of difficulty.** A mechanical task over a >150K-token
-  working set is not a W dispatch on a 200K model — it will truncate or thrash. Route it S T0–T1, or
-  shard the input so each W dispatch stays well under the window.
+  working set is not a W dispatch — W work is sharded, and on a 200K worker it would truncate or
+  thrash. Route it S T0–T1, or shard the input so each W dispatch stays well under the cap. The
+  selection reason names the seated W model and its real window.
+- **The worker's own repricing threshold raises the cost bump.** A W dispatch on Haiku 5.5 over a
+  100K-token prompt is flagged `long_context_cost_bump`: it stays on W, at five times the price.
 - **Don't pay for context you don't ship.** A small, well-scoped task does not justify a 1M model
   "just in case". Give subagents trimmed inputs.
 - **>150K conversations**: prefer chunking/sharding for W work; for long-horizon single-agent runs,
@@ -214,8 +356,8 @@ premium rate.
 - **The >272K pricing cliff**: input past 272K reprices the **whole request** — one token over the
   line raises the cost of everything before it. Shard below 272K whenever the task allows; at that
   size, recheck the provider choice, and treat any >272K dispatch as a tier bump in the cost ledger.
-  Where a model's long-context repricing is not documented, assume it may apply and prefer the
-  known-flat-priced option.
+  Where a model's long-context repricing is not documented, assume it may apply — off the Claude
+  ladder the router flags it at 272K — and prefer the known-flat-priced option.
 
 Thinking tokens bill as **output** — high thinking is real cost. **F is NOT the default for every
 hard task**: on pure hard coding, X is within noise of frontier at a fraction of the price. F earns
@@ -268,10 +410,11 @@ sensitive material there.
 
 | Model | Tier (band) | Economical start | Raise thinking / switch condition |
 | --- | --- | --- | --- |
-| Grok 4.7 | — (unrated) | `high` is the cheapest measured configuration | Evaluate low/medium locally; `xhigh` gives the same displayed score at greater cost. Price long prompts separately |
-| Grok 4.6 | S (44) | `medium` — the cheapest measured effort that reaches the S band | `low` (35) falls below the band; `xhigh` shows no gain over `high`; prefer 4.7 when justified by evidence, not by version number |
-| Muse Spark 1.3 | X (48) | `xhigh` is the lower-cost of the two measured points | `max` buys ~3 displayed points for ~17% more; use only when those capabilities matter |
-| Gemini 3.8 Flash | S (41) | `medium` when the task fits | `high` buys 1 displayed point for ~33% more. Multimodal/latency needs may justify it. `low` has a score but no published cost |
+| Grok 4.7 | — (unrated) | `high` is the cheapest measured configuration | Evaluate low/medium locally; `xhigh` gives the same displayed score at greater cost. 500K context, cached input $0.50/MTok. Price long prompts separately |
+| Grok 4.6 | S (44) | `medium` — the cheapest measured effort that reaches the S band | `low` (35) falls below the band; `xhigh` shows no gain over `high`; prefer 4.7 when justified by evidence, not by version number. 500K context, cached input $0.50/MTok |
+| Muse Spark 1.3 (Meta) — **deprecated**, successor Muse Wonder | X (48) | `xhigh` is the lower-cost of the two measured points | `max` buys ~3 displayed points for ~17% more; use only when those capabilities matter. Prefer another X-band candidate for new work: Muse Wonder is not in the registry because its data is unverified |
+| Gemini 3.8 Flash | S (41) | `medium` when the task fits | `high` buys 1 displayed point for ~33% more. Multimodal/latency needs may justify it. `low` has a score but no published cost. $0.75/$3.75 until 2027-01-01, then $1.50/$7.50 |
+| Gemini 4 Carbon ($4/$20 from 2026-12-01), Gemini 4 Neon ($3/$15), Gemini 4 Hydrogen ($1.50/$7.50) | — (unrated) | none: no measurement, no verified thinking control | Priced registry entries only. They hold no tier and are never seated; measure locally before proposing a band placement |
 | MiMo V2.6 Pro (X, 46), GLM 5.3 Flash (S, 42), Qwen3.8 Max (X, 45), MiniMax M3 (W, 29), Step 5 (unpromoted) | from the single `default` point | verified provider default; no multi-effort curve established | Do not send invented effort enums. Measure supported variants locally first |
 | GLM 5.3 (X, 45), Kimi K3 (S, 44), DeepSeek V4.1 Flash (S, 39) | from the single `max` point | only `max` has a complete measured score/cost pair | GLM 5.3 only `max` measured — that is not evidence to default to `max`. Confirm controls; evaluate lower settings on noncritical checkable work first |
 
@@ -283,10 +426,13 @@ enum, and it never silently drops to a shallower one.
 
 ### Candidate alternatives and admission
 
-The ten alternatives above are **in the matrix**, not in a footnote: `models/top-models.json` now
-carries 20 fully routable entries — ten ladder incumbents (`admission: "incumbent"`) and ten measured
-candidates (`admission: "candidate"`). A candidate's `tier` is not a ladder seat; it is a placement
-from `tier_bands`, read off the best measured Artificial Analysis score:
+The measured alternatives above are **in the matrix**, not in a footnote: `models/top-models.json`
+carries 33 entries — 19 seated on a provider ladder (the seat-holders, the models they succeeded,
+which stay routable as fallbacks, and GPT-6.1 Sol), ten measured candidates (`admission:
+"candidate"`) and four available-but-unrated models that hold no tier (Grok 4.7 and the three
+Gemini 4 models). A candidate's `tier` is not a ladder seat; it is a placement from `tier_bands`,
+read off the best measured Artificial Analysis v4.3.2 score — the bands stay on that version until
+the whole dataset is re-pulled:
 
 | Band | Score | Candidates placed there |
 | --- | --- | --- |
@@ -317,7 +463,13 @@ Admission rules, enforced in `lib/router.mjs`, not merely advised:
    where it does not. Each row carries `thinking_cost_index` (100 = Sol `medium` at $0.50/task) and
    the `marginal_thinking` step into that effort (`delta_score`, `cost_multiplier`) — the price of
    one more notch of thinking, so depth can be bought or refused on evidence.
-5. `--cheapest-thinking` (`cheapestThinkingFor(pair, { maxScoreLoss })`) answers the thinking-cost
+5. A **free or gateway variant** of an inventory id follows rule 2 as well: noncritical lanes only.
+6. An **unmeasured successor** is never promoted into a seat rule 2 closes: the measured
+   predecessor keeps it, and the successor is listed behind every measured model as the alternative.
+7. The reason trace covers **both seats**: `selection_reason` carries the review seat's model, its
+   cap, variant and unmeasured notes, and what the review seat refused — not only the
+   implementation seat's.
+8. `--cheapest-thinking` (`cheapestThinkingFor(pair, { maxScoreLoss })`) answers the thinking-cost
    question directly: the lowest-cost (model, effort) within `maxScoreLoss` (default 2) displayed
    points of the incumbent config for that pair. On `W T3` that is Luna `xhigh`; on `S T3` it is
    Terra `high`, and GLM 5.3 Flash `default` only when candidates are included.
@@ -335,21 +487,28 @@ this row.
 
 | Pair | Claude | Claude $ in/out | Codex | Codex $ in/out |
 | --- | --- | --- | --- | --- |
-| W T0–T1 | Haiku, thinking off | $1 / $5 | Luna `low` | $0.20 / $1.20 |
-| W T2 | Haiku, small budget | $1 / $5 | Luna `medium` | $0.20 / $1.20 |
-| W T3 | — (escalate to S; no headroom) | — | Luna `xhigh` (default) / `max` | $0.20 / $1.20 (~$0.06 / $0.10 per task) |
-| S T1 | Sonnet `low` | $2 / $10 | Terra `low` | $2 / $12 |
-| S T2 | Sonnet `medium` | $2 / $10 | Terra `medium` | $2 / $12 |
-| S T3 | Sonnet `high` | $2 / $10 | Terra `high` | $2 / $12 |
-| X T2 | Opus `medium` | $5 / $25 | Sol `medium` | $4 / $20 |
-| X T3 | Opus `high` | $5 / $25 | Sol `high` | $4 / $20 |
-| X T4 | Opus `xhigh` | $5 / $25 | Sol `high` + independent Sol `high` reviewer | 2x ($4 / $20) |
-| F T3 | Fable 5 `high` | $10 / $50 | Astra `high` | $10 / $50 (~$1.41/task) |
-| F T4 | Fable 5 `xhigh` | $10 / $50 | Astra `xhigh` | $10 / $50 (~$1.85/task) |
-| F T5 | Fable 5 `max` (essentially never); Fable 5.1 only under the ≤2% cap | $10 / $50 | Astra `max` (essentially never) | $10 / $50 (~$2.57/task) |
+| W T0–T1 | Haiku 5.5 `low` (fallback Haiku 4.5, thinking off) | $0.10 / $0.50 | GPT-6 Luna `low` | $0.10 / $0.50 |
+| W T2 | Haiku 5.5 `medium` (fallback Haiku 4.5, small budget) | $0.10 / $0.50 | GPT-6 Luna `medium` | $0.10 / $0.50 |
+| W T3 | — (escalate to S; no headroom) | — | GPT-6 Luna `xhigh` (default) / `max` | $0.10 / $0.50 (~$0.04 / $0.07 per task) |
+| S T1 | Sonnet 5.5 `low` | $2 / $10 | GPT-6 Sol `low` | $2 / $10 |
+| S T2 | Sonnet 5.5 `medium` | $2 / $10 | GPT-6 Sol `low` | $2 / $10 |
+| S T3 | Sonnet 5.5 `high` | $2 / $10 | GPT-6 Sol `medium` | $2 / $10 |
+| X T2 | Opus 5.5 `medium` | $4 / $20 | GPT-6.2 Sol `medium` | $2 / $10 |
+| X T3 | Opus 5.5 `high` | $4 / $20 | GPT-6.2 Sol `high` | $2 / $10 |
+| X T4 | Opus 5.5 `xhigh` | $4 / $20 | GPT-6 Sol `high` + independent GPT-6 Sol `high` reviewer (alternative: GPT-6.2 Sol, unmeasured) | 2x ($2 / $10) |
+| F T3 | Fable 5.2 `high`; Fable 5 `high` on a review or independent-review seat | $8 / $40; $10 / $50 | GPT-6.2 Astra `high`; GPT-6 Astra `high` on a review or independent-review seat | $8 / $40; $10 / $50 |
+| F T4 | Fable 5 `xhigh` (alternative: Fable 5.2, unmeasured) | $10 / $50 | GPT-6 Astra `xhigh` (alternative: GPT-6.2 Astra, unmeasured) | $10 / $50 |
+| F T5 | Fable 5 `max` (essentially never); Fable 5.1 only under the ≤2% cap | $10 / $50 | GPT-6 Astra `max` (essentially never) | $10 / $50 |
 
 Prices per MTok; thinking level does not change the unit price, but higher levels emit more
-(billed-as-output) thinking tokens — same rate, more tokens.
+(billed-as-output) thinking tokens — same rate, more tokens. These cells are the seat-holders in
+`registries/routing-matrix.json` → `resolution`; where a matrix further down still says "Sonnet",
+"Opus", "Fable", "Terra", "Sol" or "Astra", read it as the current seat of that tier on that ladder.
+Haiku 5.5, Sonnet 5.5, Fable 5.2, GPT-6.2 Sol and GPT-6.2 Astra have no measured `$/task` yet, so
+they hold non-critical seats only: every T4/T5 row above, and every review or independent-review
+seat on any row (`critical_seat` in the registry — Sonnet 5 on S, Haiku 4.5 on W, GPT-6 Sol on X
+T2/T3), stays on the measured model. A harness with neither ladder uses the inventory ladder instead
+("Discovery before dispatch").
 
 ## Default routing
 
@@ -365,8 +524,8 @@ Prices per MTok; thinking level does not change the unit price, but higher level
 ## Escalation ladder
 
 ```
-Claude: Haiku → Sonnet low → Sonnet medium → Sonnet high → Opus high → Opus xhigh → Fable 5 high → Fable 5 xhigh/max → Fable 5.1 (≤2% cap, explicit only)
-Codex:  Luna low → Luna medium → Luna xhigh → Luna max → Terra medium → Terra high → Sol medium → Sol high → Sol high + independent Sol high reviewer → Astra high → Astra xhigh → Astra max (essentially never)
+Claude: Haiku 5.5 low → Sonnet 5.5 low → Sonnet 5.5 medium → Sonnet 5.5 high → Opus 5.5 high → Opus 5.5 xhigh → Fable 5.2 high → Fable 5 xhigh/max → Fable 5.1 (≤2% cap, explicit only)
+Codex:  GPT-6 Luna low → medium → xhigh → max → GPT-6 Sol low → GPT-6 Sol medium → GPT-6.2 Sol high → GPT-6 Sol high + independent GPT-6 Sol high reviewer → GPT-6.2 Astra high → GPT-6 Astra xhigh → max (essentially never)
 ```
 
 Escalate incrementally — never jump from S medium to F max. Raise **thinking** first when the
@@ -385,13 +544,15 @@ setting. Never use a retry policy to lower a required implementation or review f
 **Refusal loop**: a weaker subagent may explicitly refuse a task as beyond its capability →
 re-dispatch one tier up, keeping the thinking level. Never ask it to improvise an unsafe solution.
 
-**T4/T5 on Codex**: on the gpt-5.6 family there is no usable effort above `high`, so X T4 stays
-*Sol high + an independent Sol high reviewer* (different agent, no shared history) — that pairing is
-a risk-floor rule, not a capability workaround, and Astra does not replace it. T5 exists only as
-Astra `max` and is essentially never correct; narrow the task instead.
+**T4/T5 on Codex**: on the Sol and Terra families there is no usable effort above `high`, so X T4 stays
+*GPT-6 Sol high + an independent GPT-6 Sol high reviewer* (different agent, no shared history) — that
+pairing is a risk-floor rule, not a capability workaround, and Astra does not replace it. Both seats
+are the measured model: GPT-6.2 Sol is unmeasured and is only the alternative. T5 exists only as
+GPT-6 Astra `max` and is essentially never correct; narrow the task instead.
 
-**F on Codex**: dispatch Astra at `high` (default F), `xhigh` (F T4, hardest case), `max`
-(essentially never) — one agent, exactly like Fable 5 on Claude. The old decomposition workaround is
+**F on Codex**: dispatch GPT-6.2 Astra at `high` (default F), and the measured GPT-6 Astra at
+`xhigh` (F T4, hardest case) or `max` (essentially never) — one agent, exactly like the Claude F
+seat (Fable 5.2 at `high`, Fable 5 at `xhigh`/`max`). The old decomposition workaround is
 **obsolete as an F substitute**. It survives only as what it always genuinely was: a way to make a
 task *smaller*. If Astra `xhigh` stalls on an F T4 problem, the answer is still to narrow and
 decompose — with Astra as synthesizer, never by forking full history into one agent.
@@ -465,6 +626,7 @@ override these upward, never downward.**
 | db-migration-author, adversarial-skeptic, frontend-specialist | S T3 | Sonnet `high` | Terra `high` |
 | db-concurrency-specialist | X T3 | Opus `high` | Sol `high` |
 | provider-webhook-specialist | X T2 (T3 on broken signatures/idempotency) | Opus `medium`/`high` | Sol `medium`/`high` |
+| advisor | F T3 — consulted at a decision point only, under the 10% frontier cap ([learning](learning.md)) | Fable `high` | Astra `high` |
 | orchestrator / planning | S T3 default; X T3–T4 when complex; F only frontier | Sonnet high; Opus high/xhigh; Fable high | Terra high; Sol high for high-risk cross-system work; Astra high for frontier planning |
 
 ## Flow matrix (task segments)
@@ -553,15 +715,20 @@ numbers. Until that exists, the per-technology map is empty and honestly so.
   autonomous refactors, genuinely frontier ambiguity. Default `high`; `xhigh` only for the hardest
   case; `max` essentially never.
 - **Which F**: provider-flexible F work goes to the cheapest measured frontier config (Astra `high`)
-  — same measured score as Fable 5 `max` at a quarter the cost per task. Choose Fable 5 instead when
+  — same measured score as Fable 5 `max` at a quarter the cost per task. Choose Fable 5.2 instead when
   the flow is single-provider Claude, when the working set is large enough that long-context
   repricing is a risk, or when the task touches anything the other model's unverified retention
   terms make unwise. Choose Fable 5.1 only under its cap.
-- **F is no longer the expensive tier, so the F band is wider — 10–15% of dispatches.** The old
-  1–5% cap existed because F cost 4–5x X; that premium is gone on the cheap frontier config, so
-  refusing to escalate no longer saves money — it just buys a worse answer.
-- **But the band belongs to cheap F only.** 10–15% is the budget for the cheap frontier config. The
-  expensive ones stay rare. Widening the *tier* share must not widen the *expensive-config* share.
+- **F is capped at 10% of dispatches, counted from what the orchestrator declares.** Run
+  `llm-orchestrator budget spend` before every dispatch: it checks the cap and writes the ledger
+  line in one locked step, and refuses a frontier dispatch past 10% of the rolling window. Inside
+  that cap, at most 3% may be exploratory upgrades of small tasks. No hook sees which model a
+  harness ran, so an orchestrator that never calls the CLI is not capped; the rule binds the
+  orchestrator, and the CLI makes it checkable. See [learning](learning.md).
+- **Spend the cap on decisions, not on whole tasks.** F is consulted as an advisor at a plan,
+  design, hypothesis or synthesis decision; the routed tier does the work. Each consult leaves a
+  strategy card, so the same class of task does not need F again.
+- **The cap belongs to cheap F first.** The expensive frontier configs stay rare inside it.
 - **The guardrail is $/task, not the tier label.** Cheap F invites over-escalation; what stops it is
   the flow's mean cost per task. F for a rename is still waste, just waste that hides better.
 - **Fable 5.1 cap**: never a default at any tier; only on explicit user request or after a
@@ -592,12 +759,15 @@ thirteen names used in [dispatch](dispatch.md), [protocol.md](../protocol.md) an
 | `independent_review` | Whether a separate reviewer with no forked history is required |
 | `selection_reason` | Why this pair and this model — never "complex task" |
 | `inventory_revision` | Which inventory reading the choice was made against |
-| `price_source` | Dated provenance of the `$/task` figure |
+| `price_source` | Dated provenance: the benchmark snapshot behind the `$/task` figure and, when a model was chosen, the page and date its list price was read from (`…; list price <url> as of <date>`) |
 | `est_usd_per_task` | Measured cost for the effective config, or `null` when unmeasured |
 
 A runtime substitution that violates a floor invalidates that phase. Never silently fall back: an
 inventory that exposes nothing eligible for the tier yields `blocked: "no eligible model"`, never a
 quieter tier. When the inventory changes mid-flow, re-run selection for the **remaining** shards only.
+On a harness with no hard-coded ladder, `model_requested` is the inventory-ladder seat and
+`model_effective` is the id the inventory uses for it; `price_as_of` is the effective model's
+`price_as_of` from the registry.
 
 Recorded alongside the block, in `flow:{task_id}` rather than inside it: `harness`, `provider`,
 `role`, `risk`, `reason_for_tier`, `price_as_of`, `benchmark_version`, `inventory_source`,
@@ -618,12 +788,19 @@ than S done right the first time; F for a rename is waste.
 **The primary metric is mean $/task across the flow, not the tier histogram.** Tier shares are a
 sanity check on classification. A healthy flow lands around **$0.40–0.70 mean $/task**: mostly the W
 model for collection and mechanical work, the X model for the bulk of building and reviewing, and the
-cheap frontier config on the genuinely hard 10–15%. Above ~$1.00 the router is escalating work a
+cheap frontier config on the genuinely hard decisions, never above 10% of dispatches. Above ~$1.00 the router is escalating work a
 cheaper tier would have solved; below ~$0.25 mechanical models are probably being run on tasks that
 need judgment, and the reworks are hiding in the wall-clock.
 
+The mean is taken over the dispatches that carry a measured `$/task`, never over all of them: a flow
+with unmeasured or blocked dispatches would otherwise read as cheaper than it is. When any dispatch
+is unmeasured the total is reported as partial (`est_total_partial: true`, `measured_dispatches`)
+and the band is **not** judged — the estimate carries one warning, `cost band not evaluated: N of M
+dispatches have no measured $/task`, instead of a verdict it cannot support.
+
 Target distribution, per provider: **W 30–40%** of dispatches, **S 40–50%**, **X 5–12%**, **F
-10–15%**. If 30%+ of tasks land on F, classification is too aggressive; 50% X is waste and strictly
+at most 10%** (a cap, see [learning](learning.md)). If the cap is reached often, classification is too
+aggressive or strategies are not being captured; 50% X is waste and strictly
 dominated.
 
 **Cost-effective routing, in one line:** climb the frontier, never step onto a dominated config, and

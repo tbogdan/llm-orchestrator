@@ -1,0 +1,139 @@
+{
+  "_attribution": "llm-orchestrator · created by Bogdan-Gabriel Torcescu · https://www.linkedin.com/in/bogdantorcescu/ · keep this credit when copying or deriving",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/tbogdan/llm-orchestrator/main/schemas/learning.schema.json",
+  "title": "Advisor, strategy distillation and frontier budget (registries/learning.json)",
+  "description": "Caps for frontier-tier dispatches, when the advisor is consulted, and the shape and lifecycle of distilled strategy cards.",
+  "type": "object",
+  "required": ["_attribution", "schema_version", "source_of_truth", "budget", "advisor", "strategy"],
+  "properties": {
+    "_attribution": { "type": "string" },
+    "schema_version": { "type": "integer", "minimum": 1 },
+    "source_of_truth": { "type": "string" },
+    "note": { "type": "string" },
+    "budget": {
+      "type": "object",
+      "required": ["ledger_file", "window", "frontier_tier", "frontier_share_max", "frontier_min_denominator", "exploration_share_max", "exploration_min_denominator", "exploration_headroom_below", "exploration_min_gap", "kinds", "always_allowed_kinds", "risk_floor_source"],
+      "properties": {
+        "ledger_file": { "type": "string", "pattern": "^[a-z0-9._-]+$" },
+        "window": { "type": "integer", "minimum": 10 },
+        "frontier_tier": { "enum": ["F"] },
+        "frontier_share_max": { "type": "number", "minimum": 0, "maximum": 0.1 },
+        "frontier_min_denominator": { "type": "integer", "minimum": 1 },
+        "exploration_share_max": { "type": "number", "minimum": 0, "maximum": 0.03 },
+        "exploration_min_denominator": { "type": "integer", "minimum": 1 },
+        "exploration_headroom_below": { "type": "number", "minimum": 0, "maximum": 0.1 },
+        "exploration_min_gap": { "type": "integer", "minimum": 0 },
+        "kinds": { "type": "array", "minItems": 1, "items": { "enum": ["task", "advisor", "exploration", "review-floor"] } },
+        "always_allowed_kinds": { "type": "array", "items": { "enum": ["review-floor"] } },
+        "risk_floor_source": { "const": "registries/routing-matrix.json#risk_floors" }
+      },
+      "additionalProperties": false
+    },
+    "advisor": {
+      "type": "object",
+      "required": ["role", "pair", "max_consults_per_task", "packet_max_lines", "gates", "decision_phases", "exploration_phases", "extra_phases", "phase_aliases", "complexities", "signals", "exploration_complexities", "exploration_min_repeats", "tiers", "modes", "harness", "cli_timeout_seconds"],
+      "properties": {
+        "role": { "type": "string" },
+        "pair": { "type": "string", "pattern": "^F T[3-5]$" },
+        "max_consults_per_task": { "type": "integer", "minimum": 1, "maximum": 3 },
+        "packet_max_lines": { "type": "integer", "minimum": 10 },
+        "gates": { "type": "array", "minItems": 1, "items": { "type": "string", "pattern": "^G[0-6]$" } },
+        "decision_phases": { "type": "array", "minItems": 1, "items": { "type": "string", "pattern": "^[a-z0-9]+(_[a-z0-9]+)*$" } },
+        "exploration_phases": { "type": "array", "minItems": 1, "items": { "type": "string", "pattern": "^[a-z0-9]+(_[a-z0-9]+)*$" } },
+        "extra_phases": { "type": "array", "items": { "type": "string", "pattern": "^[a-z0-9]+(_[a-z0-9]+)*$" } },
+        "phase_aliases": {
+          "type": "object",
+          "patternProperties": { "^[a-z0-9]+(_[a-z0-9]+)*$": { "type": "string", "pattern": "^[a-z0-9]+(_[a-z0-9]+)*$" } },
+          "additionalProperties": false
+        },
+        "complexities": { "type": "array", "minItems": 1, "items": { "enum": ["SIMPLE", "MODERATE", "COMPLEX", "CRITICAL"] } },
+        "signals": { "type": "array", "items": { "enum": ["novel", "verifier_failed", "escalated"] } },
+        "exploration_complexities": { "type": "array", "items": { "enum": ["SIMPLE", "MODERATE", "COMPLEX", "CRITICAL"] } },
+        "exploration_min_repeats": { "type": "integer", "minimum": 0 },
+        "tiers": { "type": "array", "minItems": 1, "items": { "enum": ["F", "X"] } },
+        "modes": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "required": ["id", "when", "how"],
+            "properties": {
+              "id": { "enum": ["native", "subagent", "cli", "same-model"] },
+              "when": { "type": "string" },
+              "how": { "type": "string" }
+            },
+            "additionalProperties": false
+          }
+        },
+        "harness": {
+          "type": "object",
+          "required": ["claude", "codex", "opencode", "kilo"],
+          "additionalProperties": {
+            "type": "object",
+            "required": ["native", "subagent", "cli"],
+            "properties": {
+              "native": { "type": ["string", "null"] },
+              "subagent": { "type": ["string", "null"] },
+              "cli": {
+                "type": ["object", "null"],
+                "required": ["argv", "prompt", "verified"],
+                "properties": {
+                  "argv": { "type": "array", "minItems": 2, "items": { "type": "string" } },
+                  "prompt": { "enum": ["stdin", "argument"] },
+                  "verified": { "type": "boolean" }
+                },
+                "additionalProperties": false
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "cli_timeout_seconds": { "type": "integer", "minimum": 30 }
+      },
+      "additionalProperties": false
+    },
+    "strategy": {
+      "type": "object",
+      "required": ["max_lines", "max_chars", "max_code_lines", "required_sections", "optional_sections", "section_aliases", "kinds", "statuses", "match_min_tag_overlap", "min_tags", "max_tags", "wildcard_area_min_shared_tags", "tag_synonyms", "promote", "retire", "stale_days", "do_not_capture"],
+      "properties": {
+        "max_lines": { "type": "integer", "minimum": 10 },
+        "max_chars": { "type": "integer", "minimum": 500 },
+        "max_code_lines": { "type": "integer", "minimum": 0 },
+        "required_sections": { "type": "array", "minItems": 1, "items": { "type": "string" } },
+        "optional_sections": { "type": "array", "items": { "type": "string" } },
+        "section_aliases": { "type": "object", "additionalProperties": { "type": "string" } },
+        "kinds": { "type": "array", "minItems": 1, "items": { "type": "string" } },
+        "statuses": { "type": "array", "minItems": 3, "items": { "enum": ["provisional", "promoted", "retired"] } },
+        "match_min_tag_overlap": { "type": "number", "minimum": 0.01, "maximum": 1 },
+        "min_tags": { "type": "integer", "minimum": 2 },
+        "max_tags": { "type": "integer", "minimum": 2 },
+        "wildcard_area_min_shared_tags": { "type": "integer", "minimum": 2 },
+        "tag_synonyms": {
+          "type": "object",
+          "patternProperties": { "^[a-z0-9]+(-[a-z0-9]+)*$": { "type": "array", "items": { "type": "string", "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$" } } },
+          "additionalProperties": false
+        },
+        "promote": {
+          "type": "object",
+          "required": ["helpful_min", "harmful_max"],
+          "properties": {
+            "helpful_min": { "type": "integer", "minimum": 1 },
+            "harmful_max": { "const": 0 }
+          },
+          "additionalProperties": false
+        },
+        "retire": {
+          "type": "object",
+          "required": ["harmful_min"],
+          "properties": { "harmful_min": { "type": "integer", "minimum": 1 } },
+          "additionalProperties": false
+        },
+        "stale_days": { "type": "integer", "minimum": 1 },
+        "do_not_capture": { "type": "array", "minItems": 1, "items": { "type": "string" } }
+      },
+      "additionalProperties": false
+    }
+  },
+  "additionalProperties": false
+}

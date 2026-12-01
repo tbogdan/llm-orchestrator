@@ -206,7 +206,7 @@ test('coherence 5: agent role ids are identical across registries, routing prose
 
   const routingText = read('policies/routing.md');
   const agentSection = routingText.slice(routingText.indexOf('## Agent defaults'), routingText.indexOf('## Flow matrix'));
-  for (const role of ['explore', 'route-data-flow-tracer', 'production-telemetry-collector', 'test-engineer', 'code-simplifier', 'backend-fixer', 'frontend-fixer', 'code-reviewer', 'general', 'db-migration-author', 'adversarial-skeptic', 'frontend-specialist', 'db-concurrency-specialist', 'provider-webhook-specialist', 'orchestrator']) {
+  for (const role of ['explore', 'route-data-flow-tracer', 'production-telemetry-collector', 'test-engineer', 'code-simplifier', 'backend-fixer', 'frontend-fixer', 'code-reviewer', 'general', 'db-migration-author', 'adversarial-skeptic', 'frontend-specialist', 'db-concurrency-specialist', 'provider-webhook-specialist', 'orchestrator', 'advisor']) {
     assert.ok(ids.has(role), `policies/routing.md Agent defaults names unknown role ${role}`);
     assert.ok(agentSection.includes(role), `policies/routing.md Agent defaults is missing ${role}`);
   }
@@ -334,7 +334,8 @@ test('coherence 9: every CLI flag in README exists in a usage string, and vice v
   const runUsage = read('bin/run.mjs');
   const gateUsage = read('bin/gate.mjs');
   const doctorUsage = read('bin/doctor.mjs').match(/return 'Usage: doctor[^']*'/)[0];
-  const usageText = `${cliOptions}\n${routeUsage}\n${attribution}\n${unified}\n${modelsDiscover}\n${modelsReport}\n${runUsage}\n${gateUsage}\n${doctorUsage}`;
+  const learningUsage = `${read('bin/budget.mjs')}\n${read('bin/strategy.mjs')}`;
+  const usageText = `${learningUsage}\n${cliOptions}\n${routeUsage}\n${attribution}\n${unified}\n${modelsDiscover}\n${modelsReport}\n${runUsage}\n${gateUsage}\n${doctorUsage}`;
 
   const readmeFlags = new Set([...readme.matchAll(/(?<![\w-])--[a-z][a-z0-9-]+/g)].map((match) => match[0]));
   const ignored = new Set(['--test', '--pure', '--no-data']);
@@ -355,7 +356,7 @@ test('coherence 9: every CLI flag in README exists in a usage string, and vice v
   }
 
   const { stdout } = await execFileAsync(process.execPath, [root + 'bin/llm-orchestrator.mjs', '--help']);
-  for (const subcommand of ['install', 'uninstall', 'doctor', 'render', 'route', 'models', 'run', 'gate', 'check', 'init']) {
+  for (const subcommand of ['install', 'uninstall', 'doctor', 'render', 'route', 'models', 'run', 'budget', 'strategy', 'gate', 'check', 'init']) {
     assert.ok(stdout.includes(subcommand), `--help does not list ${subcommand}`);
   }
 });

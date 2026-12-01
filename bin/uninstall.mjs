@@ -5,7 +5,9 @@ import {planUninstall, uninstallInstallation} from '../lib/installation.mjs';
 import {parseOptions, usage} from './cli-options.mjs';
 
 try {
-  const options = parseOptions(process.argv.slice(2), 'node bin/uninstall.mjs');
+  const parsed = parseOptions(process.argv.slice(2), 'node bin/uninstall.mjs');
+  // A global uninstall without --harness is not narrowed to the parser's default harness.
+  const options = parsed.global && !parsed.harnessExplicit ? {...parsed, harnesses: null} : parsed;
   if (options.help) process.stdout.write(`${usage('node bin/uninstall.mjs')}\n`);
   else if (!options.apply) process.stdout.write(`${JSON.stringify({...await planUninstall(options), dry_run: true}, null, 2)}\n`);
   else process.stdout.write(`${JSON.stringify(await uninstallInstallation(options), null, 2)}\n`);

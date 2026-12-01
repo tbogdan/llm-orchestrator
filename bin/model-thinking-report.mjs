@@ -114,6 +114,7 @@ export function buildReport(data) {
     '',
     'This report compares measurements. It cannot automatically select a model, establish account availability, or replace security, payment, migration, concurrency, or compatibility review floors.',
     '',
+    ...(data.benchmark.staleness_note ? [`**Benchmark version.** ${data.benchmark.staleness_note}`, ''] : []),
     '## Indices',
     '',
     `Benchmark cost index: \`100 × observed benchmark cost / $${data.index_baselines.benchmark_cost_usd.toFixed(2)}\`; GPT-5.6 Sol medium is the fixed 100 baseline. Token basket index: \`100 × (input price + 0.25 × output price) / $${data.index_baselines.token_basket.baseline_usd}\`, using a synthetic 1M uncached input + 250K output basket and Sol’s $4/$20 price as 100. The token basket is not a measured task cost.`,

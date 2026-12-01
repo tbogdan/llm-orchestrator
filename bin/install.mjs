@@ -13,8 +13,8 @@ import {parseOptions, usage} from './cli-options.mjs';
  * shared multi-harness skills root was used instead of ~/.claude/skills.
  * Never overwrites a real (non-symlink) directory a human created.
  */
-async function linkClaudeSkillsRoot(skillsRoot) {
-  const defaultClaudeRoot = resolve(homedir(), '.claude', 'skills');
+async function linkClaudeSkillsRoot(skillsRoot, home = homedir()) {
+  const defaultClaudeRoot = resolve(home, '.claude', 'skills');
   if (resolve(skillsRoot) === defaultClaudeRoot) return {linked: false, reason: 'already the default Claude skills root'};
   const linkPath = join(defaultClaudeRoot, 'orchestrate-core');
   const target = join(resolve(skillsRoot), 'orchestrate-core');
@@ -36,24 +36,31 @@ try {
   else {
     const result = options.apply ? await applyInstallation(options) : await planInstallation(options);
     let claudeSymlink;
-    if (options.apply && options.linkClaude && (!result.conflicts || result.conflicts.length === 0) && options.harnesses.includes('claude')) {
-      claudeSymlink = await linkClaudeSkillsRoot(options.skillsRoot);
+    if (options.apply && options.linkClaude && result.applied_harnesses?.includes('claude')) {
+      // The root the plan really used: a global install may have kept the one it recorded.
+      claudeSymlink = await linkClaudeSkillsRoot(result.skillsRoot, options.home);
     }
     // `install` never writes the project bindings section — only `init --apply`
     // does — so say so here, or a user who only ever runs `install` never learns
     // the section exists and the core runs on its generic matrix forever.
     const {agentsMdHasBindings, cliInvocation, BINDINGS_HEADING} = await import('../lib/first-run.mjs');
-    const bindingsPresent = await agentsMdHasBindings(options.project);
-    const bindings = bindingsPresent
+    // Bindings are a project's own section; a global install has no project to bind.
+    const bindings = options.global ? undefined : await agentsMdHasBindings(options.project)
       ? {present: true}
       : {present: false, section: BINDINGS_HEADING, next: `${cliInvocation()} init --project ${options.project} --apply`};
+    const {OPT_OUT_FILE, OPT_OUT_ENV} = await import('../lib/flow-gate.mjs');
+    const engagement = options.global
+      ? {scope: 'global', applies_to: 'every project opened with these harnesses', opt_out: [`a ${OPT_OUT_FILE} file in the project root`, 'a line "orchestrate-core: off" in the project\'s AGENTS.md or CLAUDE.md', `${OPT_OUT_ENV}=1 in the environment`]}
+      : undefined;
     const flowHooksOn = result.manifest?.flow_hooks !== false;
     const flowHooks = {
       enabled: flowHooksOn,
       ...(flowHooksOn && options.harnesses.includes('codex') ? {note: 'Codex runs new hooks only after they are trusted once in /hooks'} : {}),
     };
-    process.stdout.write(`${JSON.stringify({...result, files: result.files?.map(({absolutePath, content, ...file}) => file), ...(claudeSymlink ? {claudeSymlink} : {}), bindings, flow_hooks: flowHooks}, null, 2)}\n`);
-    if (result.conflicts?.length) process.exitCode = 2;
+    process.stdout.write(`${JSON.stringify({...result, files: result.files?.map(({absolutePath, content, ...file}) => file), ...(claudeSymlink ? {claudeSymlink} : {}), ...(bindings ? {bindings} : {}), ...(engagement ? {engagement} : {}), flow_hooks: flowHooks}, null, 2)}\n`);
+    // A harness in conflict is skipped and listed under `skipped` with its reason;
+    // the exit status is non-zero only when nothing at all could be applied.
+    if (result.applicable === false) process.exitCode = 2;
   }
 } catch (error) {
   process.stderr.write(`${error.message}\n`);

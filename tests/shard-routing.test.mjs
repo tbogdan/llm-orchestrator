@@ -76,7 +76,11 @@ test('an inventory without Opus resolves an X-tier shard to the next eligible ex
   assert.equal(routed.blocked, null);
   assert.equal(routed.model_effective, 'gpt-5.6-sol', 'the next eligible exposed X model takes the seat');
   assert.equal(routed.inventory_revision, 11);
-  assert.match(routed.selection_reason, /not available in this inventory/);
+  // No harness and no provider: there is no hard-coded ladder, so the seat is read off the
+  // inventory ladder and the requested model is that seat — never a default to the Claude row.
+  assert.equal(routed.ladder, 'inventory');
+  assert.equal(routed.model_requested, 'gpt-5.6-sol');
+  assert.match(routed.selection_reason, /inventory ladder: the X T3 seat/);
 
   // Nothing eligible at all → blocked, never a quieter tier.
   const emptyInventory = { revision: 12, models: [{ id: 'claude-haiku-4-5', availability: 'exposed', efforts: ['disabled', 'enabled'] }] };
@@ -127,4 +131,182 @@ test('a dispatch contract can carry the shard routing block', () => {
   const first = contract.shards[0];
   assert.ok(first.contract, 'a capability plan produces a full child contract');
   assert.deepEqual(first.contract.routing, first.routing, 'the contract carries the same routing block as the shard');
+});
+
+// ---------------------------------------------------------------------------
+// Inventory ladder: harnesses and providers without a hard-coded ladder
+// ---------------------------------------------------------------------------
+const exposedModel = (id, extra = {}) => ({ id, provider: 'gateway', availability: 'exposed', source: 'test', ...extra });
+
+test('a harness with no hard-coded ladder takes its seats from the inventory, under the ids the inventory uses', () => {
+  const inventory = {
+    revision: 21,
+    models: [
+      exposedModel('openrouter/openai/gpt-6-luna'),
+      exposedModel('opencode/glm-5.3-flash-free'),
+      exposedModel('openrouter/anthropic/claude-opus-5-5', { efforts: ['medium', 'high', 'xhigh'] }),
+      exposedModel('kilo/kilo-auto/free'),
+    ],
+  };
+  const mechanical = buildShardRouting({ shard_id: 'm', task_type: 'FEATURE', phase: 'mechanical', agent: 'explore' }, { harness: 'opencode', inventory });
+  assert.equal(mechanical.ladder, 'inventory');
+  assert.equal(mechanical.blocked, null);
+  assert.equal(mechanical.model_effective, 'openrouter/openai/gpt-6-luna', 'model_effective is the string the harness can dispatch');
+  assert.equal(mechanical.model_requested, 'gpt-6-luna', 'the requested model is the derived seat, not a default to the Claude row');
+  assert.equal(mechanical.effort_requested, mechanical.effort_effective);
+  assert.match(mechanical.selection_reason, /efforts not listed by the inventory/);
+  assert.doesNotMatch(mechanical.selection_reason, /not available in this inventory/);
+
+  // An exposed candidate may take a noncritical seat; the critical review seat stays closed to it.
+  const build = buildShardRouting({ shard_id: 'b', task_type: 'FEATURE', phase: 'implementation', agent: 'backend-fixer' }, { harness: 'kilo', inventory });
+  assert.equal(build.pair, 'S T2');
+  assert.equal(build.model_effective, 'opencode/glm-5.3-flash-free');
+  assert.match(build.selection_reason, /free variant/);
+
+  const refund = buildShardRouting({ shard_id: 'r', task_type: 'BUG_FIX', phase: 'fix', area: 'refund', agent: 'backend-fixer' }, { harness: 'kilo', inventory });
+  assert.equal(refund.model_effective, 'openrouter/anthropic/claude-opus-5-5');
+  assert.equal(refund.review_model_effective, 'openrouter/anthropic/claude-opus-5-5');
+
+  const candidatesOnly = { revision: 22, models: [exposedModel('opencode/muse-spark-1.3-contributor-free'), exposedModel('mystery-9')] };
+  const blocked = buildShardRouting({ shard_id: 'r2', task_type: 'BUG_FIX', phase: 'fix', area: 'refund', agent: 'backend-fixer' }, { harness: 'kilo', inventory: candidatesOnly });
+  assert.equal(blocked.tier, 'X');
+  assert.equal(blocked.blocked, 'no eligible model', 'a candidate never takes the seat of a dispatch that needs an independent reviewer');
+  assert.equal(blocked.model_effective, null);
+  assert.equal(blocked.model_requested, null, 'nothing eligible means nothing requested — never the Claude row');
+  assert.match(blocked.selection_reason, /1 inventory model\(s\) are unrated/);
+});
+
+test('no hard-coded ladder and no inventory blocks the shard instead of defaulting to Claude', () => {
+  for (const options of [{ harness: 'opencode' }, { harness: 'kilo' }, { provider: 'google', includeCandidates: true }, {}]) {
+    const routed = buildShardRouting({ shard_id: 'x', task_type: 'FEATURE', phase: 'implementation', agent: 'backend-fixer' }, options);
+    assert.equal(routed.pair, 'S T2', 'the pair is still classified');
+    assert.equal(routed.blocked, 'no eligible model');
+    assert.equal(routed.model_requested, null);
+    assert.equal(routed.model_effective, null);
+    assert.match(routed.selection_reason, /no hard-coded ladder .* and no runtime inventory/);
+  }
+  // The two first-party harnesses keep their ladder without an inventory.
+  assert.equal(buildShardRouting({ task_type: 'FEATURE', phase: 'implementation' }, { harness: 'claude' }).blocked, null);
+  assert.equal(buildShardRouting({ task_type: 'FEATURE', phase: 'implementation' }, { provider: 'openai' }).blocked, null);
+});
+
+test('price_source carries the list-price provenance of the effective model, and the block stays thirteen fields', () => {
+  assert.equal(SHARD_ROUTING_FIELDS.length, 13);
+  const routed = buildShardRouting({ task_type: 'FEATURE', phase: 'implementation' }, { harness: 'codex' });
+  assert.match(routed.price_source, /Artificial Analysis Intelligence Index v4\.3\.2/);
+  assert.match(routed.price_source, /list price https:\/\/\S+ as of \d{4}-\d{2}-\d{2}/);
+  assert.match(routed.price_as_of, /^\d{4}-\d{2}-\d{2}$/);
+  const blocked = buildShardRouting({ task_type: 'FEATURE', phase: 'implementation' }, { harness: 'kilo' });
+  assert.equal(blocked.price_as_of, null);
+  assert.equal(typeof blocked.price_source, 'string');
+});
+
+test('a requested model that is exposed but outranked is not reported as unavailable', () => {
+  // Fable 5.2 is the F T3 resolution model; with the explicit flag, the measured Fable 5.1 ranks ahead of it.
+  const inventory = { revision: 3, models: [exposedModel('claude-fable-5-2'), exposedModel('claude-fable-5-1')] };
+  const routed = buildShardRouting({ kind: 'frontier' }, { harness: 'claude', inventory, explicitFable51: true });
+  assert.equal(routed.pair, 'F T3');
+  assert.equal(routed.model_requested, 'claude-fable-5-2');
+  assert.equal(routed.model_effective, 'claude-fable-5-1');
+  assert.doesNotMatch(routed.selection_reason, /not available in this inventory/);
+  assert.match(routed.selection_reason, /ranks ahead of it/);
+  const missing = buildShardRouting({ task_type: 'BUG_FIX', phase: 'fix', area: 'refund' }, { harness: 'codex', inventory: { revision: 4, models: [exposedModel('gpt-5.6-sol', { efforts: ['high'] })] } });
+  assert.match(missing.selection_reason, /is not available in this inventory/);
+  assert.equal(missing.model_effective, 'gpt-5.6-sol');
+});
+
+// ---------------------------------------------------------------------------
+// Audit fixes: review-seat trace, variants, measured means
+// ---------------------------------------------------------------------------
+test('the reason trace carries the review seat: what holds it, its notes, and what it refused', () => {
+  const critical = buildShardRouting({ shard_id: 'pay', task_type: 'FEATURE', phase: 'implementation', area: 'payments', risk: 'critical' }, { harness: 'codex' });
+  assert.equal(critical.review_floor, 'X T4');
+  assert.equal(critical.review_model_effective, 'gpt-6-sol', 'the critical review seat keeps the measured model');
+  assert.equal(critical.review_effort_effective, 'high');
+  assert.match(critical.selection_reason, /review seat X T4 → gpt-6-sol high/);
+  assert.match(critical.selection_reason, /review seat: T4 requires an independent second reviewer on this model/);
+  assert.match(critical.selection_reason, /review seat: gpt-6\.2-sol high — unmeasured: not seated for critical review/);
+  assert.deepEqual(Object.keys(critical).filter((key) => SHARD_ROUTING_FIELDS.includes(key)), SHARD_ROUTING_FIELDS, 'the routing block stays the thirteen fields, in order');
+
+  // A free id is the only X model the inventory exposes: it may build, it may not review.
+  const freeOnly = { revision: 31, models: [exposedModel('openrouter/openai/gpt-6-sol:free', { efforts: ['low', 'medium', 'high'] })] };
+  const routed = buildShardRouting({ shard_id: 'f', task_type: 'FEATURE', phase: 'implementation', risk: 'high' }, { harness: 'opencode', inventory: freeOnly });
+  assert.equal(routed.review_floor, 'X T3');
+  assert.equal(routed.review_model_effective, null);
+  assert.equal(routed.blocked, 'no eligible model', 'a dispatch that needs an independent reviewer is a critical seat too');
+  assert.match(routed.selection_reason, /review seat: openrouter\/openai\/gpt-6-sol:free high held — free variant: not admitted for critical review/);
+
+  const gateway = { revision: 32, models: [exposedModel('us.claude-opus-5-5', { efforts: ['medium', 'high', 'xhigh'] }), exposedModel('openai/gpt-6-sol', { efforts: ['low', 'medium', 'high'] })] };
+  const lane = buildShardRouting({ shard_id: 'g', kind: 'difficult_debug_review' }, { harness: 'kilo', inventory: gateway });
+  assert.equal(lane.pair, 'X T3');
+  assert.equal(lane.model_effective, 'openai/gpt-6-sol', 'the provider-named id outranks the gateway variant');
+  const review = buildShardRouting({ shard_id: 'h', task_type: 'BUG_FIX', phase: 'fix', area: 'refund' }, { harness: 'kilo', inventory: gateway });
+  assert.equal(review.review_model_effective, 'openai/gpt-6-sol');
+  assert.match(review.selection_reason, /review seat: us\.claude-opus-5-5 xhigh held — gateway variant: not admitted for critical review/);
+});
+
+test('the flow ledger divides by measured shards and does not judge a partial total against the band', () => {
+  const claude = buildShardContracts(featureFlow, { harness: 'claude' }).ledger;
+  assert.equal(claude.dispatches, 6);
+  assert.equal(claude.measured_dispatches, 1, 'only the review shard sits on a measured Claude config');
+  assert.equal(claude.est_total_usd, 1.79);
+  assert.equal(claude.est_total_partial, true);
+  assert.equal(claude.mean_usd_per_task, 1.79);
+  assert.deepEqual(claude.warnings.filter((warning) => /cost band|mean \$|partial/.test(warning)), ['cost band not evaluated: 5 of 6 dispatches have no measured $/task']);
+  assert.equal(claude.flow_estimate.est_total_partial, true);
+
+  const codex = buildShardContracts({ ...featureFlow, harness: 'codex' }, { harness: 'codex' }).ledger;
+  assert.equal(codex.est_total_partial, false);
+  assert.equal(codex.measured_dispatches, 6);
+  assert.equal(codex.mean_usd_per_task, Number((codex.est_total_usd / 6).toFixed(4)));
+  assert.ok(codex.warnings.some((warning) => /^mean \$/.test(warning)), 'a fully measured ledger is still compared against the band');
+
+  const empty = buildShardContracts({ ...featureFlow, plan_shards: [] }, { harness: 'codex' }).ledger;
+  assert.equal(empty.est_total_usd, null);
+  assert.equal(empty.est_total_partial, false);
+  assert.deepEqual(empty.warnings.filter((warning) => /cost band/.test(warning)), []);
+});
+
+test('the dispatch-contract helpers agree with the routing matrix', async () => {
+  const { fanOutMinimum, parallelGroupBounds, priceSource } = await import('../lib/dispatch-contract.mjs');
+  const { loadMatrix } = await import('../lib/router.mjs');
+  const matrix = loadMatrix();
+  for (const [complexity, minimum] of Object.entries(matrix.fan_out_minimum)) assert.equal(fanOutMinimum(complexity.toLowerCase()), minimum);
+  assert.throws(() => fanOutMinimum('HUGE'), /Unknown complexity/);
+  assert.deepEqual(parallelGroupBounds(), { min: matrix.parallel_bounds.min, max: matrix.parallel_bounds.max, maxActiveShards: matrix.parallel_bounds.max_active_shards });
+  assert.match(priceSource(), /^Artificial Analysis Intelligence Index v4\.3\.2 \(\d{4}-\d{2}-\d{2}\) via models\/model-thinking-data\.json$/);
+});
+
+test('on a critical seat the requested model is the measured seat-holder, not the unmeasured successor', () => {
+  const cases = [
+    [{ task_type: 'BUG_FIX', phase: 'fix', area: 'refund' }, 'codex', 'gpt-6-sol', 'high'],
+    [{ task_type: 'FEATURE', phase: 'review' }, 'claude', 'claude-sonnet-5', 'high'],
+    [{ task_type: 'FEATURE', phase: 'implementation', risk: 'critical' }, 'claude', 'claude-sonnet-5', 'medium'],
+    [{ kind: 'frontier', risk: 'critical' }, 'claude', 'claude-fable-5', 'high'],
+    [{ kind: 'frontier', risk: 'critical' }, 'codex', 'gpt-6-astra', 'high'],
+    [{ kind: 'critical_risk' }, 'codex', 'gpt-6-sol', 'high'],
+  ];
+  for (const [shard, harness, model, effort] of cases) {
+    const routed = buildShardRouting(shard, { harness });
+    assert.equal(routed.model_requested, model, `${harness} ${JSON.stringify(shard)}`);
+    assert.equal(routed.model_effective, model, `${harness} ${JSON.stringify(shard)}`);
+    assert.equal(routed.effort_requested, effort);
+    assert.equal(routed.effort_effective, effort);
+    assert.doesNotMatch(routed.selection_reason, /is the resolution row's model, but/);
+  }
+  // Off a critical seat the successor is requested and seated.
+  const plain = buildShardRouting({ kind: 'frontier' }, { harness: 'claude' });
+  assert.equal(plain.model_requested, 'claude-fable-5-2');
+  assert.equal(plain.model_effective, 'claude-fable-5-2');
+});
+
+test('a harness namespace that names no provider is a gateway variant: noncritical lanes only', () => {
+  // `opencode/claude-opus-5-5` carries a vendor segment and none names Anthropic. It builds; it does not review.
+  const inventory = { revision: 41, models: [exposedModel('opencode/claude-opus-5-5', { efforts: ['medium', 'high', 'xhigh'] })] };
+  const lane = buildShardRouting({ shard_id: 'd', kind: 'difficult_debug_review' }, { harness: 'opencode', inventory });
+  assert.equal(lane.model_effective, 'opencode/claude-opus-5-5');
+  assert.match(lane.selection_reason, /gateway variant/);
+  const review = buildShardRouting({ shard_id: 'r', task_type: 'INCIDENT', phase: 'review' }, { harness: 'opencode', inventory });
+  assert.equal(review.model_effective, null);
+  assert.equal(review.blocked, 'no eligible model');
 });

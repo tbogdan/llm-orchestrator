@@ -10,7 +10,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdtemp, readFile, cp, writeFile } from 'node:fs/promises';
+import { mkdtemp, mkdir, readFile, cp, writeFile } from 'node:fs/promises';
 import { readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -28,7 +28,7 @@ const schema = (name) => readJson(`schemas/${name}.schema.json`);
 test('every schema declares an $id that names this package', () => {
   const names = [
     'agent-roles', 'capability-contract', 'installation-manifest',
-    'project-profile', 'routing-matrix', 'tool-inventory', 'top-models', 'flow-ledger',
+    'project-profile', 'routing-matrix', 'tool-inventory', 'top-models', 'flow-ledger', 'learning',
   ];
   for (const name of names) {
     const id = schema(name).$id;
@@ -118,6 +118,22 @@ test('a real installation manifest validates against the installation-manifest s
     const manifest = JSON.parse(await readFile(path, 'utf8'));
     assert.deepEqual(validate(schema('installation-manifest'), manifest), [], `${path} does not match its schema`);
   }
+});
+
+test('a real global installation manifest validates against the installation-manifest schema', async () => {
+  const { applyInstallation } = await import('../lib/installation.mjs');
+  const base = await mkdtemp(join(tmpdir(), 'llm-orchestrator-global-schema-'));
+  const home = join(base, 'home');
+  await mkdir(home, { recursive: true });
+  const applied = await applyInstallation({ global: true, home, harnesses: ['codex', 'claude', 'opencode', 'kilo'], packageRoot: fileURLToPath(new URL('../', import.meta.url)), stateRoot: join(base, 'state'), skillsRoot: join(home, '.agents', 'skills') });
+  assert.deepEqual(applied.conflicts, []);
+  const manifest = JSON.parse(await readFile(applied.manifestPath, 'utf8'));
+  assert.equal(manifest.install_scope, 'global');
+  assert.equal(typeof manifest.skills_root, 'string', 'the skills root is recorded in the manifest, not in its path');
+  assert.ok([...manifest.spans, ...manifest.json_entries, ...manifest.files].every(({ harness }) => typeof harness === 'string'), 'every global entry names its harness');
+  assert.equal(manifest.spans.length, 4, 'one instruction span per harness');
+  assert.deepEqual(validate(schema('installation-manifest'), manifest), []);
+  assert.notDeepEqual(validate(schema('installation-manifest'), { ...manifest, install_scope: 'project' }), [], 'the field marks global installs only');
 });
 
 test('a real flow ledger — session file and history lines — validates against flow-ledger', async () => {

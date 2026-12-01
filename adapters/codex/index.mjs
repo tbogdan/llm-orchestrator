@@ -7,8 +7,6 @@ import {nativeCommands} from '../commands.mjs';
 // user-scope prompts (~/.codex/prompts/<name>.md). The paths returned here
 // are bare filenames — installation.mjs resolves them against the operator's
 // chosen codexPromptsRoot, never against the project root.
-export const nativeCommand = null;
-
 export const prompts = nativeCommands('.').map(({path, content}) => ({
   path: path.replace('./', ''),
   content,

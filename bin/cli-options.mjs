@@ -8,17 +8,22 @@ import {defaultSkillsRoot} from '../lib/first-run.mjs';
 
 const packageRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 
-export function defaultStateRoot() {
+/** `home` (from `--home DIR`) rebases the default and ignores XDG_STATE_HOME: an overridden home is self-contained. */
+export function defaultStateRoot(home = null) {
+  if (home) return resolve(home, '.local', 'state', 'portable-orchestrator');
   return process.env.XDG_STATE_HOME
     ? resolve(process.env.XDG_STATE_HOME, 'portable-orchestrator')
     : resolve(homedir(), '.local', 'state', 'portable-orchestrator');
 }
 
 export function usage(command) {
-  return `Usage: ${command} --project ROOT --harness codex[,claude,opencode,kilo] [--package-root SOURCE] [--state-root DIR] [--skills-root DIR] [--with-agents] [--codex-prompts-root DIR] [--link-claude] [--no-flow-hooks | --flow-hooks] [--apply]`;
+  return `Usage: ${command} (--project ROOT | --global) --harness codex[,claude,opencode,kilo] [--home DIR] [--package-root SOURCE] [--state-root DIR] [--skills-root DIR] [--with-agents] [--advisor-model PROVIDER/MODEL] [--codex-prompts-root DIR] [--link-claude] [--no-flow-hooks | --flow-hooks] [--apply]`;
 }
 
-const VALUED_OPTIONS = ['--project', '--harness', '--package-root', '--state-root', '--skills-root', '--codex-prompts-root'];
+const VALUED_OPTIONS = ['--project', '--harness', '--package-root', '--state-root', '--skills-root', '--codex-prompts-root', '--advisor-model'];
+// install / uninstall only: `--global` targets the user's own harness configuration
+// instead of a project, and `--home DIR` says where that user scope is.
+const INSTALL_VALUED_OPTIONS = [...VALUED_OPTIONS, '--home'];
 
 export function parseOptions(argv, command) {
   const values = {};
@@ -29,8 +34,9 @@ export function parseOptions(argv, command) {
     else if (argument === '--link-claude') values.link_claude = true;
     else if (argument === '--no-flow-hooks') values.flow_hooks = false;
     else if (argument === '--flow-hooks') values.flow_hooks = true;
+    else if (argument === '--global') values.global = true;
     else if (argument === '--help' || argument === '-h') values.help = true;
-    else if (VALUED_OPTIONS.includes(argument)) {
+    else if (INSTALL_VALUED_OPTIONS.includes(argument)) {
       const value = argv[index + 1];
       if (!value || value.startsWith('--')) throw new Error(`Missing value for ${argument}`);
       values[argument.slice(2).replaceAll('-', '_')] = value;
@@ -38,31 +44,45 @@ export function parseOptions(argv, command) {
     } else throw new Error('Unknown option');
   }
   if (values.help) return {help: true};
-  if (!values.project) throw new Error(usage(command));
-  const stateRoot = values.state_root ?? defaultStateRoot();
+  if (Boolean(values.project) === Boolean(values.global)) throw new Error(usage(command));
+  // Every user-scope default hangs off this one directory, so `--home DIR` moves all
+  // of them at once and a test never reaches the real home.
+  const home = values.home ? resolve(values.home) : homedir();
+  const stateRoot = values.state_root ?? defaultStateRoot(values.home ? home : null);
   const harnesses = (values.harness ?? 'codex').split(',');
   // Per-harness skill-root defaults (codex/claude/opencode/kilo); a multi-harness
   // request without an explicit root falls back to the shared ~/.agents/skills,
   // and every selected IDE must be pointed at it (see README).
-  const skillsRoot = values.skills_root ?? defaultSkillsRoot(harnesses);
+  const skillsRoot = values.skills_root ?? defaultSkillsRoot(harnesses, home);
   return {
-    project: values.project,
+    // A global install is rooted at the home directory; `project` stays the root
+    // the rest of the CLI reports against.
+    project: values.global ? home : values.project,
+    global: values.global === true,
+    home,
     harnesses,
+    // `uninstall --global` without --harness removes every harness the manifest records.
+    harnessExplicit: Boolean(values.harness),
+    // User-scope locations follow CODEX_HOME / XDG_CONFIG_HOME; an overridden home is
+    // self-contained and ignores them, like the state root above.
+    env: values.home ? {} : {CODEX_HOME: process.env.CODEX_HOME, XDG_CONFIG_HOME: process.env.XDG_CONFIG_HOME},
     packageRoot: values.package_root ?? packageRoot,
     stateRoot,
     skillsRoot,
+    // A defaulted root depends on the harness list; a global install then keeps the one it recorded.
     skillsRootDefaulted: !values.skills_root,
     withAgents: values.with_agents === true,
+    advisorModel: values.advisor_model ?? null,
     linkClaude: values.link_claude === true,
     // undefined keeps whatever the project's last install chose (default: on).
     flowHooks: values.flow_hooks,
-    codexPromptsRoot: values.codex_prompts_root ?? (harnesses.includes('codex') ? resolve(homedir(), '.codex', 'prompts') : undefined),
+    codexPromptsRoot: values.codex_prompts_root ?? (harnesses.includes('codex') ? resolve(home, '.codex', 'prompts') : undefined),
     apply: values.apply === true,
   };
 }
 
 export function initUsage() {
-  return 'Usage: llm-orchestrator init --project ROOT [--harness codex[,claude,opencode,kilo]] [--skills-root DIR] [--package-root SOURCE] [--state-root DIR] [--codex-prompts-root DIR] [--with-agents] [--apply]';
+  return 'Usage: llm-orchestrator init --project ROOT [--harness codex[,claude,opencode,kilo]] [--skills-root DIR] [--package-root SOURCE] [--state-root DIR] [--codex-prompts-root DIR] [--with-agents] [--advisor-model PROVIDER/MODEL] [--apply]';
 }
 
 export function parseInitOptions(argv) {
@@ -88,6 +108,7 @@ export function parseInitOptions(argv) {
     stateRoot: values.state_root ?? defaultStateRoot(),
     skillsRoot: values.skills_root ?? null,
     withAgents: values.with_agents === true,
+    advisorModel: values.advisor_model ?? null,
     codexPromptsRoot: values.codex_prompts_root,
     apply: values.apply === true,
   };

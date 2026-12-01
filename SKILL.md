@@ -40,10 +40,22 @@ merely worse — it makes it invalid.
    `model_effective`, `effort_effective`, `review_floor`, `independent_review`, `selection_reason`,
    `inventory_revision`, `price_source`, `est_usd_per_task`) before it may be dispatched. Then
    dispatch: clean-session, disjoint ownership, fan-out minimums, permission profiles. See
-   [dispatch](policies/dispatch.md) and [routing](policies/routing.md).
+   [dispatch](policies/dispatch.md) and [routing](policies/routing.md). For every shard whose phase
+   is a decision phase (plan, design, hypothesis, synthesis, analysis), and for any shard about to
+   use tier F, run `... strategy decide` and follow its action: inject the stored strategy card,
+   consult the `advisor` once, spend an exploratory upgrade, or dispatch as routed. It may be run
+   for any other shard as well; that is how a card stored for an implementation phase is found and
+   how an exploratory upgrade is offered. Before every
+   dispatch run `... budget spend` with the signature `strategy decide` printed and the task id: it
+   checks the cap and writes the ledger line in one step, and exit 2 means the dispatch must not
+   run on tier F. The frontier tier is capped at 10% of the dispatches the orchestrator declares
+   this way. See [learning](policies/learning.md).
 7. **Enforce the gates** — G0…G6. A gate is passed, failed, unverified or `not_applicable` with a
    recorded reason. No phase starts before its predecessor gate resolves.
-8. **Verify** — [verification](policies/verification.md). Evidence before assertions, always.
+8. **Verify** — [verification](policies/verification.md). Evidence before assertions, always. Once
+   G4 and G5 resolve, record `... strategy outcome` for a card that was used, store the advisor's
+   card with `... strategy add` when a frontier model was consulted and the task passed, and record
+   `... strategy explored` for an exploratory upgrade.
 9. **Persist state** — [state](policies/state.md). Drawers, not transcripts.
 10. **Clean up** — [cleanup](policies/cleanup.md). A flow is not complete while cleanup is pending
     or blocked. Close the run last: `... run close` (same CLI as step 4).
@@ -85,6 +97,13 @@ changes, reviews or audits UI or visual design (`registries/core-profile.json` o
 |---|---|---|---|---|
 | D1 | `ui.design_system` | `impeccable` (`/impeccable <command> <target>`) | Any `FRONTEND`-domain task, or any task that creates, changes, reviews or audits UI or visual design | `/impeccable shape` (or `critique`) before building — `init` first when `PRODUCT.md` is missing; `audit` + `polish` before G5; per-phase commands in `workflows/<type>.md`. `ui-ux-pro-max`, `frontend-design`, `design-system`, `ui-styling` and `web-design-guidelines` are complements — they never substitute for it silently |
 
+One capability is recommended by design rather than mandatory — its trigger is not a judgment call,
+and its absence never blocks a task:
+
+| Capability | Item | When | Contract |
+|---|---|---|---|
+| `content.copywriting` | `copywriting` (new or rewritten text), `copy-editing` (existing text) | Any task that writes, rewrites, edits, reviews or localises text people will read outside a UI surface: marketing and product copy, emails, store listings, social posts, release notes, docs prose | [capabilities](policies/capabilities.md): diagnose before writing, no invented proof, keep the language and voice of the text, a point edit stays a point edit. UI strings stay with `D1` |
+
 Plus every row of the project's `## Orchestration bindings (project)` section marked mandatory.
 
 ### When a mandatory item is not installed (portability rule)
@@ -108,6 +127,7 @@ is pending, and do not start the phase the missing item gates.
 | [policies/capabilities.md](policies/capabilities.md) | every task, without exception |
 | [policies/routing.md](policies/routing.md) | any model choice, tier decision or delegation |
 | [policies/dispatch.md](policies/dispatch.md) | any child dispatch, worktree or parallel group |
+| [policies/learning.md](policies/learning.md) | any plan, design, hypothesis, synthesis or analysis decision; any frontier-tier dispatch; closing a task that used a frontier model or a strategy card |
 | [policies/execution.md](policies/execution.md) | producing the response that carries out the work |
 | [policies/questions.md](policies/questions.md) | asking the user anything at all |
 | [policies/state.md](policies/state.md) | writing any task state or handoff |

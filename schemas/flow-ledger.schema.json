@@ -29,7 +29,9 @@
         "generic_dispatches": { "type": "integer", "minimum": 0, "description": "Subagents started as a generic agent type (general-purpose, Explore, …)." },
         "dispatch_nudges": { "type": "integer", "minimum": 0, "maximum": 2, "description": "Dispatch reminders sent: one, or two for evidence flows whose first was ignored." },
         "inline_after_nudge": { "type": "boolean", "description": "This run replaced one that had already received a dispatch reminder, and declared --inline: a retroactive justification." },
-        "live_calls": { "type": "integer", "minimum": 0, "description": "Main-thread calls that read a live source (ssh, remote databases, cluster/cloud CLIs, HTTP clients)." }
+        "live_calls": { "type": "integer", "minimum": 0, "description": "Main-thread calls that read a live source (ssh, remote databases, cluster/cloud CLIs, HTTP clients)." },
+        "stop_continues": { "type": "integer", "minimum": 0, "description": "Turn ends this run answered with a forced continuation: the last message announced more work while the run was open." },
+        "stop_continues_prompt": { "type": "integer", "minimum": 0, "maximum": 2, "description": "The same count for the current prompt; it bounds forced continuations and resets on the next prompt." }
       }
     },
     "session": {
@@ -41,10 +43,13 @@
         "session": { "type": "string", "minLength": 1 },
         "run": { "anyOf": [{ "type": "null" }, { "$ref": "#/$defs/run" }] },
         "prompt_started_at": { "type": ["number", "null"] },
+        "last_stop_at": { "type": "number", "description": "When the last main-thread turn end was handled; a second handler for the same Stop inside a short window is a duplicate." },
         "nudged": { "type": "boolean" },
         "worked_without_run": { "type": "boolean" },
         "subagents_without_run": { "type": "integer", "minimum": 0 },
-        "entrypoint_loaded": { "type": "boolean" },
+        "entrypoint_loaded": { "type": "boolean", "description": "Per prompt: the entrypoint was loaded since the last prompt, so discovery reads before run start are not a deviation." },
+        "entrypoint_announced": { "type": "boolean", "description": "Per session: the load-the-skill notice was sent. Absent in session files written before the notice existed." },
+        "entrypoint_seen": { "type": "boolean", "description": "Per session: the entrypoint was loaded at least once, so the notice is never sent and the work nudge stops asking for the skill." },
         "seen": { "type": "array", "items": { "type": "string" } }
       }
     },
@@ -72,6 +77,7 @@
         "live_calls": { "type": "integer", "minimum": 0 },
         "role_dispatches": { "type": "integer", "minimum": 0 },
         "generic_dispatches": { "type": "integer", "minimum": 0 },
+        "stop_continues": { "type": "integer", "minimum": 0 },
         "closed_by": { "enum": ["run_close", "next_prompt", "succession", "turn_end", "session_end"] }
       }
     }

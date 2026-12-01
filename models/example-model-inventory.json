@@ -2,12 +2,26 @@
   "_attribution": "llm-orchestrator · created by Bogdan-Gabriel Torcescu · https://www.linkedin.com/in/bogdantorcescu/ · keep this credit when copying or deriving",
   "schema_version": 1,
   "harness": "codex",
-  "observed_at": "2026-09-22T06:12:59.000Z",
+  "observed_at": "2026-12-01T06:12:59.000Z",
   "source": "active collaboration.spawn_agent schema",
   "status": "available",
   "models": [
     {
-      "id": "gpt-5.6-luna",
+      "id": "gpt-6-luna",
+      "provider": "openai",
+      "efforts": [
+        "none",
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max"
+      ],
+      "availability": "exposed",
+      "source": "active collaboration.spawn_agent schema"
+    },
+    {
+      "id": "gpt-6-sol",
       "provider": "openai",
       "efforts": [
         "low",
@@ -20,29 +34,14 @@
       "source": "active collaboration.spawn_agent schema"
     },
     {
-      "id": "gpt-5.6-terra",
+      "id": "gpt-6.2-sol",
       "provider": "openai",
       "efforts": [
         "low",
         "medium",
         "high",
         "xhigh",
-        "max",
-        "ultra"
-      ],
-      "availability": "exposed",
-      "source": "active collaboration.spawn_agent schema"
-    },
-    {
-      "id": "gpt-5.6-sol",
-      "provider": "openai",
-      "efforts": [
-        "low",
-        "medium",
-        "high",
-        "xhigh",
-        "max",
-        "ultra"
+        "max"
       ],
       "availability": "exposed",
       "source": "active collaboration.spawn_agent schema"
@@ -55,8 +54,20 @@
         "medium",
         "high",
         "xhigh",
-        "max",
-        "ultra"
+        "max"
+      ],
+      "availability": "exposed",
+      "source": "active collaboration.spawn_agent schema"
+    },
+    {
+      "id": "gpt-6.2-astra",
+      "provider": "openai",
+      "efforts": [
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max"
       ],
       "availability": "exposed",
       "source": "active collaboration.spawn_agent schema"

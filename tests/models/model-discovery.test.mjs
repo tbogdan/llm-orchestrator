@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
-import { chmod, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { chmod, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
+import { readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
@@ -7,17 +8,24 @@ import { spawn, spawnSync } from 'node:child_process';
 
 const script = new URL('../../bin/discover-models.mjs', import.meta.url);
 
+// The config-directory overrides of the developer's own shell must not steer a test.
+function cleanEnvironment(environment = {}) {
+  const env = { ...process.env };
+  for (const key of ['CLAUDE_CONFIG_DIR', 'CODEX_HOME', 'XDG_CONFIG_HOME']) delete env[key];
+  return { ...env, ...environment };
+}
+
 function run(args, environment = {}) {
   return spawnSync(process.execPath, [script.pathname, ...args], {
     encoding: 'utf8',
-    env: { ...process.env, ...environment },
+    env: cleanEnvironment(environment),
   });
 }
 
 function runAsync(args, environment = {}) {
   return new Promise((resolve, reject) => {
     const child = spawn(process.execPath, [script.pathname, ...args], {
-      env: { ...process.env, ...environment },
+      env: cleanEnvironment(environment),
       stdio: 'ignore',
     });
     child.once('error', reject);
@@ -284,4 +292,291 @@ test('fails closed when native discovery is requested for a harness without a su
   assert.equal(inventory.status, 'unknown');
   assert.deepEqual(inventory.models, []);
   assert.match(inventory.limitations.join(' '), /snapshot/i);
+});
+
+// ---------------------------------------------------------------------------
+// Read-only config discovery (--config), always against a temp --home
+// ---------------------------------------------------------------------------
+const PLANTED = ['sk-ant-PLANTED0001secret', 'PLANTED-bearer-0002', 'PLANTED-apikey-0003', 'PLANTED-header-0004', 'PLANTED-helper-0005'];
+
+async function withHome(files, callback) {
+  const { mkdir } = await import('node:fs/promises');
+  const { dirname } = await import('node:path');
+  return withTempDirectory(async (home) => {
+    for (const [relative, contents] of Object.entries(files)) {
+      await mkdir(dirname(join(home, relative)), { recursive: true });
+      await writeFile(join(home, relative), typeof contents === 'string' ? contents : JSON.stringify(contents));
+    }
+    return callback(home);
+  });
+}
+
+function assertConfigured(result, harness) {
+  assert.equal(result.status, 0, result.stderr);
+  for (const secret of PLANTED) assert.ok(!(result.stdout + result.stderr).includes(secret), `leaked ${secret}`);
+  const inventory = JSON.parse(result.stdout);
+  assert.equal(inventory.harness, harness);
+  assert.equal(inventory.status, 'unknown', 'configuration alone never proves availability');
+  assert.match(inventory.limitations.join(' '), /does not prove/i);
+  for (const model of inventory.models) {
+    assert.equal(model.availability, 'configured', `${model.id} must be configured, not exposed or verified`);
+    assert.match(model.source, /^~\//, `${model.id} records the file it came from, home-relative`);
+  }
+  return inventory;
+}
+
+test('config discovery reads Claude Code model fields only', async () => {
+  await withHome({
+    '.claude/settings.json': {
+      model: 'claude-opus-5-5[1m]',
+      availableModels: ['claude-sonnet-5', 'opus'],
+      apiKeyHelper: PLANTED[4],
+      env: { ANTHROPIC_DEFAULT_SONNET_MODEL: 'us.anthropic.claude-sonnet-5-v1:0', ANTHROPIC_AUTH_TOKEN: PLANTED[0], ANTHROPIC_CUSTOM_HEADERS: PLANTED[3] },
+    },
+  }, async (home) => {
+    const inventory = assertConfigured(run(['--harness', 'claude', '--config', '--home', home]), 'claude');
+    assert.deepEqual(inventory.models.map((model) => model.id), ['claude-opus-5-5[1m]', 'claude-sonnet-5', 'opus', 'us.anthropic.claude-sonnet-5-v1:0']);
+    assert.ok(inventory.models.every((model) => model.source === '~/.claude/settings.json' && model.efforts.length === 0));
+  });
+});
+
+test('config discovery reads the Codex config model and the models cache with its efforts', async () => {
+  await withHome({
+    '.codex/config.toml': [
+      '# comment', 'model = "gpt-6-sol"  # trailing', 'model_reasoning_effort = "high"', `experimental_bearer_token = "${PLANTED[1]}"`,
+      '[profiles.fast]', "model = 'gpt-6-luna'", '[model_providers.custom]', `env_key = "${PLANTED[2]}"`, 'name = "model = \\"not-a-model\\""',
+      '[mcp_servers.x]', 'model = "not-a-codex-model"',
+    ].join('\n'),
+    '.codex/models_cache.json': {
+      etag: PLANTED[3],
+      models: [
+        { slug: 'gpt-6-sol', visibility: 'list', supported_reasoning_levels: [{ effort: 'low' }, { effort: 'high' }, { effort: 'ultra' }], description: PLANTED[0] },
+        { slug: 'gpt-6-astra', supported_reasoning_levels: [] },
+        { slug: 42 },
+      ],
+    },
+    '.codex/auth.json': { tokens: { access_token: PLANTED[1] } },
+  }, async (home) => {
+    const inventory = assertConfigured(run(['--harness', 'codex', '--config', '--home', home]), 'codex');
+    assert.deepEqual(inventory.models, [
+      { id: 'gpt-6-astra', provider: 'openai', efforts: [], availability: 'configured', source: '~/.codex/models_cache.json' },
+      { id: 'gpt-6-luna', provider: 'openai', efforts: [], availability: 'configured', source: '~/.codex/config.toml' },
+      { id: 'gpt-6-sol', provider: 'openai', efforts: ['high', 'low', 'ultra'], availability: 'configured', source: '~/.codex/models_cache.json' },
+    ], 'a configured default effort is not a supported-effort list; only the cache lists efforts');
+  });
+});
+
+test('config discovery reads OpenCode and Kilo provider/model lists and agent pins from JSONC', async () => {
+  const config = `{
+    // a comment with "quotes" and a trailing comma below
+    "model": "anthropic/claude-sonnet-5", /* block */
+    "small_model": "opencode/glm-5.3-flash-free",
+    "agent": { "plan": { "model": "opencode/muse-spark-1.3-contributor-free", "prompt": "${PLANTED[4]}" }, "build": { "description": "no model" } },
+    "provider": {
+      "openrouter": { "options": { "apiKey": "${PLANTED[2]}", "headers": { "Authorization": "Bearer ${PLANTED[1]}" } }, "models": { "openai/gpt-6-sol": { "name": "x" }, "anthropic/claude-opus-5-5": {} } },
+      "local": { "models": { "url-with-//-slashes": {} } },
+    },
+    "mcp": { "x": { "environment": { "API_KEY": "${PLANTED[0]}" } } },
+  }`;
+  await withHome({ '.config/opencode/opencode.jsonc': config, '.config/kilo/kilo.json': JSON.parse(config.replace(/\/\/ a comment.*\n/, '').replace('/* block */', '').replace(/,(\s*[}\]])/g, '$1')), '.kilo/kilo.jsonc': '{ "model": "kilo/kilo-auto/free" }' }, async (home) => {
+    const ids = ['anthropic/claude-sonnet-5', 'local/url-with-//-slashes', 'opencode/glm-5.3-flash-free', 'opencode/muse-spark-1.3-contributor-free', 'openrouter/anthropic/claude-opus-5-5', 'openrouter/openai/gpt-6-sol'];
+    const opencode = assertConfigured(run(['--harness', 'opencode', '--config', '--home', home]), 'opencode');
+    assert.deepEqual(opencode.models.map((model) => model.id), ids);
+    assert.equal(opencode.models.find((model) => model.id === 'openrouter/openai/gpt-6-sol').provider, 'openrouter');
+    assert.ok(opencode.models.every((model) => model.source === '~/.config/opencode/opencode.jsonc'));
+
+    const kilo = assertConfigured(run(['--harness', 'kilo', '--config', '--home', home]), 'kilo');
+    assert.deepEqual(kilo.models.map((model) => model.id), [...ids, 'kilo/kilo-auto/free'].sort());
+    assert.equal(kilo.models.find((model) => model.id === 'kilo/kilo-auto/free').source, '~/.kilo/kilo.jsonc');
+  });
+});
+
+test('config discovery fails closed: missing or unreadable configuration yields an unknown, empty inventory', async () => {
+  await withHome({ '.claude/settings.json': `{ "model": "${PLANTED[0]}` , '.codex/config.toml': 'model = 42' }, async (home) => {
+    for (const harness of ['claude', 'codex', 'opencode', 'kilo']) {
+      const result = run(['--harness', harness, '--config', '--home', home]);
+      assert.equal(result.status, 0, result.stderr);
+      const inventory = JSON.parse(result.stdout);
+      assert.equal(inventory.status, 'unknown');
+      assert.deepEqual(inventory.models, []);
+      assert.ok(inventory.limitations.length > 0);
+      for (const secret of PLANTED) assert.ok(!(result.stdout + result.stderr).includes(secret));
+    }
+  });
+});
+
+test('config discovery flags are exclusive with the snapshot and native modes', async () => {
+  await withTempDirectory(async (home) => {
+    assert.match(run(['--harness', 'codex', '--home', home]).stderr, /--home requires --config/);
+    assert.match(run(['--harness', 'codex', '--config', '--native', '--home', home]).stderr, /only one of --input, --native or --config/i);
+    assert.match(run(['--harness', 'codex', '--config', '--input', join(home, 'x.json'), '--home', home]).stderr, /only one of --input, --native or --config/i);
+    assert.match(run(['--harness', 'codex', '--help']).stdout, /--config.*--home/s);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Audit fixes: id grammar, TOML shapes, symlinks, config-directory environment
+// ---------------------------------------------------------------------------
+const CREDENTIAL_SHAPED = [
+  'https://user:hunter2pass@gateway.example/v1/model',
+  'user:hunter2pass@gateway.example/v1/model',
+  'xai-9fK2mQ7xLp4Zt8Rb',
+  'eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0In0.c2lnbmF0dXJl',
+  'AKIAIOSFODNN7EXAMPLE',
+  'ghp_16C7e42F292c6912E7710c838347Ae178B4a',
+  'AIzaSyD-9tSrke72PouQMnMX-a7eZSW0jkFMBWY',
+  'gateway/9f86d081884c7d659a2feaa0c55ad015a3bf4f1b',
+  'sk-proj-abc123',
+  `gateway/${'model-'.repeat(25)}x`,
+];
+
+test('the model-id grammar accepts every registry and fixture id and rejects credential shapes', async () => {
+  const { looksLikeModelId } = await import('../../bin/discover-models.mjs');
+  const top = JSON.parse(readFileSync(new URL('../../models/top-models.json', import.meta.url), 'utf8'));
+  const ids = top.models.flatMap((model) => [model.key, model.canonical_api_id, ...Object.values(model.api_ids ?? {}), ...(model.aliases ?? [])]).filter(Boolean);
+  ids.push('claude-opus-5-5[1m]', 'us.anthropic.claude-sonnet-5-v1:0', 'claude-sonnet-5@20260101', 'claude-haiku-4-5-20251001', 'opencode/muse-spark-1.3-contributor-free',
+    'openrouter/openai/gpt-6-luna:free', 'kilo/kilo-auto/free', 'local/url-with-//-slashes', 'opus', 'accounts/fireworks/models/llama-v3p1-405b-instruct');
+  for (const id of ids) assert.equal(looksLikeModelId(id), true, `${id} should be accepted`);
+  for (const value of [...CREDENTIAL_SHAPED, '', ' gpt-6-sol', 'gpt 6 sol', 'gpt-6-sol\n', 42, null]) assert.equal(looksLikeModelId(value), false, `${JSON.stringify(value)} should be rejected`);
+});
+
+test('config discovery never echoes a credential-shaped value from a model field', async () => {
+  await withHome({
+    '.codex/config.toml': [`model = "${CREDENTIAL_SHAPED[0]}"`, '[profiles.a]', `model = "${CREDENTIAL_SHAPED[2]}"`, '[profiles.b]', `model = "${CREDENTIAL_SHAPED[1]}"`, '[profiles.ok]', 'model = "gpt-6-sol"'].join('\n'),
+    '.codex/models_cache.json': { models: CREDENTIAL_SHAPED.slice(3).map((slug) => ({ slug })) },
+    '.claude/settings.json': { model: CREDENTIAL_SHAPED[3], availableModels: [CREDENTIAL_SHAPED[0], 'claude-opus-5-5'] },
+    '.config/opencode/opencode.json': { model: CREDENTIAL_SHAPED[5], provider: { gw: { models: { [CREDENTIAL_SHAPED[4]]: {}, 'gpt-6-luna': {} } } } },
+  }, async (home) => {
+    const expected = { codex: [['gpt-6-sol'], 10], claude: [['claude-opus-5-5'], 2], opencode: [['gw/gpt-6-luna'], 2] };
+    for (const [harness, [ids, rejected]] of Object.entries(expected)) {
+      const result = run(['--harness', harness, '--config', '--home', home]);
+      assert.equal(result.status, 0, result.stderr);
+      const output = result.stdout + result.stderr;
+      for (const value of CREDENTIAL_SHAPED) {
+        assert.ok(!output.includes(value), `${harness}: leaked ${value}`);
+        for (const part of value.split(/[/@:]/).filter((piece) => piece.length >= 8)) assert.ok(!output.includes(part), `${harness}: leaked a fragment of ${value}`);
+      }
+      const inventory = JSON.parse(result.stdout);
+      assert.deepEqual(inventory.models.map((model) => model.id), ids, harness);
+      assert.ok(inventory.limitations.includes(`rejected: ${rejected} value(s) that did not look like a model id`), `${harness}: ${JSON.stringify(inventory.limitations)}`);
+    }
+  });
+  // The snapshot path applies the same grammar and fails closed without echoing the value.
+  await withTempDirectory(async (directory) => {
+    const input = join(directory, 'snapshot.json');
+    await writeFile(input, JSON.stringify(snapshot({ models: [{ ...snapshot().models[0], id: CREDENTIAL_SHAPED[3] }] })));
+    const result = run(['--harness', 'codex', '--input', input]);
+    assert.equal(result.status, 1);
+    assert.ok(!(result.stdout + result.stderr).includes('eyJ'));
+  });
+});
+
+test('the Codex config reader skips multiline strings and reads dotted keys, inline tables and quoted profile names', async () => {
+  const toml = [
+    'model = "gpt-6-sol"',
+    'notes = """',
+    'model = "not-the-model"',
+    'model_provider = "not-the-provider"',
+    '"""',
+    "banner = '''",
+    "model = 'still-not-the-model'",
+    "'''",
+    'one_line = """model = "inline-multiline" """',
+    'profiles.fast.model = "gpt-6-luna"',
+    'profiles.fast.model_provider = "openai"',
+    'profiles . spaced . model = "gpt-6.1-terra"',
+    '[profiles."deep work"]',
+    'model = "gpt-6-astra" # trailing',
+    "[profiles.'lit.eral']",
+    'model = "gpt-5.6-sol"',
+    '[profiles.nested]',
+    'settings = { model = "ignored-nested-key" }',
+    '[other]',
+    'profiles = { x = { model = "ignored-wrong-scope" } }',
+    'model = "ignored-other-table"',
+  ].join('\n');
+  await withHome({ '.codex/config.toml': toml }, async (home) => {
+    const inventory = assertConfigured(run(['--harness', 'codex', '--config', '--home', home]), 'codex');
+    assert.deepEqual(inventory.models.map((model) => model.id), ['gpt-5.6-sol', 'gpt-6-astra', 'gpt-6-luna', 'gpt-6-sol', 'gpt-6.1-terra']);
+  });
+  const inline = ['model_provider = "azure"', 'profiles = { quick = { model = "gpt-6.2-sol", model_provider = "openai" }, "slow one" = { model = \'gpt-6.2-astra\', note = "a } brace, model = \\"x\\"" } }', 'model = "gpt-6-sol"'].join('\n');
+  await withHome({ '.codex/config.toml': inline }, async (home) => {
+    const inventory = assertConfigured(run(['--harness', 'codex', '--config', '--home', home]), 'codex');
+    assert.deepEqual(inventory.models.map((model) => [model.id, model.provider]), [['gpt-6-sol', 'azure'], ['gpt-6.2-astra', 'azure'], ['gpt-6.2-sol', 'openai']]);
+  });
+});
+
+test('config discovery refuses a settings file or config directory whose real path leaves the home root', { skip: process.platform === 'win32' }, async () => {
+  await withTempDirectory(async (outside) => {
+    await writeFile(join(outside, 'settings.json'), JSON.stringify({ model: 'claude-opus-5' }));
+    await writeFile(join(outside, 'config.toml'), 'model = "gpt-6-astra"');
+    await withHome({ 'real/settings.json': { model: 'claude-sonnet-5' } }, async (home) => {
+      await mkdir(join(home, '.claude'));
+      await symlink(join(outside, 'settings.json'), join(home, '.claude', 'settings.json'));
+      await symlink(outside, join(home, '.codex'));
+      const claude = JSON.parse(run(['--harness', 'claude', '--config', '--home', home]).stdout);
+      assert.deepEqual(claude.models, []);
+      assert.ok(claude.limitations.includes('~/.claude/settings.json resolves outside the home root; it was not read.'), JSON.stringify(claude.limitations));
+      const codex = JSON.parse(run(['--harness', 'codex', '--config', '--home', home]).stdout);
+      assert.deepEqual(codex.models, []);
+      assert.ok(codex.limitations.includes('~/.codex/config.toml resolves outside the home root; it was not read.'));
+      assert.ok(!JSON.stringify([claude, codex]).includes(outside), 'the outside path is not echoed');
+
+      // A link that stays inside the home root is an ordinary file.
+      await rm(join(home, '.claude', 'settings.json'));
+      await symlink(join(home, 'real', 'settings.json'), join(home, '.claude', 'settings.json'));
+      assert.deepEqual(JSON.parse(run(['--harness', 'claude', '--config', '--home', home]).stdout).models.map((model) => model.id), ['claude-sonnet-5']);
+    });
+  });
+});
+
+test('config discovery honours CLAUDE_CONFIG_DIR, CODEX_HOME and XDG_CONFIG_HOME, and --home overrides them', async () => {
+  const { discoverConfig } = await import('../../bin/discover-models.mjs');
+  await withHome({
+    '.claude/settings.json': { model: 'claude-sonnet-5' },
+    '.codex/config.toml': 'model = "gpt-6-sol"',
+    '.config/opencode/opencode.json': { model: 'openai/gpt-6-sol' },
+    '.kilo/kilo.json': { model: 'kilo/kilo-auto/free' },
+    'alt/claude/settings.json': { model: 'claude-opus-5-5' },
+    'alt/codex/config.toml': 'model = "gpt-6-astra"',
+    'alt/xdg/opencode/opencode.json': { model: 'openai/gpt-6-luna' },
+    'alt/xdg/kilo/kilo.json': { model: 'anthropic/claude-opus-5-5' },
+  }, async (home) => {
+    const env = { CLAUDE_CONFIG_DIR: join(home, 'alt/claude'), CODEX_HOME: join(home, 'alt/codex'), XDG_CONFIG_HOME: join(home, 'alt/xdg') };
+    const seen = async (harness, options) => (await discoverConfig(harness, options)).models.map((model) => [model.id, model.source]);
+    assert.deepEqual(await seen('claude', { home, env }), [['claude-opus-5-5', '$CLAUDE_CONFIG_DIR/settings.json']]);
+    assert.deepEqual(await seen('codex', { home, env }), [['gpt-6-astra', '$CODEX_HOME/config.toml']]);
+    assert.deepEqual(await seen('opencode', { home, env }), [['openai/gpt-6-luna', '$XDG_CONFIG_HOME/opencode/opencode.json']]);
+    assert.deepEqual(await seen('kilo', { home, env }), [['anthropic/claude-opus-5-5', '$XDG_CONFIG_HOME/kilo/kilo.json'], ['kilo/kilo-auto/free', '~/.kilo/kilo.json']]);
+    // An empty or relative override is not a directory to trust.
+    assert.deepEqual(await seen('claude', { home, env: { CLAUDE_CONFIG_DIR: '' } }), [['claude-sonnet-5', '~/.claude/settings.json']]);
+    assert.deepEqual(await seen('codex', { home, env: { CODEX_HOME: 'alt/codex' } }), [['gpt-6-sol', '~/.codex/config.toml']]);
+    // --home overrides the environment.
+    assert.deepEqual(await seen('claude', { home, env, homeExplicit: true }), [['claude-sonnet-5', '~/.claude/settings.json']]);
+
+    // Through the CLI: the environment is read when --home is absent, ignored when it is given.
+    const fromEnv = JSON.parse(run(['--harness', 'codex', '--config'], { HOME: home, ...env }).stdout);
+    assert.deepEqual(fromEnv.models.map((model) => model.id), ['gpt-6-astra']);
+    const overridden = JSON.parse(run(['--harness', 'codex', '--config', '--home', home], env).stdout);
+    assert.deepEqual(overridden.models.map((model) => model.id), ['gpt-6-sol']);
+  });
+});
+
+test('config discovery never echoes a credential-shaped value from a provider field', async () => {
+  const shaped = ['xai-9fK2mQ7xLp4Zt8Rb', 'AKIAIOSFODNN7EXAMPLE', 'eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0In0.c2lnbmF0dXJl', 'ghp_16C7e42F292c6912E7710c838347Ae178B4a', '9f86d081884c7d659a2feaa0c55ad015a3bf4f1b'];
+  for (const value of shaped) {
+    await withHome({
+      '.codex/config.toml': [`model_provider = "${value}"`, 'model = "gpt-6-sol"', '[profiles.p]', 'model = "gpt-6-luna"', `model_provider = "${value}"`].join('\n'),
+      '.config/opencode/opencode.json': { provider: { [value]: { models: { 'gpt-6-luna': {} } } } },
+    }, async (home) => {
+      const codex = run(['--harness', 'codex', '--config', '--home', home]);
+      assert.equal(codex.status, 0, codex.stderr);
+      assert.ok(!(codex.stdout + codex.stderr).includes(value), `codex leaked ${value}`);
+      assert.deepEqual(JSON.parse(codex.stdout).models.map((model) => [model.id, model.provider]), [['gpt-6-luna', 'openai'], ['gpt-6-sol', 'openai']]);
+      const opencode = run(['--harness', 'opencode', '--config', '--home', home]);
+      assert.equal(opencode.status, 0, opencode.stderr);
+      assert.ok(!(opencode.stdout + opencode.stderr).includes(value), `opencode leaked ${value}`);
+      assert.deepEqual(JSON.parse(opencode.stdout).models, []);
+    });
+  }
 });

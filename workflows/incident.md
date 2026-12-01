@@ -59,3 +59,11 @@ tooling only for state actually relevant to the incident, and use its narrowest 
 before any write. Resolve required and optional capabilities for each phase via
 [capabilities](../policies/capabilities.md); a missing mandatory item is declared first, recommended
 once, and only after explicit refusal carried as a `degraded:` line.
+
+## Advisor and strategy cards
+
+Before a decision shard of this flow (plan, design, hypothesis, synthesis) and before any
+frontier-tier dispatch, run `strategy decide` and follow its answer: inject the stored strategy card,
+consult the `advisor` once, spend an exploratory upgrade, or dispatch as routed. Pass every
+dispatch through `budget spend` first; after G4 and G5, record the card's outcome and keep the advisor's card.
+See [learning](../policies/learning.md).

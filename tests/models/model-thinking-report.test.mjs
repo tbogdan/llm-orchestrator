@@ -89,7 +89,8 @@ test('accepts the checked-in Codex availability inventory', () => {
   const observed = new Date(Date.parse(inventory.observed_at) + 60 * 60 * 1000);
   const stdout = buildAvailableReport(data, inventory, observed);
   assert.match(stdout, /Availability comparison — runtime snapshot/);
-  assert.match(stdout, /GPT-5.6 Luna \| `gpt-5.6-luna` \| low \| 21/);
+  assert.match(stdout, /GPT-6 Luna \| `gpt-6-luna` \| low \| 21/);
+  assert.match(stdout, /gpt-6\.2-sol \| no matching explicitly exposed measured efforts/, 'an unmeasured flagship is listed, never rated');
   assert.match(stdout, /gpt-5.5 \| openai \| low, medium, high, xhigh \| no AA v4.3.2 dataset row/);
 });
 

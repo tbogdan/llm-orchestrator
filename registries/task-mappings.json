@@ -258,6 +258,48 @@
       "requirements": [
         { "id": "delegation.bounded", "level": "required", "scope": "task", "reason": "Parallel work needs bounded ownership and verification.", "acceptance": ["delegation-contract"], "preferred_implementations": ["delegation-runtime"], "allowed_alternatives": [] }
       ]
+    },
+    {
+      "id": "people-facing-text",
+      "when": {
+        "any_task_signals": [
+          "marketing-copy",
+          "product-text",
+          "landing-page",
+          "email-copy",
+          "store-listing",
+          "social-post",
+          "release-notes",
+          "docs-prose",
+          "text-review",
+          "text-localisation"
+        ]
+      },
+      "requirements": [
+        {
+          "id": "content.copywriting",
+          "level": "optional",
+          "scope": "phase",
+          "reason": "Text meant for people is written and edited with a copywriting skill, not from the model's default voice.",
+          "applies_when": {
+            "any_phases": [
+              "planning",
+              "implementation",
+              "review"
+            ]
+          },
+          "acceptance": [
+            "people-facing-text"
+          ],
+          "preferred_implementations": [
+            "copywriting",
+            "copy-editing"
+          ],
+          "allowed_alternatives": [
+            "humanizer"
+          ]
+        }
+      ]
     }
   ]
 }

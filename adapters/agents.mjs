@@ -70,13 +70,15 @@ const ORCHESTRATOR_RULES = [
 const HARNESS_FORMATS = new Set(['claude', 'opencode', 'kilo']);
 const EDIT_TOOLS = 'Write, Edit, NotebookEdit';
 
-function frontmatter(role, profile, harness) {
+function frontmatter(role, profile, harness, model = null) {
   const editDenied = !(profile?.required_access ?? []).includes('edit');
   const lines = [`name: ${role.id}`, `description: ${JSON.stringify(role.description)}`];
   if (harness === 'claude') {
     if (editDenied) lines.push(`disallowedTools: ${EDIT_TOOLS}`);
   } else {
     lines.push(`mode: ${role.permission_profile === 'ORCHESTRATOR' ? 'primary' : 'subagent'}`);
+    // OpenCode and Kilo take a subagent's model from its agent file, not from the dispatch.
+    if (model) lines.push(`model: ${model}`);
     if (editDenied) lines.push('permission:', '  edit: deny');
   }
   return lines.join('\n');
@@ -95,7 +97,7 @@ function toolLines(role) {
   return lines;
 }
 
-function renderRole(role, profile, harness) {
+function renderRole(role, profile, harness, model = null) {
   const orchestrator = role.permission_profile === 'ORCHESTRATOR';
   const {charter} = role;
   if (!charter) throw new Error(`registries/agent-roles.json: role ${role.id} has no charter; every role needs mission, principles, done_when, never and handoff`);
@@ -123,7 +125,7 @@ function renderRole(role, profile, harness) {
     `## Handoff\n${charter.handoff}\n${handoffFields}`,
   ];
   return `---
-${frontmatter(role, profile, harness)}
+${frontmatter(role, profile, harness, model)}
 ---
 ${MD_MARKER}
 
@@ -136,10 +138,11 @@ ${sections.join('\n\n')}
  * frontmatter format of `harness` (`claude` — also the plugin's agents/ — `opencode`
  * or `kilo`). Pure and deterministic; callers own filesystem writes and ownership checks.
  */
-export function agentFiles(directory, harness = 'claude', registry = loadRegistry()) {
+export function agentFiles(directory, harness = 'claude', registry = loadRegistry(), {advisorModel = null} = {}) {
   if (!HARNESS_FORMATS.has(harness)) throw new Error(`agentFiles: unsupported agent harness ${harness}`);
   return registry.roles.map((role) => ({
     path: `${directory}/${role.id}.md`,
-    content: renderRole(role, registry.permission_profiles?.[role.permission_profile], harness),
+    // Only the advisor is pinned: it is the one role whose point is a larger model.
+    content: renderRole(role, registry.permission_profiles?.[role.permission_profile], harness, role.id === 'advisor' ? advisorModel : null),
   }));
 }

@@ -192,6 +192,70 @@
       "notes": "One skill, invoked /impeccable <command> <target>. `npx impeccable install` runs from the project root and installs for every harness folder it detects (Claude Code, Codex, Cursor, Gemini CLI, OpenCode, Copilot, ...); `npx impeccable update` refreshes it. The Claude Code plugin exposes it as impeccable:impeccable. A harness the installer does not detect is a declared gap."
     },
     {
+      "id": "copywriting",
+      "kind": "skill",
+      "capabilities": [
+        "content.copywriting"
+      ],
+      "scope": "user",
+      "source": "preferred skill for new or rewritten people-facing text",
+      "display_name": "Copywriting (marketingskills)",
+      "recommendation_kind": "product",
+      "installable": true,
+      "install": "`npx skills add coreyhaines31/marketingskills` (installs the whole pack for the harnesses it detects); the same pack is offered as a Claude Code and Codex plugin marketplace",
+      "source_url": "https://github.com/coreyhaines31/marketingskills",
+      "license": "MIT",
+      "notes": "Diagnoses the request first (blank brief, real voice present, point edit) and changes only what that calls for; writes only supportable claims and names the evidence a declined claim would need. Reads `.agents/product-marketing.md` when the project has one. Its AI-tell list is written for English: in another language apply the principles and keep the language of the text."
+    },
+    {
+      "id": "copy-editing",
+      "kind": "skill",
+      "capabilities": [
+        "content.copywriting"
+      ],
+      "scope": "user",
+      "source": "preferred skill for editing or reviewing existing people-facing text",
+      "display_name": "Copy editing (marketingskills)",
+      "recommendation_kind": "product",
+      "installable": true,
+      "install": "`npx skills add coreyhaines31/marketingskills`",
+      "source_url": "https://github.com/coreyhaines31/marketingskills",
+      "license": "MIT",
+      "notes": "For text that already exists: a point edit changes only the line asked for; a review or polish runs the full sweep."
+    },
+    {
+      "id": "product-marketing",
+      "kind": "skill",
+      "capabilities": [
+        "content.copywriting"
+      ],
+      "scope": "project",
+      "source": "context for the copywriting skills (never a substitute)",
+      "display_name": "Product marketing context (marketingskills)",
+      "recommendation_kind": "product",
+      "installable": true,
+      "install": "`npx skills add coreyhaines31/marketingskills`",
+      "source_url": "https://github.com/coreyhaines31/marketingskills",
+      "license": "MIT",
+      "notes": "Creates `.agents/product-marketing.md` — product, audience, positioning, voice — which the rest of the pack reads. Run it once per project before the first substantial piece of copy."
+    },
+    {
+      "id": "humanizer",
+      "kind": "skill",
+      "capabilities": [
+        "content.copywriting"
+      ],
+      "scope": "user",
+      "source": "complement for documentation prose (README, release notes, PR text)",
+      "display_name": "Humanizer",
+      "recommendation_kind": "product",
+      "installable": true,
+      "install": "`npx skills add blader/humanizer --global --agent '*'`",
+      "source_url": "https://github.com/blader/humanizer",
+      "license": "MIT",
+      "notes": "Removes AI writing patterns while keeping every fact and leaving code blocks alone. A complement for docs prose, where the marketing pack's page-and-conversion intake fits poorly."
+    },
+    {
       "id": "design-system",
       "kind": "skill",
       "capabilities": [

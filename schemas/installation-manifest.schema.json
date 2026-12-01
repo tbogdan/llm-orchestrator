@@ -24,6 +24,15 @@
       "type": "string",
       "pattern": "^[a-f0-9]{64}$"
     },
+    "install_scope": {
+      "const": "global",
+      "description": "Present on a global install (install --global): every path in files, spans and json_entries is then relative to the user's home directory rather than a project root, and their scope \"project\" names that install root. Absent on a project install."
+    },
+    "skills_root": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Global installs only: the absolute skills root the runtime was installed under. The global manifest is keyed on the home directory alone; a later install that only defaults its skills root reuses this one."
+    },
     "harnesses": {
       "type": "array",
       "uniqueItems": true,
@@ -92,6 +101,15 @@
               "agent-file",
               "flow-plugin"
             ]
+          },
+          "harness": {
+            "enum": [
+              "codex",
+              "claude",
+              "opencode",
+              "kilo"
+            ],
+            "description": "Global installs only: the harness this entry was written for, so uninstall --global --harness X finds it whatever the environment says about paths."
           }
         }
       }
@@ -144,6 +162,15 @@
           },
           "created_file": {
             "type": "boolean"
+          },
+          "harness": {
+            "enum": [
+              "codex",
+              "claude",
+              "opencode",
+              "kilo"
+            ],
+            "description": "Global installs only: the harness this entry was written for, so uninstall --global --harness X finds it whatever the environment says about paths."
           }
         }
       }
@@ -158,12 +185,36 @@
       "items": {
         "type": "object",
         "additionalProperties": false,
-        "required": ["scope", "path", "hash", "created_file"],
+        "required": [
+          "scope",
+          "path",
+          "hash",
+          "created_file"
+        ],
         "properties": {
-          "scope": { "const": "project" },
-          "path": { "type": "string", "minLength": 1 },
-          "hash": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
-          "created_file": { "type": "boolean" }
+          "scope": {
+            "const": "project"
+          },
+          "path": {
+            "type": "string",
+            "minLength": 1
+          },
+          "hash": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "created_file": {
+            "type": "boolean"
+          },
+          "harness": {
+            "enum": [
+              "codex",
+              "claude",
+              "opencode",
+              "kilo"
+            ],
+            "description": "Global installs only: the harness this entry was written for, so uninstall --global --harness X finds it whatever the environment says about paths."
+          }
         }
       }
     }

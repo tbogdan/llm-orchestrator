@@ -69,11 +69,16 @@ external harness limits; project configuration cannot raise them.
     "independent_review": false,
     "selection_reason": "FEATURE/implementation flow phase → S T2",
     "inventory_revision": 7,
-    "price_source": "Artificial Analysis Intelligence Index v4.3.2 (2026-09-22) via models/model-thinking-data.json",
+    "price_source": "Artificial Analysis Intelligence Index v4.3.2 (2026-09-22) via models/model-thinking-data.json; list price <provider pricing URL> as of 2026-12-01",
     "est_usd_per_task": 0.3
   }
 }
 ```
+
+A shard may also carry a `learning` block beside `routing`, written from the output of
+`llm-orchestrator strategy decide`. It has six fields — `action` (`inject`, `advisor`, `explore` or
+`normal`), `strategy_id`, `strategy_status`, `budget_kind`, `capture`, `reason` — and it never
+replaces or extends the routing block. See [learning](learning.md).
 
 ## Per-shard cost-aware model selection (Mandatory)
 

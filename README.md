@@ -11,9 +11,13 @@ It:
 
 → shards it across parallel subagents
 
+→ gives each part to the cheapest model that can do it
+
 → gates each phase
 
 → verifies the result before claiming it’s done
+
+→ keeps what the expensive model worked out, so the cheap one handles it next time
 
 Built for the kind of tasks where one agent and one context window simply aren’t enough.
 
@@ -42,6 +46,8 @@ That is the whole interface. What happens after you press enter:
 | **Builds a flow** | Phases, parallel groups, dependencies — each shard with its own scope, owner, acceptance conditions and iteration budget. |
 | **Writes the prompts** | Each subagent gets a dispatch contract: the facts that shard needs, the tools it may use, what it must produce. Not a copy of the whole conversation. |
 | **Picks a model per shard** | Cheap model for the mechanical shard, a strong one with high thinking for the hard shard — decided per shard at dispatch time against live pricing, not once for the whole task. |
+| **Asks a bigger model only at a decision** | A hard plan, a design choice, a diagnosis that will not converge: the top-tier model is consulted once, as an advisor, and the everyday model does the work. Top-tier use is capped at 10% of dispatches. |
+| **Keeps what it learned** | The advisor's answer is saved as a short strategy card. The next task of that kind gets the card, on the everyday model. |
 | **Runs them in parallel** | Clean sessions, disjoint file ownership, so two agents cannot fight over the same file. |
 | **Gates every phase** | `G0` plan approved → `G1` evidence complete → `G2` hypothesis valid → `G3` a test that actually fails → `G4` suite green → `G5` independent review passed → `G6` verified on the real surfaces. A phase does not start until the gate before it resolves. |
 | **Proves it, then stops** | Completion claims need evidence: fresh local test output, not a subagent's summary. Then it checkpoints what it learned and cleans up its branches and worktrees. |
@@ -71,6 +77,50 @@ The installer renders all eleven into your harness's native command directory.
 
 Works on Claude Code, Codex, OpenCode and Kilo — the same flow, rendered into each one's native
 commands and agents.
+
+## In plain words
+
+Think of a building site. Nobody hands the whole house to one worker. A site manager reads the
+plans, splits the job, sends the electrician to the wiring and the apprentice to carry bricks, checks
+each stage before the next one starts, and signs off after the inspection.
+
+llm-orchestrator is that site manager for AI coding agents. You describe the job in one sentence.
+It works out what kind of job it is, breaks it into parts, gives each part to a specialist agent on
+a model priced for that part, checks the work at seven points, and reports "done" when the tests
+say so.
+
+Two habits make it cheaper the longer you use it. The expensive model is called in the way you
+would call a senior consultant: for the hard decision, for an hour, while the regular team does the
+building. And what the consultant decided is written down as a one-page checklist. The next time
+the same kind of job comes up, the regular team follows the checklist and the consultant is not
+called.
+
+## What you get
+
+| You want | What it does |
+|---|---|
+| **To stop babysitting** | One line in, a reviewed and verified result out. It plans, writes the subagent prompts, runs them in parallel and proves the work. When it needs you, it asks once, with all its questions together. If the agent ends its turn on "next, I'll…" while the task is still open, a hook sends it back to work (Claude Code and Codex). |
+| **The right specialist on each part** | 16 roles, from a read-only code explorer to a database-migration author, a payment-webhook specialist and an independent reviewer. 9 kinds of task (bug, feature, incident, refactor, investigation, review, deploy, config, research), each with its own flow. Harder work fans out wider: 2 agents for a moderate task, 3 for a complex one, 4 for a critical one. |
+| **A bill that matches the work** | Four model tiers and six thinking levels. Each part goes to the cheapest model that does it reliably, at the lowest thinking level that is enough. Risk raises the level of the reviewer and leaves the builder's alone: a one-line change to a refund rule is built cheaply and reviewed by a senior model. The registry carries 33 models from 11 providers with dated list prices, and routing follows the models your IDE actually exposes. |
+| **Top-tier models used like consultants** | The frontier model advises at a plan, a design, a diagnosis or a synthesis, and the everyday model executes. The package counts every dispatch and holds frontier use to 10% of the last 100, with at most 3% spent on trying a small task on a big model to see whether it finds a different direction. |
+| **A team that learns** | Each consult leaves a strategy card: when this situation appears, do this, then check that. One expensive run teaches the cheap model that kind of task. Cards earn trust on real work: three passes promote one, two failures retire it. Nothing is re-run for comparison, so learning costs no extra calls. |
+| **Work that survives a closed laptop** | State is written to memory as the task moves: the plan, the evidence, each gate, what was decided and why. A new session resumes from that record. After a context compaction the open task is restated to the model. |
+| **Text that does not read like a machine wrote it** | When a task writes or edits text for people — a landing page, an email, a store listing, release notes — it uses a copywriting skill by design: it works out whether you want new text, a rewrite or a one-line fix, keeps your voice and your language, and refuses to invent numbers or customers. Interface strings stay with the UI design skill. |
+| **"Done" that means done** | Seven gates, in order. A failing test exists before the fix. Money, auth, migrations and 18 other risk areas get an independent reviewer that never shares the builder's history. Completion needs fresh test output, not an agent's summary. |
+| **It switched on by default** | Install it once and it engages in every project you open. A project that does not want it says so with one empty file, `.orchestrator-off`. |
+| **One way of working across tools** | Claude Code, Codex, OpenCode and Kilo run the same flow, rendered into each one's own commands and agents. |
+| **A safe first try** | Every install is a dry run until you add `--apply`. Uninstall removes only the files the package wrote. No tool call is ever blocked. |
+
+### What it does not do
+
+- It cannot see which model your IDE really ran. The 10% cap counts the dispatches the orchestrator
+  reports, so it holds for an orchestrator that follows the flow and not for one that skips it.
+- A strategy card is checked by the next real task, so a bad card is found at its second use. Cards
+  are short, one per dispatch, and retired after two failures for that reason.
+- Models released after the benchmark snapshot have prices and no measured score. They are placed by
+  list price and are kept out of critical review seats until they are measured.
+- On OpenCode and Kilo the turn-end continuation is not available, and the headless advisor command
+  is unverified.
 
 ## Quick start
 
@@ -246,6 +296,7 @@ can `npx`.
 | `docs.current` | context7 | `claude mcp add context7 -- npx -y @upstash/context7-mcp` |
 | `research.retrieve` | exa | `claude mcp add exa -- npx -y exa-mcp-server` |
 | `tool.discovery` | harness-native tool search | built in, nothing to install |
+| `content.copywriting` (text written for people; recommended, never blocking) | copywriting + copy-editing | `npx skills add coreyhaines31/marketingskills` (MIT; the whole pack, for the harnesses it detects — also offered as a Claude Code and Codex plugin marketplace). Complement for README and release-note prose: `npx skills add blader/humanizer` (MIT) |
 | `ui.design_system` (frontend/UI tasks) | impeccable | `npx impeccable install` from the project root (detects Claude Code, Codex, Cursor, Gemini CLI, OpenCode, Copilot, … and installs into each; refresh with `npx impeccable update`), or on Claude Code `/plugin marketplace add pbakaus/impeccable` then `/plugin install impeccable@impeccable` (skill id `impeccable:impeccable`). A harness the installer does not detect (Kilo is not in its published list) is a declared gap. Start a new project with `/impeccable init` |
 
 The `/plugin ...` lines are Claude Code commands, typed in a session. The `claude mcp add ...` lines
@@ -267,6 +318,7 @@ The first eight rows of the core table above are `registries/core-profile.json` 
 - `registries/task-mappings.json` — per-task-type (feature, bug, incident, refactor, investigation, review, deployment, config, research...) mandatory/optional/available obligations.
 - `registries/preferred-tools.json` — concrete tool bindings (MCP, skill, CLI, workflow, native fallback, agent role) per capability, with install hints.
 - `registries/agent-roles.json` — the specialist agent roster, their capabilities/skills/MCPs, and the RO/RW/ORCHESTRATOR permission profiles.
+- `registries/learning.json` — the frontier cap and exploration share, when the advisor is consulted, and the shape and lifecycle of strategy cards.
 
 Project-specific bindings live in the consuming project's `AGENTS.md`, under `## Orchestration bindings (project)`; they can only **add or tighten** obligations, never loosen a core mandatory one.
 
@@ -293,6 +345,48 @@ example below spells the clone form, and the npm form is identical minus the `no
 Multiple harnesses may share one explicitly enabled skill root using a comma-separated `--harness` value; when you don't pass `--skills-root` in that case it defaults to the shared `~/.agents/skills`, and *you* must ensure every selected harness is actually pointed at that root (see "Several harnesses at once" below). Add `--with-agents` to also render one agent file per role in `registries/agent-roles.json` under the per-harness agent directory (`.claude/agents/`, `.opencode/agent/`, `.kilo/agent/`; no-op for Codex). Add `--link-claude` to have the installer create the `~/.claude/skills/orchestrate-core -> <skills-root>/orchestrate-core` symlink itself when Claude is one of several harnesses sharing a non-default root (idempotent; it never replaces a real directory). Restart/reload a session whose skill catalog is cached.
 
 Each rendered agent carries native frontmatter for its harness: Claude Code gets `disallowedTools: Write, Edit, NotebookEdit` on an edit-denied role (read-only roles and the orchestrator); OpenCode and Kilo get `mode: subagent` (`primary` for the orchestrator) and `permission: edit: deny` on the same roles. Edit denial does not sandbox shell writes: it removes the edit tools only, and read-only roles keep Bash for inspection; the rendered Permissions section tells them never to write through the shell, and a hard boundary needs the harness's own shell permissions. On OpenCode and Kilo, the rendered `general.md` and `explore.md` share their names with the built-in `general` and `explore` subagents and replace their prompts project-wide. That is intended: the role ids are what the flow gate classifies dispatches by, and the replacements stay bounded (`general`, RW within its owned files) or read-only (`explore`).
+
+**Install once, for every project — `--global`.** A project install steers one project. `--global`
+takes no `--project`: it writes to the harness's own user-scope configuration, so orchestrate-core
+engages in every project you open with that harness, with nothing to add per project.
+
+```sh
+npx llm-orchestrator install --global --harness codex            # dry run: prints the plan
+npx llm-orchestrator install --global --harness codex --apply
+npx llm-orchestrator uninstall --global --harness codex --apply   # that harness only
+npx llm-orchestrator uninstall --global --apply                   # everything a global install wrote
+```
+
+| Harness | What `--global` writes (relative to your home directory) |
+| --- | --- |
+| Codex | a managed span in `.codex/AGENTS.md`; marked flow-hook groups merged into `.codex/hooks.json` (trust them once in `/hooks`). `CODEX_HOME` replaces `.codex` when set |
+| Claude Code | a managed span in `.claude/CLAUDE.md`; marked flow-hook groups merged into `.claude/settings.json` — skipped, and listed under `skipped`, when the llm-orchestrator plugin is enabled, because the plugin already ships those hooks and both would fire |
+| OpenCode | a managed span in `.config/opencode/AGENTS.md`; the flow plugin at `.config/opencode/plugins/orchestrate-flow.js`. `XDG_CONFIG_HOME` replaces `.config` when set, for Kilo too |
+| Kilo | a managed span in `.config/kilo/AGENTS.md` (created when absent); no hooks — no user-scope plugin directory is verified for Kilo, so the plan lists it under `skipped` and a project install adds them per project |
+
+The runtime is copied to the skills root as usual, since the hooks call it. Everything written is
+delimited and recorded in one manifest per home directory, which also records the skills root: a
+second run changes nothing, a later run with more harnesses extends the same install (and keeps
+that skills root unless you pass `--skills-root`), and `uninstall --global` removes exactly those
+spans, hook groups and files — for the harnesses named, or all of them when `--harness` is omitted
+— leaving the rest of each file byte for byte. The runtime copy under the skills root stays, as on a project uninstall
+(`retained_shared_runtime` lists it), because other installs may share it. A file this package did not write is never replaced — an existing
+`orchestrate-flow.js` of your own, or a hooks file that is not plain JSON, is reported under
+`conflicts`, and `conflict_reasons` says why for each path. A harness in conflict is skipped whole
+and listed under `skipped`; the harnesses without one are applied (`applied_harnesses`), and the
+exit status is non-zero only when nothing could be applied. Move the file away and run the command
+again to add the skipped harness. `--no-flow-hooks` installs the instruction spans alone, but it
+applies to the whole install, not to one harness. A symbolic link of your own (a dotfile manager's
+`~/.claude`, a linked `CLAUDE.md`) is written through, never replaced, as long as it resolves to a
+regular file or directory inside the install root; one that leaves it is a conflict. A global
+install only writes inside the home directory, so a `CODEX_HOME` or `XDG_CONFIG_HOME` outside it
+skips that harness. `--home <dir>` says where user scope is (default: your home directory) and rebases the
+default skills, state and Codex prompts roots under it — for tests and non-standard layouts; with
+it, `CODEX_HOME` and `XDG_CONFIG_HOME` are ignored.
+
+A project opts out of a global install — and of the Claude Code plugin — with any one of: a
+`.orchestrator-off` file in its root, a line `orchestrate-core: off` in its `AGENTS.md` or
+`CLAUDE.md`, or `LLM_ORCHESTRATOR_OFF=1` in the environment (see "Flow adherence").
 
 ### Step by step
 
@@ -371,8 +465,25 @@ more instructions:
   classify, then `llm-orchestrator run start --type <TYPE>`, or declare the task trivial with
   `llm-orchestrator run start --trivial "<reason>"`. Once per prompt, never for subagents, never for
   reading the orchestration instructions.
-- **Nothing is ever blocked.** The handler (`llm-orchestrator gate`) has no deny path, fails open on
-  any error, and is wrapped so a missing runtime is a silent no-op.
+- The first prompt of a session gets one more sentence, once per session: orchestrate-core is
+  mandatory here, load the skill (Claude Code: the Skill tool, `orchestrate-core` or the plugin's
+  `llm-orchestrator:orchestrate-core`; elsewhere the installed skill or the bridge), classify, open a
+  run — and how a project opts out. It arrives on `SessionStart` or `UserPromptSubmit`, whichever
+  fires first, and never again once the skill was loaded in the session. Until then the work
+  reminder above also says to load the skill first.
+- **No tool call is ever blocked.** The handler (`llm-orchestrator gate`) has no deny path, fails
+  open on any error, and is wrapped so a missing runtime is a silent no-op.
+- **One thing is decided, at the end of a turn.** When a typed run is still open and the model's
+  last message announces more work instead of doing it ("Next, I'll…", "I will now…"), the `Stop`
+  hook answers `decision: "block"` with one sentence: continue, or ask the user explicitly, or
+  verify and close the run. It never fires when the message ends with a question to you, when the
+  model says it is waiting on background work or the harness reports background tasks, for a
+  subagent, for a trivial run or with no run open. At most two continuations per prompt. Only the
+  end of the message is classified and nothing of it is stored; the audit counts
+  `forced_continues`. The allowance is restored by a tool call, so only a model that keeps talking
+  without working is bounded; work that waits for your approval ("once you approve…") and quoted or
+  code text never count. `LLM_ORCHESTRATOR_NO_CONTINUE=1` switches it off. Claude Code and Codex honour
+  it; OpenCode and Kilo have no documented way to continue a turn, so there it is not sent.
 - Each project keeps a ledger in `.orchestrator-run/` (self-gitignored): ids, task types, counts
   and timestamps only — never prompts, tool inputs or file contents. `doctor` reports it under
   `flow.adherence`: runs, trivial declarations, tasks that skipped the flow, runs started outside
@@ -401,16 +512,32 @@ more instructions:
 - Once the entrypoint is loaded, read-only discovery (reading files, `grep`, `git status`, tool
   version checks) before `run start` is SKILL.md steps 2–3, not a deviation. An edit, a write, a
   dispatch or any other shell command before the run is.
-- Only projects that use orchestrate-core are steered — an `AGENTS.md`/`CLAUDE.md` naming the
-  entrypoint (every CLI install writes one) or an existing ledger. The Claude Code plugin's hooks
-  therefore stay silent in unrelated projects.
+- Every project is steered unless it opts out. The hooks of a global install or of the Claude Code
+  plugin fire everywhere, so no per-project install or instruction line is needed. A project says no
+  with a `.orchestrator-off` file in its root, a line `orchestrate-core: off` in its `AGENTS.md` or
+  `CLAUDE.md`, or `LLM_ORCHESTRATOR_OFF=1` in the environment; it then gets no reminders and no
+  `.orchestrator-run/` directory, even if a run is started. Outside a project — no `.git`,
+  `AGENTS.md`, `CLAUDE.md` or ledger, or your home directory itself — the hooks stay silent until a
+  run is started there. `doctor` reports which applies under `flow.engagement`: `global`,
+  `per_project`, `opted_out` or `none`. It also lists under `flow.hooks.double_firing` the case
+  where the Claude Code plugin is enabled and a settings copy of the hooks exists as well.
+- After a compaction or a resumed session (`SessionStart` with source `compact` or `resume`) an
+  open run is restated to the model — its type and how many planned shards were dispatched — so
+  the flow continues instead of being re-planned or forgotten.
+- A run command counts only where the shell would run it. Text that merely contains one — a
+  `grep` pattern, a commit message, a comment, a heredoc body — never opens or closes a run.
+- The project is the repository: a session started in a subdirectory shares the ledger and the
+  opt-out of the repository root.
+- A shell command that carries several run commands (`… run close; … run start --type <T>`) applies
+  them in order: the last one is the state the session is left in.
 
 | Harness | Where the hooks live |
 | --- | --- |
 | Claude Code (plugin) | the plugin's own `hooks/hooks.json` — active on `/plugin install` |
-| Claude Code (CLI install) | marked entries merged into `.claude/settings.json`; the rest of the file is untouched |
+| Claude Code (CLI install) | marked entries merged into `.claude/settings.json`; the rest of the file is untouched. Skipped, and listed under `skipped`, when the plugin is enabled for you (`enabledPlugins` in `~/.claude/settings.json`, unless the project's own settings switch it off): both would answer every event. `--flow-hooks` on that run writes them anyway, for a repository shared with people who do not use the plugin |
 | Codex | marked entries in `.codex/hooks.json` — trust them once in `/hooks` |
-| OpenCode / Kilo | `.opencode/plugins/orchestrate-flow.js` / `.kilo/plugin/orchestrate-flow.js` (auto-loaded by each); the reminder is appended to the tool's output, since these harnesses have no pre-tool context channel |
+| OpenCode / Kilo | `.opencode/plugins/orchestrate-flow.js` / `.kilo/plugin/orchestrate-flow.js` (auto-loaded by each); the reminder is appended to the tool's output, since these harnesses have no pre-tool context channel — the once-per-session sentence rides on the session's first tool output for the same reason |
+| Any of them, `install --global` | the same entries at user scope: `~/.claude/settings.json`, `~/.codex/hooks.json`, `~/.config/opencode/plugins/orchestrate-flow.js` (none for Kilo) |
 
 `install --no-flow-hooks` skips them (and withdraws hooks an earlier install wrote); the choice is
 remembered until `--flow-hooks` turns them back on. `uninstall` removes exactly the marked entries
@@ -443,58 +570,117 @@ This resolves (task type, phase, role, risk, complexity, context size, harness) 
 
 ## Cost-aware routing (built in)
 
-Routing is data, not prose: `registries/routing-matrix.json` encodes the W/S/X/F tiers, the T0–T5 thinking levels with their per-provider controls (`effort` on Claude, `reasoning_effort` on Codex, budget-only on Haiku), the tier × thinking resolution table, default routing, the per-task-type flows (phase → pair → roles → gate), 21 risk-floor areas with implementation and independent-review floors, agent defaults, both escalation ladders, fan-out minimums (2 MODERATE / 3 COMPLEX / 4 CRITICAL), the target tier distribution and the quota degradation ladder. `models/top-models.json` carries the curated shortlist — thirteen ladder incumbents (three of them fallbacks for their successors) and ten measured candidates — with their supported thinking levels, prices, measured $/task per effort and thinking-cost indices (Artificial Analysis snapshot, copied verbatim, never invented). `lib/router.mjs` resolves a dispatch; `bin/route.mjs` exposes it:
+Routing is data, not prose: `registries/routing-matrix.json` encodes the W/S/X/F tiers, the T0–T5 thinking levels with their per-provider controls (`effort` on Claude, `reasoning_effort` on Codex, budget-only on Haiku), the tier × thinking resolution table, default routing, the per-task-type flows (phase → pair → roles → gate), 21 risk-floor areas with implementation and independent-review floors, agent defaults, both escalation ladders, fan-out minimums (2 MODERATE / 3 COMPLEX / 4 CRITICAL), the target tier distribution and the quota degradation ladder. `models/top-models.json` carries the model registry — 33 models: 19 seated on a provider ladder (the seat-holders and the models they succeeded, which stay routable as fallbacks), ten measured candidates and four priced-but-unrated models — with their supported thinking levels, list prices with the date and page each was read from (`price_as_of`, `price_source`), measured $/task per effort and thinking-cost indices (Artificial Analysis v4.3.2 snapshot, copied verbatim, never invented). `lib/router.mjs` resolves a dispatch; `bin/route.mjs` exposes it:
 
 ```sh
 node bin/llm-orchestrator.mjs route --list                                   # vocab: task types, phases, roles, areas
 node bin/llm-orchestrator.mjs route --task BUG_FIX --phase fix --area refund --risk critical --harness codex
 node bin/llm-orchestrator.mjs route --task FEATURE --complexity COMPLEX --flow --provider anthropic   # whole flow, $ estimate, tier histogram
 node bin/llm-orchestrator.mjs route --task FEATURE --phase implementation --include-candidates --cheapest-thinking
+node bin/llm-orchestrator.mjs route --task FEATURE --phase implementation --harness kilo --inventory inventory.json   # seats from what the runtime exposes
 ```
 
-- `--include-candidates` ranks the ten measured candidates alongside the incumbents. They are held out by default, and an exposed candidate in a runtime inventory is admitted for noncritical lanes only — never for an independent-review seat, a T4/T5 pair or a risk-floor review row, and not for the implementation seat of a dispatch that requires an independent reviewer.
+- `--include-candidates` ranks the ten measured candidates alongside the incumbents. They are held out by default, and an exposed candidate in a runtime inventory is admitted for noncritical lanes only — never for an independent-review seat, a T4/T5 pair or a risk-floor review row, and not for the implementation seat of a dispatch that requires an independent reviewer. The same seats are closed to a free variant (`…:free`) and to a gateway variant (an id whose vendor segments do not name the model's provider, such as `ollama/kimi-k3`), and an unmeasured successor is never promoted into one: the measured predecessor keeps the seat and the successor is listed as the alternative, `unmeasured: not seated for critical review`.
+- `--trust-configured` seats models that an inventory only marks `configured` — read from the harness configuration by `models discover --config`, dispatch not proven. Without it such an inventory seats nothing and the output says why; with it every seat carries the label "configured, not verified in this session".
 - `--cheapest-thinking` (with `--max-score-loss <n>`, default 2) returns the lowest-cost (model, effort) whose measured score is within that many displayed points of the incumbent config for the resolved pair — the thinking-cost optimisation, in one line.
-- `--kind <default-routing kind>` overrides the starting row of the resolution order; `--context-tokens <n>` feeds the context axis (worker window cap, >272K repricing cliff); `--json` prints the machine-readable form of any of the above.
+- `--provider <name>` ranks one provider's models. Any provider in the registry is accepted (`route --list` prints them: openai, anthropic, google, xai, meta, moonshot and the rest) — the list is read from the registry, not hard-coded.
+- `--kind <default-routing kind>` overrides the starting row of the resolution order; `--context-tokens <n>` feeds the context axis (the W working-set cap, and the seated model's own repricing threshold — Haiku 5.5 above a 100K prompt, the Codex models above 272K); `--json` prints the machine-readable form of any of the above.
 
-Resolution order: default routing → agent default → task-flow phase → complexity → risk floor (upward only) → context rules (Haiku 200K cap, Codex >272K repricing) → caps (Terra/Sol never above `high`, Fable 5.1 only with `--explicit-fable-5-1`). A runtime inventory (`--inventory`) filters the ranking to models actually exposed in the session.
+Resolution order: default routing → agent default → task-flow phase → complexity → risk floor (upward only) → context rules (the 150K W working-set cap, each seated model's own window and repricing threshold from the registry) → caps (Terra/Sol never above `high`, Fable 5.1 only with `--explicit-fable-5-1`). A runtime inventory (`--inventory`) filters the ranking to models actually exposed in the session.
+
+**Routing adapts to what the harness exposes.** Only Claude Code and Codex have a hard-coded ladder. Any other harness or provider — OpenCode, Kilo, `--provider google` — takes each tier's seat from the inventory: the exposed registry models of that tier, cheapest measured `$/task` first, then token price index, under every admission rule. Inventory ids are matched to registry models by rule, never by resemblance: gateway and vendor prefixes (`openrouter/anthropic/claude-opus-5-5`), Bedrock and Vertex forms (`us.anthropic.claude-sonnet-5-v1:0`, `claude-sonnet-5@20260101`), free-tier suffixes (`opencode/muse-spark-1.3-contributor-free`) and dot-versus-dash spellings all resolve, and the row carries the inventory's own id as the one to dispatch. An id that does not reduce to exactly one registry model is listed as **unrated** and never seated. With nothing eligible — or with no ladder and no inventory at all — the result is `blocked: "no eligible model"`, never a quieter tier and never a default to Claude. `--flow` reports that per phase: on a harness with no ladder and no `--inventory`, every phase is `blocked: "no ladder for this harness: pass --inventory (see models discover)"` and the command exits 2; `--provider openai` or `--provider anthropic` selects a ladder explicitly. A flow total is the sum over the dispatches that have a measured `$/task`, and the mean divides by those alone; when any dispatch is unmeasured the total is marked partial (`est_total_partial`) and the cost band is not judged — `cost band not evaluated: N of M dispatches have no measured $/task`.
+
+`models discover --harness <h>` builds that inventory from an active-session snapshot (`--input`), from the harness CLI (`--native`, OpenCode only), or from the harness configuration (`--config`: Claude Code `settings.json`, Codex `config.toml` and its models cache, OpenCode and Kilo config files; `--home <dir>` reads under another directory and overrides `CLAUDE_CONFIG_DIR`, `CODEX_HOME` and `XDG_CONFIG_HOME`, which are honoured otherwise). `--config` reads model and provider ids only — never credentials. A value in a model field is accepted only when it matches a conservative id grammar; a URL, a `user:secret@host` form, a key-shaped segment or a long opaque token is counted (`rejected: <n> value(s) that did not look like a model id`) and never echoed. A settings file or config directory whose real path leaves its root is not followed. It reports every id as `configured`, not `exposed`: a configuration entry does not prove dispatch works, so confirm it against the session before routing on it.
 
 ### Per-shard selection, not per task
 
-The CLI resolves one dispatch. Inside a flow, the same resolution runs **for every PlanShard, at dispatch time, against the live inventory** — `lib/dispatch-contract.mjs` exposes `buildShardRouting(shard, options)` for one shard, `buildShardContracts(flow, { inventory, harness, includeCandidates })` for all of them (returning the flow ledger: tier histogram against the target distribution, mean `$/task`, blocked shards, warnings), and `rerouteRemaining(flow, inventory)` when a model-not-found, a rejected effort or a quota change invalidates the inventory mid-flow — remaining shards only, so the ledger stays true. Each shard carries a `routing` block with exactly these thirteen fields: `pair`, `tier`, `thinking_level`, `model_requested`, `effort_requested`, `model_effective`, `effort_effective`, `review_floor`, `independent_review`, `selection_reason`, `inventory_revision`, `price_source`, `est_usd_per_task`. An inventory that exposes nothing eligible for the resolved tier yields `blocked: "no eligible model"` — the floor is never lowered to fit what happens to be available.
+The CLI resolves one dispatch. Inside a flow, the same resolution runs **for every PlanShard, at dispatch time, against the live inventory** — `lib/dispatch-contract.mjs` exposes `buildShardRouting(shard, options)` for one shard, `buildShardContracts(flow, { inventory, harness, includeCandidates })` for all of them (returning the flow ledger: tier histogram against the target distribution, mean `$/task` over the measured shards, a partial-total marker, blocked shards, warnings), and `rerouteRemaining(flow, inventory)` when a model-not-found, a rejected effort or a quota change invalidates the inventory mid-flow — remaining shards only, so the ledger stays true. Each shard carries a `routing` block with exactly these thirteen fields: `pair`, `tier`, `thinking_level`, `model_requested`, `effort_requested`, `model_effective`, `effort_effective`, `review_floor`, `independent_review`, `selection_reason`, `inventory_revision`, `price_source`, `est_usd_per_task`. An inventory that exposes nothing eligible for the resolved tier yields `blocked: "no eligible model"` — the floor is never lowered to fit what happens to be available.
 
-### Shortlisted models and thinking levels (snapshot 2026-09-23)
+### Shortlisted models and thinking levels (benchmark snapshot 2026-09-23)
 
-Incumbents hold a seat on a provider ladder. Candidates are measured but unseated: their tier is a `tier_bands` placement from the best measured Artificial Analysis score (W ≤ 37, S 38–44, X 45–50, F ≥ 51), and they rank only with `--include-candidates` or an inventory that exposes them.
+Incumbents hold a seat on a provider ladder; a model that succeeded another on list price holds the seat and the older one stays as its fallback. Models added after the benchmark snapshot are **unmeasured**: Artificial Analysis now publishes v5.0.2, this dataset is pinned to v4.3.2, and the two are not mixed — so those models are placed by list price and provider succession, never by score, and carry no `$/task`. Candidates are measured but unseated: their tier is a `tier_bands` placement from the best measured Artificial Analysis score (W ≤ 37, S 38–44, X 45–50, F ≥ 51), and they rank only with `--include-candidates` or an inventory that exposes them.
 
-| Model | Provider | Ladder | Admission | Tier | Thinking levels | $ in / out per MTok |
-|---|---|---|---|---|---|---|
-| GPT-6 Luna | openai | codex | incumbent | W | low, medium, high, xhigh, max (reasoning_effort) | $0.1 / $0.5 |
-| GPT-5.6 Luna | openai | codex | incumbent (fallback for GPT-6 Luna) | W | low, medium, high, xhigh, max (reasoning_effort) | $0.2 / $1.2 |
-| GPT-5.6 Terra | openai | codex | incumbent (S fallback; GPT-6 Sol holds the S seat one notch down) | S | low, medium, high, xhigh, max (reasoning_effort) | $2 / $12 |
-| GPT-6 Sol | openai | codex | incumbent | X | low, medium, high, xhigh, max (reasoning_effort) | $2 / $10 |
-| GPT-5.6 Sol | openai | codex | incumbent (fallback for GPT-6 Sol) | X | low, medium, high, xhigh, max (reasoning_effort) | $4 / $20 |
-| GPT-6 Astra | openai | codex | incumbent | F | low, medium, high, xhigh, max (reasoning_effort) | $10 / $50 |
-| Claude Haiku 4.5 | anthropic | claude | incumbent | W | disabled, enabled (budget_tokens) | $1 / $5 |
-| Claude Sonnet 5 | anthropic | claude | incumbent | S | low, medium, high, xhigh, max (effort) | $2 / $10 |
-| Claude Opus 5 | anthropic | claude | incumbent (fallback for Opus 5.5) | X | low, medium, high, xhigh, max (effort) | $5 / $25 |
-| Claude Opus 5.5 | anthropic | claude | incumbent | X | low, medium, high, xhigh, max (effort) | $4 / $20 |
-| Claude Fable 5 | anthropic | claude | incumbent | F | low, medium, high, xhigh, max (effort) | $10 / $50 |
-| Claude Fable 5.1 | anthropic | claude | incumbent | F | low, medium, high, xhigh, max (effort) | $10 / $50 |
-| Grok 4.7 | xai | — | incumbent | — (unrated) | low, medium, high, xhigh (reasoning_effort) | $2 / $6 |
-| Muse Spark 1.3 | muse | third-party | candidate | X (48) | xhigh, max (provider-default) | $1.25 / $4.25 |
-| Grok 4.6 | xai | third-party | candidate | S (44) | low, medium, high, xhigh (reasoning_effort) | $2 / $6 |
-| MiMo V2.6 Pro | xiaomi | third-party | candidate | X (46) | default (provider-default) | $0.435 / $0.87 |
-| Gemini 3.8 Flash | google | third-party | candidate | S (41) | low, medium, high (provider-default) | $0.75 / $3.75 |
-| Qwen3.8 Max | alibaba | third-party | candidate | X (45) | default (provider-default) | $2 / $6 |
-| GLM 5.3 | z.ai | open | candidate | X (45) | max (provider-default) | $1.4 / $4.4 |
-| GLM 5.3 Flash | z.ai | open | candidate | S (42) | default (provider-default) | $0.15 / $0.5 |
-| Kimi K3 | moonshot | open | candidate | S (44) | low, max (provider-default) | $3 / $15 |
-| DeepSeek V4.1 Flash | deepseek | open | candidate | S (39) | max (provider-default) | $0.3 / $1.2 |
-| MiniMax M3 | minimax | open | candidate | W (29) | default (provider-default) | $0.3 / $1.2 |
+| Model | Provider | Ladder | Admission | Tier | Thinking levels | $ in / out per MTok | Price read |
+|---|---|---|---|---|---|---|---|
+| GPT-5.6 Luna | openai | codex | incumbent (fallback for GPT-6 Luna) | W | low, medium, high, xhigh, max (reasoning_effort) | $0.2 / $1.2 | 2026-09-22 |
+| GPT-6 Luna | openai | codex | incumbent (succeeds GPT-5.6 Luna) | W | none, low, medium, high, xhigh, max (reasoning_effort) | $0.1 / $0.5 | 2026-09-23 |
+| GPT-5.6 Terra | openai | codex | incumbent (fallback for GPT-6.1 Terra) | S | low, medium, high, xhigh, max (reasoning_effort) | $2 / $12 | 2026-09-22 |
+| GPT-6.1 Terra | openai | codex | incumbent (succeeds GPT-5.6 Terra) | S | none, low, medium, high, xhigh, max (reasoning_effort) — unmeasured | $1 / $5 | 2026-12-01 |
+| GPT-5.6 Sol | openai | codex | incumbent (fallback for GPT-6 Sol) | X | low, medium, high, xhigh, max (reasoning_effort) | $4 / $20 | 2026-09-22 |
+| GPT-6 Sol | openai | codex | incumbent (succeeds GPT-5.6 Sol; fallback for GPT-6.2 Sol; keeps X T4 and every review X seat; holds the S seat one notch down) | S, X | low, medium, high, xhigh, max (reasoning_effort) | $2 / $10 | 2026-09-23 |
+| GPT-6.1 Sol | openai | codex | incumbent (no seat of its own) | X | low, medium, high, xhigh, max (reasoning_effort) — unmeasured | $2 / $10 | 2026-12-01 |
+| GPT-6.2 Sol | openai | codex | incumbent (succeeds GPT-6 Sol on non-critical X T2/T3 only) | X | low, medium, high, xhigh, max (reasoning_effort) — unmeasured | $2 / $10 | 2026-12-01 |
+| GPT-6 Astra | openai | codex | incumbent (fallback for GPT-6.2 Astra; keeps F T4, F T5 and every review F seat) | F | low, medium, high, xhigh, max (reasoning_effort) | $10 / $50 | 2026-09-22 |
+| GPT-6.2 Astra | openai | codex | incumbent (succeeds GPT-6 Astra on non-critical F T3 only) | F | low, medium, high, xhigh, max (reasoning_effort) — unmeasured | $8 / $40 | 2026-12-01 |
+| Claude Haiku 4.5 | anthropic | claude | incumbent (fallback for Claude Haiku 5.5; keeps every review W seat) | W | disabled, enabled (budget_tokens) | $1 / $5 | 2026-09-22 |
+| Claude Haiku 5.5 | anthropic | claude | incumbent (succeeds Claude Haiku 4.5) | W | low, medium, high, xhigh, max (effort) — unmeasured | $0.1 / $0.5 (≤100K prompt), $0.5 / $2.5 above | 2026-12-01 |
+| Claude Sonnet 5 | anthropic | claude | incumbent (fallback for Claude Sonnet 5.5; keeps every review S seat) | S | low, medium, high, xhigh, max (effort) | $2 / $10 | 2026-09-22 |
+| Claude Sonnet 5.5 | anthropic | claude | incumbent (succeeds Claude Sonnet 5) | S | low, medium, high, xhigh, max (effort) — unmeasured | $2 / $10 | 2026-12-01 |
+| Claude Opus 5 | anthropic | claude | incumbent (fallback for Claude Opus 5.5) | X | low, medium, high, xhigh, max (effort) | $5 / $25 | 2026-09-22 |
+| Claude Opus 5.5 | anthropic | claude | incumbent (succeeds Claude Opus 5) | X | low, medium, high, xhigh, max (effort) | $4 / $20 | 2026-09-22 |
+| Claude Fable 5 | anthropic | claude | incumbent (fallback for Claude Fable 5.2; keeps F T4, F T5 and every review F seat) | F | low, medium, high, xhigh, max (effort) | $10 / $50 | 2026-09-22 |
+| Claude Fable 5.2 | anthropic | claude | incumbent (succeeds Claude Fable 5 on non-critical F T3 only) | F | low, medium, high, xhigh, max (effort) — unmeasured | $8 / $40 | 2026-12-01 |
+| Claude Fable 5.1 | anthropic | claude | incumbent (≤2% cap, explicit only) | F | low, medium, high, xhigh, max (effort) | $10 / $50 | 2026-09-22 |
+| Grok 4.7 | xai | — | unrated | — (unrated) | low, medium, high, xhigh (reasoning_effort) | $2 / $6 | 2026-12-01 |
+| Muse Spark 1.3 | meta | third-party | candidate (deprecated; successor Muse Wonder) | X (48) | xhigh, max (provider-default) | $1.25 / $4.25 | 2026-09-22 |
+| Grok 4.6 | xai | third-party | candidate | S (44) | low, medium, high, xhigh (reasoning_effort) | $2 / $6 | 2026-12-01 |
+| MiMo V2.6 Pro | xiaomi | third-party | candidate | X (46) | default (provider-default) | $0.435 / $0.87 | 2026-09-22 |
+| Gemini 3.8 Flash | google | third-party | candidate | S (41) | low, medium, high (provider-default) | $0.75 / $3.75 | 2026-12-01 |
+| Gemini 4 Carbon | google | — | unrated | — (unrated) | default (provider-default) — unmeasured | $4 / $20 | 2026-12-01 |
+| Gemini 4 Neon | google | — | unrated | — (unrated) | default (provider-default) — unmeasured | $3 / $15 | 2026-12-01 |
+| Gemini 4 Hydrogen | google | — | unrated | — (unrated) | default (provider-default) — unmeasured | $1.5 / $7.5 | 2026-12-01 |
+| Qwen3.8 Max | alibaba | third-party | candidate | X (45) | default (provider-default) | $2 / $6 | 2026-09-22 |
+| GLM 5.3 | z.ai | open | candidate | X (45) | max (provider-default) | $1.4 / $4.4 | 2026-09-22 |
+| GLM 5.3 Flash | z.ai | open | candidate | S (42) | default (provider-default) | $0.15 / $0.5 | 2026-09-22 |
+| Kimi K3 | moonshot | open | candidate | S (44) | low, max (provider-default) | $3 / $15 | 2026-09-22 |
+| DeepSeek V4.1 Flash | deepseek | open | candidate | S (39) | max (provider-default) | $0.3 / $1.2 | 2026-09-22 |
+| MiniMax M3 | minimax | open | candidate | W (29) | default (provider-default) | $0.3 / $1.2 | 2026-09-22 |
 
 `control: provider-default` means the real thinking parameter is unverified for that model — dispatch the provider default and never send an invented effort enum. Data retention and endpoint eligibility are unknown for every candidate: no secrets, PII, production tokens or credential-bearing code.
 
-Prices and measured costs are dated evidence, not live tariffs; refresh `models/` before relying on the numbers.
+Prices and measured costs are dated evidence, not live tariffs; refresh `models/` before relying on the numbers. Gemini 3.8 Flash reprices to $1.50 / $7.50 on 2027-01-01.
+
+## Advisor, strategy cards and the frontier budget
+
+A frontier model (tier F: Fable, Astra and their equivalents) is consulted at a decision point, and what it decides is kept, so the normal model handles that kind of task next time. Three things make that work without raising consumption:
+
+- **The frontier tier advises; the routed tier works.** The `advisor` role (read-only, F T3) receives a decision packet of at most 50 lines at a plan, design, hypothesis, synthesis or analysis decision, at most twice per task, and only when no usable stored strategy matched and the task is COMPLEX, CRITICAL or novel — or after a failed verifier that one step up the escalation ladder did not fix.
+- **Distillation is passive.** The advisor's answer *is* the strategy card: cues, single steps written as "when cue, do action, check result", traps and a verification, in at most 60 lines and with no finished output. There is no replay and no with-and-without comparison run. A card starts `provisional` and is validated by the next real task of its class, on the normal model, through the gates that task runs anyway.
+- **The cap is counted.** At most 10% of the last 100 dispatches may run on tier F, and at most 3% may be exploratory upgrades of small tasks, inside that 10% and only while frontier use is under 7%. A frontier dispatch that a risk floor requires always runs and is counted.
+
+```sh
+# For a decision shard, or any shard about to use tier F: inject a card, consult the advisor, explore, or run as routed
+node bin/llm-orchestrator.mjs strategy decide --task-type FEATURE --phase plan --area api-crud --tags rest,pagination --complexity COMPLEX --task T-42
+
+# Before every dispatch: check the cap and write the ledger line in one step (exit 2 = refused, nothing written)
+node bin/llm-orchestrator.mjs budget spend --tier F --kind advisor --signature "FEATURE/plan/api-crud" --task T-42
+node bin/llm-orchestrator.mjs budget spend --tier S --signature "FEATURE/plan/api-crud" --task T-42
+node bin/llm-orchestrator.mjs budget status
+
+# After the task passed its gates: keep the advisor's card, and score a card that was used
+node bin/llm-orchestrator.mjs strategy add --task-type FEATURE --phase plan --area api-crud --tags rest,pagination --title "Endpoint beside an existing resource" --file card.md
+node bin/llm-orchestrator.mjs strategy outcome --id s-0123456789 --result pass
+node bin/llm-orchestrator.mjs strategy list
+```
+
+| Command | What it does |
+|---|---|
+| `strategy decide` | Matches the task to stored cards and reads the budget, then answers `inject`, `advisor`, `explore` or `normal` with the reason, and prints the `signature` and the normalised tags to reuse. `--task-type` is one of the nine task types, `--phase` a phase of the flow by its name or its workflow label ("Plan / design"), `--area` a risk-floor area or left out; an unknown value is refused with the accepted list. `--novel` sends a decision to the advisor; `--verifier-failed` does so only for a COMPLEX or CRITICAL task or together with `--escalated` (the ladder below the frontier was tried); `--consults <n>` says how many consults the task already used; `--task <id>` keeps sibling shards of the same task from counting as repeats of its class; `--json` prints the machine-readable form |
+| `strategy advisor` | Prints the advisor's full brief for a decision `--packet <file>` and how `--harness <claude\|codex\|opencode\|kilo>` can reach a larger model: a native advisor tool, a subagent on the frontier `--model <id>`, that harness's own headless CLI, or, with no larger model exposed, a declared degraded same-model consult. `--run` executes the headless CLI and prints the answer; it first spends from the budget (`--tier <F\|X>`, default F) and exits 2 without calling the model when the cap is spent. `--existing <id>` and `--exploration` ask for same-or-different direction against a stored card |
+| `strategy match` | One card or none: exact task type, phase and area (or a wildcard on the card), then enough shared tags. A task without tags matches nothing |
+| `strategy add` | Validates and stores a card (`--file card.md`, or `--file -` for standard input). It needs `--title` and at least two `--tags`, taken from the tag vocabulary first. It refuses a card that is too long, lacks the `When` / `Steps` / `Verify` sections, carries more than 40 lines of code, or matches a secret, home-path or email pattern. The same title on the same task class becomes a new revision: provisional again, counters restarted, earlier totals kept. `--kind <advisor\|exploration\|escalation>`, `--source-model <id>`, `--scope <project\|global>` |
+| `strategy outcome` | `--result pass` or `--result fail` after the task's gates. Three passes and no failure in the current revision promote a card; two failures not outnumbered by passes retire it |
+| `strategy explored` | `--result same` or `--result different` after an exploratory upgrade. A class found to go the same direction is not explored again for 90 days |
+| `strategy list` / `show` / `retire` | Inspect the store, or retire a card by hand (`--id`) |
+| `budget spend` | Checks the cap and writes one ledger line, as one locked step, so parallel dispatches cannot share the last frontier slot: `--tier <W\|S\|X\|F>`, `--kind <task\|advisor\|exploration\|review-floor>`, the `--signature` that `strategy decide` printed, and `--task <id>`. Exit 2 means refused and nothing written. `--kind review-floor` is never refused and needs `--area`: a risk-floor area whose floor is tier F (`major-architecture`, `cross-system-redesign`) |
+| `budget record` | The same line for a dispatch that already happened: always written, with `over_cap: true` and a warning when it was past the cap |
+| `budget check` / `status` | Read-only: whether one more dispatch would fit, and the window's shares |
+
+Where things live: the dispatch ledger is `.orchestrator-run/dispatches.jsonl` at the repository root — the nearest directory with a `.git` entry above `--project` or the working directory (a tier, a kind, a timestamp and hashes of the signature and the task id per line, never a prompt). Cards live outside every repository, under the package state root (`--state-root`, default `~/.local/state/portable-orchestrator/strategies/`), in one scope per project plus a shared `global` scope. Only the CLI writes the card index and its counters, one writer at a time, and it keeps the previous index as `index.json.bak`.
+
+The advisor does not depend on a harness feature. Claude Code dispatches the `advisor` agent with a model override; Codex gets the brief as a `spawn_agent` prompt; OpenCode and Kilo take a subagent's model from its agent file, so `install --with-agents --advisor-model <provider/model>` pins the `advisor` agent to your frontier model. Where none of that is possible, `strategy advisor --run` calls the harness's own CLI headless. The OpenCode and Kilo headless commands are unverified and are labelled so.
+
+What it cannot do: no hook sees which model a harness actually ran, so the ledger is what the orchestrator declares, not a measurement — an orchestrator that never calls `budget spend` is not capped, and one that dispatches on tier F after an exit 2 is not stopped. The secret scan on cards is pattern-based and incomplete. And because nothing is replayed, a bad card is found at its second use; cards are short, one per dispatch, and retired quickly for that reason. Tasks with no deterministic verifier keep their decisions on the advisor path. The full rules are in [policies/learning.md](policies/learning.md), and every threshold is in `registries/learning.json`.
 
 ## Updating
 
@@ -532,7 +718,8 @@ node bin/llm-orchestrator.mjs models discover --harness codex --native
 
 `models discover` writes a model-availability inventory for one harness (`--harness`) — from an
 active-session snapshot (`--input`), by asking that harness's CLI (`--native`, which only OpenCode
-exposes today), or, given neither, an
+exposes today), from the harness configuration (`--config`, optionally under `--home <dir>`; ids
+only, each reported as `configured`), or, given none of them, an
 explicitly `unknown` inventory rather than a guess; `--output` writes it to a file instead of stdout.
 `models report` renders the matrix the router reads: `--check` fails when
 `models/model-thinking-matrix.md` no longer matches `models/model-thinking-data.json`, and

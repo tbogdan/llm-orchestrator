@@ -1,17 +1,21 @@
 {
   "_attribution": "llm-orchestrator · created by Bogdan-Gabriel Torcescu · https://www.linkedin.com/in/bogdantorcescu/ · keep this credit when copying or deriving",
   "schema_version": 1,
-  "observed_at": "2026-09-22",
-  "purpose": "Curated top-20 LLM shortlist for agentic coding, with the facts the router needs: tier on a provider ladder or a measured score band, thinking controls, list prices, measured cost per completed task where a measurement exists, and the thinking-cost indices the router ranks by.",
+  "observed_at": "2026-09-23",
+  "purpose": "Curated LLM shortlist for agentic coding, with the facts the router needs: tier on a provider ladder or a measured score band, thinking controls, list prices, measured cost per completed task where a measurement exists, and the thinking-cost indices the router ranks by.",
   "measurement_source": {
     "dataset": "models/model-thinking-data.json",
     "benchmark": "Artificial Analysis Intelligence Index",
     "version": "v4.3.2",
     "leaderboard_url": "https://artificialanalysis.ai/leaderboards/models",
+    "current_version": "v5.0.2",
+    "staleness_note": "As of 2026-12-01 Artificial Analysis publishes v5.0.2; this dataset is one major version behind. Three v5.0.2 `max` points were read (GPT-6 Sol 44 @ $2.47, Claude Opus 5.5 59 @ $10.04, Muse Spark 1.3 37 @ $2.39) and deliberately not imported: three points cannot re-pull the curves, and mixing versions in one dataset would corrupt the frontier. Every `measured` value and every `tier_bands` threshold stays on v4.3.2. Models added after that snapshot carry no score and no $/task — they are placed by list price and provider succession (`supersedes`), never by score.",
     "note": "Every `measured` entry is copied verbatim from models/model-thinking-data.json. Unmeasured efforts are null; nothing here is interpolated or estimated."
   },
+  "price_note": "Each model carries `price_as_of` (the date its list price was read) and `price_source` (the page it was read from). `observed_at` at the top of this file dates the benchmark snapshot, not the prices. Anthropic cache writes bill at `cache_write_multiplier` × input for the 5-minute cache and `cache_write_multiplier_1h` × input for the 1-hour cache.",
+  "alias_note": "An inventory id is matched to a model by rule (lib/router.mjs, normalizeModelId): gateway/vendor path segments, a Bedrock region.vendor prefix, a `-v1:N` / `@YYYYMMDD` / `-YYYYMMDD` suffix (the date only when it is a calendar date, never any eight digits), a `:free` / `-free` / `-contributor-free` suffix, a `[1m]` marker and dot-versus-dash spelling are folded away. A free id is a `free` variant; an id whose vendor segments do not name the model's own provider (`ollama/kimi-k3`, `us.claude-opus-5`) is a `gateway` variant. Both are routable on noncritical lanes only — never on a T4/T5 pair, an independent-review seat or a review row — because the registry's score and price describe the provider's own paid endpoint. `aliases` lists the ids no rule can derive. An id that does not reduce to exactly one model stays unmatched and is reported as unrated — never matched by resemblance.",
   "harness_id_note": "`api_ids.codex` and `api_ids.claude` carry the canonical provider IDs. `api_ids.opencode` and `api_ids.kilo` are null on purpose: on OpenCode and Kilo the dispatchable `provider/model` identifier is resolved from the active runtime (policies/routing.md, 'Discovery before dispatch'). A convention is not evidence of exposure.",
-  "tier_note": "`tier` is the model's seat on its own provider ladder (W/S/X/F) for an incumbent, or its `tier_bands` placement from the best measured Artificial Analysis score for a candidate. Models with `tier: null` are available-but-unrated: they are never auto-promoted into a tier seat and never rank as an eligible model without a local measurement.",
+  "tier_note": "`tier` is the model's seat on its own provider ladder (W/S/X/F) for an incumbent, or its `tier_bands` placement from the best measured Artificial Analysis score for a candidate. Models with `tier: null` are available-but-unrated whatever their `admission` says: they are never auto-promoted into a tier seat and never rank as an eligible model without a local measurement. A model added after the benchmark snapshot enters a provider ladder only as the `supersedes` successor of that ladder's seat, and only while its list price is at or below the model it succeeds. Until the benchmark scores it, that seat is the non-critical one: on a T4/T5 pair, an independent-review seat or a review row the measured predecessor keeps the seat and the successor is the alternative.",
   "admission_note": "`admission: \"incumbent\"` means the model holds a seat on a harness provider ladder and may be dispatched anywhere its tier allows. `admission: \"candidate\"` means the model is measured but unseated: it is ranked only when the caller passes `--include-candidates` / `includeCandidates: true`, or when a runtime inventory marks it `exposed` or `verified`, and even then only for noncritical lanes. A candidate is never eligible for an independent-review seat, a T4/T5 pair or a risk-floor review row.",
   "ladder_note": "`ladder` names the dispatch ladder a model sits on: `codex` and `claude` are the two first-party harness ladders; `open` is a published open-weight lineage reachable through third-party or self-hosted endpoints; `third-party` is a hosted API outside both harness ladders whose weight availability is not verified here. `null` means unrated and unplaced. Weight availability is recorded at lab level and is not verified per checkpoint.",
   "tier_bands": {
@@ -98,7 +102,9 @@
       "sources": [
         "https://artificialanalysis.ai/models/gpt-5-6-luna"
       ],
-      "observed_at": "2026-09-22"
+      "observed_at": "2026-09-22",
+      "price_as_of": "2026-09-22",
+      "price_source": "https://artificialanalysis.ai/models/gpt-5-6-luna"
     },
     {
       "key": "gpt-6-luna",
@@ -122,6 +128,7 @@
       "thinking": {
         "control": "reasoning_effort",
         "levels": [
+          "none",
           "low",
           "medium",
           "high",
@@ -129,8 +136,12 @@
           "max"
         ],
         "always_on": false,
+        "tier_effort": {"W": {"T3": "xhigh"}},
         "default_for_tier": "xhigh",
-        "note": "Same W policy as GPT-5.6 Luna: exempt from the Codex `high` ceiling, thinking is cheap on a small model. The API also accepts `none`, which is not measured and never routed."
+        "unmeasured_levels": [
+          "none"
+        ],
+        "note": "Same W policy as GPT-5.6 Luna: exempt from the Codex `high` ceiling, thinking is cheap on a small model. The API also lists `none` (OpenAI models page, 2026-12-01): it is declared here as an unmeasured level. W T0–T1 runs at `low` by default and at `none` only when a runtime inventory lists `none` and not `low`; nothing is borrowed from the `low` measurement."
       },
       "price": {
         "input_usd_per_mtok": 0.1,
@@ -207,7 +218,9 @@
         "https://artificialanalysis.ai/models/gpt-6-luna",
         "https://developers.openai.com/api/docs/models/gpt-6-luna"
       ],
-      "observed_at": "2026-09-23"
+      "observed_at": "2026-09-23",
+      "price_as_of": "2026-09-23",
+      "price_source": "https://artificialanalysis.ai/models/gpt-6-luna"
     },
     {
       "key": "gpt-5-6-terra",
@@ -279,7 +292,80 @@
       "sources": [
         "https://artificialanalysis.ai/models/gpt-5-6-terra"
       ],
-      "observed_at": "2026-09-22"
+      "observed_at": "2026-09-22",
+      "price_as_of": "2026-09-22",
+      "price_source": "https://artificialanalysis.ai/models/gpt-5-6-terra"
+    },
+    {
+      "key": "gpt-6-1-terra",
+      "display_name": "GPT-6.1 Terra",
+      "provider": "openai",
+      "ladder": "codex",
+      "admission": "incumbent",
+      "tier": "S",
+      "eligible_tiers": [
+        "S"
+      ],
+      "supersedes": "gpt-5-6-terra",
+      "api_ids": {
+        "codex": "gpt-6.1-terra",
+        "claude": null,
+        "opencode": null,
+        "kilo": null
+      },
+      "context_window": 1050000,
+      "max_output_tokens": 128000,
+      "thinking": {
+        "control": "reasoning_effort",
+        "levels": [
+          "none",
+          "low",
+          "medium",
+          "high",
+          "xhigh",
+          "max"
+        ],
+        "always_on": null,
+        "default_for_tier": "medium",
+        "note": "The OpenAI models page lists `none` for this model; no thinking level maps to it, so it is never routed by default. The effort list is carried from the GPT-6 family; the provider pages read on 2026-12-01 were not re-read for this model's own list. A runtime inventory that lists efforts overrides it. `default_for_tier` is the family's S routing default, not a provider fact.",
+        "unmeasured_levels": [
+          "none",
+          "low",
+          "medium",
+          "high",
+          "xhigh",
+          "max"
+        ]
+      },
+      "price": {
+        "input_usd_per_mtok": 1,
+        "output_usd_per_mtok": 5,
+        "cache_read_usd_per_mtok": null,
+        "cache_write_multiplier": null
+      },
+      "long_context_surcharge": null,
+      "measured": {},
+      "measurement_note": "Not measured in the Artificial Analysis v4.3.2 snapshot this dataset pins. Placed by list price and provider succession, never by score.",
+      "indices": {
+        "thinking_cost_index": {},
+        "marginal_thinking": {}
+      },
+      "caps": {
+        "max_effort": "high",
+        "share_max": null
+      },
+      "notes": [
+        "Successor to GPT-5.6 Terra, decided on list price: $1/$5 against $2/$12. It takes Terra's place — the Codex S fallback — and no more: the Codex S seat stays GPT-6 Sol one effort notch down, because that seat is a measured score match and this model has no measurement.",
+        "The `high` ceiling is carried from the Terra family as policy.",
+        "Cache-read price and long-context repricing were not read for this model: both stay null. Assume the family's >272K repricing may apply and prefer a known-flat-priced option on very large working sets."
+      ],
+      "sources": [
+        "https://developers.openai.com/api/docs/pricing",
+        "https://developers.openai.com/api/docs/models"
+      ],
+      "observed_at": "2026-12-01",
+      "price_as_of": "2026-12-01",
+      "price_source": "https://developers.openai.com/api/docs/pricing"
     },
     {
       "key": "gpt-5-6-sol",
@@ -356,7 +442,9 @@
       "sources": [
         "https://artificialanalysis.ai/models/gpt-5-6-sol"
       ],
-      "observed_at": "2026-09-22"
+      "observed_at": "2026-09-22",
+      "price_as_of": "2026-09-22",
+      "price_source": "https://artificialanalysis.ai/models/gpt-5-6-sol"
     },
     {
       "key": "gpt-6-sol",
@@ -473,7 +561,153 @@
         "https://artificialanalysis.ai/models/gpt-6-sol",
         "https://developers.openai.com/api/docs/models/gpt-6-sol"
       ],
-      "observed_at": "2026-09-23"
+      "observed_at": "2026-09-23",
+      "price_as_of": "2026-09-23",
+      "price_source": "https://artificialanalysis.ai/models/gpt-6-sol"
+    },
+    {
+      "key": "gpt-6-1-sol",
+      "display_name": "GPT-6.1 Sol",
+      "provider": "openai",
+      "ladder": "codex",
+      "admission": "incumbent",
+      "tier": "X",
+      "eligible_tiers": [
+        "X"
+      ],
+      "api_ids": {
+        "codex": "gpt-6.1-sol",
+        "claude": null,
+        "opencode": null,
+        "kilo": null
+      },
+      "context_window": 1050000,
+      "max_output_tokens": 128000,
+      "thinking": {
+        "control": "reasoning_effort",
+        "levels": [
+          "low",
+          "medium",
+          "high",
+          "xhigh",
+          "max"
+        ],
+        "always_on": null,
+        "default_for_tier": null,
+        "note": "Same Codex policy as the Sol family: ceiling `high`; T4 is `high` plus an independent second reviewer. The effort list is carried from the GPT-6 family; the provider pages read on 2026-12-01 were not re-read for this model's own list. A runtime inventory that lists efforts overrides it.",
+        "unmeasured_levels": [
+          "low",
+          "medium",
+          "high",
+          "xhigh",
+          "max"
+        ]
+      },
+      "price": {
+        "input_usd_per_mtok": 2,
+        "output_usd_per_mtok": 10,
+        "cache_read_usd_per_mtok": null,
+        "cache_write_multiplier": null
+      },
+      "long_context_surcharge": null,
+      "measured": {},
+      "measurement_note": "Not measured in the Artificial Analysis v4.3.2 snapshot this dataset pins. Placed by list price and provider succession, never by score.",
+      "indices": {
+        "thinking_cost_index": {},
+        "marginal_thinking": {}
+      },
+      "caps": {
+        "max_effort": "high",
+        "share_max": null,
+        "t4_substitution": {
+          "effort": "high",
+          "requires_independent_second_reviewer": true
+        }
+      },
+      "notes": [
+        "A registry entry without a seat change. Its list price equals GPT-6 Sol's ($2/$10), but it is not a current flagship — GPT-6.2 Sol is — so it supersedes nothing: it is rated and routable on X when a runtime exposes it, and ranks behind every measured X model.",
+        "Cache-read price and long-context repricing were not read for this model: both stay null. Assume the family's >272K repricing may apply and prefer a known-flat-priced option on very large working sets."
+      ],
+      "sources": [
+        "https://developers.openai.com/api/docs/pricing",
+        "https://developers.openai.com/api/docs/models"
+      ],
+      "observed_at": "2026-12-01",
+      "price_as_of": "2026-12-01",
+      "price_source": "https://developers.openai.com/api/docs/pricing"
+    },
+    {
+      "key": "gpt-6-2-sol",
+      "display_name": "GPT-6.2 Sol",
+      "provider": "openai",
+      "ladder": "codex",
+      "admission": "incumbent",
+      "tier": "X",
+      "eligible_tiers": [
+        "X"
+      ],
+      "supersedes": "gpt-6-sol",
+      "api_ids": {
+        "codex": "gpt-6.2-sol",
+        "claude": null,
+        "opencode": null,
+        "kilo": null
+      },
+      "context_window": 1050000,
+      "max_output_tokens": 128000,
+      "thinking": {
+        "control": "reasoning_effort",
+        "levels": [
+          "low",
+          "medium",
+          "high",
+          "xhigh",
+          "max"
+        ],
+        "always_on": null,
+        "default_for_tier": null,
+        "note": "Same Codex policy as the Sol family: ceiling `high`; T4 is `high` plus an independent second reviewer. The effort list is carried from the GPT-6 family; the provider pages read on 2026-12-01 were not re-read for this model's own list. A runtime inventory that lists efforts overrides it.",
+        "unmeasured_levels": [
+          "low",
+          "medium",
+          "high",
+          "xhigh",
+          "max"
+        ]
+      },
+      "price": {
+        "input_usd_per_mtok": 2,
+        "output_usd_per_mtok": 10,
+        "cache_read_usd_per_mtok": null,
+        "cache_write_multiplier": null
+      },
+      "long_context_surcharge": null,
+      "measured": {},
+      "measurement_note": "Not measured in the Artificial Analysis v4.3.2 snapshot this dataset pins. Placed by list price and provider succession, never by score.",
+      "indices": {
+        "thinking_cost_index": {},
+        "marginal_thinking": {}
+      },
+      "caps": {
+        "max_effort": "high",
+        "share_max": null,
+        "t4_substitution": {
+          "effort": "high",
+          "requires_independent_second_reviewer": true
+        }
+      },
+      "notes": [
+        "Successor to GPT-6 Sol on the Codex X seat, decided on list price: $2/$10, equal to GPT-6 Sol. GPT-6 Sol stays routable as its fallback.",
+        "X only. It does not take the Codex S seat: GPT-6 Sol holds S one effort notch down as a measured score match to Terra, and this model has no measurement to match with.",
+        "Cache-read price and long-context repricing were not read for this model: both stay null. Assume the family's >272K repricing may apply and prefer a known-flat-priced option on very large working sets."
+      ],
+      "sources": [
+        "https://developers.openai.com/api/docs/pricing",
+        "https://developers.openai.com/api/docs/models"
+      ],
+      "observed_at": "2026-12-01",
+      "price_as_of": "2026-12-01",
+      "price_source": "https://developers.openai.com/api/docs/pricing"
     },
     {
       "key": "gpt-6-astra",
@@ -495,6 +729,7 @@
         "control": "reasoning_effort",
         "levels": ["low", "medium", "high", "xhigh", "max"],
         "always_on": false,
+        "tier_effort": {"F": {"T4": "xhigh"}},
         "default_for_tier": "high",
         "note": "Exempt from the Codex `high` ceiling because F needs a T4/T5 expression. `none` exists in prerelease evaluations only and is not publicly callable — never dispatch it."
       },
@@ -539,7 +774,79 @@
       "sources": [
         "https://artificialanalysis.ai/models/gpt-6-astra"
       ],
-      "observed_at": "2026-09-22"
+      "observed_at": "2026-09-22",
+      "price_as_of": "2026-09-22",
+      "price_source": "https://artificialanalysis.ai/models/gpt-6-astra"
+    },
+    {
+      "key": "gpt-6-2-astra",
+      "display_name": "GPT-6.2 Astra",
+      "provider": "openai",
+      "ladder": "codex",
+      "admission": "incumbent",
+      "tier": "F",
+      "eligible_tiers": [
+        "F"
+      ],
+      "supersedes": "gpt-6-astra",
+      "api_ids": {
+        "codex": "gpt-6.2-astra",
+        "claude": null,
+        "opencode": null,
+        "kilo": null
+      },
+      "context_window": 1050000,
+      "max_output_tokens": 128000,
+      "thinking": {
+        "control": "reasoning_effort",
+        "levels": [
+          "low",
+          "medium",
+          "high",
+          "xhigh",
+          "max"
+        ],
+        "always_on": null,
+        "tier_effort": {"F": {"T4": "xhigh"}},
+        "default_for_tier": null,
+        "note": "Exempt from the Codex `high` ceiling like GPT-6 Astra, because F needs a T4/T5 expression. The effort list is carried from the GPT-6 family; the provider pages read on 2026-12-01 were not re-read for this model's own list. A runtime inventory that lists efforts overrides it.",
+        "unmeasured_levels": [
+          "low",
+          "medium",
+          "high",
+          "xhigh",
+          "max"
+        ]
+      },
+      "price": {
+        "input_usd_per_mtok": 8,
+        "output_usd_per_mtok": 40,
+        "cache_read_usd_per_mtok": null,
+        "cache_write_multiplier": null
+      },
+      "long_context_surcharge": null,
+      "measured": {},
+      "measurement_note": "Not measured in the Artificial Analysis v4.3.2 snapshot this dataset pins. Placed by list price and provider succession, never by score.",
+      "indices": {
+        "thinking_cost_index": {},
+        "marginal_thinking": {}
+      },
+      "caps": {
+        "max_effort": "max",
+        "share_max": null
+      },
+      "notes": [
+        "Successor to GPT-6 Astra on the Codex F seat, decided on list price: $8/$40 against $10/$50. GPT-6 Astra stays routable as its fallback.",
+        "GPT-6 Astra was the cheapest F per completed task of any measured model. That claim is not carried over: this model has no measured $/task.",
+        "Cache-read price and long-context repricing were not read for this model: both stay null. Assume the family's >272K repricing may apply and prefer a known-flat-priced option on very large working sets."
+      ],
+      "sources": [
+        "https://developers.openai.com/api/docs/pricing",
+        "https://developers.openai.com/api/docs/models"
+      ],
+      "observed_at": "2026-12-01",
+      "price_as_of": "2026-12-01",
+      "price_source": "https://developers.openai.com/api/docs/pricing"
     },
     {
       "key": "claude-4-5-haiku",
@@ -556,7 +863,7 @@
         "kilo": null
       },
       "context_window": 200000,
-      "max_output_tokens": null,
+      "max_output_tokens": 64000,
       "thinking": {
         "control": "budget_tokens",
         "levels": ["disabled", "enabled"],
@@ -568,7 +875,8 @@
         "input_usd_per_mtok": 1,
         "output_usd_per_mtok": 5,
         "cache_read_usd_per_mtok": 0.1,
-        "cache_write_multiplier": null
+        "cache_write_multiplier": 1.25,
+        "cache_write_multiplier_1h": 2
       },
       "long_context_surcharge": null,
       "measured": {
@@ -590,12 +898,95 @@
       "notes": [
         "200K context is a routing floor, not a difficulty signal: a mechanical task over a >150K working set is not a Haiku dispatch — shard it or run it S at T0–T1.",
         "The only measured point (thinking enabled, 17 @ $0.21) is dominated by every measured Luna config. Keep it for single-provider Claude flows, not because it is cheap per task.",
-        "The `disabled` score in the dataset is incomplete and intentionally excluded."
+        "The `disabled` score in the dataset is incomplete and intentionally excluded.",
+        "Superseded on the Claude W seat by Claude Haiku 5.5 (lower list price at every prompt size); stays routable as its fallback and for runtimes that do not expose 5.5."
       ],
       "sources": [
-        "https://artificialanalysis.ai/models/claude-4-5-haiku"
+        "https://artificialanalysis.ai/models/claude-4-5-haiku",
+        "https://platform.claude.com/docs/en/about-claude/pricing",
+        "https://platform.claude.com/docs/en/about-claude/models/overview"
       ],
-      "observed_at": "2026-09-22"
+      "observed_at": "2026-09-22",
+      "price_as_of": "2026-09-22",
+      "price_source": "https://artificialanalysis.ai/models/claude-4-5-haiku"
+    },
+    {
+      "key": "claude-haiku-5-5",
+      "display_name": "Claude Haiku 5.5",
+      "provider": "anthropic",
+      "ladder": "claude",
+      "admission": "incumbent",
+      "tier": "W",
+      "eligible_tiers": [
+        "W"
+      ],
+      "supersedes": "claude-4-5-haiku",
+      "api_ids": {
+        "codex": null,
+        "claude": "claude-haiku-5-5",
+        "opencode": null,
+        "kilo": null
+      },
+      "context_window": 1000000,
+      "max_output_tokens": 128000,
+      "thinking": {
+        "control": "effort",
+        "levels": [
+          "low",
+          "medium",
+          "high",
+          "xhigh",
+          "max"
+        ],
+        "always_on": null,
+        "default_for_tier": "medium",
+        "note": "Takes the `effort` parameter (five levels), unlike Haiku 4.5's budget-only control. `default_for_tier` records the API default, `medium`. T0/T1 run `low`, T2 `medium`, T3 `high`; anything that would need T4+ still escalates to S.",
+        "unmeasured_levels": [
+          "low",
+          "medium",
+          "high",
+          "xhigh",
+          "max"
+        ]
+      },
+      "price": {
+        "input_usd_per_mtok": 0.1,
+        "output_usd_per_mtok": 0.5,
+        "cache_read_usd_per_mtok": null,
+        "cache_write_multiplier": 1.25,
+        "cache_write_multiplier_1h": 2
+      },
+      "long_context_surcharge": {
+        "threshold_input_tokens": 100000,
+        "input_multiplier": 5,
+        "output_multiplier": 5,
+        "effective_input_usd_per_mtok": 0.5,
+        "effective_output_usd_per_mtok": 2.5,
+        "note": "$0.10/$0.50 up to a 100K-token prompt; $0.50/$2.50 above it."
+      },
+      "measured": {},
+      "measurement_note": "Not measured in the Artificial Analysis v4.3.2 snapshot this dataset pins. Placed by list price and provider succession, never by score.",
+      "indices": {
+        "thinking_cost_index": {},
+        "marginal_thinking": {}
+      },
+      "caps": {
+        "max_effort": "max",
+        "share_max": null
+      },
+      "notes": [
+        "Successor to Claude Haiku 4.5 on the Claude W seat, decided on list price: $0.10/$0.50 up to a 100K-token prompt and $0.50/$2.50 above it, against Haiku 4.5's flat $1/$5 — at or below it at every prompt size. Haiku 4.5 stays routable as its fallback.",
+        "Its cache-read price was not read, so succession compares input and output only and says so in the ranking.",
+        "The matrix's W working-set rule (escalate a mechanical task above ~150K tokens to S) was written for Haiku 4.5's 200K window. This model has 1M, but past 100K it reprices 5x, so the rule is left as it is."
+      ],
+      "sources": [
+        "https://platform.claude.com/docs/en/about-claude/pricing",
+        "https://platform.claude.com/docs/en/about-claude/models/overview",
+        "https://platform.claude.com/docs/en/build-with-claude/effort"
+      ],
+      "observed_at": "2026-12-01",
+      "price_as_of": "2026-12-01",
+      "price_source": "https://platform.claude.com/docs/en/about-claude/pricing"
     },
     {
       "key": "claude-sonnet-5",
@@ -624,7 +1015,8 @@
         "input_usd_per_mtok": 2,
         "output_usd_per_mtok": 10,
         "cache_read_usd_per_mtok": 0.2,
-        "cache_write_multiplier": null
+        "cache_write_multiplier": 1.25,
+        "cache_write_multiplier_1h": 2
       },
       "long_context_surcharge": null,
       "measured": {
@@ -659,7 +1051,79 @@
       "sources": [
         "https://artificialanalysis.ai/models/claude-sonnet-5"
       ],
-      "observed_at": "2026-09-22"
+      "observed_at": "2026-09-22",
+      "price_as_of": "2026-09-22",
+      "price_source": "https://artificialanalysis.ai/models/claude-sonnet-5"
+    },
+    {
+      "key": "claude-sonnet-5-5",
+      "display_name": "Claude Sonnet 5.5",
+      "provider": "anthropic",
+      "ladder": "claude",
+      "admission": "incumbent",
+      "tier": "S",
+      "eligible_tiers": [
+        "S"
+      ],
+      "supersedes": "claude-sonnet-5",
+      "api_ids": {
+        "codex": null,
+        "claude": "claude-sonnet-5-5",
+        "opencode": null,
+        "kilo": null
+      },
+      "context_window": 1000000,
+      "max_output_tokens": 128000,
+      "thinking": {
+        "control": "effort",
+        "levels": [
+          "low",
+          "medium",
+          "high",
+          "xhigh",
+          "max"
+        ],
+        "always_on": null,
+        "default_for_tier": "high",
+        "note": "Five effort levels. `default_for_tier` records the API default, `high`; S still sets effort explicitly from the thinking level (T1 `low`, T2 `medium`, T3 `high`).",
+        "unmeasured_levels": [
+          "low",
+          "medium",
+          "high",
+          "xhigh",
+          "max"
+        ]
+      },
+      "price": {
+        "input_usd_per_mtok": 2,
+        "output_usd_per_mtok": 10,
+        "cache_read_usd_per_mtok": 0.1,
+        "cache_write_multiplier": 1.25,
+        "cache_write_multiplier_1h": 2
+      },
+      "long_context_surcharge": null,
+      "measured": {},
+      "measurement_note": "Not measured in the Artificial Analysis v4.3.2 snapshot this dataset pins. Placed by list price and provider succession, never by score.",
+      "indices": {
+        "thinking_cost_index": {},
+        "marginal_thinking": {}
+      },
+      "caps": {
+        "max_effort": "xhigh",
+        "share_max": null
+      },
+      "notes": [
+        "Successor to Claude Sonnet 5 on the Claude S seat, decided on list price: input $2 and output $10 are equal, cache read is $0.10 against $0.20 — at or below it on every component. Sonnet 5 stays routable as its fallback.",
+        "The `xhigh` cap is carried from Sonnet 5 as family policy; no S pair asks for more than `high`."
+      ],
+      "sources": [
+        "https://platform.claude.com/docs/en/about-claude/pricing",
+        "https://platform.claude.com/docs/en/about-claude/models/overview",
+        "https://platform.claude.com/docs/en/build-with-claude/effort"
+      ],
+      "observed_at": "2026-12-01",
+      "price_as_of": "2026-12-01",
+      "price_source": "https://platform.claude.com/docs/en/about-claude/pricing"
     },
     {
       "key": "claude-opus-5",
@@ -688,7 +1152,8 @@
         "input_usd_per_mtok": 5,
         "output_usd_per_mtok": 25,
         "cache_read_usd_per_mtok": 0.5,
-        "cache_write_multiplier": null,
+        "cache_write_multiplier": 1.25,
+        "cache_write_multiplier_1h": 2,
         "fast_mode_note": "`speed: \"fast\"` reprices Opus to $10/$50 — Fable-tier cost for Opus-tier output. Off by default; it never replaces an F dispatch."
       },
       "long_context_surcharge": null,
@@ -725,7 +1190,9 @@
       "sources": [
         "https://artificialanalysis.ai/models/claude-opus-5"
       ],
-      "observed_at": "2026-09-22"
+      "observed_at": "2026-09-22",
+      "price_as_of": "2026-09-22",
+      "price_source": "https://artificialanalysis.ai/models/claude-opus-5"
     },
     {
       "key": "claude-opus-5-5",
@@ -764,6 +1231,7 @@
         "output_usd_per_mtok": 20,
         "cache_read_usd_per_mtok": 0.2,
         "cache_write_multiplier": 1.25,
+        "cache_write_multiplier_1h": 2,
         "fast_mode_note": "`speed: \"fast\"` reprices Opus 5.5 to $8/$40 (Claude API only). Off by default; it never replaces an F dispatch."
       },
       "long_context_surcharge": null,
@@ -830,7 +1298,9 @@
         "https://artificialanalysis.ai/models/claude-opus-5-5",
         "https://www.anthropic.com/claude-opus-5-5"
       ],
-      "observed_at": "2026-09-22"
+      "observed_at": "2026-09-22",
+      "price_as_of": "2026-09-22",
+      "price_source": "https://artificialanalysis.ai/models/claude-opus-5-5"
     },
     {
       "key": "claude-fable-5",
@@ -859,7 +1329,8 @@
         "input_usd_per_mtok": 10,
         "output_usd_per_mtok": 50,
         "cache_read_usd_per_mtok": 1,
-        "cache_write_multiplier": null
+        "cache_write_multiplier": 1.25,
+        "cache_write_multiplier_1h": 2
       },
       "long_context_surcharge": null,
       "measured": {
@@ -890,7 +1361,79 @@
       "sources": [
         "https://artificialanalysis.ai/models/claude-fable-5"
       ],
-      "observed_at": "2026-09-22"
+      "observed_at": "2026-09-22",
+      "price_as_of": "2026-09-22",
+      "price_source": "https://artificialanalysis.ai/models/claude-fable-5"
+    },
+    {
+      "key": "claude-fable-5-2",
+      "display_name": "Claude Fable 5.2",
+      "provider": "anthropic",
+      "ladder": "claude",
+      "admission": "incumbent",
+      "tier": "F",
+      "eligible_tiers": [
+        "F"
+      ],
+      "supersedes": "claude-fable-5",
+      "api_ids": {
+        "codex": null,
+        "claude": "claude-fable-5-2",
+        "opencode": null,
+        "kilo": null
+      },
+      "context_window": 1000000,
+      "max_output_tokens": 128000,
+      "thinking": {
+        "control": "effort",
+        "levels": [
+          "low",
+          "medium",
+          "high",
+          "xhigh",
+          "max"
+        ],
+        "always_on": null,
+        "default_for_tier": "high",
+        "note": "Efforts `low` through `max`; the API default is `high`, which is also where F starts — not xhigh/max.",
+        "unmeasured_levels": [
+          "low",
+          "medium",
+          "high",
+          "xhigh",
+          "max"
+        ]
+      },
+      "price": {
+        "input_usd_per_mtok": 8,
+        "output_usd_per_mtok": 40,
+        "cache_read_usd_per_mtok": 0.2,
+        "cache_write_multiplier": 1.25,
+        "cache_write_multiplier_1h": 2
+      },
+      "long_context_surcharge": null,
+      "measured": {},
+      "measurement_note": "Not measured in the Artificial Analysis v4.3.2 snapshot this dataset pins. Placed by list price and provider succession, never by score.",
+      "indices": {
+        "thinking_cost_index": {},
+        "marginal_thinking": {}
+      },
+      "caps": {
+        "max_effort": "max",
+        "share_max": null
+      },
+      "notes": [
+        "Successor to Claude Fable 5 as the default Claude F, decided on list price: $8/$40 against $10/$50, cache read $0.20 against $1.00 — at or below it on every component. Fable 5 stays routable as its fallback.",
+        "It is not the capped exception: Fable 5.1 keeps its own ≤2% cap and explicit flag."
+      ],
+      "sources": [
+        "https://platform.claude.com/docs/en/about-claude/pricing",
+        "https://platform.claude.com/docs/en/about-claude/models/overview",
+        "https://platform.claude.com/docs/en/build-with-claude/effort"
+      ],
+      "observed_at": "2026-12-01",
+      "price_as_of": "2026-12-01",
+      "price_source": "https://platform.claude.com/docs/en/about-claude/pricing"
     },
     {
       "key": "claude-fable-5-1",
@@ -919,7 +1462,8 @@
         "input_usd_per_mtok": 10,
         "output_usd_per_mtok": 50,
         "cache_read_usd_per_mtok": 0.25,
-        "cache_write_multiplier": null
+        "cache_write_multiplier": 1.25,
+        "cache_write_multiplier_1h": 2
       },
       "long_context_surcharge": null,
       "measured": {
@@ -958,7 +1502,9 @@
       "sources": [
         "https://artificialanalysis.ai/models/claude-fable-5-1"
       ],
-      "observed_at": "2026-09-22"
+      "observed_at": "2026-09-22",
+      "price_as_of": "2026-09-22",
+      "price_source": "https://artificialanalysis.ai/models/claude-fable-5-1"
     },
     {
       "key": "grok-4-7",
@@ -975,7 +1521,7 @@
         "kilo": null
       },
       "canonical_api_id": "grok-4.7",
-      "context_window": null,
+      "context_window": 500000,
       "max_output_tokens": null,
       "thinking": {
         "control": "reasoning_effort",
@@ -987,7 +1533,7 @@
       "price": {
         "input_usd_per_mtok": 2,
         "output_usd_per_mtok": 6,
-        "cache_read_usd_per_mtok": null,
+        "cache_read_usd_per_mtok": 0.5,
         "cache_write_multiplier": null
       },
       "long_context_surcharge": {
@@ -1025,16 +1571,24 @@
       ],
       "sources": [
         "https://artificialanalysis.ai/models/grok-4-7",
-        "https://docs.x.ai/developers/release-notes"
+        "https://docs.x.ai/developers/release-notes",
+        "https://docs.grok.com/docs/models"
       ],
-      "observed_at": "2026-09-22"
+      "observed_at": "2026-09-22",
+      "price_as_of": "2026-12-01",
+      "price_source": "https://docs.grok.com/docs/models"
     },
     {
       "key": "muse-spark-1-3",
       "display_name": "Muse Spark 1.3",
-      "provider": "muse",
+      "provider": "meta",
       "ladder": "third-party",
       "admission": "candidate",
+      "lifecycle": {
+        "status": "deprecated",
+        "successor": "Muse Wonder",
+        "note": "Meta has deprecated Muse Spark 1.3 in favour of Muse Wonder. Muse Wonder is not in this registry: its price, controls and measurements are unverified."
+      },
       "tier": "X",
       "eligible_tiers": ["X"],
       "api_ids": {
@@ -1078,6 +1632,7 @@
         "share_max": null
       },
       "notes": [
+        "Creator is Meta. Deprecated: prefer another X-band candidate for new work; it stays listed so an inventory that still exposes it is rated rather than unknown.",
         "`xhigh` is the lower-cost of the two measured points; `max` buys ~3 displayed points for ~17% more — use it only when those capabilities matter.",
         "Best measured point 48 lands in the X band (45–50). That is a band placement, not a provider-ladder seat.",
         "Candidate seat: ranked only with `--include-candidates` or when the runtime inventory exposes the model; never admitted to an independent-review seat, a T4/T5 pair or a risk-floor review row.",
@@ -1086,7 +1641,9 @@
       "sources": [
         "https://artificialanalysis.ai/models/muse-spark-1-3"
       ],
-      "observed_at": "2026-09-22"
+      "observed_at": "2026-09-22",
+      "price_as_of": "2026-09-22",
+      "price_source": "https://artificialanalysis.ai/models/muse-spark-1-3"
     },
     {
       "key": "grok-4-6",
@@ -1103,7 +1660,7 @@
         "kilo": null
       },
       "canonical_api_id": null,
-      "context_window": null,
+      "context_window": 500000,
       "max_output_tokens": null,
       "thinking": {
         "control": "reasoning_effort",
@@ -1115,7 +1672,7 @@
       "price": {
         "input_usd_per_mtok": 2,
         "output_usd_per_mtok": 6,
-        "cache_read_usd_per_mtok": null,
+        "cache_read_usd_per_mtok": 0.5,
         "cache_write_multiplier": null
       },
       "long_context_surcharge": null,
@@ -1151,9 +1708,12 @@
       ],
       "sources": [
         "https://artificialanalysis.ai/models/grok-4-6",
-        "https://docs.x.ai/developers/release-notes"
+        "https://docs.x.ai/developers/release-notes",
+        "https://docs.grok.com/docs/models"
       ],
-      "observed_at": "2026-09-22"
+      "observed_at": "2026-09-22",
+      "price_as_of": "2026-12-01",
+      "price_source": "https://docs.grok.com/docs/models"
     },
     {
       "key": "mimo-v2-6-pro",
@@ -1209,7 +1769,9 @@
         "https://artificialanalysis.ai/models/mimo-v2-6-pro",
         "https://mimo.mi.com/docs/en-US/quick-start/usage-guide/text-generation/batch-api"
       ],
-      "observed_at": "2026-09-22"
+      "observed_at": "2026-09-22",
+      "price_as_of": "2026-09-22",
+      "price_source": "https://mimo.mi.com/docs/en-US/quick-start/usage-guide/text-generation/batch-api"
     },
     {
       "key": "gemini-3-8-flash",
@@ -1262,15 +1824,191 @@
         "share_max": null
       },
       "notes": [
+        "List price stays $0.75/$3.75 per MTok until 2027-01-01, when Google reprices it to $1.50/$7.50 — re-read the price and this candidate's $/task before relying on either after that date.",
         "`medium` when the task fits; `high` buys 1 displayed point for ~33% more. Multimodal or latency needs may still justify it.",
         "`low` has a displayed score (33) but no published task cost — it cannot be ranked on $/task and is never the default.",
         "Candidate seat: ranked only with `--include-candidates` or when the runtime inventory exposes the model; never admitted to an independent-review seat, a T4/T5 pair or a risk-floor review row.",
         "Data retention and endpoint eligibility are unknown — never send secrets, PII, production tokens or credential-bearing code there."
       ],
       "sources": [
-        "https://artificialanalysis.ai/models/gemini-3-8-flash"
+        "https://artificialanalysis.ai/models/gemini-3-8-flash",
+        "https://aistudio.google.com/docs/pricing"
       ],
-      "observed_at": "2026-09-22"
+      "observed_at": "2026-09-22",
+      "price_as_of": "2026-12-01",
+      "price_source": "https://aistudio.google.com/docs/pricing"
+    },
+    {
+      "key": "gemini-4-carbon",
+      "display_name": "Gemini 4 Carbon",
+      "provider": "google",
+      "ladder": null,
+      "admission": "incumbent",
+      "tier": null,
+      "eligible_tiers": [],
+      "api_ids": {
+        "codex": null,
+        "claude": null,
+        "opencode": null,
+        "kilo": null
+      },
+      "canonical_api_id": "gemini-4-carbon",
+      "context_window": null,
+      "max_output_tokens": null,
+      "thinking": {
+        "control": "provider-default",
+        "levels": [
+          "default"
+        ],
+        "always_on": null,
+        "default_for_tier": null,
+        "note": "No thinking control or effort list was read for this model — dispatch the provider default and never send an invented effort enum.",
+        "unmeasured_levels": [
+          "default"
+        ]
+      },
+      "price": {
+        "input_usd_per_mtok": 4,
+        "output_usd_per_mtok": 20,
+        "cache_read_usd_per_mtok": null,
+        "cache_write_multiplier": null
+      },
+      "long_context_surcharge": null,
+      "measured": {},
+      "measurement_note": "Not measured in the Artificial Analysis v4.3.2 snapshot this dataset pins. Placed by list price and provider succession, never by score.",
+      "indices": {
+        "thinking_cost_index": {},
+        "marginal_thinking": {}
+      },
+      "caps": {
+        "max_effort": "default",
+        "share_max": null
+      },
+      "notes": [
+        "Available-but-unrated: listed with its price so an inventory that exposes it is recognised, but it holds no tier seat. Without a measurement there is no score to place it on a band, and a price alone never promotes a model.",
+        "List price $4/$20 per MTok applies from 2026-12-01.",
+        "Context window, output limit, cache pricing, data retention and endpoint eligibility were not read — never send secrets, PII, production tokens or credential-bearing code there."
+      ],
+      "sources": [
+        "https://aistudio.google.com/docs/pricing"
+      ],
+      "observed_at": "2026-12-01",
+      "price_as_of": "2026-12-01",
+      "price_source": "https://aistudio.google.com/docs/pricing"
+    },
+    {
+      "key": "gemini-4-neon",
+      "display_name": "Gemini 4 Neon",
+      "provider": "google",
+      "ladder": null,
+      "admission": "incumbent",
+      "tier": null,
+      "eligible_tiers": [],
+      "api_ids": {
+        "codex": null,
+        "claude": null,
+        "opencode": null,
+        "kilo": null
+      },
+      "canonical_api_id": "gemini-4-neon",
+      "context_window": null,
+      "max_output_tokens": null,
+      "thinking": {
+        "control": "provider-default",
+        "levels": [
+          "default"
+        ],
+        "always_on": null,
+        "default_for_tier": null,
+        "note": "No thinking control or effort list was read for this model — dispatch the provider default and never send an invented effort enum.",
+        "unmeasured_levels": [
+          "default"
+        ]
+      },
+      "price": {
+        "input_usd_per_mtok": 3,
+        "output_usd_per_mtok": 15,
+        "cache_read_usd_per_mtok": null,
+        "cache_write_multiplier": null
+      },
+      "long_context_surcharge": null,
+      "measured": {},
+      "measurement_note": "Not measured in the Artificial Analysis v4.3.2 snapshot this dataset pins. Placed by list price and provider succession, never by score.",
+      "indices": {
+        "thinking_cost_index": {},
+        "marginal_thinking": {}
+      },
+      "caps": {
+        "max_effort": "default",
+        "share_max": null
+      },
+      "notes": [
+        "Available-but-unrated: listed with its price so an inventory that exposes it is recognised, but it holds no tier seat. Without a measurement there is no score to place it on a band, and a price alone never promotes a model.",
+        "Context window, output limit, cache pricing, data retention and endpoint eligibility were not read — never send secrets, PII, production tokens or credential-bearing code there."
+      ],
+      "sources": [
+        "https://aistudio.google.com/docs/pricing"
+      ],
+      "observed_at": "2026-12-01",
+      "price_as_of": "2026-12-01",
+      "price_source": "https://aistudio.google.com/docs/pricing"
+    },
+    {
+      "key": "gemini-4-hydrogen",
+      "display_name": "Gemini 4 Hydrogen",
+      "provider": "google",
+      "ladder": null,
+      "admission": "incumbent",
+      "tier": null,
+      "eligible_tiers": [],
+      "api_ids": {
+        "codex": null,
+        "claude": null,
+        "opencode": null,
+        "kilo": null
+      },
+      "canonical_api_id": "gemini-4-hydrogen",
+      "context_window": null,
+      "max_output_tokens": null,
+      "thinking": {
+        "control": "provider-default",
+        "levels": [
+          "default"
+        ],
+        "always_on": null,
+        "default_for_tier": null,
+        "note": "No thinking control or effort list was read for this model — dispatch the provider default and never send an invented effort enum.",
+        "unmeasured_levels": [
+          "default"
+        ]
+      },
+      "price": {
+        "input_usd_per_mtok": 1.5,
+        "output_usd_per_mtok": 7.5,
+        "cache_read_usd_per_mtok": null,
+        "cache_write_multiplier": null
+      },
+      "long_context_surcharge": null,
+      "measured": {},
+      "measurement_note": "Not measured in the Artificial Analysis v4.3.2 snapshot this dataset pins. Placed by list price and provider succession, never by score.",
+      "indices": {
+        "thinking_cost_index": {},
+        "marginal_thinking": {}
+      },
+      "caps": {
+        "max_effort": "default",
+        "share_max": null
+      },
+      "notes": [
+        "Available-but-unrated: listed with its price so an inventory that exposes it is recognised, but it holds no tier seat. Without a measurement there is no score to place it on a band, and a price alone never promotes a model.",
+        "Context window, output limit, cache pricing, data retention and endpoint eligibility were not read — never send secrets, PII, production tokens or credential-bearing code there."
+      ],
+      "sources": [
+        "https://aistudio.google.com/docs/pricing"
+      ],
+      "observed_at": "2026-12-01",
+      "price_as_of": "2026-12-01",
+      "price_source": "https://aistudio.google.com/docs/pricing"
     },
     {
       "key": "qwen3-8-max",
@@ -1325,7 +2063,9 @@
       "sources": [
         "https://artificialanalysis.ai/models/qwen3-8-max"
       ],
-      "observed_at": "2026-09-22"
+      "observed_at": "2026-09-22",
+      "price_as_of": "2026-09-22",
+      "price_source": "https://artificialanalysis.ai/models/qwen3-8-max"
     },
     {
       "key": "glm-5-3",
@@ -1380,7 +2120,9 @@
       "sources": [
         "https://artificialanalysis.ai/models/glm-5-3"
       ],
-      "observed_at": "2026-09-22"
+      "observed_at": "2026-09-22",
+      "price_as_of": "2026-09-22",
+      "price_source": "https://artificialanalysis.ai/models/glm-5-3"
     },
     {
       "key": "glm-5-3-flash",
@@ -1435,7 +2177,9 @@
       "sources": [
         "https://artificialanalysis.ai/models/glm-5-3-flash"
       ],
-      "observed_at": "2026-09-22"
+      "observed_at": "2026-09-22",
+      "price_as_of": "2026-09-22",
+      "price_source": "https://artificialanalysis.ai/models/glm-5-3-flash"
     },
     {
       "key": "kimi-k3",
@@ -1493,7 +2237,9 @@
       "sources": [
         "https://artificialanalysis.ai/models/kimi-k3"
       ],
-      "observed_at": "2026-09-22"
+      "observed_at": "2026-09-22",
+      "price_as_of": "2026-09-22",
+      "price_source": "https://artificialanalysis.ai/models/kimi-k3"
     },
     {
       "key": "deepseek-v4-1-flash",
@@ -1548,7 +2294,9 @@
       "sources": [
         "https://artificialanalysis.ai/models/deepseek-v4-1-flash"
       ],
-      "observed_at": "2026-09-22"
+      "observed_at": "2026-09-22",
+      "price_as_of": "2026-09-22",
+      "price_source": "https://artificialanalysis.ai/models/deepseek-v4-1-flash"
     },
     {
       "key": "minimax-m3",
@@ -1603,7 +2351,9 @@
       "sources": [
         "https://artificialanalysis.ai/models/minimax-m3"
       ],
-      "observed_at": "2026-09-22"
+      "observed_at": "2026-09-22",
+      "price_as_of": "2026-09-22",
+      "price_source": "https://artificialanalysis.ai/models/minimax-m3"
     }
   ],
   "candidates": [
@@ -1619,7 +2369,7 @@
       "measured": {
         "default": {"score": 44, "usd_per_task": 0.72}
       },
-      "note": "Verified provider default; no multi-effort curve established. Left unpromoted: a single default-only point is enough to place a tier band but the shortlist is capped at 20 routable entries, and Step 5 adds no band coverage that GLM 5.3 Flash (42 @ $0.25) does not already hold more cheaply.",
+      "note": "Verified provider default; no multi-effort curve established. Left unpromoted: a single default-only point is enough to place a tier band and Step 5 adds no band coverage that GLM 5.3 Flash (42 @ $0.25) does not already hold more cheaply.",
       "source": "https://artificialanalysis.ai/models/step-5"
     }
   ],

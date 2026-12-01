@@ -6,7 +6,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const here = dirname(fileURLToPath(import.meta.url));
 
-const HELP = `llm-orchestrator <install|uninstall|doctor|render|route|models|run|gate|check|init|help> [options]
+const HELP = `llm-orchestrator <install|uninstall|doctor|render|route|models|run|budget|strategy|gate|check|init|help> [options]
 
   install      Install the orchestration core + harness adapters into a project.
   uninstall    Remove only the files this package installed.
@@ -15,7 +15,9 @@ const HELP = `llm-orchestrator <install|uninstall|doctor|render|route|models|run
   route        Cost-aware model/tier routing (forwarded to bin/route.mjs).
   models       Model availability evidence: "models discover" / "models report".
   run          Open or close an orchestrate-core run: "run start" / "run close".
-  gate         Flow-adherence hook handler (reads a hook payload on stdin; never blocks).
+  budget       Dispatch ledger and frontier cap: "budget spend" / "check" / "status".
+  strategy     Distilled strategy cards: "strategy decide" / "advisor" / "add" / "outcome".
+  gate         Flow-adherence hook handler (reads a hook payload on stdin; never denies a tool).
   check        Verify every package-owned file carries the attribution marker.
   init         First-run wizard: dry-run plan + mandatory-tool + bindings check.
   help         Show this message.
@@ -28,11 +30,14 @@ const MODELS_HELP = `llm-orchestrator models <discover|report> [options]
   discover   Write a model-availability inventory for one harness.
              --harness <codex|claude|opencode|kilo>   which harness to describe
              --input <snapshot.json>                  read an active-session snapshot
+             --config [--home <dir>]                  read the model ids named in the
+                                                      harness configuration ("configured",
+                                                      not proof that dispatch works)
              --native                                 ask the harness CLI directly
                                                       (OpenCode only today; other
                                                       harnesses expose no listing)
              --output <path>                          write there instead of stdout
-             With neither --input nor --native, it emits an explicitly "unknown"
+             With none of --input, --config and --native, it emits an explicitly "unknown"
              inventory rather than guessing what is available.
 
   report     Render the model/thinking matrix the router reads.
@@ -129,6 +134,12 @@ async function main() {
       return;
     case 'run':
       await forward('run.mjs', rest);
+      return;
+    case 'budget':
+      await forward('budget.mjs', rest);
+      return;
+    case 'strategy':
+      await forward('strategy.mjs', rest);
       return;
     case 'gate':
       await forward('gate.mjs', rest);

@@ -27,7 +27,7 @@ const execFileAsync = promisify(execFile);
 class HelpRequested extends Error {}
 
 function usage() {
-  return 'Usage: doctor --project <root> --harness <codex|claude|opencode|kilo> [--inventory <json> --confirm-runtime-inventory] [--task <type>] [--phase <plan|build|verify|review|investigate>] [--role <id>] [--domain <FRONTEND|BACKEND|DB|INFRA|UNKNOWN|project domain>] [--signals <comma-separated>] [--requires-shell] [--nontrivial] [--decisions <json>] [--user-skills] [--native-core]';
+  return 'Usage: doctor --project <root> --harness <codex|claude|opencode|kilo> [--inventory <json> --confirm-runtime-inventory] [--task <type>] [--phase <plan|build|verify|review|investigate>] [--role <id>] [--domain <FRONTEND|BACKEND|DB|INFRA|UNKNOWN|project domain>] [--signals <comma-separated>] [--requires-shell] [--nontrivial] [--decisions <json>] [--user-skills] [--native-core] [--home <dir>]';
 }
 
 function parseArgs(args) {
@@ -43,7 +43,7 @@ function parseArgs(args) {
       values.flags.add(key);
       continue;
     }
-    if (!['--project', '--harness', '--inventory', '--task', '--phase', '--role', '--domain', '--signals', '--decisions'].includes(key)
+    if (!['--project', '--harness', '--inventory', '--task', '--phase', '--role', '--domain', '--signals', '--decisions', '--home'].includes(key)
       || !args[index + 1] || values[key]) throw new Error(usage());
     values[key] = args[index + 1];
     index += 1;
@@ -148,29 +148,54 @@ async function nativeCoreEntries() {
 }
 
 /**
- * Flow adherence: whether the steering hooks are installed for this harness, and
- * what the project ledger recorded. This is the only place adherence is shown.
+ * Flow adherence: whether the steering hooks are installed for this harness, how
+ * the project comes to be steered (a global install, a per-project one, or not at
+ * all because it opted out), and what the project ledger recorded. This is the only
+ * place adherence is shown.
  */
-async function flowReport(root, harness) {
-  const { FLOW_HOOK_TARGETS } = await import('../lib/adapter-renderer.mjs');
+async function flowReport(root, harness, home, env) {
+  const { FLOW_HOOK_TARGETS, GLOBAL_MARKER } = await import('../lib/adapter-renderer.mjs');
   const { FLOW_MARKER } = await import('../adapters/hooks.mjs');
-  const { readHistory, adherenceSummary, countOpenRuns } = await import('../lib/flow-gate.mjs');
+  const { claudePluginEnabled, resolveGlobalTargets } = await import('../lib/installation.mjs');
+  // The same resolution install --global uses (CODEX_HOME, XDG_CONFIG_HOME), against the real home path.
+  home = await realpath(home).catch(() => home);
+  const GLOBAL_TARGETS = await resolveGlobalTargets({ home, env });
+  const { readHistory, adherenceSummary, countOpenRuns, projectEngagement } = await import('../lib/flow-gate.mjs');
+  const carries = async (base, path, marker) => {
+    try { return Boolean(path) && (await readFile(join(base, path), 'utf8')).includes(marker); } catch { return false; }
+  };
   const target = FLOW_HOOK_TARGETS[harness];
-  let installed = false;
-  try {
-    installed = Boolean(target) && (await readFile(join(root, target.path), 'utf8')).includes(FLOW_MARKER);
-  } catch { /* absent */ }
-  let viaPlugin = false;
-  if (harness === 'claude') {
-    try {
-      viaPlugin = (await readFile(join(homedir(), '.claude', 'plugins', 'installed_plugins.json'), 'utf8')).includes('"llm-orchestrator@');
-    } catch { /* no plugin registry */ }
-  }
+  const globalTarget = GLOBAL_TARGETS[harness].outside ? null : GLOBAL_TARGETS[harness];
+  const installed = await carries(root, target?.path, FLOW_MARKER);
+  const viaPlugin = harness === 'claude' && await claudePluginEnabled(home, { project: root });
+  const globalHooks = await carries(home, globalTarget?.hooks?.path, FLOW_MARKER);
+  const globalInstruction = await carries(home, globalTarget?.instructions, GLOBAL_MARKER);
+  const projectInstruction = await carries(root, 'AGENTS.md', 'orchestrate-core:agents:begin');
+  const project = await projectEngagement(root, { home });
+  const isGlobal = viaPlugin || globalHooks || globalInstruction;
+  const isProject = installed || projectInstruction;
+  const engagement = {
+    // opted_out wins over any install; global over per_project, since it needs nothing from the project.
+    mode: project.state === 'opted_out' ? 'opted_out' : isGlobal ? 'global' : isProject ? 'per_project' : 'none',
+    project_state: project.state,
+    signal: project.signal,
+    global: { hooks: viaPlugin ? 'claude plugin' : globalHooks ? `~/${globalTarget.hooks.path}` : null, instruction: globalInstruction ? `~/${globalTarget.instructions}` : null },
+    per_project: { hooks: installed ? target.path : null, instruction: projectInstruction ? 'AGENTS.md' : null },
+  };
+  const hooksOn = installed || viaPlugin || globalHooks;
   const notes = [];
-  if (!installed && !viaPlugin) notes.push('flow hooks not installed for this harness; run install (without --no-flow-hooks) to add them');
-  if (installed && harness === 'codex') notes.push('Codex runs new hooks only after they are trusted once in /hooks');
+  if (engagement.mode === 'opted_out') notes.push(`this project opted out of orchestrate-core (${project.signal}); the hooks stay silent here and no ledger is written`);
+  else if (project.state === 'not_a_project') notes.push('this directory does not look like a project (no .git, AGENTS.md, CLAUDE.md or ledger), so the hooks stay silent here until a run is started');
+  if (!hooksOn) notes.push('flow hooks not installed for this harness; run install (without --no-flow-hooks) to add them, or install --global to steer every project');
+  if ((installed || globalHooks) && harness === 'codex') notes.push('Codex runs new hooks only after they are trusted once in /hooks');
+  // The plugin and a settings copy both answer every event: two Stop handlers, two reminders.
+  const doubleFiring = viaPlugin && (globalHooks || installed)
+    ? ['claude plugin', ...(globalHooks ? [`~/${globalTarget.hooks.path}`] : []), ...(installed ? [target.path] : [])]
+    : [];
+  if (doubleFiring.length > 0) notes.push(`flow hooks fire twice: the llm-orchestrator Claude Code plugin is enabled and its hooks are also installed in ${doubleFiring.slice(1).join(' and ')}; run install again without --flow-hooks (it withdraws the copy), or disable the plugin`);
   return {
-    hooks: { installed: installed || viaPlugin, source: installed ? target.path : viaPlugin ? 'claude plugin' : null },
+    hooks: { installed: hooksOn, double_firing: doubleFiring, source: installed ? target.path : viaPlugin ? 'claude plugin' : globalHooks ? `~/${globalTarget.hooks.path}` : null },
+    engagement,
     adherence: { ...adherenceSummary(await readHistory(root)), open_runs: await countOpenRuns(root) },
     notes,
   };
@@ -179,6 +204,7 @@ async function flowReport(root, harness) {
 try {
   const args = parseArgs(process.argv.slice(2));
   const root = resolve(args['--project']);
+  const home = args['--home'] ? resolve(args['--home']) : homedir();
   const suppliedInventory = args['--inventory'] ? await boundedJson(args['--inventory']) : { entries: [] };
   const runtimeInventory = { ...suppliedInventory, confirmed: !args['--inventory'] || args.flags.has('--confirm-runtime-inventory') };
   const decisions = args['--decisions'] ? await boundedJson(args['--decisions']) : [];
@@ -187,7 +213,7 @@ try {
     harness: args['--harness'],
     runtimeInventory,
     projectEntries: await metadataEntries(root, 'project'),
-    userEntries: args.flags.has('--user-skills') ? await metadataEntries(homedir(), 'user') : [],
+    userEntries: args.flags.has('--user-skills') ? await metadataEntries(home, 'user') : [],
     nativeEntries: args.flags.has('--native-core') ? await nativeCoreEntries() : [],
   });
   const capabilityPlan = resolveCapabilities({
@@ -220,7 +246,7 @@ try {
     degraded: capabilityPlan.degraded,
     bindings: project.bindings,
   };
-  const flow = await flowReport(root, args['--harness']);
+  const flow = await flowReport(root, args['--harness'], home, args['--home'] ? {} : { CODEX_HOME: process.env.CODEX_HOME, XDG_CONFIG_HOME: process.env.XDG_CONFIG_HOME });
   process.stdout.write(`${JSON.stringify({ project, inventory, capability_plan: capabilityPlan, declare_first: declareFirst, flow }, null, 2)}\n`);
 } catch (error) {
   if (error instanceof HelpRequested) {
