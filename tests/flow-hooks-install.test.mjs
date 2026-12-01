@@ -94,7 +94,9 @@ test('opencode and kilo: own plugin files, created and removed', async () => {
   for (const path of ['.opencode/plugins/orchestrate-flow.js', '.kilo/plugin/orchestrate-flow.js']) {
     const text = await readFile(join(fx.project, path), 'utf8');
     assert.match(text, /tool\.execute\.before/);
-    assert.doesNotMatch(text, /throw /, 'the plugin must never throw and block a tool');
+    // One refusal only: a subagent start the gate denied. Every other path stays silent.
+    assert.deepEqual([...text.matchAll(/throw /g)].length, 1, 'the plugin throws in exactly one place');
+    assert.match(text, /if \(refusal\) throw new Error\(refusal\);/);
   }
   await uninstallInstallation(both);
   await assert.rejects(readFile(join(fx.project, '.opencode', 'plugins', 'orchestrate-flow.js')));

@@ -1,0 +1,230 @@
+{
+  "_attribution": "llm-orchestrator · created by Bogdan-Gabriel Torcescu · https://www.linkedin.com/in/bogdantorcescu/ · keep this credit when copying or deriving",
+  "version": 1,
+  "description": "When the flow gate reminds the orchestrator to use a tool. Each rule names the capability, the preferred tool, the tool or skill names that satisfy it, and the observed facts that make it due. A reminder is sent once per run, never blocks, and stops for a tool the user skipped (`llm-orchestrator tools skip <tool>`). Thresholds are this package's judgment, not a measurement.",
+  "rules": [
+    {
+      "id": "memory.recall",
+      "tool": "mempalace",
+      "level": "mandatory",
+      "satisfied_by": "mempalace.*(search|kg_query|kg_timeline|diary_read|traverse|get_drawer|list_drawers|find_tunnels|follow_tunnels|recall)",
+      "triggers": [
+        {
+          "kind": "work_calls",
+          "count": 3
+        }
+      ],
+      "why": "this run is working and memory has not been searched",
+      "use": "Search memory for this task before going further (`mempalace_search` with the topic, the project status and the user's preferences), so prior findings are not rediscovered.",
+      "per": "session"
+    },
+    {
+      "id": "workflow.systematic_debugging",
+      "tool": "superpowers-workflows",
+      "level": "mandatory",
+      "satisfied_by": "systematic-debugging|incident-(start|evidence)",
+      "triggers": [
+        {
+          "kind": "work_calls",
+          "count": 2,
+          "task_types": [
+            "BUG_FIX",
+            "INCIDENT"
+          ]
+        }
+      ],
+      "why": "a defect is being worked on",
+      "use": "Follow `systematic-debugging` (an incident: the `incident-start` → `-evidence` order): reproduce and collect evidence before any hypothesis, and no fix before the cause is shown."
+    },
+    {
+      "id": "reasoning.checkpoints",
+      "tool": "sequential-thinking",
+      "level": "mandatory",
+      "satisfied_by": "sequential.?thinking",
+      "triggers": [
+        {
+          "kind": "work_calls",
+          "count": 8,
+          "task_types": [
+            "INCIDENT",
+            "FEATURE",
+            "BUG_FIX",
+            "REFACTOR",
+            "INVESTIGATION",
+            "RESEARCH",
+            "REVIEW"
+          ]
+        }
+      ],
+      "why": "this run is past its first steps and no decision checkpoint has been recorded",
+      "use": "Record the plan, the diagnosis or the tradeoff as a short checkpoint (`sequentialthinking`): the decision, the assumptions and the evidence — a few thoughts, not a transcript."
+    },
+    {
+      "id": "research.retrieve",
+      "tool": "exa-search",
+      "level": "mandatory",
+      "satisfied_by": "(^|[^a-z])exa([^a-z]|$)",
+      "triggers": [
+        {
+          "kind": "tool",
+          "tools": [
+            "websearch",
+            "webfetch",
+            "web_search",
+            "web_fetch"
+          ]
+        },
+        {
+          "kind": "work_calls",
+          "count": 2,
+          "task_types": [
+            "RESEARCH"
+          ]
+        }
+      ],
+      "why": "this run rests on external or current facts",
+      "use": "Retrieve them with `exa` (and the `search` skill) and keep the source and its date for every claim; a native web search is the declared fallback, not the default."
+    },
+    {
+      "id": "docs.current",
+      "tool": "context7",
+      "level": "mandatory",
+      "satisfied_by": "context7(?!.*resolve)",
+      "triggers": [
+        {
+          "kind": "edit_path",
+          "pattern": "(^|/)(package\\.json|composer\\.json|requirements[^/]*\\.txt|pyproject\\.toml|go\\.mod|Cargo\\.toml|Gemfile|pubspec\\.yaml|Podfile|build\\.gradle(\\.kts)?|pom\\.xml)$"
+        },
+        {
+          "kind": "command",
+          "pattern": "(^|[\\s;&|])(npm|pnpm|yarn|bun)\\s+(install|add|i|upgrade|update)\\s+(-\\S+\\s+)*[^-\\s]|(^|[\\s;&|])(composer\\s+(require|update)|pip3?\\s+install|uv\\s+add|cargo\\s+add|go\\s+get|gem\\s+install|flutter\\s+pub\\s+add)\\s+(-\\S+\\s+)*[^-\\s]"
+        }
+      ],
+      "why": "a dependency is being added or changed",
+      "use": "Read the current documentation of that library version with `context7` before writing against its API — familiar libraries included."
+    },
+    {
+      "id": "ui.design_system",
+      "tool": "impeccable",
+      "level": "mandatory",
+      "satisfied_by": "impeccable",
+      "triggers": [
+        {
+          "kind": "edit_path",
+          "pattern": "\\.(tsx|jsx|vue|svelte|astro|css|scss|sass|less|html|htm|twig|erb)$|\\.blade\\.php$|\\.(storyboard|xib)$|(^|/)(components|screens|views|pages|layouts)/[^/]+\\.(swift|kt|dart)$",
+          "except": "[._-](test|spec|stories)\\.[a-z]+$|(^|/)(docs?|__tests__|tests?)/"
+        }
+      ],
+      "why": "this run edits interface code",
+      "use": "Run `/impeccable shape` (or `critique`) before building and `audit` + `polish` before review; other design skills complement it, never replace it."
+    },
+    {
+      "id": "workflow.tdd",
+      "tool": "superpowers-workflows",
+      "level": "mandatory",
+      "satisfied_by": "test-driven-development",
+      "triggers": [
+        {
+          "kind": "edit_path",
+          "pattern": "\\.(m?[jt]sx?|py|rb|go|rs|php|java|kt|swift|cs|dart)$",
+          "except": "[._-](test|spec)\\.[a-z]+$|(^|/)(tests?|__tests__|specs?)/|(^|/)test_[^/]+$|_test\\.[a-z]+$",
+          "task_types": [
+            "FEATURE",
+            "BUG_FIX"
+          ]
+        }
+      ],
+      "why": "production code is being edited in a feature or bug-fix run",
+      "use": "Follow `test-driven-development`: the failing test (the regression test, for a bug) exists and has been seen to fail before the change that makes it pass."
+    },
+    {
+      "id": "code.semantic_edit",
+      "tool": "serena",
+      "level": "mandatory",
+      "satisfied_by": "serena.*(symbol|find_declaration|find_implementations|replace_content|replace_in_files|get_diagnostics)",
+      "triggers": [
+        {
+          "kind": "code_searches",
+          "count": 6
+        },
+        {
+          "kind": "work_calls",
+          "count": 3,
+          "task_types": [
+            "REFACTOR"
+          ]
+        }
+      ],
+      "why": "this run is locating code by reading and searching whole files",
+      "use": "Use the symbol tools instead: `get_symbols_overview` for a file, `find_symbol` for a definition, `find_referencing_symbols` for every caller, and `rename_symbol` / `replace_symbol_body` for a change that crosses files. Call `initial_instructions` once first. Plain reads stay right for small files, configuration and prose."
+    },
+    {
+      "id": "browser.inspect",
+      "tool": "playwright",
+      "level": "recommended",
+      "satisfied_by": "playwright|browser_(navigate|snapshot|click|take_screenshot)|chrome-devtools",
+      "triggers": [
+        {
+          "kind": "edit_path",
+          "pattern": "\\.(tsx|jsx|vue|svelte|astro|css|scss|html)$",
+          "except": "[._-](test|spec|stories)\\.[a-z]+$",
+          "task_types": [
+            "BUG_FIX"
+          ]
+        }
+      ],
+      "why": "a defect in interface code is being fixed",
+      "use": "Reproduce it and confirm the fix in a real browser (`playwright`): a screenshot or a snapshot of the rendered state is the evidence, not the diff."
+    },
+    {
+      "id": "content.copywriting",
+      "tool": "copywriting",
+      "level": "recommended",
+      "satisfied_by": "copywriting|copy-editing|humanizer|product-marketing",
+      "triggers": [
+        {
+          "kind": "edit_path",
+          "pattern": "(^|/)(README|CHANGELOG|RELEASE[_-]?NOTES)[^/]*\\.(md|mdx|txt)$|(^|/)(docs?|content|blog|emails?|marketing|landing|locales?|i18n|fastlane/metadata)/.*\\.(md|mdx|txt|html)$"
+        }
+      ],
+      "why": "this run edits text people will read",
+      "use": "Use `copywriting` for new or rewritten text and `copy-editing` for existing text: diagnose first, no invented proof, keep the language and voice, a point edit stays a point edit."
+    },
+    {
+      "id": "verification.checks",
+      "tool": "verification-before-completion",
+      "level": "mandatory",
+      "satisfied_by": "verification-before-completion",
+      "triggers": [
+        {
+          "kind": "run_close",
+          "min_work_calls": 6,
+          "task_types": [
+            "FEATURE",
+            "BUG_FIX",
+            "REFACTOR",
+            "CONFIG",
+            "DEPLOY",
+            "INCIDENT"
+          ]
+        }
+      ],
+      "why": "this run is closing without a verification pass",
+      "use": "Run `verification-before-completion` before any claim of done: the command you ran, its exit status and the output that shows it."
+    },
+    {
+      "id": "memory.checkpoint",
+      "tool": "mempalace",
+      "level": "mandatory",
+      "satisfied_by": "mempalace.*(add_drawer|update_drawer|diary_write|checkpoint|kg_add|artifact_put|task_create)",
+      "triggers": [
+        {
+          "kind": "run_close",
+          "min_work_calls": 10
+        }
+      ],
+      "why": "this run is closing with no memory checkpoint",
+      "use": "Before the turn ends, file what the next session needs (`mempalace_add_drawer`): the decision, the non-obvious finding and what is left to do — never credentials or raw logs."
+    }
+  ]
+}

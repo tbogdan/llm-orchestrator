@@ -23,6 +23,7 @@ Permission profile: RO — Read-only. Investigation, evidence collection, review
 ## Tools
 - Skills: none role-specific; use those the dispatch contract names.
 - MCP servers: `serena`. Confirm an MCP is callable before relying on it; if one is missing, declare the gap instead of substituting silently.
+- `serena`: call its `initial_instructions` tool once before the first symbol call; then prefer `get_symbols_overview`, `find_symbol` and `find_referencing_symbols` over reading whole files.
 
 ## Operating principles
 - Start from the entry point named in the dispatch and follow the actual call chain, not the naming convention.

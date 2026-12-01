@@ -1,6 +1,26 @@
 <!-- llm-orchestrator · created by Bogdan-Gabriel Torcescu · https://www.linkedin.com/in/bogdantorcescu/ · keep this credit when copying or deriving -->
 # Dispatch, Sessions and Evidence
 
+## Before every dispatch: one command
+
+`llm-orchestrator dispatch --task-type <TYPE> --phase <phase> --role <role> [--area <area>]
+[--tags a,b] [--complexity <level>] [--task <id>]` runs the three decisions a dispatch needs and
+prints one brief:
+
+1. **route** — the cheapest tier and thinking level that clear the risk floor, and the model that
+   seats them on this harness;
+2. **strategy decide** — inject a strategy card distilled from an earlier run and stay on that
+   tier, consult the advisor once, explore an upgrade that is in budget, or run as routed;
+3. **budget spend** — the dispatch recorded under the frontier cap; a refused frontier dispatch
+   falls back one tier and the brief says so.
+
+Pass the model and thinking level from the brief in the dispatch itself: a subagent does not inherit
+them. `--dry-run` decides without writing the ledger. **Enforced:** the flow gate refuses a
+subagent start with no typed run open, or with no `dispatch` (or `budget spend`) before it — one
+dispatch pays for one subagent — and `doctor` reports `denied_dispatches`.
+`LLM_ORCHESTRATOR_NO_ENFORCE=1` turns the refusal into a reminder. Running `route`, `strategy decide` and `budget spend` separately is the same
+thing in three steps.
+
 ## Clean Session Protocol
 
 Long tasks use short, bounded sessions. Do not carry the full transcript into every phase.

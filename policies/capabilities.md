@@ -37,20 +37,81 @@ README.
 
 ### Mandatory by domain
 
-Mandatory, but only on tasks the trigger names — not on every task. `D1` is
-`registries/core-profile.json` order 13 (`domain_conditional: true`); it carries the same `D1` in
-the `task` command checklist, and is restated in [SKILL.md](../SKILL.md) and the README.
-`lib/first-run.mjs` reports it missing on any project with a UI framework.
+Mandatory, but only on tasks the trigger names — not on every task. `D1` and `D2` are
+`registries/core-profile.json` orders 13 and 14 (`domain_conditional: true`); they carry the same
+numbers in the `task` command checklist, and are restated in [SKILL.md](../SKILL.md) and the README.
+`lib/first-run.mjs` reports `D1` missing on any project with a UI framework and `D2` missing on any
+project with source code.
 
 | # | Capability | What | When |
 |---|---|---|---|
 | D1 | `ui.design_system` | `impeccable` — `/impeccable shape` (or `critique`) before building, `audit` + `polish` before G5; `init` first when `PRODUCT.md` is missing; per-phase commands in `workflows/<type>.md`. `ui-ux-pro-max`, `frontend-design`, `design-system`, `ui-styling` and `web-design-guidelines` complement it and never substitute for it silently | Every task whose domain is `FRONTEND`, or that creates, changes, reviews or audits UI or visual design |
+| D2 | `code.semantic_edit` | `serena` — symbol tools over a language server: `get_symbols_overview` for a file, `find_symbol` for a definition, `find_referencing_symbols` for every caller, `rename_symbol` / `replace_symbol_body` / `insert_after_symbol` / `safe_delete_symbol` for a change that crosses files. Call `initial_instructions` once first; a subagent calls it itself. Plain reads and searches stay right for small files, configuration and prose — on code they never substitute for it silently | Any task that locates or changes code: `FEATURE`, `BUG_FIX`, `REFACTOR`, `INVESTIGATION`, `REVIEW`, `INCIDENT` |
 
 **Exclusive binding.** `ui.design_system` binds only to `impeccable`. A project binding that names
 another design skill is ignored and reported (`exclusive: ui.design_system ignores binding <name>`).
 An explicit user decision that binds another design skill is reported the same way and counts as
 the explicit refusal of `impeccable`: the requirement goes to declared degraded mode with a
 `degraded: ui.design_system` line, and the substitute still does not satisfy it.
+
+**Serena, in practice.** It answers "where is this defined", "who calls this" and "what does this
+file contain" without reading whole files, and it edits by symbol, so a rename reaches every
+reference. Use it first on a sizeable codebase, for cross-file edits and for tracing a call path.
+It does not help with prose, configuration, generated files or a language its language server does
+not cover: say so and read the file. Install: `uv tool install -p 3.13 serena-agent && serena init`, then `serena setup claude-code` or `serena setup codex`; any other harness: register `serena start-mcp-server` as an MCP server (client list in its docs). Serena ships
+optional hooks of its own (`serena-hooks`); its documentation calls them alpha, and the flow gate
+already sends the reminder, so do not install both.
+
+### Reminders and skips (the flow gate)
+
+The policies above are text; the gate makes them observable. On every tool call of a typed run it
+records which rule the call satisfies (by tool name, skill name, a `SKILL.md` that was read, or the
+role a dispatch names) and which facts make a rule due. When a rule is due and unsatisfied it adds
+one sentence to the model's context — once per run, never a denial (the one denial is an unrouted
+subagent start; see [dispatch](dispatch.md)). `registries/tool-use.json`
+holds the rules; thresholds are this package's judgment, not a measurement.
+
+| Rule | Tool | Level | Reminds when |
+|---|---|---|---|
+| `memory.recall` | `mempalace` | mandatory | 3 work calls with no memory search (once per session) |
+| `workflow.systematic_debugging` | `systematic-debugging` / incident commands | mandatory | 2 work calls on `BUG_FIX` or `INCIDENT` |
+| `reasoning.checkpoints` | `sequentialthinking` | mandatory | 8 work calls with no checkpoint (not on `DEPLOY` / `CONFIG`) |
+| `research.retrieve` | `exa` | mandatory | a plain web search or fetch; 2 work calls on `RESEARCH` |
+| `docs.current` | `context7` | mandatory | a dependency manifest is edited, or a package is added |
+| `ui.design_system` | `impeccable` | mandatory | interface code is edited |
+| `workflow.tdd` | `test-driven-development` | mandatory | production code is edited on `FEATURE` or `BUG_FIX` |
+| `code.semantic_edit` | `serena` | mandatory | 6 plain code searches with no symbol call; 3 work calls on `REFACTOR` |
+| `browser.inspect` | `playwright` | recommended | interface code is edited on `BUG_FIX` |
+| `content.copywriting` | `copywriting` / `copy-editing` | recommended | README, changelog, docs or content prose is edited |
+| `verification.checks` | `verification-before-completion` | mandatory | the run closes after 6 work calls with no verification pass |
+| `memory.checkpoint` | `mempalace` | mandatory | the run closes after 10 work calls with no checkpoint |
+
+Not reminded, on purpose: `rtk`, `caveman` and the `using-superpowers` bootstrap have hooks of their
+own; provider MCPs (`stripe`, `app-store-connect`, `google-play-developer`, `firebase`, `github`)
+are bound per project, where a path heuristic would only be noise; the reviewer seat is named by
+`dispatch` (`independent reviewer required`), which knows the risk floor.
+
+**Enforcement.** A mandatory rule that was reminded and is still unused three work calls later
+holds back changes (edits and commands that do more than read) until the tool is used or skipped.
+The close-time rules send `run close` back once; the next close goes through and the history line
+records `closed_without`. Recommended rules are reminders only.
+
+**Limits.** A subagent's use of a tool counts for the run; its edits raise no reminder. A reminder
+is a sentence, not proof the tool ran.
+
+**Skipping a tool the user declined, or one that is not available.** Mandatory still means the
+portability rule: state the gap, recommend the install once, and continue degraded only after an
+explicit refusal. A tool that is installed but not available in this session (it failed to connect)
+is recorded as `--reason "unavailable: <what failed>"`. Either is recorded so the reminder and the
+hold stop:
+
+- `llm-orchestrator tools skip <tool> --reason "<their reason>"` — this project; `--global` for
+  every project. `tools unskip <tool>` undoes it, `tools status` lists rules and skips.
+- a line `orchestrate-core: skip <tool>[, <tool>]` in `AGENTS.md` or `CLAUDE.md`;
+- `LLM_ORCHESTRATOR_SKIP_TOOLS=<tool>[,<tool>]` in the environment.
+
+A skipped tool is carried as `degraded: <tool>` in the plan and the final report. The orchestrator
+never skips a tool on its own judgment.
 
 ### Recommended by design: text written for people
 

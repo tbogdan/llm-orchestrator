@@ -143,6 +143,7 @@ test('a real flow ledger — session file and history lines — validates agains
   const send = (payload) => handleHook({ payload: { session_id: 'sess-1', ...payload }, project });
   await send({ hook_event_name: 'UserPromptSubmit', prompt_id: 'p1' });
   await send({ hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command: 'grep x' }, tool_use_id: 't1' });
+  await send({ hook_event_name: 'PreToolUse', tool_name: 'Skill', tool_input: { skill: 'orchestrate-core' }, tool_use_id: 't1s' });
   await send({ hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command: 'llm-orchestrator run start --type BUG_FIX --shards 2' }, tool_use_id: 't2' });
   await send({ hook_event_name: 'SubagentStart', agent_id: 'a1' });
   const session = JSON.parse(await readFile(join(project, '.orchestrator-run', 'sessions', 'sess-1.json'), 'utf8'));

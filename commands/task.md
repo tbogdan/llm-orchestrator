@@ -30,12 +30,25 @@ D1. `impeccable` (ui.design_system) — `/impeccable shape` (or `critique`) befo
     ui-ux-pro-max, frontend-design, design-system, ui-styling and web-design-guidelines complement
     it — never substitute for it silently.
 
+Domain-conditional — when the task locates or changes code (feature, bug fix, refactor,
+investigation, review, incident), also declare:
+
+D2. `serena` (code.semantic_edit) — work by symbol first: `initial_instructions` once, then
+    `get_symbols_overview`, `find_symbol`, `find_referencing_symbols`, and `rename_symbol` /
+    `replace_symbol_body` for a change that crosses files. Plain reads and searches stay right
+    for small files, configuration and prose — they never substitute for it silently on code.
+
 Text for people — when the task writes, rewrites, edits, reviews or localises text people will read
 outside a UI surface (marketing and product copy, emails, store listings, social posts, release
 notes, docs prose), use `copywriting` for new or rewritten text and `copy-editing` for existing
 text (content.copywriting): diagnose before writing, no invented proof, keep the language and voice
 of the text, a point edit stays a point edit. UI strings stay with D1. Recommended by design: a
 missing skill is named once with its install and never blocks the task.
+
+Tool reminders — the flow gate reminds once per run when one of these tools should have been used
+by now. Use the tool; if it is missing, declare the gap and recommend its install once; if the user
+does not want it, run `tools skip <tool> --reason "<why>"` and carry `degraded: <tool>`.
+Never skip a tool on your own judgment.
 
 Questions: native, batched, once — every question to the user (mandatory-tool gap, batched
 "skip or fix?" minor findings, destructive confirmation, surviving scope ambiguity) goes through the

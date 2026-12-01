@@ -136,13 +136,19 @@
       "id": "serena",
       "kind": "mcp",
       "capabilities": [
-        "code.semantic_edit"
+        "code.semantic_edit",
+        "code.locate"
       ],
       "scope": "user",
-      "source": "preferred semantic-edit implementation",
+      "source": "mandatory semantic code implementation (domain-conditional core)",
       "display_name": "Serena",
       "recommendation_kind": "product",
-      "installable": true
+      "installable": true,
+      "install": "`uv tool install -p 3.13 serena-agent && serena init`, then `serena setup claude-code` or `serena setup codex`; any other harness: register `serena start-mcp-server` as an MCP server (client list in its docs)",
+      "source_url": "https://oraios.github.io/serena",
+      "license": "GPL-3.0-or-later (application), MIT (SolidLSP)",
+      "agent_note": "call its `initial_instructions` tool once before the first symbol call; then prefer `get_symbols_overview`, `find_symbol` and `find_referencing_symbols` over reading whole files",
+      "notes": "Symbol-level code tools over a language server: an overview of a file, a definition, every reference, and rename / replace / insert / safe-delete of a symbol across files. Worth it on a sizeable codebase, for cross-file edits and for \"who calls this\"; plain reads stay right for small files, configuration and prose. Subagents do not inherit its manual: each one calls `initial_instructions` first. Serena also ships optional `serena-hooks` (remind, activate, cleanup); its own docs call them alpha, and this package already sends the reminder from its flow gate, so do not install both."
     },
     {
       "id": "caveman-cavecrew-investigator",

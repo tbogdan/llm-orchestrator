@@ -214,7 +214,7 @@ test('coherence 3c: every domain-conditional mandatory item is restated in SKILL
   const capabilities = between(read('policies/capabilities.md'), '### Mandatory by domain', '## Per task type');
   const everyTask = between(read('policies/capabilities.md'), '## Mandatory on every task', '### Mandatory by domain');
   const checklist = between(read('adapters/commands.mjs'), 'const MANDATORY_CHECKLIST', 'Questions: native');
-  const readme = between(read('README.md'), '### The 8 mandatory core tools', '### Registries');
+  const readme = between(read('docs/REFERENCE.md'), '### The 8 mandatory core tools', '### Registries');
   const firstRun = read('lib/first-run.mjs');
   for (const entry of conditional) {
     const implementation = entry.preferred_implementations[0];
@@ -291,7 +291,7 @@ test('first run reports a missing impeccable as a gap with its install hint on a
   const report = await runInit({ project: fixture('web-monorepo'), harnesses: ['claude'], packageRoot: root, stateRoot: join(home, 'state'), skillsRoot: join(home, 'skills') });
   assert.ok(report.missing_mandatory_tools.some((entry) => entry.id === 'ui.design_system'));
   const text = formatInitReport(report);
-  assert.match(text, /Mandatory when the task is frontend\/UI/);
+  assert.match(text, /Mandatory by domain/);
   assert.ok(text.includes(`[MISSING] ui.design_system (impeccable) — install: ${INSTALL}`));
 
   const backendReport = await runInit({ project: fixture('python-service'), harnesses: ['claude'], packageRoot: root, stateRoot: join(home, 'state'), skillsRoot: join(home, 'skills') });
@@ -346,5 +346,5 @@ test('doctor --domain passes the task domain, so a FRONTEND task reports the imp
   }
   assert.match(read('bin/doctor.mjs'), /\[--domain <[^>]+>\]/, 'doctor usage must document --domain');
   assert.match(read('docs/COHERENCE.md'), /checklist item D1/);
-  assert.match(read('README.md'), /doctor[^\n]*--domain/, 'README must document doctor --domain');
+  assert.match(read('docs/REFERENCE.md'), /doctor[^\n]*--domain/, 'the reference must document doctor --domain');
 });

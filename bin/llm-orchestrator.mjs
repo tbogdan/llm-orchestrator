@@ -6,7 +6,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const here = dirname(fileURLToPath(import.meta.url));
 
-const HELP = `llm-orchestrator <install|uninstall|doctor|render|route|models|run|budget|strategy|gate|check|init|help> [options]
+const HELP = `llm-orchestrator <install|uninstall|doctor|render|route|models|run|dispatch|budget|strategy|tools|gate|check|init|help> [options]
 
   install      Install the orchestration core + harness adapters into a project.
   uninstall    Remove only the files this package installed.
@@ -15,8 +15,10 @@ const HELP = `llm-orchestrator <install|uninstall|doctor|render|route|models|run
   route        Cost-aware model/tier routing (forwarded to bin/route.mjs).
   models       Model availability evidence: "models discover" / "models report".
   run          Open or close an orchestrate-core run: "run start" / "run close".
+  dispatch     The one step before a subagent starts: tier, thinking level and model, strategy card or advisor, budget.
   budget       Dispatch ledger and frontier cap: "budget spend" / "check" / "status".
   strategy     Distilled strategy cards: "strategy decide" / "advisor" / "add" / "outcome".
+  tools        Tool-use reminders and declined tools: "tools status" / "skip" / "unskip".
   gate         Flow-adherence hook handler (reads a hook payload on stdin; never denies a tool).
   check        Verify every package-owned file carries the attribution marker.
   init         First-run wizard: dry-run plan + mandatory-tool + bindings check.
@@ -135,11 +137,17 @@ async function main() {
     case 'run':
       await forward('run.mjs', rest);
       return;
+    case 'dispatch':
+      await forward('dispatch.mjs', rest);
+      return;
     case 'budget':
       await forward('budget.mjs', rest);
       return;
     case 'strategy':
       await forward('strategy.mjs', rest);
+      return;
+    case 'tools':
+      await forward('tools.mjs', rest);
       return;
     case 'gate':
       await forward('gate.mjs', rest);

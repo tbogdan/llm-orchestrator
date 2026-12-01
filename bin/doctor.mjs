@@ -12,7 +12,7 @@ import { normalizeHarness } from '../lib/harness.mjs';
 import { resolveCapabilities } from '../lib/capability-resolver.mjs';
 import { discoverProject } from '../lib/project-discovery.mjs';
 import { discoverTools } from '../lib/tool-discovery.mjs';
-import { checkConditionalMandatoryTools, checkMandatoryTools } from '../lib/first-run.mjs';
+import { checkConditionalMandatoryTools, checkMandatoryTools, checkRecommendedTools } from '../lib/first-run.mjs';
 
 const MAX_FILE_BYTES = 64 * 1024;
 const MAX_DIRECTORY_ENTRIES = 64;
@@ -247,7 +247,10 @@ try {
     bindings: project.bindings,
   };
   const flow = await flowReport(root, args['--harness'], home, args['--home'] ? {} : { CODEX_HOME: process.env.CODEX_HOME, XDG_CONFIG_HOME: process.env.XDG_CONFIG_HOME });
-  process.stdout.write(`${JSON.stringify({ project, inventory, capability_plan: capabilityPlan, declare_first: declareFirst, flow }, null, 2)}\n`);
+  // Recommended by design: worth installing, never a gap. Skips are the tools the user declined.
+  const { readSkips } = await import('../lib/tool-use.mjs');
+  const recommended = { tools: await checkRecommendedTools(root), skipped: await readSkips(root) };
+  process.stdout.write(`${JSON.stringify({ project, inventory, capability_plan: capabilityPlan, declare_first: declareFirst, recommended, flow }, null, 2)}\n`);
 } catch (error) {
   if (error instanceof HelpRequested) {
     process.stdout.write(`${usage()}\n`);

@@ -51,6 +51,9 @@ not know, listing the accepted ones:
 
 ## The decision
 
+`llm-orchestrator dispatch` runs this decision, the routing and the budget entry in one step (see
+[dispatch](dispatch.md)); the commands below are what it runs.
+
 Run `strategy decide` for **every shard whose phase is a decision phase, and for any shard about to
 use tier F**, when the shard is built and before its dispatch. It may be run for any other shard as
 well; that is how a card stored for an implementation phase is found and how an exploratory upgrade

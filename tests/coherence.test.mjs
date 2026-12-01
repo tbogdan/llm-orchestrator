@@ -146,7 +146,7 @@ test('coherence 3: the 8 mandatory core tools are the same eight, in the same or
   ordered(read('SKILL.md').slice(read('SKILL.md').indexOf('## Mandatory core tools')), 'SKILL.md');
   ordered(read('policies/capabilities.md').slice(read('policies/capabilities.md').indexOf('## Mandatory on every task')), 'policies/capabilities.md');
   ordered(read('adapters/commands.mjs').slice(read('adapters/commands.mjs').indexOf('MANDATORY_CHECKLIST')), 'adapters/commands.mjs');
-  ordered(read('README.md').slice(read('README.md').indexOf('### The 8 mandatory core tools')), 'README.md');
+  ordered(read('docs/REFERENCE.md').slice(read('docs/REFERENCE.md').indexOf('### The 8 mandatory core tools')), 'docs/REFERENCE.md');
 
   // SKILL.md and capabilities.md name the capability ids too.
   for (const entry of MANDATORY_EIGHT) {
@@ -324,7 +324,8 @@ test('coherence 7: gate labels G0-G6 are worded identically in protocol, verific
 
 // ---------------------------------------------------------------- class 9
 test('coherence 9: every CLI flag in README exists in a usage string, and vice versa', async () => {
-  const readme = read('README.md');
+  // The README and the reference it links to document the CLI together.
+  const readme = `${read('README.md')}\n${read('docs/REFERENCE.md')}`;
   const cliOptions = read('bin/cli-options.mjs');
   const routeUsage = read('bin/route.mjs');
   const attribution = read('bin/attribution-check.mjs');
@@ -334,7 +335,7 @@ test('coherence 9: every CLI flag in README exists in a usage string, and vice v
   const runUsage = read('bin/run.mjs');
   const gateUsage = read('bin/gate.mjs');
   const doctorUsage = read('bin/doctor.mjs').match(/return 'Usage: doctor[^']*'/)[0];
-  const learningUsage = `${read('bin/budget.mjs')}\n${read('bin/strategy.mjs')}`;
+  const learningUsage = `${read('bin/budget.mjs')}\n${read('bin/strategy.mjs')}\n${read('bin/tools.mjs')}\n${read('bin/dispatch.mjs')}`;
   const usageText = `${learningUsage}\n${cliOptions}\n${routeUsage}\n${attribution}\n${unified}\n${modelsDiscover}\n${modelsReport}\n${runUsage}\n${gateUsage}\n${doctorUsage}`;
 
   const readmeFlags = new Set([...readme.matchAll(/(?<![\w-])--[a-z][a-z0-9-]+/g)].map((match) => match[0]));

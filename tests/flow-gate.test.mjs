@@ -8,6 +8,7 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 import { turnEndSignal, continueNudgeFor, MAX_STOP_CONTINUES, shellCommands, resumeNoticeFor, envFlag } from '../lib/flow-gate.mjs';
+import { skippableIds } from '../lib/tool-use.mjs';
 import { decide, emptySession, normalizePayload, handleHook, adherenceSummary, NUDGE, LOAD_NUDGE, ENTRYPOINT_NOTICE, dispatchNudgeFor, parseRunCommand, projectEngagement } from '../lib/flow-gate.mjs';
 
 const engagementOf = async (...args) => { const { root, ...rest } = await projectEngagement(...args); return rest; };
@@ -21,19 +22,22 @@ const claude = (event, extra = {}) => normalizePayload({ hook_event_name: event,
 const tool = (tool_name, tool_input, extra = {}) => claude('PreToolUse', { tool_name, tool_input, ...extra });
 const bash = (command, extra) => tool('Bash', { command }, extra);
 
+const ALL_SKIPPED = new Set(skippableIds());
 function run(events) {
-  let session = emptySession('s1');
+  // A fixture that opens a typed run loaded the skill first; one that does not starts cold.
+  let session = { ...emptySession('s1'), entrypoint_seen: events.some((event) => event.run?.action === 'start' && !event.run.trivial) };
   const outputs = [];
   const raw = [];
   const history = [];
   let now = T0;
   for (const event of events) {
-    const result = decide(session, event, (now += 1000));
+    // Tool-use rules have their own tests (tool-use.test.mjs); here every tool counts as skipped.
+    const result = decide(session, { skips: ALL_SKIPPED, ...event }, (now += 1000));
     session = result.session;
-    // The once-per-session entrypoint notice has its own tests (`raw`); everywhere else
-    // `outputs` is about the work nudges, so a leading UserPromptSubmit stays a null.
+    // The once-per-session entrypoint notice and the tool-use reminders have their own
+    // tests (`raw`); everywhere else `outputs` is about the work nudges.
     raw.push(result.output);
-    outputs.push(result.output?.kind === 'entrypoint' ? null : result.output);
+    outputs.push(['entrypoint', 'tool_use'].includes(result.output?.kind) ? null : result.output);
     history.push(...result.history);
   }
   return { session, outputs, raw, history };
@@ -43,8 +47,11 @@ function run(events) {
 test('a main-thread work tool with no open run gets the nudge, once per prompt', () => {
   const { outputs } = run([claude('UserPromptSubmit'), bash('grep -rn foo src'), bash('ssh prod ls'), tool('Edit', { file_path: '/p/a.js' })]);
   assert.equal(outputs[1]?.additionalContext, LOAD_NUDGE);
-  assert.equal(outputs[2], null, 'second work tool in the same prompt stays quiet');
-  assert.equal(outputs[3], null);
+  // After the reminder, work that changes something is refused until a run is open.
+  assert.equal(outputs[2]?.kind, 'deny', 'a command after the reminder');
+  assert.equal(outputs[2]?.why, 'no_run_work');
+  assert.equal(outputs[3]?.kind, 'deny', 'an edit after the reminder');
+  assert.equal(run([claude('UserPromptSubmit'), bash('grep -rn foo src'), bash('grep -rn bar src'), tool('Read', { file_path: '/p/a.js' })]).outputs.slice(2).every((output) => output === null), true, 'reading stays allowed');
 });
 
 test('the nudge returns on the next prompt if still no run was opened', () => {
@@ -133,7 +140,7 @@ test('history lines carry ids, types, counts and times only', () => {
   const { history } = run([claude('UserPromptSubmit'), bash('llm-orchestrator run start --type FEATURE'), bash('secret-tool --token abc123'), bash('llm-orchestrator run close')]);
   const text = JSON.stringify(history);
   assert.ok(!text.includes('abc123') && !text.includes('secret-tool'), 'no tool input may reach the ledger');
-  assert.deepEqual(Object.keys(history[0]).sort(), ['closed_at', 'closed_by', 'dispatch_nudged', 'duration_s', 'inline_reason', 'generic_dispatches', 'inline_after_nudge', 'live_calls', 'opened_at', 'overreach', 'planned_shards', 'reason', 'role_dispatches', 'session', 'skipped_flow', 'started_outside_flow', 'stop_continues', 'subagents_started', 'task_id', 'task_type', 'trivial'].sort());
+  assert.deepEqual(Object.keys(history[0]).sort(), ['closed_at', 'closed_by', 'decide_calls', 'denied_dispatches', 'captures', 'closed_without', 'dispatch_calls', 'dispatch_nudged', 'frontier_uses', 'plain_questions', 'route_calls', 'spend_calls', 'unrouted_dispatches', 'duration_s', 'inline_reason', 'generic_dispatches', 'inline_after_nudge', 'live_calls', 'opened_at', 'overreach', 'planned_shards', 'reason', 'role_dispatches', 'session', 'skipped_flow', 'started_outside_flow', 'stop_continues', 'subagents_started', 'task_id', 'task_type', 'tool_followed', 'tool_nudges', 'tool_skipped', 'tool_use', 'trivial'].sort());
 });
 
 // ------------------------------------------------------------------ harness payloads
@@ -146,7 +153,7 @@ test('Codex apply_patch and OpenCode tool payloads normalize to the same events'
 });
 
 // ------------------------------------------------------------------ guarantees
-test('with no run open the gate never denies, blocks or exits non-zero — every event, every state', async () => {
+test('with no run open the gate never blocks a turn or exits non-zero, and refuses only changes after the reminder', async () => {
   const project = await mkdtemp(join(tmpdir(), 'flow-gate-'));
   await mkdir(join(project, '.git'));
   const payloads = [
@@ -163,8 +170,13 @@ test('with no run open the gate never denies, blocks or exits non-zero — every
   for (const input of raw) {
     const result = spawnSync(process.execPath, [CLI, 'gate', '--project', project], { input, encoding: 'utf8' });
     assert.equal(result.status, 0, `exit ${result.status} for ${input}`);
-    assert.doesNotMatch(result.stdout, /deny|block|"decision"/i, `forbidden decision for ${input}`);
+    assert.doesNotMatch(result.stdout, /"decision"/i, `forbidden turn decision for ${input}`);
     assert.equal(result.stderr, '', `stderr for ${input}`);
+    if (result.stdout.includes('"permissionDecision"')) {
+      // The one refusal with no run open: work that changes something, after the reminder.
+      assert.match(JSON.parse(result.stdout).hookSpecificOutput.permissionDecisionReason, /no orchestrate-core run open, after the reminder/, input);
+      continue;
+    }
     if (result.stdout.trim()) {
       const parsed = JSON.parse(result.stdout);
       assert.deepEqual(Object.keys(parsed), ['hookSpecificOutput']);
@@ -200,6 +212,7 @@ test('handleHook persists state across invocations and appends history', async (
   assert.equal(first?.hookSpecificOutput?.additionalContext, LOAD_NUDGE);
   const second = await send({ hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command: 'grep y' } }, T0 + 2);
   assert.equal(second, null);
+  await send({ hook_event_name: 'PreToolUse', tool_name: 'Skill', tool_input: { skill: 'orchestrate-core' } }, T0 + 3);
   await send({ hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command: 'llm-orchestrator run start --type BUG_FIX' } }, T0 + 3);
   await send({ hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command: 'llm-orchestrator run close' } }, T0 + 4);
   const lines = (await readFile(join(project, '.orchestrator-run', 'history.jsonl'), 'utf8')).trim().split('\n').map((line) => JSON.parse(line));
@@ -215,7 +228,7 @@ test('adherenceSummary counts runs, trivial runs, runs started outside the flow 
     { task_type: null, trivial: true, skipped_flow: false, started_outside_flow: false, planned_shards: null, subagents_started: 0 },
     { task_type: null, trivial: false, skipped_flow: true, started_outside_flow: false, planned_shards: null, subagents_started: 0 },
   ]);
-  assert.deepEqual(summary, { tasks: 4, runs: 3, trivial: 1, skipped_flow: 1, started_outside_flow: 1, planned_but_not_dispatched: 1, runs_without_plan: 0, inline_declared: 0, inline_after_nudge: 0, trivial_overreach: 0, forced_continues: 0, role_dispatches: 0, generic_dispatches: 0, runs_without_roles: 0, below_fan_out: 0 });
+  assert.deepEqual(summary, { tasks: 4, runs: 3, trivial: 1, skipped_flow: 1, started_outside_flow: 1, planned_but_not_dispatched: 1, runs_without_plan: 0, inline_declared: 0, inline_after_nudge: 0, dispatch_calls: 0, unrouted_dispatches: 0, denied_dispatches: 0, plain_questions: 0, frontier_uses: 0, strategy_captures: 0, runs_closed_incomplete: 0, runs_dispatching_without_decide: 0, tool_reminders: 0, tool_reminders_followed: 0, tool_skips_applied: 0, tool_use: {}, trivial_overreach: 0, forced_continues: 0, role_dispatches: 0, generic_dispatches: 0, runs_without_roles: 0, below_fan_out: 0 });
 });
 
 test('an event delivered twice (plugin + CLI install) is counted once', () => {
@@ -256,10 +269,12 @@ test('after the entrypoint is loaded, discovery reads before run start are not a
 });
 
 test('with the entrypoint loaded, an edit or a mutating command before run start still gets the nudge', () => {
-  for (const work of [tool('Edit', { file_path: '/p/a.js' }), bash('npm install left-pad'), bash('cat a.js > b.js'), tool('Agent', { prompt: 'fix it' })]) {
+  for (const work of [tool('Edit', { file_path: '/p/a.js' }), bash('npm install left-pad'), bash('cat a.js > b.js')]) {
     const { outputs } = run([claude('UserPromptSubmit'), tool('Skill', { skill: 'orchestrate-core' }), work]);
     assert.equal(outputs[2]?.additionalContext, NUDGE, JSON.stringify(work));
   }
+  // A subagent start before any run is not nudged: it is denied (routing is enforced).
+  assert.equal(run([claude('UserPromptSubmit'), tool('Skill', { skill: 'orchestrate-core' }), tool('Agent', { prompt: 'fix it' })]).outputs[2]?.kind, 'deny');
 });
 
 test('without the entrypoint, even a read-only grep is the start of unplanned work', () => {
@@ -282,9 +297,11 @@ test('the dispatch nudge stays silent once a subagent started, for --inline, and
   const dispatched = run([claude('UserPromptSubmit'), bash('llm-orchestrator run start --type INCIDENT --shards 3'), claude('SubagentStart', { agent_id: 'a1' }), ...work(8)]);
   assert.ok(dispatched.outputs.every((output) => output === null));
 
-  const inline = run([claude('UserPromptSubmit'), bash('llm-orchestrator run start --type BUG_FIX --shards 2 --inline "stateful:browser checkout session"'), ...work(8)]);
+  const inline = run([claude('UserPromptSubmit'), bash('llm-orchestrator run start --type BUG_FIX --shards 1 --inline "stateful:browser checkout session"'), ...work(8)]);
   assert.ok(inline.outputs.every((output) => output === null));
   assert.equal(inline.session.run.inline_reason, 'stateful:browser checkout session');
+  const fanOut = run([claude('UserPromptSubmit'), bash('llm-orchestrator run start --type BUG_FIX --shards 2 --inline "stateful:browser checkout session"')]);
+  assert.deepEqual([fanOut.outputs[1]?.kind, fanOut.outputs[1]?.why, fanOut.session.run], ['deny', 'inline_shards', null], '--inline on a plan of several shards is refused');
 
   const single = run([claude('UserPromptSubmit'), bash('llm-orchestrator run start --type BUG_FIX --shards 1'), ...work(8)]);
   assert.ok(single.outputs.every((output) => output === null));
@@ -318,6 +335,7 @@ test('two handlers receiving the same events concurrently record each event once
   await writeFile(join(project, 'AGENTS.md'), 'uses orchestrate-core\n');
   const both = (payload) => Promise.all([0, 1].map(() => handleHook({ payload: { session_id: 'race', ...payload }, project })));
   await both({ hook_event_name: 'UserPromptSubmit', prompt_id: 'p1' });
+  await both({ hook_event_name: 'PreToolUse', tool_name: 'Skill', tool_input: { skill: 'orchestrate-core' }, tool_use_id: 't0' });
   await both({ hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command: 'llm-orchestrator run start --type INCIDENT --shards 2' }, tool_use_id: 't1' });
   await both({ hook_event_name: 'SubagentStart', agent_id: 'a1' });
   await both({ hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command: 'llm-orchestrator run close' }, tool_use_id: 't2' });
@@ -343,7 +361,8 @@ test('the start nudge presents trivial as the narrow exception', () => {
 
 test('a trivial run that edits a second file gets one overreach nudge', () => {
   const { outputs, session } = run([claude('UserPromptSubmit'), TRIVIAL, edit('/p/src/a.mjs'), edit('/p/src/a.mjs'), edit('/p/src/b.mjs'), edit('/p/src/c.mjs')]);
-  assert.deepEqual(outputs.map((output) => output?.kind ?? null), [null, null, null, null, 'overreach', null]);
+  assert.deepEqual(outputs.map((output) => output?.kind ?? null), [null, null, null, null, 'overreach', 'deny'], 'the next edit after the overreach reminder is refused');
+  assert.equal(outputs[5].why, 'trivial_edit');
   assert.match(outputs[4].additionalContext, /declared trivial, but it now touches 2 files/);
   assert.ok(session.run.edited_files.every((entry) => /^[0-9a-f]{12}$/.test(entry)), 'only hashes of paths, never paths');
 });
@@ -529,7 +548,7 @@ test('--inline declared after a dispatch reminder is recorded as retroactive', (
   ]);
   assert.equal(history.length, 2);
   assert.equal(history[1].inline_after_nudge, true);
-  const upfront = run([claude('UserPromptSubmit'), bash('llm-orchestrator run start --type INCIDENT --shards 2 --inline "stateful:ssh session"'), bash('llm-orchestrator run close')]);
+  const upfront = run([claude('UserPromptSubmit'), bash('llm-orchestrator run start --type INCIDENT --shards 1 --inline "stateful:ssh session"'), bash('llm-orchestrator run close')]);
   assert.equal(upfront.history[0].inline_after_nudge, false);
   assert.equal(adherenceSummary(history).inline_after_nudge, 1);
 });
@@ -772,7 +791,9 @@ test('no continuation without an open typed run, for a question, a wait, backgro
   const kinds = (events) => run(events).outputs.map((output) => output?.kind ?? null);
   assert.equal(kinds([claude('UserPromptSubmit'), stop(announce)]).at(-1), null, 'no run');
   assert.equal(kinds([claude('UserPromptSubmit'), bash('llm-orchestrator run start --trivial "typo"'), stop(announce)]).at(-1), null, 'trivial run');
-  assert.equal(kinds([claude('UserPromptSubmit'), START, stop('Which option do you want?')]).at(-1), null, 'asks the user');
+  assert.equal(kinds([claude('UserPromptSubmit'), START, stop('Which option do you want?')]).at(-1), 'ask_native', 'a plain-text question is sent back to the question tool, once');
+  assert.equal(kinds([claude('UserPromptSubmit'), START, tool('AskUserQuestion', { questions: [] }), stop('Which option do you want?')]).at(-1), null, 'asked through the tool already');
+  assert.equal(kinds([claude('UserPromptSubmit'), START, stop('Which option do you want?'), stop('Which option do you want?')]).at(-1), null, 'once per prompt');
   assert.equal(kinds([claude('UserPromptSubmit'), START, stop('Agents are still running; I will report when they finish.')]).at(-1), null, 'waits');
   assert.equal(kinds([claude('UserPromptSubmit'), START, stop(announce, { background_tasks: [{ id: 't1' }] })]).at(-1), null, 'background work');
   assert.equal(kinds([claude('UserPromptSubmit'), START, stop(announce, { agent_id: 'a1' })]).at(-1), null, 'subagent');
@@ -784,6 +805,7 @@ test('the Stop hook answers decision:block with a reason, stores no message text
   await mkdir(join(project, '.git'));
   const send = (payload, env) => handleHook({ payload: { session_id: 's-stop', cwd: project, ...payload }, project, env: env ?? {}, home: '/nonexistent-home' });
   await send({ hook_event_name: 'UserPromptSubmit' });
+  await send({ hook_event_name: 'PreToolUse', tool_name: 'Skill', tool_input: { skill: 'orchestrate-core' } });
   await send({ hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command: 'llm-orchestrator run start --type FEATURE --shards 2' } });
   const secret = "The value is hunter2-marker. Next, I'll update the README.";
   const forced = await send({ hook_event_name: 'Stop', last_assistant_message: secret });
@@ -842,7 +864,7 @@ test('work that waits for approval is not continued, nor is quoted text, advice 
 
 test('two handlers answering the same Stop count once, and a tool call restores the allowance', () => {
   const announce = stop("Next, I'll update the README.");
-  let session = emptySession('s1');
+  let session = { ...emptySession('s1'), entrypoint_seen: true };
   const step = (event, at) => { const result = decide(session, event, at); session = result.session; return result.output?.kind ?? null; };
   step(claude('UserPromptSubmit'), T0);
   step(START, T0 + 1000);
@@ -862,7 +884,8 @@ test('after a compaction or a resume an open run is restated instead of the firs
   assert.equal(outputs[2].planned, 2);
   assert.equal(outputs[3].kind, 'resume');
   assert.notEqual(outputs[4]?.kind, 'resume');
-  assert.match(resumeNoticeFor('llm-orchestrator', { taskType: 'FEATURE', planned: 2, dispatched: 1 }), /FEATURE, 1 of 2 planned shards dispatched/);
+  assert.match(resumeNoticeFor('llm-orchestrator', { taskType: 'FEATURE', planned: 2, dispatched: 1 }), /FEATURE, 2 planned shards, 1 subagent started/);
+  assert.match(resumeNoticeFor('llm-orchestrator', { taskType: 'BUG_FIX', planned: 1, dispatched: 50 }), /BUG_FIX, 1 planned shard, 50 subagents started/);
   assert.equal(run([start('compact')]).raw[0]?.kind, 'entrypoint', 'with no run open the ordinary notice applies');
 });
 

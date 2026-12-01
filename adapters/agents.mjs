@@ -84,11 +84,24 @@ function frontmatter(role, profile, harness, model = null) {
   return lines.join('\n');
 }
 
+// How to start with an MCP server, from its registry entry (`agent_note`): a subagent
+// does not inherit the server's manual from the session that dispatched it.
+function mcpNotes(ids) {
+  try {
+    const {tools = []} = JSON.parse(readFileSync(PREFERRED_TOOLS_URL, 'utf8'));
+    return ids.map((id) => tools.find((tool) => tool.id === id)).filter((tool) => tool?.agent_note)
+      .map((tool) => `- \`${tool.id}\`: ${tool.agent_note}.`);
+  } catch {
+    return [];
+  }
+}
+
 function toolLines(role) {
   const lines = [
     `- Skills: ${role.skills.length ? codeList(role.skills) : 'none role-specific; use those the dispatch contract names'}.`,
     `- MCP servers: ${role.mcps.length ? mcpList(role.mcps) : 'none role-specific'}. Confirm an MCP is callable before relying on it; if one is missing, declare the gap instead of substituting silently.`,
   ];
+  for (const note of mcpNotes(role.mcps)) lines.push(note);
   const needs = role.tool_capabilities ?? [];
   if (needs.length) {
     const classes = needs.map(({capability, label}) => `${label} (\`${capability}\` capability)`).join(', ');

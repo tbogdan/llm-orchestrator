@@ -416,7 +416,7 @@ test('agent bodies name the orchestrate-core skill and the project bridge separa
 });
 
 test('README install and agent docs match what the installer writes', () => {
-  const readme = readRegistryFile(new URL('../README.md', import.meta.url), 'utf8');
+  const readme = `${readRegistryFile(new URL('../README.md', import.meta.url), 'utf8')}\n${readRegistryFile(new URL('../docs/REFERENCE.md', import.meta.url), 'utf8')}`;
   const claudeRow = readme.split('\n').find((row) => row.startsWith('| Claude Code (full)'));
   assert.ok(claudeRow, 'README has no "Claude Code (full)" install row');
   assert.doesNotMatch(claudeRow, /skill \+ commands \+ agent\b/, 'install --apply writes no agents without --with-agents');

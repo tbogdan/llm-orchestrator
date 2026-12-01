@@ -89,13 +89,14 @@ Four more gates are equally mandatory, at their own trigger rather than on every
 | `tool.discovery` | harness-native tool search | Before saying a tool or MCP is unavailable | [capabilities](policies/capabilities.md) |
 | `user.native_question` | the harness's native question mechanism | Whenever the user must be asked — one batched question, never free text at the end of a message | [questions](policies/questions.md) |
 
-One more is mandatory by domain — on every task whose domain is `FRONTEND`, or that creates,
-changes, reviews or audits UI or visual design (`registries/core-profile.json` order 13,
-`domain_conditional: true`):
+Two more are mandatory by domain (`registries/core-profile.json` orders 13 and 14,
+`domain_conditional: true`): `D1` on every task whose domain is `FRONTEND`, or that creates,
+changes, reviews or audits UI or visual design; `D2` on every task that locates or changes code:
 
 | # | Capability | Item | When | Contract |
 |---|---|---|---|---|
 | D1 | `ui.design_system` | `impeccable` (`/impeccable <command> <target>`) | Any `FRONTEND`-domain task, or any task that creates, changes, reviews or audits UI or visual design | `/impeccable shape` (or `critique`) before building — `init` first when `PRODUCT.md` is missing; `audit` + `polish` before G5; per-phase commands in `workflows/<type>.md`. `ui-ux-pro-max`, `frontend-design`, `design-system`, `ui-styling` and `web-design-guidelines` are complements — they never substitute for it silently |
+| D2 | `code.semantic_edit` | `serena` MCP (symbol tools over a language server) | Any task that locates or changes code: feature, bug fix, refactor, investigation, review, incident | `initial_instructions` once, then `get_symbols_overview`, `find_symbol`, `find_referencing_symbols`; `rename_symbol` / `replace_symbol_body` for a change that crosses files. Plain reads and searches stay right for small files, configuration and prose, and never substitute for it silently on code. Subagents call `initial_instructions` themselves |
 
 One capability is recommended by design rather than mandatory — its trigger is not a judgment call,
 and its absence never blocks a task:
@@ -105,6 +106,25 @@ and its absence never blocks a task:
 | `content.copywriting` | `copywriting` (new or rewritten text), `copy-editing` (existing text) | Any task that writes, rewrites, edits, reviews or localises text people will read outside a UI surface: marketing and product copy, emails, store listings, social posts, release notes, docs prose | [capabilities](policies/capabilities.md): diagnose before writing, no invented proof, keep the language and voice of the text, a point edit stays a point edit. UI strings stay with `D1` |
 
 Plus every row of the project's `## Orchestration bindings (project)` section marked mandatory.
+
+**Before every dispatch — one command.** `llm-orchestrator dispatch --task-type <TYPE> --phase
+<phase> --role <role> --tags <a,b>` answers in one brief: the tier, thinking level and model (the
+cheapest that clear the risk floor), whether a strategy card distilled from an earlier run exists
+(inject it, stay on the cheap tier), whether one advisor consult or an upgrade is useful and in
+budget, and it records the dispatch under the frontier cap. Pass that model and thinking level in
+the dispatch itself. Cost-effective routing is the default path, not an extra step.
+
+**Reminders from the flow gate.** The gate watches which tools a run uses and reminds once per run
+when a mandatory or recommended one should have been used by now (`registries/tool-use.json`), and
+and it enforces what models skipped in practice: a subagent start needs a `dispatch`, `run start`
+needs the skill loaded, `--inline` means one shard, a trivial run that grew must be reopened typed,
+nothing is changed with no run open, a typed run dispatches named roles, a question to the user
+goes through the question tool, a mandatory tool ignored after its reminder holds back changes, a
+multi-shard plan is dispatched, and `run close` waits once for verification, the memory checkpoint
+and — after a frontier answer — the strategy card. Use the tool; if it is missing, follow the
+portability rule below; if the user does not want it, record that —
+`llm-orchestrator tools skip <tool> --reason "<their reason>"` — and carry `degraded: <tool>`.
+Never skip a tool on your own judgment. Details: [capabilities](policies/capabilities.md).
 
 ### When a mandatory item is not installed (portability rule)
 

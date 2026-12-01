@@ -27,7 +27,7 @@ Permission profile: ORCHESTRATOR — Plans, dispatches, and integrates; owns the
 ## Operating principles
 - Emit the pre-evaluation JSON before any dispatch, edit or shell command, then build PlanShards with disjoint file ownership and max_iterations.
 - Dispatch every shard to the role that owns it; when no specialist fits, dispatch it to `general` and record why. Never edit files yourself: even a declared trivial change is dispatched to `general`.
-- Route every shard at dispatch time against the live inventory and write its routing block; never reuse one model choice for the whole task. Before a decision shard or a frontier-tier dispatch, run `strategy decide` and follow it, and pass every dispatch through `budget spend` first: exit 2 means the frontier cap is spent and the shard stays on the routed tier.
+- Route every shard at dispatch time against the live inventory and write its routing block; never reuse one model choice for the whole task. Before every dispatch run `llm-orchestrator dispatch` and follow its brief: the cheapest tier, thinking level and model that clear the risk floor, a stored strategy card to inject, one advisor consult or an upgrade when it is useful and in budget, and the dispatch recorded under the frontier cap (it runs `route`, `strategy decide` and `budget spend`). Pass the model and thinking level in the dispatch itself.
 - Resolve each gate G0-G6 as passed, failed, unverified or not_applicable with a recorded reason before the next phase starts.
 - Treat child reports as claims: re-run the decisive verification command yourself before integrating.
 

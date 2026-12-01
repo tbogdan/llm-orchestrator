@@ -9,9 +9,13 @@
       "order": 1,
       "scope": "core",
       "reason": "The orchestration entrypoint/skill must be loaded before any planning or execution, on every task.",
-      "applies_when": { "always": true },
+      "applies_when": {
+        "always": true
+      },
       "acceptance": [],
-      "preferred_implementations": ["using-superpowers"],
+      "preferred_implementations": [
+        "using-superpowers"
+      ],
       "allowed_alternatives": [],
       "gap_declared_first": true,
       "degraded_mode_after_refusal": true
@@ -22,9 +26,13 @@
       "order": 2,
       "scope": "core",
       "reason": "Session/task memory must be recalled before planning so prior findings are not rediscovered.",
-      "applies_when": { "always": true },
+      "applies_when": {
+        "always": true
+      },
       "acceptance": [],
-      "preferred_implementations": ["mempalace"],
+      "preferred_implementations": [
+        "mempalace"
+      ],
       "allowed_alternatives": [],
       "gap_declared_first": true,
       "degraded_mode_after_refusal": true
@@ -35,9 +43,13 @@
       "order": 3,
       "scope": "core",
       "reason": "A memory checkpoint is required at session end and after any non-obvious finding.",
-      "applies_when": { "always": true },
+      "applies_when": {
+        "always": true
+      },
       "acceptance": [],
-      "preferred_implementations": ["mempalace"],
+      "preferred_implementations": [
+        "mempalace"
+      ],
       "allowed_alternatives": [],
       "gap_declared_first": true,
       "degraded_mode_after_refusal": true
@@ -48,9 +60,15 @@
       "order": 4,
       "scope": "phase",
       "reason": "Nontrivial planning, diagnosis, and tradeoffs need concise recorded evidence checkpoints.",
-      "applies_when": { "nontrivial": true },
-      "acceptance": ["decision-evidence-checkpoint"],
-      "preferred_implementations": ["sequential-thinking"],
+      "applies_when": {
+        "nontrivial": true
+      },
+      "acceptance": [
+        "decision-evidence-checkpoint"
+      ],
+      "preferred_implementations": [
+        "sequential-thinking"
+      ],
       "allowed_alternatives": [],
       "gap_declared_first": true,
       "degraded_mode_after_refusal": true,
@@ -63,9 +81,13 @@
       "order": 5,
       "scope": "core",
       "reason": "The portable core communicates concise, complete contracts.",
-      "applies_when": { "always": true },
+      "applies_when": {
+        "always": true
+      },
       "acceptance": [],
-      "preferred_implementations": ["caveman"],
+      "preferred_implementations": [
+        "caveman"
+      ],
       "allowed_alternatives": [],
       "gap_declared_first": true,
       "degraded_mode_after_refusal": true
@@ -76,9 +98,15 @@
       "order": 6,
       "scope": "phase",
       "reason": "Shell phases use the configured output reduction wrapper without changing command semantics.",
-      "applies_when": { "requires_shell": true },
-      "acceptance": ["command-exit-status"],
-      "preferred_implementations": ["rtk"],
+      "applies_when": {
+        "requires_shell": true
+      },
+      "acceptance": [
+        "command-exit-status"
+      ],
+      "preferred_implementations": [
+        "rtk"
+      ],
       "allowed_alternatives": [],
       "gap_declared_first": true,
       "degraded_mode_after_refusal": true
@@ -89,10 +117,23 @@
       "order": 7,
       "scope": "phase",
       "reason": "Any code, fix, update, or correctness/completeness review needs current versioned documentation, even for familiar libraries.",
-      "applies_when": { "any_task_signals": ["code-change", "version-sensitive", "uncertain-library", "uncertain-platform"] },
-      "acceptance": ["versioned-source"],
-      "preferred_implementations": ["context7"],
-      "allowed_alternatives": ["native-web"],
+      "applies_when": {
+        "any_task_signals": [
+          "code-change",
+          "version-sensitive",
+          "uncertain-library",
+          "uncertain-platform"
+        ]
+      },
+      "acceptance": [
+        "versioned-source"
+      ],
+      "preferred_implementations": [
+        "context7"
+      ],
+      "allowed_alternatives": [
+        "native-web"
+      ],
       "gap_declared_first": true,
       "degraded_mode_after_refusal": true
     },
@@ -102,10 +143,28 @@
       "order": 8,
       "scope": "core",
       "reason": "External/current facts, library or vendor behavior not in local docs, research-type tasks, and any claim about versions/prices/APIs need retrieved current sources, not recalled ones.",
-      "applies_when": { "any_task_types": ["research"], "any_task_signals": ["external-facts", "current-facts", "version-sensitive", "uncertain-library", "uncertain-platform", "source-claims"] },
-      "acceptance": ["source-provenance"],
-      "preferred_implementations": ["exa-search"],
-      "allowed_alternatives": ["native-web"],
+      "applies_when": {
+        "any_task_types": [
+          "research"
+        ],
+        "any_task_signals": [
+          "external-facts",
+          "current-facts",
+          "version-sensitive",
+          "uncertain-library",
+          "uncertain-platform",
+          "source-claims"
+        ]
+      },
+      "acceptance": [
+        "source-provenance"
+      ],
+      "preferred_implementations": [
+        "exa-search"
+      ],
+      "allowed_alternatives": [
+        "native-web"
+      ],
       "gap_declared_first": true,
       "degraded_mode_after_refusal": true
     },
@@ -115,10 +174,21 @@
       "order": 9,
       "scope": "phase",
       "reason": "Every completion claim needs a verification-before-completion pass.",
-      "applies_when": { "any_phases": ["verification"] },
-      "acceptance": ["verification-output"],
-      "preferred_implementations": ["verification-before-completion"],
-      "allowed_alternatives": ["superpowers-workflows", "project-test-runner"],
+      "applies_when": {
+        "any_phases": [
+          "verification"
+        ]
+      },
+      "acceptance": [
+        "verification-output"
+      ],
+      "preferred_implementations": [
+        "verification-before-completion"
+      ],
+      "allowed_alternatives": [
+        "superpowers-workflows",
+        "project-test-runner"
+      ],
       "gap_declared_first": true,
       "degraded_mode_after_refusal": true
     },
@@ -128,9 +198,13 @@
       "order": 10,
       "scope": "core",
       "reason": "Before any action, including a clarifying question, check whether an applicable skill already covers it.",
-      "applies_when": { "always": true },
+      "applies_when": {
+        "always": true
+      },
       "acceptance": [],
-      "preferred_implementations": ["skill-discovery"],
+      "preferred_implementations": [
+        "skill-discovery"
+      ],
       "allowed_alternatives": [],
       "gap_declared_first": true,
       "degraded_mode_after_refusal": true
@@ -141,9 +215,13 @@
       "order": 11,
       "scope": "core",
       "reason": "Search before asserting a tool or MCP is unavailable.",
-      "applies_when": { "always": true },
+      "applies_when": {
+        "always": true
+      },
       "acceptance": [],
-      "preferred_implementations": ["tool-search"],
+      "preferred_implementations": [
+        "tool-search"
+      ],
       "allowed_alternatives": [],
       "gap_declared_first": true,
       "degraded_mode_after_refusal": true
@@ -154,10 +232,16 @@
       "order": 12,
       "scope": "core",
       "reason": "Any question to the user goes through the harness's native question mechanism, batched into one question, at the decision point — never free text at the end of a message. Present in every harness; the fallback is a single explicit message with the same structure.",
-      "applies_when": { "always": true },
+      "applies_when": {
+        "always": true
+      },
       "acceptance": [],
-      "preferred_implementations": ["harness-native-question"],
-      "allowed_alternatives": ["single-explicit-message"],
+      "preferred_implementations": [
+        "harness-native-question"
+      ],
+      "allowed_alternatives": [
+        "single-explicit-message"
+      ],
       "harness_mechanisms": {
         "claude": "AskUserQuestion",
         "codex": "request_user_input, else update_plan + one explicit question",
@@ -178,22 +262,90 @@
       "reason": "Any task whose domain is FRONTEND, or that creates, changes, reviews or audits UI or visual design, runs Impeccable: shape (or critique) before building, audit and polish before G5. Other design skills complement it; they never substitute for it silently.",
       "applies_when": {
         "any_of": [
-          { "any_task_domains": ["frontend"] },
-          { "any_task_signals": ["frontend", "ui", "web-ui", "visual-bug", "visual-design", "rendered-behavior", "ui-review", "design-system"] }
+          {
+            "any_task_domains": [
+              "frontend"
+            ]
+          },
+          {
+            "any_task_signals": [
+              "frontend",
+              "ui",
+              "web-ui",
+              "visual-bug",
+              "visual-design",
+              "rendered-behavior",
+              "ui-review",
+              "design-system"
+            ]
+          }
         ]
       },
-      "acceptance": ["impeccable-pass"],
-      "preferred_implementations": ["impeccable"],
+      "acceptance": [
+        "impeccable-pass"
+      ],
+      "preferred_implementations": [
+        "impeccable"
+      ],
       "allowed_alternatives": [],
       "exclusive_implementations": true,
-      "complements": ["ui-ux-pro-max", "frontend-design", "design-system", "ui-styling", "web-design-guidelines"],
+      "complements": [
+        "ui-ux-pro-max",
+        "frontend-design",
+        "design-system",
+        "ui-styling",
+        "web-design-guidelines"
+      ],
       "build_note": "Build has no fixed command: after shape it is an ordinary /impeccable new-work request, or the targeted command the plan names (layout, typeset, colorize, animate, adapt, clarify, onboard, ...). craft is a deprecated alias and is not used.",
       "phase_commands": {
-        "feature": { "plan": ["init", "shape"], "review": ["critique", "audit"], "verify": ["polish"] },
-        "bug": { "evidence": ["audit"], "fix": ["harden"], "verify": ["audit"] },
-        "refactor": { "analyze": ["audit"], "incremental": ["extract"], "review": ["audit", "polish"] },
-        "review": { "analyze": ["critique", "audit"] },
-        "investigation": { "evidence": ["critique", "audit"] }
+        "feature": {
+          "plan": [
+            "init",
+            "shape"
+          ],
+          "review": [
+            "critique",
+            "audit"
+          ],
+          "verify": [
+            "polish"
+          ]
+        },
+        "bug": {
+          "evidence": [
+            "audit"
+          ],
+          "fix": [
+            "harden"
+          ],
+          "verify": [
+            "audit"
+          ]
+        },
+        "refactor": {
+          "analyze": [
+            "audit"
+          ],
+          "incremental": [
+            "extract"
+          ],
+          "review": [
+            "audit",
+            "polish"
+          ]
+        },
+        "review": {
+          "analyze": [
+            "critique",
+            "audit"
+          ]
+        },
+        "investigation": {
+          "evidence": [
+            "critique",
+            "audit"
+          ]
+        }
       },
       "gap_declared_first": true,
       "degraded_mode_after_refusal": true
@@ -203,10 +355,67 @@
       "level": "required",
       "scope": "core",
       "reason": "Applicable workflow disciplines must be selected before task work.",
-      "applies_when": { "any_task_types": ["feature", "bug", "investigation", "incident", "refactor", "review", "deployment", "research", "documentation", "config", "harness"] },
+      "applies_when": {
+        "any_task_types": [
+          "feature",
+          "bug",
+          "investigation",
+          "incident",
+          "refactor",
+          "review",
+          "deployment",
+          "research",
+          "documentation",
+          "config",
+          "harness"
+        ]
+      },
       "acceptance": [],
-      "preferred_implementations": ["superpowers-workflows"],
-      "allowed_alternatives": ["native-workflow-selection"]
+      "preferred_implementations": [
+        "superpowers-workflows"
+      ],
+      "allowed_alternatives": [
+        "native-workflow-selection"
+      ]
+    },
+    {
+      "id": "code.semantic_edit",
+      "level": "mandatory",
+      "order": 14,
+      "scope": "task",
+      "domain_conditional": true,
+      "reason": "Any task that locates or changes code works by symbol first: an overview of the file, the definition, every reference, and symbol-level edits across files. Reading and patching whole files is the fallback for small files, configuration and prose, not the default.",
+      "applies_when": {
+        "any_of": [
+          {
+            "any_task_types": [
+              "feature",
+              "bug",
+              "refactor",
+              "investigation",
+              "review",
+              "incident"
+            ]
+          },
+          {
+            "any_task_signals": [
+              "code",
+              "cross-file-edit",
+              "symbol-rename",
+              "find-references",
+              "code-navigation",
+              "large-codebase"
+            ]
+          }
+        ]
+      },
+      "acceptance": [],
+      "preferred_implementations": [
+        "serena"
+      ],
+      "allowed_alternatives": [],
+      "gap_declared_first": true,
+      "degraded_mode_after_refusal": true
     }
   ]
 }

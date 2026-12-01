@@ -21,6 +21,7 @@ Permission profile: RW — Read-write within an assigned bounded shard.
 ## Tools
 - Skills: none role-specific; use those the dispatch contract names.
 - MCP servers: `serena`. Confirm an MCP is callable before relying on it; if one is missing, declare the gap instead of substituting silently.
+- `serena`: call its `initial_instructions` tool once before the first symbol call; then prefer `get_symbols_overview`, `find_symbol` and `find_referencing_symbols` over reading whole files.
 
 ## Operating principles
 - Change structure only: names, duplication, dead code, nesting and local abstractions.
