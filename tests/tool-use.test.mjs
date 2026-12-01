@@ -382,3 +382,9 @@ test('a multi-shard run whose main thread keeps building after the dispatch remi
   const dispatched = play([bash('llm-orchestrator run start --type FEATURE --shards 2'), normalizePayload({ hook_event_name: 'SubagentStart', session_id: 's1', agent_id: 'a1', agent_type: 'llm-orchestrator:backend-fixer' }), ...builds(10)], all);
   assert.ok(!dispatched.denials.includes('undispatched'));
 });
+
+test('a Codex subagent start is recognised with or without its namespace', () => {
+  for (const name of ['spawn_agent', 'collaboration.spawn_agent', 'Task', 'Agent']) {
+    assert.equal(playAll([tool(name, { message: 'read a.txt' })]).outputs[0], 'deny', name);
+  }
+});
