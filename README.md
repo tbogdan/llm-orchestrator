@@ -92,15 +92,15 @@ agent to use them, and tells you when one is missing, with the exact install com
 |---|---|---|
 | [Superpowers](https://github.com/obra/superpowers) | Proven workflows: brainstorm before building, test first, debug by evidence, verify before "done". | Every task |
 | [MemPalace](https://github.com/MemPalace/mempalace) | Long-term memory across sessions and projects. | Every task |
-| Sequential Thinking | Short, written decision checkpoints for planning and diagnosis. | Every task that is not trivial |
+| [Sequential Thinking](https://github.com/modelcontextprotocol/servers/tree/main/src/sequentialthinking) | Short, written decision checkpoints for planning and diagnosis. | Every task that is not trivial |
 | [Caveman](https://github.com/JuliusBrussee/caveman) | Short, complete messages between agents. Fewer tokens, same facts. | Every task |
-| RTK | Compresses shell output before the model reads it. | Every shell command |
+| [RTK](https://github.com/rtk-ai/rtk) | Compresses shell output before the model reads it. | Every shell command |
 | [Context7](https://context7.com) | Current documentation for the exact library version you use. | Any code that uses a library |
 | [Exa](https://exa.ai) | Web search with sources, for anything recent or external. | Any external fact, every research task |
 | [Serena](https://oraios.github.io/serena) | Finds and edits code by symbol: a definition, every caller, a rename across files. Reads far less to find the same thing. | Any task on code |
 | [Impeccable](https://impeccable.style) | A design pass before building and a polish pass before review. | Any UI work |
 | [Copywriting skills](https://github.com/coreyhaines31/marketingskills) | Clear text for people, with no invented claims. | Copy, emails, docs, release notes |
-| Playwright | Reproduces and confirms a UI bug in a real browser. | UI bugs |
+| [Playwright](https://github.com/microsoft/playwright-mcp) | Reproduces and confirms a UI bug in a real browser. | UI bugs |
 
 A tool you do not want is skipped with one command, `llm-orchestrator tools skip <tool>`. The work
 continues and every report says what was skipped. Install routes and the rules behind each reminder
