@@ -176,7 +176,7 @@ test('a skipped tool gets no reminder and is recorded as skipped; trivial runs a
 test('the reminder names the tool, the install, the skip command and the degraded line', () => {
   const text = toolUseNudgeFor('node /x/llm-orchestrator.mjs', 'code.semantic_edit');
   assert.match(text, /^Serena is mandatory here \(`code\.semantic_edit`\)/);
-  assert.match(text, /uv tool install -p 3\.13 serena-agent/);
+  assert.match(text, /https:\/\/github\.com\/oraios\/serena.*node \/x\/llm-orchestrator\.mjs tools install serena --harness <claude\|codex\|opencode\|kilo> --yes/s);
   assert.match(text, /node \/x\/llm-orchestrator\.mjs tools skip serena --reason/);
   assert.match(text, /degraded: serena/);
   assert.match(toolUseNudgeFor(undefined, 'memory.recall'), /^MemPalace is mandatory here/);

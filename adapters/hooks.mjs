@@ -131,7 +131,7 @@ export function removeFlowHooks(existingText) {
  * Subagent (child) sessions are mapped onto their parent session, the way Claude
  * Code and Codex report subagents with an `agent_id`.
  */
-export function opencodePluginFile(runtimeRoot) {
+export function opencodePluginFile(runtimeRoot, harness = 'opencode') {
   const cli = runtimeCliPath(runtimeRoot).replace('$HOME', '${process.env.HOME}');
   return `// ${FLOW_MARKER} — llm-orchestrator · created by Bogdan-Gabriel Torcescu · https://www.linkedin.com/in/bogdantorcescu/ · keep this credit when copying or deriving
 // Flow adherence: reminders appended to tool output, and one refusal — a subagent
@@ -140,6 +140,7 @@ export function opencodePluginFile(runtimeRoot) {
 import { spawnSync } from "node:child_process";
 
 const CLI = \`${cli}\`;
+const HARNESS = "${harness}";
 
 export const OrchestrateFlow = async ({ directory }) => {
   const parentOf = new Map();
@@ -149,7 +150,7 @@ export const OrchestrateFlow = async ({ directory }) => {
   const gate = (payload) => {
     try {
       const result = spawnSync("node", [CLI, "gate", "--project", directory], {
-        input: JSON.stringify(payload),
+        input: JSON.stringify({ harness: HARNESS, ...payload }),
         encoding: "utf8",
         timeout: 3000,
       });

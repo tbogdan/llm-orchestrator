@@ -14,7 +14,63 @@
       "display_name": "MemPalace",
       "recommendation_kind": "product",
       "installable": true,
-      "install": "/plugin marketplace add MemPalace/mempalace && /plugin install mempalace@mempalace"
+      "install": "/plugin marketplace add MemPalace/mempalace && /plugin install mempalace@mempalace",
+      "source_url": "https://github.com/MemPalace/mempalace",
+      "license": "MIT",
+      "importance": "Persistent local memory across sessions and projects: the agent recalls past decisions and findings instead of rediscovering them.",
+      "prerequisites": [
+        "Python 3.10+ and uv"
+      ],
+      "install_steps": {
+        "claude": [
+          "uv tool install mempalace",
+          "claude plugin marketplace add MemPalace/mempalace",
+          "claude plugin install --scope user mempalace@mempalace"
+        ],
+        "codex": [
+          "uv tool install mempalace",
+          "codex mcp add mempalace -- mempalace-mcp"
+        ],
+        "opencode": {
+          "commands": [
+            "uv tool install mempalace",
+            "opencode mcp add mempalace --global -- mempalace-mcp"
+          ],
+          "path": "~/.config/opencode/opencode.json",
+          "block": {
+            "mcp": {
+              "servers": {
+                "mempalace": {
+                  "type": "local",
+                  "command": [
+                    "mempalace-mcp"
+                  ]
+                }
+              }
+            }
+          },
+          "note": "OpenCode 2.x shape; OpenCode 1.x reads mcp.<name> with \"enabled\": true"
+        },
+        "kilo": {
+          "commands": [
+            "uv tool install mempalace"
+          ],
+          "path": "~/.config/kilo/kilo.jsonc",
+          "block": {
+            "mcp": {
+              "mempalace": {
+                "type": "local",
+                "command": [
+                  "mempalace-mcp"
+                ],
+                "enabled": true
+              }
+            }
+          }
+        }
+      },
+      "verify": "command -v mempalace-mcp",
+      "install_evidence": "official README checked 2026-12-01"
     },
     {
       "id": "native-memory",
@@ -145,10 +201,75 @@
       "recommendation_kind": "product",
       "installable": true,
       "install": "`uv tool install -p 3.13 serena-agent && serena init`, then `serena setup claude-code` or `serena setup codex`; any other harness: register `serena start-mcp-server` as an MCP server (client list in its docs)",
-      "source_url": "https://oraios.github.io/serena",
-      "license": "GPL-3.0-or-later (application), MIT (SolidLSP)",
+      "source_url": "https://github.com/oraios/serena",
+      "license": "GPL-3.0-or-later AND MIT",
       "agent_note": "call its `initial_instructions` tool once before the first symbol call; then prefer `get_symbols_overview`, `find_symbol` and `find_referencing_symbols` over reading whole files",
-      "notes": "Symbol-level code tools over a language server: an overview of a file, a definition, every reference, and rename / replace / insert / safe-delete of a symbol across files. Worth it on a sizeable codebase, for cross-file edits and for \"who calls this\"; plain reads stay right for small files, configuration and prose. Subagents do not inherit its manual: each one calls `initial_instructions` first. Serena also ships optional `serena-hooks` (remind, activate, cleanup); its own docs call them alpha, and this package already sends the reminder from its flow gate, so do not install both."
+      "notes": "Symbol-level code tools over a language server: an overview of a file, a definition, every reference, and rename / replace / insert / safe-delete of a symbol across files. Worth it on a sizeable codebase, for cross-file edits and for \"who calls this\"; plain reads stay right for small files, configuration and prose. Subagents do not inherit its manual: each one calls `initial_instructions` first. Serena also ships optional `serena-hooks` (remind, activate, cleanup); its own docs call them alpha, and this package already sends the reminder from its flow gate, so do not install both.",
+      "importance": "Finds and edits code by symbol through language servers: a definition, every caller, a rename across files, reading far less.",
+      "prerequisites": [
+        "uv"
+      ],
+      "install_steps": {
+        "claude": [
+          "uv tool install -p 3.13 serena-agent",
+          "serena init",
+          "serena setup claude-code"
+        ],
+        "codex": [
+          "uv tool install -p 3.13 serena-agent",
+          "serena init",
+          "serena setup codex"
+        ],
+        "opencode": {
+          "commands": [
+            "uv tool install -p 3.13 serena-agent",
+            "serena init",
+            "opencode mcp add serena --global -- serena start-mcp-server --context ide --project-from-cwd"
+          ],
+          "path": "~/.config/opencode/opencode.json",
+          "block": {
+            "mcp": {
+              "servers": {
+                "serena": {
+                  "type": "local",
+                  "command": [
+                    "serena",
+                    "start-mcp-server",
+                    "--context",
+                    "ide",
+                    "--project-from-cwd"
+                  ]
+                }
+              }
+            }
+          },
+          "note": "OpenCode 2.x shape; OpenCode 1.x reads mcp.<name> with \"enabled\": true"
+        },
+        "kilo": {
+          "commands": [
+            "uv tool install -p 3.13 serena-agent",
+            "serena init"
+          ],
+          "path": "~/.config/kilo/kilo.jsonc",
+          "block": {
+            "mcp": {
+              "serena": {
+                "type": "local",
+                "command": [
+                  "serena",
+                  "start-mcp-server",
+                  "--context",
+                  "ide",
+                  "--project-from-cwd"
+                ],
+                "enabled": true
+              }
+            }
+          }
+        }
+      },
+      "verify": "command -v serena",
+      "install_evidence": "official README checked 2026-12-01"
     },
     {
       "id": "caveman-cavecrew-investigator",
@@ -195,7 +316,24 @@
       "install": "`npx impeccable install` (shell, project root); or in Claude Code: `/plugin marketplace add pbakaus/impeccable` then `/plugin install impeccable@impeccable`",
       "source_url": "https://impeccable.style",
       "license": "Apache-2.0",
-      "notes": "One skill, invoked /impeccable <command> <target>. `npx impeccable install` runs from the project root and installs for every harness folder it detects (Claude Code, Codex, Cursor, Gemini CLI, OpenCode, Copilot, ...); `npx impeccable update` refreshes it. The Claude Code plugin exposes it as impeccable:impeccable. A harness the installer does not detect is a declared gap."
+      "notes": "One skill, invoked /impeccable <command> <target>. `npx impeccable install` runs from the project root and installs for every harness folder it detects (Claude Code, Codex, Cursor, Gemini CLI, OpenCode, Copilot, ...); `npx impeccable update` refreshes it. The Claude Code plugin exposes it as impeccable:impeccable. A harness the installer does not detect is a declared gap.",
+      "importance": "A design pass before building UI and a polish pass before review, with an anti-pattern detector.",
+      "prerequisites": [
+        "Node.js 18.19+"
+      ],
+      "install_steps": {
+        "claude": [
+          "npx impeccable install -y --providers=claude --scope=global"
+        ],
+        "codex": [
+          "npx impeccable install -y --providers=codex --scope=global"
+        ],
+        "opencode": [
+          "npx impeccable install -y --providers=opencode --scope=global"
+        ]
+      },
+      "install_evidence": "official README checked 2026-12-01",
+      "repository": "https://github.com/pbakaus/impeccable"
     },
     {
       "id": "copywriting",
@@ -211,7 +349,26 @@
       "install": "`npx skills add coreyhaines31/marketingskills` (installs the whole pack for the harnesses it detects); the same pack is offered as a Claude Code and Codex plugin marketplace",
       "source_url": "https://github.com/coreyhaines31/marketingskills",
       "license": "MIT",
-      "notes": "Diagnoses the request first (blank brief, real voice present, point edit) and changes only what that calls for; writes only supportable claims and names the evidence a declined claim would need. Reads `.agents/product-marketing.md` when the project has one. Its AI-tell list is written for English: in another language apply the principles and keep the language of the text."
+      "notes": "Diagnoses the request first (blank brief, real voice present, point edit) and changes only what that calls for; writes only supportable claims and names the evidence a declined claim would need. Reads `.agents/product-marketing.md` when the project has one. Its AI-tell list is written for English: in another language apply the principles and keep the language of the text.",
+      "importance": "Clear text for people (copy, emails, docs, release notes) with no invented claims and no AI tells.",
+      "prerequisites": [
+        "Node.js"
+      ],
+      "install_steps": {
+        "claude": [
+          "npx skills add coreyhaines31/marketingskills -g -a claude-code -y"
+        ],
+        "codex": [
+          "npx skills add coreyhaines31/marketingskills -g -a codex -y"
+        ],
+        "opencode": [
+          "npx skills add coreyhaines31/marketingskills -g -a opencode -y"
+        ],
+        "kilo": [
+          "npx skills add coreyhaines31/marketingskills -g -a kilo -y"
+        ]
+      },
+      "install_evidence": "official README checked 2026-12-01"
     },
     {
       "id": "copy-editing",
@@ -358,7 +515,30 @@
       "display_name": "Caveman",
       "recommendation_kind": "product",
       "installable": true,
-      "install": "/plugin marketplace add JuliusBrussee/caveman && /plugin install caveman@caveman"
+      "install": "/plugin marketplace add JuliusBrussee/caveman && /plugin install caveman@caveman",
+      "source_url": "https://github.com/JuliusBrussee/caveman",
+      "license": "Apache-2.0",
+      "importance": "Compressed, complete messages between the agents: fewer tokens, the same facts, code and errors kept exact.",
+      "prerequisites": [
+        "Node.js 22.13+"
+      ],
+      "install_steps": {
+        "claude": [
+          "claude plugin marketplace add JuliusBrussee/caveman",
+          "claude plugin install caveman@caveman"
+        ],
+        "codex": [
+          "codex plugin marketplace add JuliusBrussee/caveman",
+          "codex plugin add caveman@caveman"
+        ],
+        "opencode": [
+          "npx -y github:JuliusBrussee/caveman -- --only opencode --non-interactive"
+        ],
+        "kilo": [
+          "npx skills add JuliusBrussee/caveman -a kilo -g -y"
+        ]
+      },
+      "install_evidence": "official README checked 2026-12-01"
     },
     {
       "id": "native-concise-policy",
@@ -390,7 +570,31 @@
       "display_name": "Superpowers",
       "recommendation_kind": "product",
       "installable": true,
-      "install": "/plugin marketplace add anthropics/claude-plugins-official && /plugin install superpowers@claude-plugins-official"
+      "install": "/plugin marketplace add anthropics/claude-plugins-official && /plugin install superpowers@claude-plugins-official",
+      "source_url": "https://github.com/obra/superpowers",
+      "license": "MIT",
+      "importance": "Proven workflows the agent triggers itself: brainstorm before building, test first, debug by evidence, verify before saying done.",
+      "prerequisites": [],
+      "install_steps": {
+        "claude": [
+          "claude plugin marketplace add anthropics/claude-plugins-official",
+          "claude plugin install superpowers@claude-plugins-official"
+        ],
+        "codex": [
+          "codex plugin add superpowers@openai-curated-remote"
+        ],
+        "opencode": {
+          "commands": [],
+          "path": "~/.config/opencode/opencode.json",
+          "block": {
+            "plugins": [
+              "superpowers@git+https://github.com/obra/superpowers.git"
+            ]
+          },
+          "note": "OpenCode 2.x key `plugins`; 1.x uses `plugin`"
+        }
+      },
+      "install_evidence": "official README checked 2026-12-01"
     },
     {
       "id": "native-workflow-selection",
@@ -418,7 +622,33 @@
       "display_name": "RTK",
       "recommendation_kind": "product",
       "installable": true,
-      "install": "brew install rtk"
+      "install": "brew install rtk",
+      "source_url": "https://github.com/rtk-ai/rtk",
+      "license": "Apache-2.0 AND BUSL-1.1",
+      "importance": "Compresses shell output (git, tests, builds, logs) before the agent reads it.",
+      "prerequisites": [
+        "Homebrew (or the install script on Linux)"
+      ],
+      "install_steps": {
+        "claude": [
+          "brew install rtk",
+          "rtk init -g --auto-patch"
+        ],
+        "codex": [
+          "brew install rtk",
+          "rtk init -g --codex --auto-patch"
+        ],
+        "opencode": [
+          "brew install rtk",
+          "rtk init -g --opencode --auto-patch"
+        ],
+        "kilo": [
+          "brew install rtk",
+          "rtk init --agent kilocode --auto-patch"
+        ]
+      },
+      "verify": "rtk gain",
+      "install_evidence": "official README checked 2026-12-01"
     },
     {
       "id": "native-shell-wrapper",
@@ -443,7 +673,60 @@
       "display_name": "Sequential Thinking",
       "recommendation_kind": "product",
       "installable": true,
-      "install": "claude mcp add sequential-thinking -- npx -y @modelcontextprotocol/server-sequential-thinking"
+      "install": "claude mcp add sequential-thinking -- npx -y @modelcontextprotocol/server-sequential-thinking",
+      "source_url": "https://github.com/modelcontextprotocol/servers/tree/main/src/sequentialthinking",
+      "license": "Apache-2.0 AND MIT",
+      "importance": "Written, revisable step-by-step reasoning for plans, diagnoses and tradeoffs.",
+      "prerequisites": [
+        "Node.js 24+"
+      ],
+      "install_steps": {
+        "claude": [
+          "claude mcp add --scope user sequential-thinking -- npx -y @modelcontextprotocol/server-sequential-thinking"
+        ],
+        "codex": [
+          "codex mcp add sequential-thinking -- npx -y @modelcontextprotocol/server-sequential-thinking"
+        ],
+        "opencode": {
+          "commands": [
+            "opencode mcp add sequential-thinking --global -- npx -y @modelcontextprotocol/server-sequential-thinking"
+          ],
+          "path": "~/.config/opencode/opencode.json",
+          "block": {
+            "mcp": {
+              "servers": {
+                "sequential-thinking": {
+                  "type": "local",
+                  "command": [
+                    "npx",
+                    "-y",
+                    "@modelcontextprotocol/server-sequential-thinking"
+                  ]
+                }
+              }
+            }
+          },
+          "note": "OpenCode 2.x shape; OpenCode 1.x reads mcp.<name> with \"enabled\": true"
+        },
+        "kilo": {
+          "commands": [],
+          "path": "~/.config/kilo/kilo.jsonc",
+          "block": {
+            "mcp": {
+              "sequential-thinking": {
+                "type": "local",
+                "command": [
+                  "npx",
+                  "-y",
+                  "@modelcontextprotocol/server-sequential-thinking"
+                ],
+                "enabled": true
+              }
+            }
+          }
+        }
+      },
+      "install_evidence": "official README checked 2026-12-01"
     },
     {
       "id": "native-decision-checkpoints",
@@ -470,7 +753,53 @@
       "display_name": "Exa Search",
       "recommendation_kind": "product",
       "installable": true,
-      "install": "claude mcp add exa -- npx -y exa-mcp-server"
+      "install": "claude mcp add exa -- npx -y exa-mcp-server",
+      "source_url": "https://github.com/exa-labs/exa-mcp-server",
+      "license": "MIT",
+      "importance": "Web search and page fetching with sources, for anything recent or external.",
+      "prerequisites": [
+        "optional EXA_API_KEY for higher limits and agent research"
+      ],
+      "install_steps": {
+        "claude": [
+          "claude plugin marketplace add anthropics/claude-plugins-official",
+          "claude plugin install exa@claude-plugins-official"
+        ],
+        "codex": [
+          "codex mcp add exa --url https://mcp.exa.ai/mcp"
+        ],
+        "opencode": {
+          "commands": [
+            "opencode mcp add exa --global --url https://mcp.exa.ai/mcp"
+          ],
+          "path": "~/.config/opencode/opencode.json",
+          "block": {
+            "mcp": {
+              "servers": {
+                "exa": {
+                  "type": "remote",
+                  "url": "https://mcp.exa.ai/mcp"
+                }
+              }
+            }
+          },
+          "note": "OpenCode 2.x shape; OpenCode 1.x reads mcp.<name> with \"enabled\": true"
+        },
+        "kilo": {
+          "commands": [],
+          "path": "~/.config/kilo/kilo.jsonc",
+          "block": {
+            "mcp": {
+              "exa": {
+                "type": "remote",
+                "url": "https://mcp.exa.ai/mcp",
+                "enabled": true
+              }
+            }
+          }
+        }
+      },
+      "install_evidence": "official README checked 2026-12-01"
     },
     {
       "id": "native-web",
@@ -495,7 +824,53 @@
       "display_name": "Context7",
       "recommendation_kind": "product",
       "installable": true,
-      "install": "claude mcp add context7 -- npx -y @upstash/context7-mcp"
+      "install": "claude mcp add context7 -- npx -y @upstash/context7-mcp",
+      "source_url": "https://github.com/upstash/context7",
+      "license": "MIT",
+      "importance": "Current documentation for the exact library version in use, instead of stale training data.",
+      "prerequisites": [
+        "Node.js",
+        "optional CONTEXT7_API_KEY for higher rate limits"
+      ],
+      "install_steps": {
+        "claude": [
+          "claude mcp add --scope user --transport http context7 https://mcp.context7.com/mcp"
+        ],
+        "codex": [
+          "codex mcp add context7 -- npx -y @upstash/context7-mcp"
+        ],
+        "opencode": {
+          "commands": [
+            "opencode mcp add context7 --global --url https://mcp.context7.com/mcp"
+          ],
+          "path": "~/.config/opencode/opencode.json",
+          "block": {
+            "mcp": {
+              "servers": {
+                "context7": {
+                  "type": "remote",
+                  "url": "https://mcp.context7.com/mcp"
+                }
+              }
+            }
+          },
+          "note": "OpenCode 2.x shape; OpenCode 1.x reads mcp.<name> with \"enabled\": true"
+        },
+        "kilo": {
+          "commands": [],
+          "path": "~/.config/kilo/kilo.jsonc",
+          "block": {
+            "mcp": {
+              "context7": {
+                "type": "remote",
+                "url": "https://mcp.context7.com/mcp",
+                "enabled": true
+              }
+            }
+          }
+        }
+      },
+      "install_evidence": "official README checked 2026-12-01"
     },
     {
       "id": "project-test-runner",
@@ -524,7 +899,59 @@
       "source": "preferred browser implementation",
       "display_name": "Playwright",
       "recommendation_kind": "product",
-      "installable": true
+      "installable": true,
+      "source_url": "https://github.com/microsoft/playwright-mcp",
+      "license": "Apache-2.0",
+      "importance": "Drives a real browser to reproduce and confirm UI behaviour.",
+      "prerequisites": [
+        "Node.js 20+"
+      ],
+      "install_steps": {
+        "claude": [
+          "claude mcp add --scope user playwright -- npx @playwright/mcp@latest"
+        ],
+        "codex": [
+          "codex mcp add playwright -- npx @playwright/mcp@latest"
+        ],
+        "opencode": {
+          "commands": [
+            "opencode mcp add playwright --global -- npx @playwright/mcp@latest"
+          ],
+          "path": "~/.config/opencode/opencode.json",
+          "block": {
+            "mcp": {
+              "servers": {
+                "playwright": {
+                  "type": "local",
+                  "command": [
+                    "npx",
+                    "@playwright/mcp@latest"
+                  ]
+                }
+              }
+            }
+          },
+          "note": "OpenCode 2.x shape; OpenCode 1.x reads mcp.<name> with \"enabled\": true"
+        },
+        "kilo": {
+          "commands": [],
+          "path": "~/.config/kilo/kilo.jsonc",
+          "block": {
+            "mcp": {
+              "playwright": {
+                "type": "local",
+                "command": [
+                  "npx",
+                  "@playwright/mcp@latest"
+                ],
+                "enabled": true
+              }
+            }
+          }
+        }
+      },
+      "install": "claude mcp add --scope user playwright -- npx @playwright/mcp@latest",
+      "install_evidence": "official README checked 2026-12-01"
     },
     {
       "id": "native-browser",

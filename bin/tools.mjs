@@ -8,12 +8,18 @@
  */
 import { resolveProjectRoot } from '../lib/project-root.mjs';
 import { defaultStateRoot } from '../lib/strategy-store.mjs';
+import { INSTALL_HARNESSES, installTools, missingTools } from '../lib/tool-install.mjs';
 import { addSkip, projectTools, readSkips, removeSkip, SKIP_ENV, skippableIds, toolUseRules } from '../lib/tool-use.mjs';
 
 const USAGE = `Usage: llm-orchestrator tools status [--project ROOT] [--json]
+       llm-orchestrator tools missing [--harness <claude|codex|opencode|kilo>] [--project ROOT] [--json]
+       llm-orchestrator tools install <tool> [<tool>…] --harness <claude|codex|opencode|kilo> [--yes] [--json]
        llm-orchestrator tools skip <tool> [--reason TEXT] [--global] [--project ROOT]
        llm-orchestrator tools unskip <tool> [--global] [--project ROOT]
 
+"missing" lists the tools this project lacks: why each matters, where it comes from (source and licence)
+and the exact install steps for the harness. "install" prints those steps; with --yes it runs them, stops
+at the first failure and checks the result. Run it with --yes only after the user agreed.
 The flow gate reminds once per run when a mandatory or recommended tool should have been used by now
 (registries/tool-use.json). It never blocks. "skip" records that the user does not want a tool: no more
 reminders for it, in this project or — with --global — in every project. The work then carries a
@@ -28,13 +34,15 @@ function parse(args) {
     const flag = rest[index];
     if (flag === '--json') options.json = true;
     else if (flag === '--global') options.global = true;
-    else if (flag === '--reason' || flag === '--project') {
+    else if (flag === '--yes') options.yes = true;
+    else if (flag === '--reason' || flag === '--project' || flag === '--harness') {
       const value = rest[index + 1];
       if (value === undefined || value.startsWith('--')) throw new Error(`Missing value for ${flag}`);
       options[flag.slice(2)] = value;
       index += 1;
     } else if (flag.startsWith('--')) throw new Error(`Unknown option ${flag}`);
     else if (options.tool === null) options.tool = flag;
+    else if (options.action === 'install') options.more = [...(options.more ?? []), flag];
     else throw new Error(`Unexpected argument ${flag}`);
   }
   return options;
@@ -46,10 +54,42 @@ if (args.length === 0 || args.includes('--help') || args.includes('-h')) {
 } else {
   try {
     const options = parse(args);
-    if (!['status', 'skip', 'unskip'].includes(options.action)) throw new Error(USAGE);
+    if (!['status', 'skip', 'unskip', 'missing', 'install'].includes(options.action)) throw new Error(USAGE);
+    if (options.harness && !INSTALL_HARNESSES.includes(options.harness)) throw new Error(`--harness must be one of ${INSTALL_HARNESSES.join(', ')}`);
     const project = await resolveProjectRoot(options.project ?? process.env.CLAUDE_PROJECT_DIR ?? process.cwd());
     const stateRoot = defaultStateRoot();
-    if (options.action === 'status') {
+    if (options.action === 'missing') {
+      const missing = await missingTools(project, { harness: options.harness ?? 'claude' });
+      if (options.json) process.stdout.write(`${JSON.stringify({ project, harness: options.harness ?? 'claude', missing })}\n`);
+      else if (!missing.length) process.stdout.write('Nothing missing: every mandatory and recommended tool for this project is present.\n');
+      else {
+        for (const tool of missing) {
+          process.stdout.write(`${tool.name} — ${tool.level}\n  why: ${tool.importance ?? tool.capability}\n  source: ${tool.source_url ?? 'not registered'}${tool.license ? ` (${tool.license})` : ''}\n`);
+          if (tool.prerequisites?.length) process.stdout.write(`  needs: ${tool.prerequisites.join('; ')}\n`);
+          for (const command of tool.commands ?? []) process.stdout.write(`  run: ${command}\n`);
+          if (tool.manual) process.stdout.write(`  add to ${tool.manual.path}: ${JSON.stringify(tool.manual.block)}\n`);
+          if (!tool.supported) process.stdout.write(`  no install route for ${options.harness ?? 'claude'}${tool.install_hint ? `; hint: ${tool.install_hint}` : ''}\n`);
+        }
+        process.stdout.write(`Install all of them after the user agrees: llm-orchestrator tools install ${missing.filter((tool) => tool.supported).map((tool) => tool.id).join(' ')} --harness ${options.harness ?? 'claude'} --yes\n`);
+      }
+    } else if (options.action === 'install') {
+      if (!options.tool) throw new Error('tools install needs at least one tool');
+      if (!options.harness) throw new Error('tools install needs --harness');
+      const results = await installTools([options.tool, ...(options.more ?? [])], { harness: options.harness, yes: Boolean(options.yes), cwd: project });
+      if (options.json) process.stdout.write(`${JSON.stringify({ harness: options.harness, applied: Boolean(options.yes), results })}\n`);
+      else {
+        for (const result of results) {
+          process.stdout.write(`${result.name ?? result.id}: ${result.status}${result.reason ? ` — ${result.reason}` : ''}${result.verified === false ? ' (verify failed)' : result.verified ? ' (verified)' : ''}\n`);
+          for (const step of result.steps ?? []) process.stdout.write(`  $ ${step.command} → exit ${step.code}${step.code ? `\n${step.output.split('\n').slice(-5).map((line) => `    ${line}`).join('\n')}` : ''}\n`);
+          if (result.status === 'planned') for (const command of result.commands) process.stdout.write(`  would run: ${command}\n`);
+          if (result.config?.applied) process.stdout.write(`  config: ${result.config.unchanged ? 'already in' : 'added to'} ${result.config.path}${result.config.backup ? ` (previous file kept as ${result.config.backup})` : ''}\n`);
+          else if (result.manual) process.stdout.write(`  ${result.config ? `could not edit ${result.config.path} (${result.config.reason}); ` : ''}add to ${result.manual.path}: ${JSON.stringify(result.manual.block)}\n`);
+        }
+        if (!options.yes) process.stdout.write('Nothing was installed. Add --yes once the user agreed.\n');
+        else process.stdout.write('Reload the session (Claude Code: /reload or a new session; Codex, OpenCode, Kilo: restart) so the new tools load.\n');
+      }
+      if (results.some((result) => ['failed', 'unknown', 'unsupported'].includes(result.status))) process.exitCode = 2;
+    } else if (options.action === 'status') {
       const skips = await readSkips(project, { stateRoot });
       const names = new Set(skips.map((entry) => entry.tool));
       const rules = toolUseRules().map((rule) => ({

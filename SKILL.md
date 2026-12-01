@@ -130,7 +130,11 @@ Never skip a tool on your own judgment. Details: [capabilities](policies/capabil
 
 1. **State the gap FIRST**, before any work: name the missing mandatory item and the phase it
    blocks.
-2. **Recommend installation once**, with the exact command and its scope.
+2. **Recommend installation once**: what the tool adds, where it comes from (its `source_url`) and
+   that it is missing — `llm-orchestrator tools missing --harness <h>` lists all of them. Ask the user
+   once, through the question tool. **On a yes, install it yourself**:
+   `llm-orchestrator tools install <tool…> --harness <h> --yes` runs the registered steps, stops at
+   the first failure, checks the result, and tells the user to reload the session.
 3. Only after an **explicit user refusal**, continue in **declared degraded mode**: every plan,
    handoff and final report carries a `degraded:` line naming the missing mandatory item and what
    it would have guaranteed.

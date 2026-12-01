@@ -102,7 +102,9 @@ agent to use them, and tells you when one is missing, with the exact install com
 | [Copywriting skills](https://github.com/coreyhaines31/marketingskills) | Clear text for people, with no invented claims. | Copy, emails, docs, release notes |
 | [Playwright](https://github.com/microsoft/playwright-mcp) | Reproduces and confirms a UI bug in a real browser. | UI bugs |
 
-A tool you do not want is skipped with one command, `llm-orchestrator tools skip <tool>`. The work
+Each row links to the tool's official source. When one is missing, the agent tells you what it adds
+and asks once; say yes and it installs it for you (`llm-orchestrator tools install <tool> --harness
+<ide> --yes`). A tool you do not want is skipped with one command, `llm-orchestrator tools skip <tool>`. The work
 continues and every report says what was skipped. Install routes and the rules behind each reminder
 are in the [reference](docs/REFERENCE.md#the-8-mandatory-core-tools).
 

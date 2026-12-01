@@ -104,6 +104,24 @@ A second one is mandatory by domain — `D2`, `code.semantic_edit` → [Serena](
 
 #### Installing the core tools
 
+**Let the agent do it.** Every tool the orchestrator requires or recommends is registered with its
+official source, licence, what it adds and the exact install steps for each harness
+(`registries/preferred-tools.json`, checked against each project's own README). At the start of a
+session the agent is told which are missing, says what each adds and where it comes from, and asks
+you once. On a yes it installs them itself:
+
+```sh
+llm-orchestrator tools missing --harness codex          # what is missing, why it matters, where it comes from
+llm-orchestrator tools install serena context7 --harness codex          # the plan, nothing runs
+llm-orchestrator tools install serena context7 --harness codex --yes    # runs the steps, then checks
+```
+
+`install --yes` runs each step in order, stops at the first failure and runs the tool's check. On
+OpenCode and Kilo, where a server is a config entry, the block is merged into the config file and the
+previous file is kept beside it; a file with comments is never rewritten, and the block is printed
+for you to add. Reload the session afterwards.
+
+
 `llm-orchestrator init` reports which of these are missing and prints the matching command. The
 routes below are the ones it prints — each was checked against the published source, because three
 of them are not what the obvious guess would be: `rtk` on crates.io is an unrelated "Rust Type Kit",
