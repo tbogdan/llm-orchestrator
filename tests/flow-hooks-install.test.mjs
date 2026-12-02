@@ -582,3 +582,27 @@ test('claudePluginEnabled reads the user setting from an absolute CLAUDE_CONFIG_
   assert.ok(applied.skipped.some(({ harness }) => harness === 'claude'));
   assert.equal(await flowCount(join(custom, 'settings.json')), 0);
 });
+
+test('a Codex prompt already there and ours is adopted: identical, or differing only by the link in the credit line', async () => {
+  const fx = await fixture();
+  const codex = options(fx, { harnesses: ['codex'], codexPromptsRoot: fx.prompts });
+  const { prompts } = await import('../adapters/codex/index.mjs');
+  const task = prompts.find(({ path }) => path === 'task.md');
+  const plan = prompts.find(({ path }) => path === 'task-plan.md');
+  await mkdir(fx.prompts, { recursive: true });
+  await writeFile(join(fx.prompts, 'task.md'), task.content);
+  // An older release wrote the author's link into the credit line.
+  await writeFile(join(fx.prompts, 'task-plan.md'), plan.content.replace('Torcescu · keep', 'Torcescu · https://example.com/author · keep'));
+  const applied = await applyInstallation(codex);
+  assert.deepEqual(applied.conflicts, []);
+  assert.equal(await readFile(join(fx.prompts, 'task-plan.md'), 'utf8'), plan.content, 'updated to the current text');
+  await uninstallInstallation(codex);
+  await assert.rejects(readFile(join(fx.prompts, 'task.md')), 'an identical prompt was recorded as ours');
+  await assert.rejects(readFile(join(fx.prompts, 'task-plan.md')));
+
+  const edited = await fixture();
+  await mkdir(edited.prompts, { recursive: true });
+  await writeFile(join(edited.prompts, 'task-plan.md'), `${plan.content}my own line\n`);
+  const refused = await applyInstallation(options(edited, { harnesses: ['codex'], codexPromptsRoot: edited.prompts }));
+  assert.ok(refused.conflicts.includes('task-plan.md'), 'a prompt the user edited is still not overwritten');
+});
