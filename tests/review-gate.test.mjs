@@ -76,7 +76,7 @@ test('no review is owed without edits, for other types, or for trivial and light
     assert.equal(last([PROMPT, SKILL, typed(type), EDIT, CLOSE]), null, type);
   }
   assert.equal(last([PROMPT, bash('llm-orchestrator run start --trivial "typo"'), EDIT, CLOSE]), null);
-  assert.equal(last([PROMPT, bash('llm-orchestrator run start --light --type FEATURE'), EDIT, bash('npm test'), CLOSE]), null);
+  assert.equal(last([PROMPT, bash('llm-orchestrator run start --light --type BUG_FIX'), EDIT, bash('npm test'), CLOSE]), null);
 });
 
 test('a reviewer started on either channel settles it; other subagents do not', () => {
@@ -126,7 +126,7 @@ test('the hook records a subagent edit', async () => {
 
 test('reopening the run, or escalating from a light one, does not drop the edits', () => {
   assert.equal(last(run(EDIT, typed('BUG_FIX'), CLOSE)), 'deny:close_incomplete');
-  assert.equal(last([PROMPT, bash('llm-orchestrator run start --light --type FEATURE'), EDIT, SKILL, typed(), CLOSE]), 'deny:close_incomplete');
+  assert.equal(last([PROMPT, bash('llm-orchestrator run start --light --type BUG_FIX'), EDIT, SKILL, typed(), CLOSE]), 'deny:close_incomplete');
 });
 
 test('a skipped review is not asked for, and NO_ENFORCE makes it a reminder that is still recorded', () => {

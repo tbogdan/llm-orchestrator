@@ -10,7 +10,7 @@
 import { INLINE_REASON, parseRunArgs, TASK_TYPES } from '../lib/flow-gate.mjs';
 
 const USAGE = `Usage: llm-orchestrator run start --type <${TASK_TYPES.join('|')}> [--shards N] [--inline "stateful:<what>"]
-       llm-orchestrator run start --light --type <TYPE>   (single-part task, no risk area; not DEPLOY or INCIDENT)
+       llm-orchestrator run start --light --type <TYPE>   (single-part task, no risk area; not DEPLOY, INCIDENT or FEATURE)
        llm-orchestrator run start --trivial "<reason>"
        llm-orchestrator run close`;
 

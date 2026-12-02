@@ -65,7 +65,7 @@ Skipping the core does not make the work merely worse — it makes it invalid.
 
 The fast path for a single-part task: one cause, a few files, no risk area (auth, payments,
 migrations, secrets, deploy, production). A feature that adds or changes a public interface, or
-touches more than one behaviour, is not single-part. `... run start --light --type <TYPE>` (not `DEPLOY` or
+touches more than one behaviour, is not single-part. `... run start --light --type <TYPE>` (not `FEATURE`, `DEPLOY` or
 `INCIDENT`), work directly, run the test or check after the last edit, `... run close`. No skill load,
 pre-evaluation, dispatch, tool reminders or memory and strategy checks. It is the first run of its
 prompt, or follows light runs closed verified (they share the file limit), and ends with it. A fourth file, a subagent or a change in a risk area is refused, and more

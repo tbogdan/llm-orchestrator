@@ -53,7 +53,7 @@ const label = (output) => (output ? (output.kind === 'deny' ? `deny:${output.why
 // ------------------------------------------------------------------ parse + CLI
 test('run start --light needs a valid type, takes the loose spelling and no shard count', () => {
   assert.deepEqual(parseRunCommand('llm-orchestrator run start --light --type bug-fix'), { action: 'start', trivial: false, reason: null, type: 'BUG_FIX', shards: null, inline: null, light: true });
-  assert.equal(parseRunCommand('node "/rt/bin/llm-orchestrator.mjs" run start --type Feature --light').type, 'FEATURE');
+  assert.equal(parseRunCommand('node "/rt/bin/llm-orchestrator.mjs" run start --type Refactor --light').type, 'REFACTOR');
   assert.equal(parseRunCommand('llm-orchestrator run start --light --type CONFIG --shards 4').shards, null, 'a light run is one part');
   for (const bad of ['--light', '--light --type', '--light --type NOPE', '--light --trivial "typo" --type BUG_FIX', '--trivial --light --type BUG_FIX', '--type BUG_FIX --light --trivial typo']) {
     assert.equal(parseRunCommand(`llm-orchestrator run start ${bad}`), null, bad);
@@ -313,7 +313,7 @@ test('the hook speaks every light-run text with the runnable CLI', async () => {
   assert.match(again, /^Run not opened/);
   assert.ok(again.includes(`${cli} run start --type`));
 
-  assert.equal(await run('b', 'start --light --type FEATURE'), null);
+  assert.equal(await run('b', 'start --light --type BUG_FIX'), null);
   const subagent = reason(await pre('b', 'Agent', { subagent_type: 'llm-orchestrator:explore', prompt: 'x' }));
   assert.match(subagent, /^Subagent not started/);
   assert.match(subagent, /light run/);
@@ -591,11 +591,11 @@ test('8: a relative path is judged where the session stands, and a patch move co
 
 // 9 — types and commands that are never light
 test('9: deploy and incident work has no light run', () => {
-  for (const type of ['DEPLOY', 'deploy', 'INCIDENT']) {
+  for (const type of ['DEPLOY', 'deploy', 'INCIDENT', 'FEATURE', 'feature']) {
     assert.equal(parseRunCommand(`llm-orchestrator run start --light --type ${type}`), null, type);
     const refused = spawnSync(process.execPath, [join(root, 'bin', 'llm-orchestrator.mjs'), 'run', 'start', '--light', '--type', type], { encoding: 'utf8' });
     assert.equal(refused.status, 1, type);
-    assert.match(refused.stderr, /DEPLOY or INCIDENT/);
+    assert.match(refused.stderr, /DEPLOY, INCIDENT or FEATURE/);
   }
 });
 

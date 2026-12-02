@@ -370,7 +370,7 @@ more instructions:
 - **Light run.** The fast path for a single-part task (one cause, one behaviour, no public interface
   change, a few files, no risk area):
   `llm-orchestrator run start --light --type <TYPE>` (`--shards` and `--inline` are ignored;
-  `--trivial`, `DEPLOY`, `INCIDENT` or no valid type is refused). It needs no skill load or dispatch
+  `--trivial`, `DEPLOY`, `INCIDENT`, `FEATURE` or no valid type is refused). It needs no skill load or dispatch
   and gets no tool reminders, mandatory-tool refusals or memory and strategy checks.
   - It never replaces an open run, and since the user's last message it follows only light runs closed
     verified and not escalated; those share the file limit, and test runners may be run again after
