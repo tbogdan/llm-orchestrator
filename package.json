@@ -60,7 +60,7 @@
   "publishConfig": {
     "access": "public"
   },
-  "homepage": "https://github.com/tbogdan/llm-orchestrator#readme",
+  "homepage": "https://llm-orchestrator.org/",
   "bugs": {
     "url": "https://github.com/tbogdan/llm-orchestrator/issues"
   }

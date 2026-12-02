@@ -3,6 +3,13 @@
 
 Give your AI coding agent the habits of a good engineering team.
 
+<p align="center">
+  <a href="https://llm-orchestrator.org/"><img src="docs/assets/readme-card.gif" width="900" alt="One /task becomes station tickets for cheaper models, a bill prints the routing for each part, and gates G0 to G6 are stamped until the tests pass. Click to open llm-orchestrator.org."></a>
+</p>
+<p align="center">
+  <a href="https://llm-orchestrator.org/"><b>llm-orchestrator.org</b></a>: example runs for five kinds of task, how each part is routed to a model, and the seven gates.
+</p>
+
 You write one line. The agent works out what kind of task it is, plans it, splits it across
 specialist subagents, gives each part to the cheapest model that can do it well, checks the work at
 every step, and says "done" only when the tests prove it.
