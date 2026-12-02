@@ -7,13 +7,14 @@ description: Portable orchestration for planning, implementation, diagnosis, rev
 # Portable Orchestrator — entrypoint
 
 **This core is MANDATORY once installed.** Every request that reaches an agent in a project carrying
-this package goes through it: classification, capability resolution, dispatch, gates, verification.
-There is no "direct execution without planning" path. Skipping the core does not make the work
-merely worse — it makes it invalid.
+this package goes through it, a [light run](#light-run) excepted: classification, capability resolution,
+dispatch, gates, verification.
+There is no "direct execution without planning" path beyond the declared [light run](#light-run).
+Skipping the core does not make the work merely worse — it makes it invalid.
 
 **Orchestrator = brain. Agents = hands.**
 
-## Sequence (in this order, every task)
+## Sequence (in this order, every task but a light run)
 
 1. **Load the protocol** — read [protocol.md](protocol.md): entry intents, the Pre-Evaluation JSON,
    the classification table, the universal gates, the harness compatibility table.
@@ -59,6 +60,16 @@ merely worse — it makes it invalid.
 9. **Persist state** — [state](policies/state.md). Drawers, not transcripts.
 10. **Clean up** — [cleanup](policies/cleanup.md). A flow is not complete while cleanup is pending
     or blocked. Close the run last: `... run close` (same CLI as step 4).
+
+## Light run
+
+The fast path for a single-part task: one cause, a few files, no risk area (auth, payments,
+migrations, secrets, deploy, production). `... run start --light --type <TYPE>` (not `DEPLOY` or
+`INCIDENT`), work directly, run the test or check after the last edit, `... run close`. No skill load,
+pre-evaluation, dispatch, tool reminders or memory and strategy checks. It is the first run of its
+prompt and ends with it. A fourth file, a subagent or a change in a risk area is refused, and more
+than 20 work calls warns; for the rest of that request nothing is edited until this skill is loaded
+and a typed run is open.
 
 ## Mandatory core tools
 
@@ -116,7 +127,7 @@ the dispatch itself. Cost-effective routing is the default path, not an extra st
 
 **Reminders from the flow gate.** The gate watches which tools a run uses and reminds once per run
 when a mandatory or recommended one should have been used by now (`registries/tool-use.json`), and
-and it enforces what models skipped in practice: a subagent start needs a `dispatch`, `run start`
+and it enforces what models skipped in practice: a subagent start needs a `dispatch`, a typed `run start`
 needs the skill loaded, `--inline` means one shard, a trivial run that grew must be reopened typed,
 nothing is changed with no run open, a typed run dispatches named roles, a question to the user
 goes through the question tool, a mandatory tool ignored after its reminder holds back changes, a
@@ -149,7 +160,7 @@ is pending, and do not start the phase the missing item gates.
 | Read | Before |
 |---|---|
 | [protocol.md](protocol.md) | anything else |
-| [policies/capabilities.md](policies/capabilities.md) | every task, without exception |
+| [policies/capabilities.md](policies/capabilities.md) | every task but a light run |
 | [policies/routing.md](policies/routing.md) | any model choice, tier decision or delegation |
 | [policies/dispatch.md](policies/dispatch.md) | any child dispatch, worktree or parallel group |
 | [policies/learning.md](policies/learning.md) | any plan, design, hypothesis, synthesis or analysis decision; any frontier-tier dispatch; closing a task that used a frontier model or a strategy card |

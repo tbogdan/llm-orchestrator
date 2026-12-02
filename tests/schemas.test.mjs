@@ -158,6 +158,28 @@ test('a real flow ledger — session file and history lines — validates agains
   for (const line of lines) assert.deepEqual(validate(ledger.$defs.historyLine, line), []);
 });
 
+test('a light run ledger — escalated session file and history lines — validates against flow-ledger', async () => {
+  const project = await mkdtemp(join(tmpdir(), 'llm-orchestrator-ledger-'));
+  await writeFile(join(project, 'AGENTS.md'), 'uses orchestrate-core\n');
+  const ledger = schema('flow-ledger');
+  let at = Date.now();
+  const send = (payload) => handleHook({ payload: { session_id: 'sess-2', ...payload }, project, now: (at += 1000) });
+  const bash = (command, tool_use_id) => send({ hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command }, tool_use_id });
+  await send({ hook_event_name: 'UserPromptSubmit', prompt_id: 'p1' });
+  await bash('llm-orchestrator run start --light --type BUG_FIX', 't1');
+  await send({ hook_event_name: 'PreToolUse', tool_name: 'Edit', tool_input: { file_path: join(project, 'a.js') }, tool_use_id: 't2' });
+  await bash('terraform apply', 't3');
+  await bash('llm-orchestrator run close', 't4');
+  const session = JSON.parse(await readFile(join(project, '.orchestrator-run', 'sessions', 'sess-2.json'), 'utf8'));
+  assert.equal(session.run.light, true);
+  assert.deepEqual(validate({ ...ledger.$defs.session, $defs: ledger.$defs }, session), []);
+  assert.deepEqual(validate(ledger.$defs.run, session.run), []);
+  await send({ hook_event_name: 'UserPromptSubmit', prompt_id: 'p2' });
+  const lines = (await readFile(join(project, '.orchestrator-run', 'history.jsonl'), 'utf8')).trim().split('\n').map((line) => JSON.parse(line));
+  assert.deepEqual([lines[0].light, lines[0].closed_by], [true, 'next_prompt']);
+  for (const line of lines) assert.deepEqual(validate(ledger.$defs.historyLine, line), []);
+});
+
 test('the shared validator enforces the string and array bounds the schemas declare', () => {
   const schema = {type: 'object', properties: {
     id: {type: 'string', pattern: '^[a-z-]+$', minLength: 2, maxLength: 5},

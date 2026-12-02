@@ -9,6 +9,8 @@ Arguments: $ARGUMENTS
 
 Execute the requested task within the project contract.
 
+Exception: a single-part task (one cause, a few files, no risk area such as auth, payments, migrations or production) skips the skill and the steps below: open `llm-orchestrator run start --light --type <TYPE>` (spelled as the session's hook notice gives the CLI), work directly, run the test or check, then `run close`.
+
 Mandatory — before any planning or execution step, declare the status of each
 core tool in this order (present / gap declared / explicit user refusal):
 

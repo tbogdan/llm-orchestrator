@@ -10,6 +10,7 @@
 import { INLINE_REASON, parseRunArgs, TASK_TYPES } from '../lib/flow-gate.mjs';
 
 const USAGE = `Usage: llm-orchestrator run start --type <${TASK_TYPES.join('|')}> [--shards N] [--inline "stateful:<what>"]
+       llm-orchestrator run start --light --type <TYPE>   (single-part task, no risk area; not DEPLOY or INCIDENT)
        llm-orchestrator run start --trivial "<reason>"
        llm-orchestrator run close`;
 
@@ -26,6 +27,6 @@ if (args.length === 0 || args.includes('--help') || args.includes('-h')) {
     process.stderr.write(`${USAGE}\n`);
     process.exitCode = 1;
   } else {
-    process.stdout.write(`${JSON.stringify({ run: parsed.action, ...(parsed.action === 'start' ? { type: parsed.type, trivial: parsed.trivial, shards: parsed.shards, reason: parsed.reason, inline: parsed.inline } : {}) })}\n`);
+    process.stdout.write(`${JSON.stringify({ run: parsed.action, ...(parsed.action === 'start' ? { type: parsed.type, trivial: parsed.trivial, shards: parsed.shards, reason: parsed.reason, inline: parsed.inline, ...(parsed.light ? { light: true } : {}) } : {}) })}\n`);
   }
 }

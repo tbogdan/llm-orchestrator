@@ -44,6 +44,9 @@ const safeguards = {
   'incident-close': 'Close the incident only after verification evidence is recorded. Do not skip post-incident cleanup and the closing summary.',
 };
 
+// The fast path, said before the checklist it excuses a single-part task from.
+const LIGHT_EXCEPTION = `Exception: a single-part task (one cause, a few files, no risk area such as auth, payments, migrations or production) skips the skill and the steps below: open \`llm-orchestrator run start --light --type <TYPE>\` (spelled as the session's hook notice gives the CLI), work directly, run the test or check, then \`run close\`.`;
+
 // The `task` command carries the mandatory declare-first checklist: every
 // mandatory core capability must be declared as present, gap-declared, or
 // explicitly refused before work proceeds — never silently skipped.
@@ -147,6 +150,6 @@ Mode: ${modes[name]}
 Arguments: $ARGUMENTS
 
 ${safeguards[name]}
-${name === 'task' ? `\n${MANDATORY_CHECKLIST}\n` : ''}`,
+${name === 'task' ? `\n${LIGHT_EXCEPTION}\n\n${MANDATORY_CHECKLIST}\n` : ''}`,
   }));
 }

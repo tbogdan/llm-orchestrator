@@ -4,6 +4,10 @@
 **Single entry point. Every request → pre-evaluation → optimal flow → dispatch → gates → verify.
 No direct execution without planning.**
 
+One exception, the light run: a single-part task with no risk area opens
+`llm-orchestrator run start --light --type <TYPE>` and skips pre-evaluation and dispatch. See
+[SKILL.md](SKILL.md#light-run).
+
 ## Entry and intent
 
 Load the applicable project instructions, the current task authorization and the installed package.
@@ -31,7 +35,7 @@ The orchestrator generates the `task_id` before dispatching anything, writes `ta
 `flow:{task_id}`, and returns the `task_id` in its response so status, cancellation and verification
 can target it.
 
-## Pre-Evaluation (MANDATORY for every request, auto, <30s)
+## Pre-Evaluation (MANDATORY for every request but a light run, auto, <30s)
 
 No dispatch, edit or shell command may precede this object. Opening the run
 (`llm-orchestrator run start --type <TASK_TYPE>`) follows it immediately.

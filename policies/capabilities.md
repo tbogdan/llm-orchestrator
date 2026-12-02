@@ -15,6 +15,8 @@ fallback is a violation. Never soften a mandatory item into "preferred" or "sugg
 
 ## Mandatory on every task, regardless of type
 
+The one exception is a [light run](../SKILL.md#light-run).
+
 The first eight rows are `registries/core-profile.json` orders 1–8, in that order — the same eight,
 in the same order, as the table in [SKILL.md](../SKILL.md), the `task` command checklist and the
 README.
@@ -132,7 +134,7 @@ states, in-app notifications — belong to `ui.design_system` (`D1`), which alre
 | New text, or a rewrite | `copywriting` | Diagnose first: blank brief, a real voice already present, or a point edit. Change only what that calls for |
 | Existing text: edit, polish, review | `copy-editing` | A point edit changes the line asked for and nothing else; a review runs the full sweep |
 | First substantial copy in a project | `product-marketing` | Creates `.agents/product-marketing.md` once — product, audience, positioning, voice — which the others read |
-| A specific channel | `emails`, `cold-email`, `social`, `ad-creative`, `aso`, `launch` | The channel skill of the same pack, alongside `copywriting` |
+| A specific channel | `emails`, `cold-email`, `social`, `ad-creative`, `aso`, `launch` | The channel skill of the same pack, alongside `copywriting`. Not installed by default: add the one needed with `--skill <name>` |
 | README, release notes, PR text | `humanizer` | Removes AI writing patterns, keeps every fact, leaves code blocks alone |
 | Persuasion, framing, objections | `marketing-psychology` | Recommended for persuasive text (landing and pricing pages, calls to action, onboarding, launch emails, store listings): at G0 and G2 to choose the angle and framing, at G5 to check that every device is honest and supported. Advisory only, never the skill that writes; not for docs prose or release notes |
 
@@ -146,7 +148,7 @@ Rules that hold whichever skill is bound:
 - **A point edit is a point edit.** Do not rewrite around a requested one-line change.
 - **A one-line text change may still be a declared-trivial run;** the skill applies inside it.
 - **When the skill is not installed:** say so once, name the install
-  (`npx skills add coreyhaines31/marketingskills`), and continue. Do not write the text in a
+  (`npx skills add coreyhaines31/marketingskills --skill copywriting copy-editing marketing-psychology product-marketing`), and continue. Do not write the text in a
   "copywriting style" from memory and call it the skill.
 
 ## Per task type

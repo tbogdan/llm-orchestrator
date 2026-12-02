@@ -141,7 +141,7 @@ can `npx`.
 | `docs.current` | context7 | `claude mcp add context7 -- npx -y @upstash/context7-mcp` |
 | `research.retrieve` | exa | the Exa HTTP MCP server `https://mcp.exa.ai/mcp`, no key and no sign-in (`llm-orchestrator tools install exa-search` adds it; on Codex `codex mcp add` may start a browser sign-in, so that step is limited to 20 s and counts once `[mcp_servers.exa]` is in `config.toml` — run `codex mcp login exa` if the server asks) |
 | `tool.discovery` | harness-native tool search | built in, nothing to install |
-| `content.copywriting` (text written for people; recommended, never blocking) | copywriting + copy-editing; marketing-psychology for persuasive text at G0/G2 (angle) and G5 (honesty check) | `npx skills add coreyhaines31/marketingskills` (MIT; the whole pack, for the harnesses it detects — also offered as a Claude Code and Codex plugin marketplace). Complement for README and release-note prose: `npx skills add blader/humanizer` (MIT) |
+| `content.copywriting` (text written for people; recommended, never blocking) | copywriting + copy-editing; marketing-psychology for persuasive text at G0/G2 (angle) and G5 (honesty check) | `npx skills add coreyhaines31/marketingskills --skill copywriting copy-editing marketing-psychology product-marketing` (MIT; those four skills, for the harnesses it detects — the whole pack is offered as a Claude Code and Codex plugin marketplace). Complement for README and release-note prose: `npx skills add blader/humanizer` (MIT) |
 | `code.semantic_edit` (any task on code) | serena | `uv tool install -p 3.13 serena-agent && serena init`, then `serena setup claude-code` or `serena setup codex`; any other harness: register `serena start-mcp-server` as an MCP server (client list in its docs) (GPL-3.0-or-later; docs at https://oraios.github.io/serena) |
 | `ui.design_system` (frontend/UI tasks) | impeccable | `npx impeccable install` from the project root (detects Claude Code, Codex, Cursor, Gemini CLI, OpenCode, Copilot, … and installs into each; refresh with `npx impeccable update`), or on Claude Code `/plugin marketplace add pbakaus/impeccable` then `/plugin install impeccable@impeccable` (skill id `impeccable:impeccable`). A harness the installer does not detect (Kilo is not in its published list) is a declared gap. Start a new project with `/impeccable init` |
 
@@ -314,7 +314,7 @@ more instructions:
 - The first prompt of a session gets one more sentence, once per session: orchestrate-core is
   mandatory here, load the skill (Claude Code: the Skill tool, `orchestrate-core` or the plugin's
   `llm-orchestrator:orchestrate-core`; elsewhere the installed skill or the bridge), classify, open a
-  run — and how a project opts out. It arrives on `SessionStart` or `UserPromptSubmit`, whichever
+  run — the light run that skips all of that for a single-part task, and how a project opts out. It arrives on `SessionStart` or `UserPromptSubmit`, whichever
   fires first, and never again once the skill was loaded in the session. Until then the work
   reminder above also says to load the skill first.
 - **One tool call is refused: an unrouted subagent start.** A subagent (`Agent`/`Task` on Claude
@@ -324,7 +324,7 @@ more instructions:
   the OpenCode/Kilo plugin throws the same sentence. A subagent's own helpers are not checked.
   `LLM_ORCHESTRATOR_NO_ENFORCE=1` turns the refusal back into a once-per-run reminder; `doctor`
   counts `denied_dispatches`.
-- **Other refusals, each where a reminder alone was ignored in real sessions.** `run start` is
+- **Other refusals, each where a reminder alone was ignored in real sessions.** A typed `run start` is
   refused until the `orchestrate-core` skill was loaded in the session (the command line alone
   leaves out routing, roles and tools). `--inline` is refused on a plan of more than one shard. On a
   trivial run that has outgrown one line, the next edit is refused until the run is reopened as
@@ -363,6 +363,25 @@ more instructions:
   `verification-before-completion` when the run closes. The rules are data
   (`registries/tool-use.json`). The gate sees the main thread only, and a reminder is a sentence,
   never a denial.
+- **Light run.** The fast path for a single-part task (one cause, a few files, no risk area):
+  `llm-orchestrator run start --light --type <TYPE>` (`--shards` and `--inline` are ignored;
+  `--trivial`, `DEPLOY`, `INCIDENT` or no valid type is refused). It needs no skill load or dispatch
+  and gets no tool reminders, mandatory-tool refusals or memory and strategy checks.
+  - It is only the first run since the user's last message: it never replaces an open run or follows
+    one closed in that prompt. It ends at the next prompt if not closed.
+  - `run close` is sent back once if files were edited and nothing that can check them ran after the
+    last edit; reading, version control and file chores do not count. A light run that ends any way
+    with that check owed records `closed_without: ["verification"]`.
+  - Refused outright: a fourth distinct file, a subagent start, and a change or command in a risk area
+    (environment files, auth and sign-in, tokens, sessions, payments, migrations, secrets, credentials,
+    deploy, production configuration, CI workflows, Terraform, Kubernetes; not docs or stylesheets).
+    A 21st work call gets one reminder. After any of these, edits are refused for the rest of that
+    request, and so are light and trivial runs, unless a typed run opens. The next prompt starts clean.
+  - Edits are edit tools, MCP file writes and shell writes (`sed -i`, `perl -i`, `tee`, `mv`, `cp`,
+    `rm`, redirects; not the recursive removal of build and cache directories). This reads command
+    words only, in the first 20000 characters: files written by a script, formatter or generator are
+    not seen, and a check is not known to have passed.
+  - The turn-end rules of typed runs apply. The history line carries `light: true`.
 - **A tool you do not want.** `llm-orchestrator tools skip <tool> --reason "<why>"` stops its
   reminder in this project (`--global`: everywhere); `tools unskip <tool>` undoes it and
   `tools status` lists rules and skips. A line `orchestrate-core: skip <tool>` in `AGENTS.md` or

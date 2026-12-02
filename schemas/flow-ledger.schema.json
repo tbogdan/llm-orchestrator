@@ -46,6 +46,8 @@
         "nudged_at_calls": { "type": "integer", "minimum": 0 },
         "plain_questions": { "type": "integer", "minimum": 0 },
         "tool_use": { "type": "object", "description": "Tool-use reminders: rule ids only, never tool inputs.", "additionalProperties": false, "properties": { "used": { "type": "object", "additionalProperties": { "type": "integer", "minimum": 0 } }, "due": { "type": "array", "items": { "type": "string" } }, "nudged": { "type": "array", "items": { "type": "string" } }, "followed": { "type": "array", "items": { "type": "string" } }, "skipped": { "type": "array", "items": { "type": "string" } }, "code_searches": { "type": "integer", "minimum": 0 }, "nudged_at": { "type": "object", "additionalProperties": { "type": "integer", "minimum": 0 } } } },
+        "light": { "type": "boolean", "description": "A light run: the fast path for a single-part task." },
+        "unverified": { "type": "boolean", "description": "Light run: files changed and nothing that can check them has run since." },
         "stop_continues_prompt": { "type": "integer", "minimum": 0, "maximum": 2, "description": "The same count for the current prompt; it bounds forced continuations and resets on the next prompt." }
       }
     },
@@ -70,6 +72,8 @@
         "pre_tool_use": { "type": "object", "description": "Tool-use reminders: rule ids only, never tool inputs.", "additionalProperties": false, "properties": { "used": { "type": "object", "additionalProperties": { "type": "integer", "minimum": 0 } }, "due": { "type": "array", "items": { "type": "string" } }, "nudged": { "type": "array", "items": { "type": "string" } }, "followed": { "type": "array", "items": { "type": "string" } }, "skipped": { "type": "array", "items": { "type": "string" } }, "code_searches": { "type": "integer", "minimum": 0 }, "nudged_at": { "type": "object", "additionalProperties": { "type": "integer", "minimum": 0 } } } },
         "asked_natively": { "type": "boolean" },
         "ask_nudged": { "type": "boolean" },
+        "had_run": { "type": "boolean", "description": "Per prompt: a run was opened or closed, so a light run is no longer accepted." },
+        "light_blocked": { "type": "boolean", "description": "Per prompt: a light run outgrew one part, so edits are refused until a typed run opens or the next prompt." },
         "denials": { "type": "object", "description": "Refusals per reason, this session.", "additionalProperties": { "type": "integer", "minimum": 0 } },
         "seen": { "type": "array", "items": { "type": "string" } }
       }
@@ -113,6 +117,7 @@
         "tool_nudges": { "type": "array", "items": { "type": "string" } },
         "tool_followed": { "type": "array", "items": { "type": "string" } },
         "tool_skipped": { "type": "array", "items": { "type": "string" } },
+        "light": { "type": "boolean", "description": "Present on a light run." },
         "closed_by": { "enum": ["run_close", "next_prompt", "succession", "turn_end", "session_end"] }
       }
     }

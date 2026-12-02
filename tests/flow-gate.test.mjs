@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 
 import { turnEndSignal, continueNudgeFor, MAX_STOP_CONTINUES, shellCommands, resumeNoticeFor, envFlag } from '../lib/flow-gate.mjs';
 import { skippableIds } from '../lib/tool-use.mjs';
-import { decide, emptySession, normalizePayload, handleHook, adherenceSummary, NUDGE, LOAD_NUDGE, ENTRYPOINT_NOTICE, dispatchNudgeFor, parseRunCommand, projectEngagement } from '../lib/flow-gate.mjs';
+import { decide, emptySession, normalizePayload, handleHook, adherenceSummary, NUDGE, LOAD_NUDGE, ENTRYPOINT_NOTICE, dispatchNudgeFor, parseRunCommand, projectEngagement, entrypointNoticeFor } from '../lib/flow-gate.mjs';
 
 const engagementOf = async (...args) => { const { root, ...rest } = await projectEngagement(...args); return rest; };
 const DISPATCH_NUDGE = (n, type) => dispatchNudgeFor('llm-orchestrator', n, type);
@@ -786,7 +786,7 @@ test('hookEventName is the event that fired, on every channel the gate speaks th
     const project = await projectDir('flow-gate-event-');
     const send = (payload) => handleHook({ payload: { session_id: 'e', ...payload }, project, env: {}, home: '/nonexistent-home', cli: cliPath });
     const notice = await send({ hook_event_name: first });
-    assert.deepEqual(notice, { hookSpecificOutput: { hookEventName: first, additionalContext: ENTRYPOINT_NOTICE } });
+    assert.deepEqual(notice, { hookSpecificOutput: { hookEventName: first, additionalContext: entrypointNoticeFor(cliPath) } });
     assert.equal(await send({ hook_event_name: 'UserPromptSubmit' }), null);
     const nudge = await send(HOOK_WORK);
     assert.equal(nudge.hookSpecificOutput.hookEventName, 'PreToolUse');
