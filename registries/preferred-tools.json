@@ -342,7 +342,7 @@
       "display_name": "Copywriting (marketingskills)",
       "recommendation_kind": "product",
       "installable": true,
-      "install": "`npx skills add coreyhaines31/marketingskills` (installs the whole pack for the harnesses it detects); the same pack is offered as a Claude Code and Codex plugin marketplace",
+      "install": "`npx skills add coreyhaines31/marketingskills --skill copywriting copy-editing marketing-psychology product-marketing` (only the four this orchestrator uses; every extra skill adds its description to each session). The whole pack is offered as a Claude Code and Codex plugin marketplace",
       "source_url": "https://github.com/coreyhaines31/marketingskills",
       "license": "MIT",
       "notes": "Diagnoses the request first (blank brief, real voice present, point edit) and changes only what that calls for; writes only supportable claims and names the evidence a declined claim would need. Reads `.agents/product-marketing.md` when the project has one. Its AI-tell list is written for English: in another language apply the principles and keep the language of the text.",
@@ -352,16 +352,16 @@
       ],
       "install_steps": {
         "claude": [
-          "npx skills add coreyhaines31/marketingskills -g -a claude-code -y"
+          "npx skills add coreyhaines31/marketingskills --skill copywriting copy-editing marketing-psychology product-marketing -g -a claude-code -y"
         ],
         "codex": [
-          "npx skills add coreyhaines31/marketingskills -g -a codex -y"
+          "npx skills add coreyhaines31/marketingskills --skill copywriting copy-editing marketing-psychology product-marketing -g -a codex -y"
         ],
         "opencode": [
-          "npx skills add coreyhaines31/marketingskills -g -a opencode -y"
+          "npx skills add coreyhaines31/marketingskills --skill copywriting copy-editing marketing-psychology product-marketing -g -a opencode -y"
         ],
         "kilo": [
-          "npx skills add coreyhaines31/marketingskills -g -a kilo -y"
+          "npx skills add coreyhaines31/marketingskills --skill copywriting copy-editing marketing-psychology product-marketing -g -a kilo -y"
         ]
       },
       "install_evidence": "official README checked 2026-12-01"
@@ -377,7 +377,7 @@
       "display_name": "Copy editing (marketingskills)",
       "recommendation_kind": "product",
       "installable": true,
-      "install": "`npx skills add coreyhaines31/marketingskills`",
+      "install": "`npx skills add coreyhaines31/marketingskills --skill copywriting copy-editing marketing-psychology product-marketing`",
       "source_url": "https://github.com/coreyhaines31/marketingskills",
       "license": "MIT",
       "notes": "For text that already exists: a point edit changes only the line asked for; a review or polish runs the full sweep."
@@ -393,7 +393,7 @@
       "display_name": "Marketing psychology (marketingskills)",
       "recommendation_kind": "product",
       "installable": true,
-      "install": "`npx skills add coreyhaines31/marketingskills`",
+      "install": "`npx skills add coreyhaines31/marketingskills --skill copywriting copy-editing marketing-psychology product-marketing`",
       "source_url": "https://github.com/coreyhaines31/marketingskills",
       "license": "MIT",
       "importance": "Persuasive text (landing and pricing pages, calls to action, onboarding, launch emails) picks an honest angle at G0/G2 and is checked for manipulative devices at G5.",
@@ -402,16 +402,16 @@
       ],
       "install_steps": {
         "claude": [
-          "npx skills add coreyhaines31/marketingskills -g -a claude-code -y"
+          "npx skills add coreyhaines31/marketingskills --skill copywriting copy-editing marketing-psychology product-marketing -g -a claude-code -y"
         ],
         "codex": [
-          "npx skills add coreyhaines31/marketingskills -g -a codex -y"
+          "npx skills add coreyhaines31/marketingskills --skill copywriting copy-editing marketing-psychology product-marketing -g -a codex -y"
         ],
         "opencode": [
-          "npx skills add coreyhaines31/marketingskills -g -a opencode -y"
+          "npx skills add coreyhaines31/marketingskills --skill copywriting copy-editing marketing-psychology product-marketing -g -a opencode -y"
         ],
         "kilo": [
-          "npx skills add coreyhaines31/marketingskills -g -a kilo -y"
+          "npx skills add coreyhaines31/marketingskills --skill copywriting copy-editing marketing-psychology product-marketing -g -a kilo -y"
         ]
       },
       "install_evidence": "same pack as copywriting; official README checked 2026-12-01",
@@ -428,7 +428,7 @@
       "display_name": "Product marketing context (marketingskills)",
       "recommendation_kind": "product",
       "installable": true,
-      "install": "`npx skills add coreyhaines31/marketingskills`",
+      "install": "`npx skills add coreyhaines31/marketingskills --skill copywriting copy-editing marketing-psychology product-marketing`",
       "source_url": "https://github.com/coreyhaines31/marketingskills",
       "license": "MIT",
       "notes": "Creates `.agents/product-marketing.md` — product, audience, positioning, voice — which the rest of the pack reads. Run it once per project before the first substantial piece of copy."
