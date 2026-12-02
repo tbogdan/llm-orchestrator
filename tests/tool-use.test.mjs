@@ -407,3 +407,14 @@ test('OpenCode and Kilo skill tools name the skill as name or id, and only a ski
   assert.deepEqual(toolUseFacts({ toolName: 'skill', input: { name: 'systematic-debugging' } }).satisfies, ['workflow.systematic_debugging'], 'toolUseFacts reads the input itself');
   assert.deepEqual(toolUseFacts({ toolName: 'read', input: { name: 'systematic-debugging' } }).satisfies, []);
 });
+
+test('a search run on another machine is not a code search: ssh, docker exec and kubectl exec read logs, not this project', async () => {
+  const { toolUseFacts } = await import('../lib/tool-use.mjs');
+  const code = (command) => toolUseFacts({ toolName: 'Bash', command }).codeSearch;
+  assert.equal(code('grep -rn handleHook lib/'), true);
+  assert.equal(code("ssh root@host 'grep -E \"Exception\" logs/run.log | head'"), false);
+  assert.equal(code('rtk ssh host grep -c error /var/log/app.log'), false);
+  assert.equal(code('docker exec web grep -i timeout /app/log.txt'), false);
+  assert.equal(code('docker compose exec api rg panic'), false);
+  assert.equal(code('kubectl exec -it pod -- grep ERROR /var/log/x'), false);
+});
