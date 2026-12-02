@@ -1,7 +1,12 @@
 llm-orchestrator
 Copyright (c) 2026 Bogdan-Gabriel Torcescu
 
-This project is licensed under Creative Commons Attribution 4.0 International (CC BY 4.0), see LICENSE. Attribution to Bogdan-Gabriel Torcescu and the embedded attribution markers must be preserved in every copy or derivative.
+Licensed under the Apache License, Version 2.0 (the "License"); you may not use
+this project except in compliance with the License. See LICENSE, or
+https://www.apache.org/licenses/LICENSE-2.0
+
+Releases up to and including 1.8.1 were published under Creative Commons
+Attribution 4.0 International (CC BY 4.0) and remain available under it.
 
 Author / maintainer: Bogdan-Gabriel Torcescu
 https://www.linkedin.com/in/bogdantorcescu/
@@ -12,6 +17,5 @@ Registries reference third-party MCP servers and CLI tools by name only
 (e.g. context7, sequential-thinking, rtk); this package does not vendor
 their source and does not claim authorship over them.
 
-If you copy or derive from this project's registries, schemas, lib, bin,
-adapters, models, or fixtures, keep this attribution notice and the
-in-file attribution markers intact.
+Redistributions and derivative works must carry this NOTICE, as section 4 of
+the License requires. Please keep the in-file attribution markers.

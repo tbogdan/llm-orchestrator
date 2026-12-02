@@ -29,7 +29,7 @@ every step, and says "done" only when the tests prove it.
 
 ## License
 
-[Creative Commons Attribution 4.0 International (CC BY 4.0)](https://creativecommons.org/licenses/by/4.0/). Use, copy, adapt and redistribute freely, including commercially, as long as you credit **Bogdan-Gabriel Torcescu** (https://www.linkedin.com/in/bogdantorcescu/), link the license, note your changes and keep the embedded attribution markers. See [LICENSE](LICENSE) and [NOTICE](NOTICE).
+Licensed under the [Apache License, Version 2.0 (Apache-2.0)](https://www.apache.org/licenses/LICENSE-2.0). You may use, modify and distribute this software freely, including commercially. The license includes a patent grant. If you distribute it or a modified version, keep the copyright and license notices and the [NOTICE](NOTICE) file, and state significant changes you make. The author is **Bogdan-Gabriel Torcescu** (https://www.linkedin.com/in/bogdantorcescu/); the embedded attribution markers are kept as the project's provenance convention. Releases up to and including 1.8.1 were published under Creative Commons Attribution 4.0 International (CC BY 4.0) and remain available under it. See [LICENSE](LICENSE) and [NOTICE](NOTICE).
 
 Copyright (c) 2026 Bogdan-Gabriel Torcescu — https://www.linkedin.com/in/bogdantorcescu/
 
