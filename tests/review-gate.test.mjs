@@ -163,3 +163,11 @@ test('the hook says the review refusal and the reminder with the runnable CLI', 
   const history = (await readFile(join(project, '.orchestrator-run', 'history.jsonl'), 'utf8')).trim().split('\n').map((line) => JSON.parse(line));
   assert.deepEqual(history.map((line) => line.closed_without), [['review'], ['review']]);
 });
+
+test('edits made by a script are changes too: a typed code run that ran one is sent back for review', () => {
+  const heredoc = bash("python - <<'EOF'\nopen('src/a.py','w').write('x')\nEOF");
+  assert.equal(last([PROMPT, SKILL, typed(), heredoc, bash('pytest -q'), CLOSE]), 'deny:close_incomplete');
+  assert.equal(last([PROMPT, SKILL, typed(), bash('python3 scripts/rewrite.py'), CLOSE]), 'deny:close_incomplete');
+  // Reading and running tests change nothing.
+  assert.equal(last([PROMPT, SKILL, typed(), bash('grep -rn foo src'), bash('pytest -q'), CLOSE]), null);
+});
