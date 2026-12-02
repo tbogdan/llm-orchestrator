@@ -158,6 +158,7 @@ if (args.length === 0 || args.includes('--help') || args.includes('-h')) {
       },
       learning: { ...learning, signature: decided.signature, seen_before: decided.seen_before },
       budget,
+      related: decided.related ?? null,
       notes,
       next,
     };
@@ -169,6 +170,7 @@ if (args.length === 0 || args.includes('--help') || args.includes('-h')) {
         `why: ${d.why.join('; ') || 'default routing'}`,
         `learning: ${learning.action} — ${learning.reason}${decided.seen_before ? ` (this class of task was seen ${decided.seen_before} time(s) before)` : ''}`,
         `budget: ${budget.recorded ? `recorded as ${budget.kind}; frontier ${budget.frontier?.count ?? 0} in window (${((budget.frontier?.share ?? 0) * 100).toFixed(1)}% of cap ${(budget.frontier?.share_max ?? 0) * 100}%)` : budget.reason}`,
+        ...(brief.related ? [`related: ${brief.related.id} "${brief.related.title}" (another phase, not injected)`] : []),
         ...notes.map((note) => `note: ${note}`),
         ...next.map((step) => `next: ${step}`),
       ];

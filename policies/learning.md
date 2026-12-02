@@ -153,7 +153,7 @@ larger model. Use the first that applies:
 
 | Mode | When | How |
 |---|---|---|
-| `native` | The harness exposes an advisor tool of its own | Call it. It sees the transcript, so no packet is needed |
+| `native` | The harness exposes an advisor tool of its own that the flow can count (none listed today) | Call it. It sees the transcript, so no packet is needed |
 | `subagent` | The harness can dispatch a subagent on a different model | Dispatch the `advisor` role on the frontier model, with the brief as its prompt |
 | `cli` | A subagent cannot run on a different model, but the harness has a headless CLI | `strategy advisor … --run` runs that same harness's CLI once on the frontier model and prints the answer |
 | `same-model` | No larger model is exposed at all | A fresh-context subagent on the strongest exposed model at its highest effort. Declare it as `degraded: advisor (no larger model)` |
@@ -176,6 +176,10 @@ larger model. Use the first that applies:
 - The OpenCode and Kilo headless commands were not verified against those CLIs; the command says so
   when it prints them. Check the flags before relying on `--run` there.
 - A degraded advisor still answers as a card, and the card is validated like any other.
+- Claude Code's built-in advisor (`advisorModel`, `/advisor`) is not a consult path: no hook counts,
+  budgets or captures it. The flow gate (once per session) and `doctor` warn when `advisorModel` is
+  set and the tool is not disabled; the setting to add to `~/.claude/settings.json` is
+  `"env": { "CLAUDE_CODE_DISABLE_ADVISOR_TOOL": "1" }`. `install` never writes it.
 
 **The answer is a strategy card.** The advisor returns its recommendation, the condition that would
 reverse it, and the card below. Capture therefore needs no second frontier call.
@@ -212,6 +216,12 @@ A card records decisions, not output. It must fit in 60 lines.
 
 **Capture only when all of these hold:** a frontier model was used; the task passed its gates; the
 class of task can come back. Then store the card with `strategy add`.
+
+**Enforced at close.** A typed run of any type (not light, not trivial) with a consult that happened
+and no later `strategy add` is refused at every `run close` and every `run start` over it. A consult
+happened when the `advisor` subagent or a frontier-tier subagent started, or when `strategy advisor
+--run` returned an answer; a request, a failed call or a declined one asks for nothing. Only the user
+waives it: `tools skip strategy` after an answered question, or `LLM_ORCHESTRATOR_NO_ENFORCE=1`.
 
 **Never capture:** environment or tooling failures; claims that a tool is broken; attempts that did
 not pass their gates; one-off tasks; finished output; secrets, credentials, personal data or private

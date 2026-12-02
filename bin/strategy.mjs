@@ -10,12 +10,13 @@ import { spawnSync } from 'node:child_process';
 import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 
+import { noteAdvisorEvent } from '../lib/advisor.mjs';
 import { budgetStatus, loadLearning, readDispatches, repeatCount, spendDispatch, validateDispatch } from '../lib/budget.mjs';
 import { advisorBrief, advisorCommand, advisorPlan, AREAS, COMPLEXITIES, decideLearning, resolveComplexity, TASK_TYPES } from '../lib/learning.mjs';
 import { resolveProjectRoot } from '../lib/project-root.mjs';
 import {
   addStrategy, classKey, defaultStateRoot, lastExploration, listStrategies, matchStrategy, normalizeSignature, recordExploration,
-  recordOutcome, retireStrategy, showStrategy, signatureKey, validateSignature,
+  recordOutcome, relatedStrategy, retireStrategy, showStrategy, signatureKey, validateSignature,
 } from '../lib/strategy-store.mjs';
 
 const config = loadLearning();
@@ -62,6 +63,18 @@ function parse(args) {
   return options;
 }
 
+/** The project named by `--project`, else by the harness, else the one around the working directory. */
+function projectOf(named) {
+  return resolveProjectRoot(named ?? process.env.CLAUDE_PROJECT_DIR ?? process.cwd());
+}
+
+/** `--project` read straight from the arguments, for a command refused before they were parsed. */
+function namedProject(args) {
+  const at = args.indexOf('--project');
+  const value = at === -1 ? undefined : args[at + 1];
+  return value?.startsWith('--') ? undefined : value;
+}
+
 /** The task class from the flags, refused with the accepted values when a part of it is unknown. */
 function signatureOf(options) {
   if (!options.task_type) throw new Error('--task-type is required');
@@ -105,7 +118,7 @@ if (args.length === 0 || args.includes('--help') || args.includes('-h')) {
 } else {
   try {
     const options = parse(args);
-    options.project = await resolveProjectRoot(options.project ?? process.env.CLAUDE_PROJECT_DIR ?? process.cwd());
+    options.project = await projectOf(options.project);
     const base = { stateRoot: options.stateRoot, project: options.project };
     switch (options.action) {
       case 'match': {
@@ -139,8 +152,9 @@ if (args.length === 0 || args.includes('--help') || args.includes('-h')) {
           explored: await lastExploration({ ...base, signature }, config),
           budget: budgetStatus(records, config),
         }, config);
-        const result = { signature: taskClass, tags, note, seen_before: seenBefore, learning: decision, strategy: decision.action === 'inject' ? { id: match.id, title: match.title, body: match.body } : null };
-        print(options, result, [`${decision.action}: ${decision.reason}`, `signature: ${taskClass}`, ...lines, ...(result.strategy ? ['', result.strategy.body] : [])].join('\n'));
+        const near = await relatedStrategy({ ...base, signature }, config);
+        const result = { related: near ? { id: near.id, title: near.title } : null, signature: taskClass, tags, note, seen_before: seenBefore, learning: decision, strategy: decision.action === 'inject' ? { id: match.id, title: match.title, body: match.body } : null };
+        print(options, result, [`${decision.action}: ${decision.reason}`, `signature: ${taskClass}`, ...lines, ...(result.related ? [`related: ${result.related.id} "${result.related.title}" (another phase, not injected)`] : []), ...(result.strategy ? ['', result.strategy.body] : [])].join('\n'));
         break;
       }
       case 'advisor': {
@@ -172,6 +186,8 @@ if (args.length === 0 || args.includes('--help') || args.includes('-h')) {
           const result = spawnSync(command, commandArgs, { input: input ?? '', encoding: 'utf8', timeout: config.advisor.cli_timeout_seconds * 1000, maxBuffer: 16 * 1024 * 1024, env: { ...process.env, LLM_ORCHESTRATOR_OFF: '1' } });
           if (result.error) throw new Error(`could not run ${command}: ${result.error.message}; ${recorded}`);
           if (result.status !== 0) throw new Error(`${command} exited ${result.status}: ${(result.stderr || '').trim().slice(0, 400)}; ${recorded}`);
+          // The gate asks for a card only after an answer: a failed or empty call leaves no record.
+          if (result.stdout.trim()) await noteAdvisorEvent(options.project, 'consult');
           process.stdout.write(result.stdout.endsWith('\n') ? result.stdout : `${result.stdout}\n`);
           break;
         }
@@ -192,6 +208,7 @@ if (args.length === 0 || args.includes('--help') || args.includes('-h')) {
         const signature = signatureOf(options);
         const body = options.file === '-' ? await readStdin() : await readFile(resolve(options.file), 'utf8');
         const card = await addStrategy({ ...base, scope: options.scope, signature, title: options.title, body, kind: options.kind ?? 'advisor', sourceModel: options.source_model ?? null }, config);
+        await noteAdvisorEvent(options.project, 'card');
         process.stdout.write(`${JSON.stringify({ id: card.id, status: card.status, revision: card.revision, created: card.created, unchanged: card.unchanged, scope: card.scope, signature: signatureKey(card.signature), tags: card.signature.tags })}\n`);
         break;
       }
@@ -228,6 +245,8 @@ if (args.length === 0 || args.includes('--help') || args.includes('-h')) {
         throw new Error(USAGE);
     }
   } catch (error) {
+    // The gate cleared the card debt when it saw `add`, so every refusal of it is recorded.
+    if (args[0] === 'add') await noteAdvisorEvent(await projectOf(namedProject(args)), 'card_failed');
     process.stderr.write(`${error.message}\n`);
     process.exitCode = error.exitCode ?? 1;
   }

@@ -953,7 +953,7 @@ test('every supported harness has a way to consult a larger model, down to a dec
     const cliMode = plan.modes.find((mode) => mode.id === 'cli');
     assert.ok(cliMode.argv.includes('vendor/big-model') && !cliMode.argv.some((part) => part.includes('{model}')));
   }
-  assert.equal(advisorPlan({ harness: 'claude' }, config).modes[0].id, 'native', 'a native advisor tool comes first where one can exist');
+  assert.equal(advisorPlan({ harness: 'claude' }, config).modes[0].id, 'subagent', 'the built-in advisor is not counted or budgeted, so it is not offered');
   assert.equal(advisorPlan({ harness: 'nope' }, config).modes.length, 0);
 });
 

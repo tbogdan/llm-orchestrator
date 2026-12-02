@@ -68,7 +68,7 @@ migrations, secrets, deploy, production). A feature that adds or changes a publi
 touches more than one behaviour, is not single-part. `... run start --light --type <TYPE>` (not `FEATURE`, `DEPLOY` or
 `INCIDENT`), work directly, run the test or check after the last edit, `... run close`. No skill load,
 pre-evaluation, dispatch, tool reminders or memory and strategy checks. It is the first run of its
-prompt, or follows light runs closed verified (they share the file limit), and ends with it. A fourth file, a subagent or a change in a risk area is refused, and more
+prompt, or follows light runs closed verified (they share the file limit), and ends with it. A refused `--light --type FEATURE` bars every light start until the next prompt (Claude Code, Codex). A fourth file, a subagent or a change in a risk area is refused, and more
 than 20 work calls warns; for the rest of that request nothing is edited until this skill is loaded
 and a typed run is open.
 
@@ -134,7 +134,7 @@ nothing is changed with no run open, a typed run dispatches named roles, a quest
 goes through the question tool, a mandatory tool ignored after its reminder holds back changes, a
 multi-shard plan is dispatched, a turn that ends sounding finished while the run is open is sent
 back once to verify and close it, and `run close` waits once for verification, the memory checkpoint
-and — after a frontier answer — the strategy card. Use the tool; if it is missing, follow the
+and — after a consult that happened, at every close of a typed run, until `strategy add` — the strategy card. Use the tool; if it is missing, follow the
 portability rule below; if the user does not want it, record that —
 `llm-orchestrator tools skip <tool> --reason "<their reason>"` — and carry `degraded: <tool>`.
 Never skip a tool on your own judgment. Details: [capabilities](policies/capabilities.md).

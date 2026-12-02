@@ -339,8 +339,7 @@ more instructions:
   (`tools skip <tool> --reason "unavailable: <what failed>"`). A run of several shards whose main
   thread keeps editing four work calls after the dispatch reminder has its edits refused until it
   dispatches or reopens as one stateful shard. `run close` is sent back once when the run did real
-  work without its verification pass or memory checkpoint, or used a frontier model (the advisor
-  role, `fable`/`astra`, `strategy advisor --run`) without a `strategy add`; the next close goes
+  work without its verification pass or memory checkpoint; the next close goes
   through and records `closed_without`.
   `LLM_ORCHESTRATOR_NO_ENFORCE=1` turns every refusal back
   into a reminder. Every other tool call passes; the handler fails open on any error and is wrapped so a
@@ -403,11 +402,24 @@ more instructions:
   `verification-before-completion` when the run closes. The rules are data
   (`registries/tool-use.json`). The gate sees the main thread only, and a reminder is a sentence,
   never a denial.
+- **Strategy card at close.** In a typed run of any type, a consult that happened with no later
+  `strategy add` refuses `run close`, and a `run start` over the run, every time. A consult is the
+  `advisor` subagent starting, the start of a subagent whose call named a frontier model
+  (`fable`/`astra`), or `strategy advisor --run` returning an answer (the CLI records it in
+  `.orchestrator-run/consults.jsonl`; a rejected `strategy add` is recorded there too and does not
+  settle it). A command that asks `--run` and closes in one is refused. Only the user waives it:
+  `tools skip strategy` after an answered question, or `LLM_ORCHESTRATOR_NO_ENFORCE=1`.
+- **Built-in advisor.** On Claude Code, when `advisorModel` is set and
+  `CLAUDE_CODE_DISABLE_ADVISOR_TOOL` is not, the gate says so once per session and `doctor` reports
+  it: its calls are not counted, budgeted or captured. Nothing is written; the setting is
+  `"env": { "CLAUDE_CODE_DISABLE_ADVISOR_TOOL": "1" }` in `~/.claude/settings.json`.
 - **Light run.** The fast path for a single-part task (one cause, one behaviour, no public interface
   change, a few files, no risk area):
   `llm-orchestrator run start --light --type <TYPE>` (`--shards` and `--inline` are ignored;
   `--trivial`, `DEPLOY`, `INCIDENT`, `FEATURE` or no valid type is refused). It needs no skill load or dispatch
   and gets no tool reminders, mandatory-tool refusals or memory and strategy checks.
+  - On Claude Code and Codex, once `--light --type FEATURE` was asked for, every `--light` start is
+    refused until the user's next prompt.
   - It never replaces an open run, and since the user's last message it follows only light runs closed
     verified and not escalated; those share the file limit, and test runners may be run again after
     one. It ends at the next prompt if not closed.
@@ -644,8 +656,8 @@ node bin/llm-orchestrator.mjs strategy list
 | Command | What it does |
 |---|---|
 | `strategy decide` | Matches the task to stored cards and reads the budget, then answers `inject`, `advisor`, `explore` or `normal` with the reason, and prints the `signature` and the normalised tags to reuse. `--task-type` is one of the nine task types, `--phase` a phase of the flow by its name or its workflow label ("Plan / design"), `--area` a risk-floor area or left out; an unknown value is refused with the accepted list. `--novel` sends a decision to the advisor; `--verifier-failed` does so only for a COMPLEX or CRITICAL task or together with `--escalated` (the ladder below the frontier was tried); `--consults <n>` says how many consults the task already used; `--task <id>` keeps sibling shards of the same task from counting as repeats of its class; `--json` prints the machine-readable form |
-| `strategy advisor` | Prints the advisor's full brief for a decision `--packet <file>` and how `--harness <claude\|codex\|opencode\|kilo>` can reach a larger model: a native advisor tool, a subagent on the frontier `--model <id>`, that harness's own headless CLI, or, with no larger model exposed, a declared degraded same-model consult. `--run` executes the headless CLI and prints the answer; it first spends from the budget (`--tier <F\|X>`, default F) and exits 2 without calling the model when the cap is spent. `--existing <id>` and `--exploration` ask for same-or-different direction against a stored card |
-| `strategy match` | One card or none: exact task type, phase and area (or a wildcard on the card), then enough shared tags. A task without tags matches nothing |
+| `strategy advisor` | Prints the advisor's full brief for a decision `--packet <file>` and how `--harness <claude\|codex\|opencode\|kilo>` can reach a larger model: a subagent on the frontier `--model <id>`, that harness's own headless CLI, or, with no larger model exposed, a declared degraded same-model consult. `--run` executes the headless CLI and prints the answer; it first spends from the budget (`--tier <F\|X>`, default F) and exits 2 without calling the model when the cap is spent. `--existing <id>` and `--exploration` ask for same-or-different direction against a stored card |
+| `strategy match` | One card or none: exact task type, phase and area (or a wildcard on the card), then enough shared tags. A task without tags matches nothing. `strategy decide` and `dispatch` also name, as `related` (id and title, never injected), a card of the same task type and area with two shared tags but another phase |
 | `strategy add` | Validates and stores a card (`--file card.md`, or `--file -` for standard input). It needs `--title` and at least two `--tags`, taken from the tag vocabulary first. It refuses a card that is too long, lacks the `When` / `Steps` / `Verify` sections, carries more than 40 lines of code, or matches a secret, home-path or email pattern. The same title on the same task class becomes a new revision: provisional again, counters restarted, earlier totals kept. `--kind <advisor\|exploration\|escalation>`, `--source-model <id>`, `--scope <project\|global>` |
 | `strategy outcome` | `--result pass` or `--result fail` after the task's gates. Three passes and no failure in the current revision promote a card; two failures not outnumbered by passes retire it |
 | `strategy explored` | `--result same` or `--result different` after an exploratory upgrade. A class found to go the same direction is not explored again for 90 days |

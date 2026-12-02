@@ -27,7 +27,8 @@ reminders for it, in this project or — with --global — in every project. The
 Also honoured: a line "orchestrate-core: skip <tool>[, <tool>]" in AGENTS.md or CLAUDE.md, and ${SKIP_ENV}=<tool>[,<tool>].
 Tools: ${[...new Set(toolUseRules().map((rule) => rule.tool))].join(', ')} (a capability id such as memory.checkpoint skips one rule only).
 "review" and "delegation" are the gate's own checks. In a typed FEATURE, BUG_FIX or REFACTOR run only a skip
-run in the session after the user answered a question waives them; a stored skip does not.`;
+run in the session after the user answered a question waives them; a stored skip does not. "strategy" is the
+same kind of check, for the strategy card a typed run of any type owes after an advisor or frontier consult.`;
 
 function parse(args) {
   const [action, ...rest] = args;

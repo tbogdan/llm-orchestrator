@@ -256,7 +256,8 @@ test('run start and dispatch in one command both count, so the subagent that fol
 });
 
 test('strategy add in the command that closes the run counts as the capture', () => {
-  const consult = [PROMPT, SKILL, TYPED, bash('llm-orchestrator strategy advisor --run')];
+  // A consult counts once it happened: the advisor subagent started.
+  const consult = [PROMPT, SKILL, TYPED, claude('SubagentStart', { agent_id: 'adv', agent_type: 'llm-orchestrator:advisor' })];
   assert.equal(label(play([...consult, CLOSE]).outputs.at(-1)), 'deny:close_incomplete', 'control: no card, sent back');
   const together = play([...consult, bash('llm-orchestrator strategy add --task-type BUG_FIX --phase plan --tags a --title t --file c.md && llm-orchestrator run close')]);
   assert.notEqual(together.outputs.at(-1)?.kind, 'deny');

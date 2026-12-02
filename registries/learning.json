@@ -76,7 +76,7 @@
     ],
     "harness": {
       "claude": {
-        "native": "an `advisor` tool in the session's tool list",
+        "native": null,
         "subagent": "Agent tool, subagent type `advisor` (plugin: `llm-orchestrator:advisor`), with the `model` parameter set to the frontier model",
         "cli": {
           "argv": [

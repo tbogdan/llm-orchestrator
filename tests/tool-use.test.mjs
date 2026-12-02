@@ -153,15 +153,16 @@ test('a mandatory tool still unused after its reminder holds changes back until 
   assert.ok(!play([start(), child, ...work(9)]).reminders.includes('memory.recall'), 'a subagent that used the tool used it for the run');
 });
 
-test('after a frontier answer the run is sent back once at close to distil it into a strategy card', () => {
+test('after a frontier answer every close is refused until it is distilled into a strategy card', () => {
   const recall = tool('mcp__mempalace__mempalace_search');
   const advisor = tool('Agent', { subagent_type: 'llm-orchestrator:advisor', model: 'fable', prompt: 'decide' });
   const routed = bash('llm-orchestrator dispatch --task-type FEATURE --phase plan --role advisor');
-  const { denials, history } = play([start(), recall, routed, advisor, close(), close()], new Set(['verification-before-completion', 'mempalace']));
-  assert.deepEqual(denials.slice(-2), ['close_incomplete', null]);
-  assert.deepEqual(history[0].closed_without, ['strategy.capture']);
-  assert.equal(history[0].frontier_uses, 1);
-  const kept = play([start(), recall, routed, advisor, bash('llm-orchestrator strategy add --task-type FEATURE --phase plan --tags a,b --title t --file c.md'), close()], new Set(['verification-before-completion', 'mempalace']));
+  const started = normalizePayload({ hook_event_name: 'SubagentStart', session_id: 's1', agent_id: 'adv', agent_type: 'llm-orchestrator:advisor' });
+  const { denials, history, session } = play([start(), recall, routed, advisor, started, close(), close()], new Set(['verification-before-completion', 'mempalace']));
+  assert.deepEqual(denials.slice(-2), ['close_incomplete', 'close_incomplete']);
+  assert.deepEqual(history, []);
+  assert.equal(session.run.frontier_uses, 1);
+  const kept = play([start(), recall, routed, advisor, started, bash('llm-orchestrator strategy add --task-type FEATURE --phase plan --tags a,b --title t --file c.md'), close()], new Set(['verification-before-completion', 'mempalace']));
   assert.deepEqual([kept.denials.at(-1), kept.history[0].captures], [null, 1]);
 });
 
