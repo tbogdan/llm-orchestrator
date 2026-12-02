@@ -1,7 +1,7 @@
 // llm-orchestrator · created by Bogdan-Gabriel Torcescu · https://www.linkedin.com/in/bogdantorcescu/ · keep this credit when copying or deriving
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, readFile, writeFile, mkdir } from 'node:fs/promises';
+import { mkdtemp, readFile, writeFile, mkdir, readdir } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
@@ -1206,4 +1206,187 @@ test('routing steps run through a variable are counted, and the run it starts is
   const { session, outputs } = run([claude('UserPromptSubmit'), tool('Skill', { skill: 'orchestrate-core' }), bash(`${O}; node $O run start --type RESEARCH --shards 3`), bash('npm test')]);
   assert.equal(session.run?.task_type, 'RESEARCH');
   assert.equal(outputs[3], null);
+});
+
+// ------------------------------------------------------------------ a session standing outside any project
+const GATE_CLI = 'node "/x/bin/llm-orchestrator.mjs"';
+
+/** A bare directory to stand in, two repositories beside it, a home and a state directory of its own. */
+async function outsideWorld() {
+  const base = await mkdtemp(join(tmpdir(), 'flow-gate-outside-'));
+  const [cwd, repo, other, home, state] = ['cwd', 'repo', 'other', 'home', 'state'].map((name) => join(base, name));
+  for (const directory of [cwd, join(repo, '.git'), join(repo, 'src'), join(other, '.git'), home]) await mkdir(directory, { recursive: true });
+  await writeFile(join(repo, 'src', 'a.js'), 'a\n');
+  const env = { LLM_ORCHESTRATOR_STATE: state };
+  let at = T0;
+  const send = (hook_event_name, extra = {}, { session = 's1', from = cwd } = {}) => handleHook({
+    payload: { session_id: session, cwd: from, hook_event_name, ...extra }, project: from, env, home, cli: GATE_CLI, now: (at += 1000),
+  });
+  const use = (tool_name, tool_input, options) => send('PreToolUse', { tool_name, tool_input }, options);
+  const shell = (command, options) => use('Bash', { command }, options);
+  const remembered = () => readdir(join(state, 'gate-sessions')).catch(() => []);
+  return { base, cwd, repo, other, home, state, env, send, use, shell, remembered };
+}
+
+const said = (output) => output?.hookSpecificOutput?.additionalContext ?? '';
+const noticed = (output) => said(output).includes(entrypointNoticeFor(GATE_CLI));
+const ledgerOf = (directory) => readdir(join(directory, '.orchestrator-run')).then(() => true, () => false);
+const runOf = async (directory, session = 's1') => JSON.parse(await readFile(join(directory, '.orchestrator-run', 'sessions', `${session}.json`), 'utf8')).run;
+
+test('outside a project, the first path into a repository steers the whole session there', async () => {
+  const { cwd, repo, send, use, shell } = await outsideWorld();
+  assert.equal(await send('SessionStart', { source: 'startup' }), null);
+  assert.equal(await send('UserPromptSubmit', { prompt: 'fix the bug' }), null);
+  const first = await use('Read', { file_path: join(repo, 'src', 'a.js') });
+  assert.ok(noticed(first), said(first));
+  assert.ok(!noticed(await use('Read', { file_path: join(repo, 'src', 'a.js') })), 'once');
+  assert.ok(!noticed(await send('UserPromptSubmit', { prompt: 'go on' })), 'not again on the next prompt');
+  await use('Skill', { skill: 'orchestrate-core' });
+  assert.equal(await shell('llm-orchestrator run start --type BUG_FIX'), null);
+  assert.equal((await runOf(repo)).task_type, 'BUG_FIX');
+  const stopped = await send('Stop', { last_assistant_message: 'Next I will run the tests.' });
+  assert.equal(stopped?.decision, 'block', 'a prompt-less, path-less event finds the same run');
+  await shell('llm-orchestrator run close');
+  assert.match(await readFile(join(repo, '.orchestrator-run', 'history.jsonl'), 'utf8'), /"task_type":"BUG_FIX"/);
+  assert.deepEqual(await readdir(cwd), [], 'nothing is written into the directory the session stands in');
+});
+
+test('shell commands and patches point into a project too', async () => {
+  const { cwd, repo, state, use, shell } = await outsideWorld();
+  const calls = [
+    () => shell(`cd ${repo} && ls`, { session: 'cd' }),
+    () => shell(`git -C "${repo}" status`, { session: 'git' }),
+    () => shell(`/opt/homebrew/bin/rtk grep -rn foo ${join(repo, 'src')}`, { session: 'rtk' }),
+    () => shell('cd ../repo; npm test', { session: 'relative-cd' }),
+    () => use('Grep', { pattern: 'a', path: repo }, { session: 'grep' }),
+    () => use('apply_patch', { command: `*** Begin Patch\n*** Add File: ${join(repo, 'src', 'new.js')}\n+x\n*** End Patch` }, { session: 'patch' }),
+  ];
+  for (const [index, call] of calls.entries()) assert.ok(noticed(await call()), `call ${index}`);
+  const chosen = await Promise.all((await readdir(join(state, 'gate-sessions'))).map((name) => readFile(join(state, 'gate-sessions', name), 'utf8')));
+  assert.deepEqual(chosen.map((entry) => JSON.parse(entry).project), calls.map(() => repo));
+  assert.deepEqual(await readdir(cwd), []);
+});
+
+test('a run start as the first steered command is recorded in the repository, with the notice', async () => {
+  const { cwd, repo, use, shell } = await outsideWorld();
+  await use('Skill', { skill: 'orchestrate-core' });
+  const output = await shell(`cd ${repo} && llm-orchestrator run start --type FEATURE`);
+  assert.ok(noticed(output), said(output));
+  assert.equal(output.hookSpecificOutput.permissionDecision, undefined, 'the skill loaded before any path still counts');
+  assert.equal((await runOf(repo)).task_type, 'FEATURE');
+  assert.deepEqual(await readdir(cwd), []);
+});
+
+test('the notice does not swallow a refusal carried by the same call', async () => {
+  const { repo, shell } = await outsideWorld();
+  const output = await shell(`cd ${repo} && llm-orchestrator run start --type FEATURE`);
+  assert.equal(output.hookSpecificOutput.permissionDecision, 'deny');
+  // OpenCode and Kilo throw the reason and drop everything else, so the notice travels in it.
+  assert.ok(output.hookSpecificOutput.permissionDecisionReason.includes(entrypointNoticeFor(GATE_CLI)));
+  assert.match(output.hookSpecificOutput.permissionDecisionReason, /Run not opened/);
+});
+
+test('outside a project, opted-out repositories, plain directories, home and tool folders stay silent', async () => {
+  const { base, repo, home, state, env, use, shell, remembered } = await outsideWorld();
+  await writeFile(join(repo, '.orchestrator-off'), '');
+  for (const directory of [join(home, 'notes'), join(home, '.git'), join(home, '.claude', 'plugins', 'p', '.git'), join(base, 'plain')]) await mkdir(directory, { recursive: true });
+  assert.equal(await use('Read', { file_path: join(repo, 'src', 'a.js') }), null, 'opted out');
+  assert.equal(await shell(`cd ${repo} && ls`), null, 'opted out');
+  assert.equal(await use('Read', { file_path: join(home, 'notes', 'x.md') }), null, 'under home, not a repository');
+  assert.equal(await use('Read', { file_path: join(home, 'x.md') }), null, 'home itself, even as a repository');
+  assert.equal(await use('Read', { file_path: join(home, '.claude', 'plugins', 'p', 'x.js') }), null, 'a tool folder under home');
+  assert.equal(await use('Read', { file_path: join(root, 'lib', 'flow-gate.mjs') }), null, 'this package');
+  assert.equal(await use('Read', { file_path: join(base, 'plain', 'x') }), null, 'not a project');
+  assert.equal(await use('Read', { file_path: 'src/a.js' }), null, 'relative');
+  assert.deepEqual(await remembered(), []);
+  assert.equal(await ledgerOf(repo), false);
+  assert.equal(await ledgerOf(join(base, 'plain')), false);
+});
+
+test('a session started in the home directory, or opted out by the environment, is never steered', async () => {
+  const { repo, home, state, env, use, remembered } = await outsideWorld();
+  const read = { file_path: join(repo, 'src', 'a.js') };
+  assert.equal(await use('Read', read, { from: home }), null);
+  env.LLM_ORCHESTRATOR_OFF = '1';
+  assert.equal(await use('Read', read), null);
+  assert.deepEqual(await remembered(), []);
+  assert.equal(await ledgerOf(repo), false);
+});
+
+test('reading the orchestration instructions does not pick the project', async () => {
+  const { repo, other, use } = await outsideWorld();
+  assert.equal(await use('Read', { file_path: join(other, 'skills', 'orchestrate-core', 'SKILL.md') }), null);
+  assert.ok(noticed(await use('Read', { file_path: join(repo, 'src', 'a.js') })));
+  assert.equal(await ledgerOf(other), false);
+});
+
+test('the first project wins for the session, also over a ledger left where the session stands', async () => {
+  const { cwd, repo, other, use, shell } = await outsideWorld();
+  await use('Skill', { skill: 'orchestrate-core' });
+  await use('Read', { file_path: join(repo, 'src', 'a.js') });
+  await use('Read', { file_path: join(other, 'x.js') });
+  // `dispatch` and `budget` run from the bare directory can leave a ledger there.
+  await mkdir(join(cwd, '.orchestrator-run'));
+  await shell(`cd ${other} && llm-orchestrator run start --type FEATURE`);
+  assert.equal((await runOf(repo)).task_type, 'FEATURE');
+  assert.equal(await ledgerOf(other), false);
+  assert.deepEqual(await readdir(join(cwd, '.orchestrator-run')), []);
+});
+
+test('SessionEnd closes the run in the repository and forgets the choice', async () => {
+  const { repo, other, send, use, shell, remembered } = await outsideWorld();
+  await use('Skill', { skill: 'orchestrate-core' });
+  await use('Read', { file_path: join(repo, 'src', 'a.js') });
+  await shell('llm-orchestrator run start --type FEATURE');
+  assert.equal((await remembered()).length > 0, true);
+  await send('SessionEnd');
+  assert.deepEqual(await remembered(), []);
+  assert.match(await readFile(join(repo, '.orchestrator-run', 'history.jsonl'), 'utf8'), /"closed_by":"session_end"/);
+  assert.ok(noticed(await use('Read', { file_path: join(other, 'x.js') })), 'a new choice');
+});
+
+test('a repository that opts out after it was chosen goes silent, and SessionEnd still forgets it', async () => {
+  const { cwd, repo, send, use, shell, remembered } = await outsideWorld();
+  await use('Read', { file_path: join(repo, 'src', 'a.js') });
+  await writeFile(join(repo, '.orchestrator-off'), '');
+  assert.equal(await shell('llm-orchestrator run start --trivial "x"'), null);
+  await send('SessionEnd');
+  assert.deepEqual(await remembered(), []);
+  assert.deepEqual(await readdir(cwd), []);
+});
+
+test('a session already in a project is not steered to another one', async () => {
+  const { repo, other, use, remembered } = await outsideWorld();
+  await use('Read', { file_path: join(other, 'x.js') }, { from: repo });
+  assert.deepEqual(await remembered(), []);
+  assert.equal(await ledgerOf(other), false);
+  assert.equal(await ledgerOf(repo), true);
+});
+
+test('a state directory that cannot be written leaves the gate silent', async () => {
+  const { base, repo, env, use } = await outsideWorld();
+  await writeFile(join(base, 'file'), '');
+  env.LLM_ORCHESTRATOR_STATE = join(base, 'file', 'state');
+  assert.equal(await use('Read', { file_path: join(repo, 'src', 'a.js') }), null);
+  assert.equal(await ledgerOf(repo), false);
+});
+
+test('a directory holding only CLAUDE.md is a project to be steered to', async () => {
+  const { base, use } = await outsideWorld();
+  const project = join(base, 'notes');
+  await mkdir(project);
+  await writeFile(join(project, 'CLAUDE.md'), '# notes\n');
+  assert.ok(noticed(await use('Read', { file_path: join(project, 'a.txt') })));
+  assert.equal(await ledgerOf(project), true);
+});
+
+test('two hooks on the first steered call give one notice and one run, in the repository', async () => {
+  for (let attempt = 0; attempt < 20; attempt += 1) {
+    const { cwd, repo, send } = await outsideWorld();
+    const call = { tool_name: 'Bash', tool_use_id: 't1', tool_input: { command: `cd ${repo} && llm-orchestrator run start --trivial typo` } };
+    const outputs = await Promise.all([0, 1].map(() => send('PreToolUse', call)));
+    assert.equal(outputs.filter(noticed).length, 1);
+    assert.equal((await runOf(repo)).trivial, true);
+    assert.deepEqual(await readdir(cwd), []);
+  }
 });
