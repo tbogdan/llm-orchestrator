@@ -11,6 +11,7 @@ import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 
 import { noteAdvisorEvent } from '../lib/advisor.mjs';
+import { cardBlock, requireCard, undelivered } from '../lib/card-delivery.mjs';
 import { budgetStatus, loadLearning, readDispatches, repeatCount, spendDispatch, validateDispatch } from '../lib/budget.mjs';
 import { advisorBrief, advisorCommand, advisorPlan, AREAS, COMPLEXITIES, decideLearning, resolveComplexity, TASK_TYPES } from '../lib/learning.mjs';
 import { resolveProjectRoot } from '../lib/project-root.mjs';
@@ -22,14 +23,14 @@ import {
 const config = loadLearning();
 const CLASS = '--task-type TYPE --phase PHASE [--area AREA]';
 
-const USAGE = `Usage: llm-orchestrator strategy decide ${CLASS} [--tags a,b] [--complexity <${COMPLEXITIES.join('|')}>] [--novel] [--verifier-failed] [--escalated] [--consults N] [--task ID] [--project ROOT] [--json]
+const USAGE = `Usage: llm-orchestrator strategy decide ${CLASS} [--tags a,b] [--complexity <${COMPLEXITIES.join('|')}>] [--novel] [--verifier-failed] [--escalated] [--consults N] [--task ID] [--role ROLE] [--project ROOT] [--json]
        llm-orchestrator strategy advisor --packet PACKET.md --harness <${Object.keys(config.advisor.harness).join('|')}> [--model ID] [--existing ID] [--exploration] [--run] [--tier <${config.advisor.tiers.join('|')}>] [--task-type TYPE --phase PHASE] [--area AREA] [--task ID] [--project ROOT] [--json]
        llm-orchestrator strategy match ${CLASS} [--tags a,b] [--project ROOT] [--json]
        llm-orchestrator strategy add ${CLASS} --tags a,b --title TEXT --file <CARD.md|-> [--kind <${config.strategy.kinds.join('|')}>] [--source-model ID] [--scope <project|global>] [--project ROOT]
        llm-orchestrator strategy outcome --id ID --result <pass|fail> [--project ROOT]
        llm-orchestrator strategy explored ${CLASS} --result <same|different> [--project ROOT]
        llm-orchestrator strategy list [--project ROOT] [--json]
-       llm-orchestrator strategy show --id ID [--project ROOT]
+       llm-orchestrator strategy show --id ID [--block] [--project ROOT]
        llm-orchestrator strategy retire --id ID [--project ROOT]
 
 TYPE is one of ${TASK_TYPES.join(', ')}.
@@ -43,8 +44,8 @@ default ${config.budget.frontier_tier}; kind advisor, or exploration with --expl
 "explored" records whether an exploratory upgrade took the same direction or a different one.
 Cards live under --state-root (default: the package state root), never in the repository.`;
 
-const VALUED = ['--task-type', '--phase', '--area', '--tags', '--complexity', '--consults', '--task', '--tier', '--project', '--title', '--file', '--kind', '--source-model', '--scope', '--id', '--result', '--state-root', '--packet', '--harness', '--model', '--existing'];
-const BOOLEAN = ['--novel', '--verifier-failed', '--escalated', '--json', '--exploration', '--run'];
+const VALUED = ['--task-type', '--phase', '--area', '--tags', '--complexity', '--consults', '--task', '--tier', '--project', '--title', '--file', '--kind', '--source-model', '--scope', '--id', '--result', '--state-root', '--packet', '--harness', '--model', '--existing', '--role'];
+const BOOLEAN = ['--novel', '--verifier-failed', '--escalated', '--json', '--exploration', '--run', '--block', '--no-require'];
 
 function parse(args) {
   const [action, ...rest] = args;
@@ -154,7 +155,9 @@ if (args.length === 0 || args.includes('--help') || args.includes('-h')) {
         }, config);
         const near = await relatedStrategy({ ...base, signature }, config);
         const result = { related: near ? { id: near.id, title: near.title } : null, signature: taskClass, tags, note, seen_before: seenBefore, learning: decision, strategy: decision.action === 'inject' ? { id: match.id, title: match.title, body: match.body } : null };
-        print(options, result, [`${decision.action}: ${decision.reason}`, `signature: ${taskClass}`, ...lines, ...(result.related ? [`related: ${result.related.id} "${result.related.title}" (another phase, not injected)`] : []), ...(result.strategy ? ['', result.strategy.body] : [])].join('\n'));
+        print(options, result, [`${decision.action}: ${decision.reason}`, `signature: ${taskClass}`, ...lines, ...(result.related ? [`related: ${result.related.id} "${result.related.title}" (another phase, not injected)`] : []), ...(result.strategy ? ['', cardBlock(result.strategy.id, result.strategy.body)] : [])].join('\n'));
+        // `dispatch` records its own requirement, with the role, once the whole brief stands.
+        if (result.strategy && !options.no_require) await requireCard(options.project, { id: result.strategy.id, role: options.role, stateRoot: options.stateRoot });
         break;
       }
       case 'advisor': {
@@ -214,6 +217,10 @@ if (args.length === 0 || args.includes('--help') || args.includes('-h')) {
       }
       case 'outcome': {
         if (!options.id) throw new Error('--id is required');
+        if (options.result === 'pass' && await undelivered(options.project, options.id)) {
+          throw new Error(`refused: a delivery of strategy card ${options.id} was required and no subagent received it (no Agent, Task or spawn prompt carried the block), so a pass would validate a card no worker saw. `
+            + `Start the shard with the output of \`llm-orchestrator strategy show --id ${options.id} --block\` in its prompt, then record the outcome; \`--result fail\` is accepted as is. Nothing was recorded.`);
+        }
         const card = await recordOutcome({ ...base, id: options.id, result: options.result }, config);
         process.stdout.write(`${JSON.stringify({ id: card.id, status: card.status, previous_status: card.previous_status, revision: card.revision, uses: card.uses, helpful: card.helpful, harmful: card.harmful })}\n`);
         break;
@@ -232,7 +239,7 @@ if (args.length === 0 || args.includes('--help') || args.includes('-h')) {
         if (!options.id) throw new Error('--id is required');
         const card = await showStrategy({ ...base, id: options.id });
         if (!card) throw new Error(`no strategy with id ${options.id}`);
-        process.stdout.write(`${summary(card)}\n\n${card.body}`);
+        process.stdout.write(options.block ? `${cardBlock(card.id, card.body)}\n` : `${summary(card)}\n\n${card.body}`);
         break;
       }
       case 'retire': {

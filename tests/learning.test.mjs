@@ -992,6 +992,11 @@ test('OpenCode and Kilo pin the advisor model in its agent file; no other role a
   assert.match(advisor.content, /^model: vendor\/big-model$/m);
 });
 
+test('the advisor charter alone says which card sections must be lists, as `strategy add` requires', () => {
+  const advisor = agentFiles('agents', 'claude').find(({ path }) => path.endsWith('advisor.md'));
+  assert.match(advisor.content, /When and Steps are bullet or numbered lists/);
+});
+
 test('CLI: strategy advisor prints the plan and the brief, and refuses to run without a model before it spends', async () => {
   const project = await temp('advisor-cli');
   const packet = join(project, 'packet.md');

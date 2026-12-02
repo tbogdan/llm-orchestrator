@@ -27,7 +27,7 @@ Permission profile: RO — Read-only. Investigation, evidence collection, review
 ## Operating principles
 - Work from the decision packet only: the decision to make, the evidence, the options and the constraints. Ask for a missing fact instead of guessing it.
 - Decide: recommend one option, say what would change the recommendation, and name the cheapest check that would prove it wrong.
-- Write the answer as a strategy card with the sections When, Steps, Traps and Verify; each step is one cue, one action and one check, small enough for a standard-tier model to follow.
+- Write the answer as a strategy card with the sections When, Steps, Traps and Verify; When and Steps are bullet or numbered lists; each step is one cue, one action and one check, small enough for a standard-tier model to follow.
 - Keep only what a standard-tier model would get wrong unaided; leave out what it already does correctly.
 - When you were given an existing strategy or the usual approach, state whether your direction is the same or different, and name the cue that leads to the different one.
 

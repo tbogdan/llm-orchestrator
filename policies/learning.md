@@ -61,7 +61,7 @@ is offered. It returns one action:
 
 | Action | Meaning | What the orchestrator does |
 |---|---|---|
-| `inject` | A stored card matches this task | Dispatch on the routed tier with the card in the brief. No frontier call |
+| `inject` | A stored card matches this task | Dispatch on the routed tier with the card block in the subagent's prompt. No frontier call |
 | `advisor` | A hard or novel decision with no usable card, or a failed verifier the ladder did not fix | `budget spend --tier F --kind advisor`; on exit 0 consult the advisor once, then dispatch the routed tier with the advice |
 | `explore` | A small task of a class that came back in an earlier task, while frontier headroom is unused | `budget spend --tier F --kind exploration`; on exit 0 one exploratory upgrade, then `strategy explored` |
 | `normal` | None of the above, or the cap is spent | Dispatch as routed |
@@ -278,8 +278,12 @@ card.
 Injecting a card that does not fit is worse than injecting none: a model follows what it is given.
 When no card matches, do not go looking for a near one.
 
-**Injection.** Put the card in the shard's brief under a heading that says it is a stored strategy
-from an earlier task, with its status. Tell the worker to follow it where its cues hold and to report
+**Injection.** Paste the card block `dispatch` prints (again: `strategy show --id <id> --block`)
+whole into the shard's brief, under a heading that says it is a stored strategy from an earlier
+task, with its status. The flow gate refuses a subagent start for a `dispatch --role` whose prompt
+lacks the card id and its steps, and `strategy outcome --result pass` is refused while the card's
+latest requirement has reached no subagent; `--result fail` stays accepted.
+`LLM_ORCHESTRATOR_NO_ENFORCE=1` lifts the start refusal, not the outcome one. Tell the worker to follow it where its cues hold and to report
 any step that did not fit. A card is advice to the worker and never a change to acceptance checks.
 
 ## Validation at no extra cost

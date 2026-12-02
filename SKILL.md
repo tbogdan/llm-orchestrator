@@ -43,7 +43,7 @@ Skipping the core does not make the work merely worse — it makes it invalid.
    dispatch: clean-session, disjoint ownership, fan-out minimums, permission profiles. See
    [dispatch](policies/dispatch.md) and [routing](policies/routing.md). For every shard whose phase
    is a decision phase (plan, design, hypothesis, synthesis, analysis), and for any shard about to
-   use tier F, run `... strategy decide` and follow its action: inject the stored strategy card,
+   use tier F, run `... strategy decide` and follow its action: inject the stored strategy card (paste its block into the subagent prompt),
    consult the `advisor` once, spend an exploratory upgrade, or dispatch as routed. It may be run
    for any other shard as well; that is how a card stored for an implementation phase is found and
    how an exploratory upgrade is offered. Before every

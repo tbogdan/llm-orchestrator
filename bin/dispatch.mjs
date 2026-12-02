@@ -20,7 +20,10 @@ import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 
 import { loadLearning } from '../lib/budget.mjs';
+import { cardBlock, requireCard } from '../lib/card-delivery.mjs';
+import { resolveProjectRoot } from '../lib/project-root.mjs';
 import { cheapestFor } from '../lib/router.mjs';
+import { defaultStateRoot } from '../lib/strategy-store.mjs';
 
 const run = promisify(execFile);
 const here = dirname(fileURLToPath(import.meta.url));
@@ -89,7 +92,7 @@ if (args.length === 0 || args.includes('--help') || args.includes('-h')) {
     const harness = options.harness ?? harnessFromEnvironment();
     const routeArgs = ['--task', options['task-type'].toUpperCase(), ...pass(options, ['phase', 'role', 'area', 'complexity', 'risk', 'inventory']), ...(harness ? ['--harness', harness] : []), '--json'];
     const routed = JSON.parse((await call('route.mjs', routeArgs)).stdout);
-    const decided = JSON.parse((await call('strategy.mjs', ['decide', ...pass(options, ['task-type', 'phase', 'area', 'tags', 'complexity', 'novel', 'verifier-failed', 'escalated', 'consults', 'task', 'project']), '--json'])).stdout);
+    const decided = JSON.parse((await call('strategy.mjs', ['decide', ...pass(options, ['task-type', 'phase', 'area', 'tags', 'complexity', 'novel', 'verifier-failed', 'escalated', 'consults', 'task', 'project']), '--no-require', '--json'])).stdout);
     const learning = decided.learning;
 
     // An exploratory upgrade runs on the frontier tier; everything else runs as routed.
@@ -127,8 +130,13 @@ if (args.length === 0 || args.includes('--help') || args.includes('-h')) {
     }
 
     const next = [];
+    const block = learning.action === 'inject' && decided.strategy ? cardBlock(decided.strategy.id, decided.strategy.body) : null;
+    if (block && !options['dry-run']) {
+      const project = await resolveProjectRoot(options.project ?? process.env.CLAUDE_PROJECT_DIR ?? process.cwd());
+      await requireCard(project, { id: decided.strategy.id, role: options.role, stateRoot: defaultStateRoot() });
+    }
     if (learning.action === 'inject' && learning.strategy_id) {
-      next.push(`inject the strategy card into the dispatch: llm-orchestrator strategy show --id ${learning.strategy_id}`);
+      next.push(`paste the strategy card block below, whole, into this subagent's prompt (the start is refused without it); print it again with: llm-orchestrator strategy show --id ${learning.strategy_id} --block`);
       next.push(`after the shard is verified: llm-orchestrator strategy outcome --id ${learning.strategy_id} --result <pass|fail>`);
     }
     if (learning.action === 'advisor') next.push('consult the advisor once before dispatching (decision packet of 50 lines or fewer): llm-orchestrator strategy advisor --packet PACKET.md --harness <harness> --run');
@@ -161,6 +169,7 @@ if (args.length === 0 || args.includes('--help') || args.includes('-h')) {
       related: decided.related ?? null,
       notes,
       next,
+      card_block: block,
     };
     if (options.json) process.stdout.write(`${JSON.stringify(brief)}\n`);
     else {
@@ -173,6 +182,7 @@ if (args.length === 0 || args.includes('--help') || args.includes('-h')) {
         ...(brief.related ? [`related: ${brief.related.id} "${brief.related.title}" (another phase, not injected)`] : []),
         ...notes.map((note) => `note: ${note}`),
         ...next.map((step) => `next: ${step}`),
+        ...(block ? ['', block] : []),
       ];
       process.stdout.write(`${lines.join('\n')}\n`);
     }
