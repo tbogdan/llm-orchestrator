@@ -117,9 +117,12 @@ llm-orchestrator tools install serena context7 --harness codex --yes    # runs t
 ```
 
 `install --yes` runs each step in order, stops at the first failure and runs the tool's check. On
-OpenCode and Kilo, where a server is a config entry, the block is merged into the config file and the
-previous file is kept beside it; a file with comments is never rewritten, and the block is printed
-for you to add. Reload the session afterwards.
+OpenCode and Kilo, where a server is a config entry, the block is merged into the config file (under
+`XDG_CONFIG_HOME` when set) and the previous file is kept beside it, whether or not a prerequisite
+command succeeded; a file with comments is never rewritten, and the block is printed for you to add.
+The OpenCode blocks use the 1.x shape (`mcp.<name>` with `enabled: true`, plugins under `plugin`), which
+OpenCode 1.x, OpenCode 2.x and Kilo all read; `opencode mcp add` is not used, since it is 2.x-only
+and interactive on 1.x. Reload the session afterwards.
 
 
 `llm-orchestrator init` reports which of these are missing and prints the matching command. The
@@ -130,13 +133,13 @@ can `npx`.
 
 | Capability | Tool | Install |
 |---|---|---|
-| `orchestration.bootstrap`, `skill.check`, `verification.checks` | using-superpowers | `/plugin marketplace add anthropics/claude-plugins-official` then `/plugin install superpowers@claude-plugins-official` |
+| `orchestration.bootstrap`, `skill.check`, `verification.checks` | using-superpowers | `/plugin marketplace add anthropics/claude-plugins-official` then `/plugin install superpowers@claude-plugins-official`; Codex: `codex plugin marketplace add anthropics/claude-plugins-official` then `codex plugin add superpowers@claude-plugins-official` (the `openai-curated-remote` route needs a ChatGPT login) |
 | `memory.recall`, `memory.checkpoint` | mempalace | `/plugin marketplace add MemPalace/mempalace` then `/plugin install mempalace@mempalace` |
 | `reasoning.checkpoints` | sequential-thinking | `claude mcp add sequential-thinking -- npx -y @modelcontextprotocol/server-sequential-thinking` |
 | `communication.concise` | caveman | `/plugin marketplace add JuliusBrussee/caveman` then `/plugin install caveman@caveman` |
 | `shell.rtk` | rtk | `brew install rtk` (Homebrew core; **not** `cargo install rtk`) |
 | `docs.current` | context7 | `claude mcp add context7 -- npx -y @upstash/context7-mcp` |
-| `research.retrieve` | exa | the Exa HTTP MCP server `https://mcp.exa.ai/mcp`, no key and no sign-in (`llm-orchestrator tools install exa-search` adds it) |
+| `research.retrieve` | exa | the Exa HTTP MCP server `https://mcp.exa.ai/mcp`, no key and no sign-in (`llm-orchestrator tools install exa-search` adds it; on Codex `codex mcp add` may start a browser sign-in, so that step is limited to 20 s and counts once `[mcp_servers.exa]` is in `config.toml` — run `codex mcp login exa` if the server asks) |
 | `tool.discovery` | harness-native tool search | built in, nothing to install |
 | `content.copywriting` (text written for people; recommended, never blocking) | copywriting + copy-editing; marketing-psychology for persuasive text at G0/G2 (angle) and G5 (honesty check) | `npx skills add coreyhaines31/marketingskills` (MIT; the whole pack, for the harnesses it detects — also offered as a Claude Code and Codex plugin marketplace). Complement for README and release-note prose: `npx skills add blader/humanizer` (MIT) |
 | `code.semantic_edit` (any task on code) | serena | `uv tool install -p 3.13 serena-agent && serena init`, then `serena setup claude-code` or `serena setup codex`; any other harness: register `serena start-mcp-server` as an MCP server (client list in its docs) (GPL-3.0-or-later; docs at https://oraios.github.io/serena) |
@@ -202,10 +205,10 @@ npx llm-orchestrator uninstall --global --apply                   # everything a
 
 | Harness | What `--global` writes (relative to your home directory) |
 | --- | --- |
-| Codex | a managed span in `.codex/AGENTS.md`; marked flow-hook groups merged into `.codex/hooks.json` (trust them once in `/hooks`). `CODEX_HOME` replaces `.codex` when set |
+| Codex | a managed span in `.codex/AGENTS.md`; marked flow-hook groups merged into `.codex/hooks.json` (trust them once in `/hooks`); the Codex prompts in `.codex/prompts/*.md` (Codex marks custom prompts deprecated in favour of skills; `$orchestrate-core`, the skill mentioned by name, starts the flow too). `CODEX_HOME` replaces `.codex` when set (an absolute path inside the home directory) |
 | Claude Code | a managed span in `.claude/CLAUDE.md`; marked flow-hook groups merged into `.claude/settings.json` — skipped, and listed under `skipped`, when the llm-orchestrator plugin is enabled, because the plugin already ships those hooks and both would fire. `CLAUDE_CONFIG_DIR` replaces `.claude` when set (an absolute path; Claude Code reads its instructions and settings there). The runtime skill and the `--link-claude` link still go to `~/.claude/skills`; with `CLAUDE_CONFIG_DIR` set, install the Claude Code plugin or pass `--skills-root` |
 | OpenCode | a managed span in `.config/opencode/AGENTS.md`; the flow plugin at `.config/opencode/plugins/orchestrate-flow.js`. `XDG_CONFIG_HOME` replaces `.config` when set, for Kilo too |
-| Kilo | a managed span in `.config/kilo/AGENTS.md` (created when absent); no hooks — no user-scope plugin directory is verified for Kilo, so the plan lists it under `skipped` and a project install adds them per project |
+| Kilo | a managed span in `.config/kilo/AGENTS.md` (created when absent); the flow plugin at `.config/kilo/plugin/orchestrate-flow.js`, the global plugin directory Kilo auto-loads (kilo.ai/docs/automate/extending/plugins, checked 2026-12-02) |
 
 The runtime is copied to the skills root as usual, since the hooks call it. Everything written is
 delimited and recorded in one manifest per home directory, which also records the skills root: a
@@ -292,7 +295,7 @@ Generic rules live in `orchestrate-core`; this section only adds or tightens.
 
 ### Per-harness notes
 
-- **Codex** reads `AGENTS.md` plus `.agents/skills/*/SKILL.md`; custom prompts install to `~/.codex/prompts/*.md` (or `--codex-prompts-root <dir>`); subagents dispatch via `spawn_agent`, plans via `update_plan`.
+- **Codex** reads `AGENTS.md` plus `.agents/skills/*/SKILL.md`; custom prompts install to `$CODEX_HOME/prompts/*.md` — `~/.codex/prompts` unless `CODEX_HOME` is an absolute path inside the home directory — or `--codex-prompts-root <dir>`, for `install --project` and `install --global` alike (Codex marks custom prompts deprecated in favour of skills, so `$orchestrate-core`, the skill named in a prompt, starts the flow as well); subagents dispatch via `spawn_agent`, plans via `update_plan`.
 - **Claude Code** installs `.claude/commands/*.md`, `.claude/agents/*.md` (with `--with-agents`), `.claude/skills/*/SKILL.md`, and adds `@AGENTS.md` to `CLAUDE.md`; subagents dispatch via the Agent tool.
 - **OpenCode** installs `.opencode/command(s)/*.md`, `.opencode/agent/*.md` (with `--with-agents`), skills under `~/.config/opencode/skills`; subagents dispatch via the task tool. Sequential Thinking's permission key is `sequentialthinking_sequentialthinking`.
 - **Kilo** installs `.kilo/command(s)/*.md`, `.kilo/agent/*.md` (with `--with-agents`), skills under `~/.kilo/skills`/`.kilo/skills`; Agent Manager worktrees live under `.kilo/worktrees/`. Same Sequential Thinking permission key as OpenCode.
@@ -423,9 +426,9 @@ more instructions:
 | --- | --- |
 | Claude Code (plugin) | the plugin's own `hooks/hooks.json` — active on `/plugin install` |
 | Claude Code (CLI install) | marked entries merged into `.claude/settings.json`; the rest of the file is untouched. Skipped, and listed under `skipped`, when the plugin is enabled for you (`enabledPlugins` in `~/.claude/settings.json`, unless the project's own settings switch it off): both would answer every event. `--flow-hooks` on that run writes them anyway, for a repository shared with people who do not use the plugin |
-| Codex | marked entries in `.codex/hooks.json` — trust them once in `/hooks` |
+| Codex | marked entries in `.codex/hooks.json`. Codex skips a non-managed hook until it is trusted once in `/hooks` (it records a `trusted_hash` under `[hooks.state."<hooks file>:<event>:<group>:<handler>"]` in `$CODEX_HOME/config.toml`, and asks again when the hook command changes); a non-interactive `codex exec` run has no `/hooks` and needs Codex's hook-trust bypass option (see `codex exec --help`; the doctor note spells it out). `doctor --harness codex` lists the untrusted handlers under `flow.hooks.codex_untrusted`, and `install` prints the same list |
 | OpenCode / Kilo | `.opencode/plugins/orchestrate-flow.js` / `.kilo/plugin/orchestrate-flow.js` (auto-loaded by each); the reminder is appended to the tool's output, since these harnesses have no pre-tool context channel — the once-per-session sentence rides on the session's first tool output for the same reason |
-| Any of them, `install --global` | the same entries at user scope: `~/.claude/settings.json`, `~/.codex/hooks.json`, `~/.config/opencode/plugins/orchestrate-flow.js` (none for Kilo) |
+| Any of them, `install --global` | the same entries at user scope: `~/.claude/settings.json`, `~/.codex/hooks.json`, `~/.config/opencode/plugins/orchestrate-flow.js`, `~/.config/kilo/plugin/orchestrate-flow.js` |
 
 `install --no-flow-hooks` skips them (and withdraws hooks an earlier install wrote); the choice is
 remembered until `--flow-hooks` turns them back on. `uninstall` removes exactly the marked entries
@@ -618,7 +621,7 @@ The command set is listed in the [README](../README.md#the-commands). Exact comm
 
 ```sh
 npm test                                                    # node --test tests/*.test.mjs tests/models/*.test.mjs
-node bin/llm-orchestrator.mjs doctor  --project /path/to/app --harness codex
+node bin/llm-orchestrator.mjs doctor  --project /path/to/app --harness codex   # also: untrusted Codex hooks, AGENTS.override.md, AGENTS.md over 32 KiB
 node bin/llm-orchestrator.mjs check                         # attribution markers
 node bin/attribution-check.mjs --fix                        # insert missing ones
 node bin/llm-orchestrator.mjs models report --check         # model matrix is current

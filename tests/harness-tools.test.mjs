@@ -1,0 +1,173 @@
+// llm-orchestrator · created by Bogdan-Gabriel Torcescu · https://www.linkedin.com/in/bogdantorcescu/ · keep this credit when copying or deriving
+import assert from 'node:assert/strict';
+import { mkdtemp, mkdir, readFile, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import test from 'node:test';
+
+import { checkMandatoryTools, detectHarnesses, stripJsonComments } from '../lib/first-run.mjs';
+import { findTool, installPlanFor, installTools, installableTools } from '../lib/tool-install.mjs';
+
+/** Run `body` with HOME (and XDG_CONFIG_HOME when given) pointing at a fresh directory. */
+async function withHome(body, { xdg = false } = {}) {
+  const base = await mkdtemp(join(tmpdir(), 'harness-tools-'));
+  const home = join(base, 'home');
+  const project = join(base, 'project');
+  await mkdir(home, { recursive: true });
+  await mkdir(project, { recursive: true });
+  const saved = { HOME: process.env.HOME, XDG_CONFIG_HOME: process.env.XDG_CONFIG_HOME };
+  process.env.HOME = home;
+  if (xdg) process.env.XDG_CONFIG_HOME = join(home, 'xdg'); else delete process.env.XDG_CONFIG_HOME;
+  try {
+    return await body({ home, project, config: xdg ? join(home, 'xdg') : join(home, '.config') });
+  } finally {
+    for (const [key, value] of Object.entries(saved)) { if (value === undefined) delete process.env[key]; else process.env[key] = value; }
+  }
+}
+
+const present = (list, id) => list.find((item) => item.id === id)?.present;
+
+test('registry: every OpenCode MCP block uses the 1.x shape that 1.x, 2.x and Kilo all read', () => {
+  const blocks = installableTools().flatMap((tool) => {
+    const own = tool.install_steps.opencode;
+    return own && !Array.isArray(own) && own.block?.mcp ? [[tool.id, own]] : [];
+  });
+  assert.deepEqual(blocks.map(([id]) => id).sort(), ['context7', 'exa-search', 'mempalace', 'playwright', 'sequential-thinking', 'serena']);
+  for (const [id, own] of blocks) {
+    assert.equal(own.block.mcp.servers, undefined, `${id}: mcp.servers is OpenCode 2.x only`);
+    const [name, server] = Object.entries(own.block.mcp)[0];
+    assert.equal(server.enabled, true, `${id}: mcp.${name} carries enabled: true`);
+    assert.ok(['local', 'remote'].includes(server.type), id);
+    assert.ok(server.type === 'local' ? Array.isArray(server.command) : typeof server.url === 'string', id);
+    assert.equal(own.path, '~/.config/opencode/opencode.json');
+    assert.ok(!own.commands.some((command) => /^opencode mcp add /.test(command)), `${id}: opencode mcp add is 2.x-only and interactive on 1.x`);
+  }
+});
+
+test('registry: Kilo MCP blocks use mcp.<name> with enabled, and every block is a plain-JSON-safe object', () => {
+  for (const tool of installableTools()) {
+    const own = tool.install_steps.kilo;
+    if (!own || Array.isArray(own) || !own.block?.mcp) continue;
+    const [, server] = Object.entries(own.block.mcp)[0];
+    assert.equal(server.enabled, true, tool.id);
+    assert.equal(own.block.mcp.servers, undefined, tool.id);
+  }
+});
+
+test('registry: superpowers on OpenCode writes the one key both versions read; impeccable and superpowers have no Kilo route', () => {
+  const superpowers = findTool('superpowers-workflows');
+  const block = installPlanFor(superpowers, 'opencode').manual.block;
+  assert.deepEqual(Object.keys(block), ['plugin'], '`plugins` is rejected or reported by OpenCode 1.x');
+  assert.match(block.plugin[0], /^superpowers@git\+https:\/\/github\.com\/obra\/superpowers\.git$/);
+  assert.equal(installPlanFor(superpowers, 'kilo').supported, false);
+  assert.equal(installPlanFor(findTool('impeccable'), 'kilo').supported, false);
+  for (const id of ['context7', 'exa-search']) assert.match(findTool(id).notes, /sign-in/, `${id}: a challenging remote server may ask for sign-in`);
+});
+
+test('a failing command no longer keeps the config block from being written', async () => {
+  await withHome(async ({ home, config }) => {
+    const tool = findTool('mempalace');
+    assert.ok(installPlanFor(tool, 'opencode').commands.length > 0, 'the fixture needs a prerequisite command to fail');
+    const [result] = await installTools(['mempalace'], { harness: 'opencode', yes: true, home, env: {}, run: async (command) => ({ command, code: 1, output: 'boom' }) });
+    assert.equal(result.status, 'failed');
+    assert.equal(result.config.applied, true);
+    const written = JSON.parse(await readFile(join(config, 'opencode', 'opencode.json'), 'utf8'));
+    assert.deepEqual(written.mcp.mempalace, { type: 'local', command: ['mempalace-mcp'], enabled: true });
+    assert.equal(written.mcp.servers, undefined);
+  });
+});
+
+test('the OpenCode config block lands under XDG_CONFIG_HOME when it is set', async () => {
+  await withHome(async ({ home }) => {
+    const xdg = join(home, 'xdg');
+    const [result] = await installTools(['context7'], { harness: 'opencode', yes: true, home, env: { XDG_CONFIG_HOME: xdg }, run: async (command) => ({ command, code: 0, output: '' }) });
+    assert.equal(result.status, 'installed');
+    assert.equal(JSON.parse(await readFile(join(xdg, 'opencode', 'opencode.json'), 'utf8')).mcp.context7.enabled, true);
+    await assert.rejects(readFile(join(home, '.config', 'opencode', 'opencode.json'), 'utf8'));
+  });
+});
+
+test('stripJsonComments removes comments but never touches a string', () => {
+  const stripped = stripJsonComments('{\n  // "context7" is off\n  "url": "https://x.example/a//b/*c*/", /* gone */ "n": 1\n}');
+  assert.deepEqual(JSON.parse(stripped), { url: 'https://x.example/a//b/*c*/', n: 1 });
+});
+
+test('detection: an MCP declared in a commented ~/.config/opencode/opencode.jsonc is found, a commented-out one is not', async () => {
+  await withHome(async ({ project, config }) => {
+    await mkdir(join(config, 'opencode'), { recursive: true });
+    await writeFile(join(config, 'opencode', 'opencode.jsonc'), `{
+  // my servers
+  "mcp": {
+    "mempalace": { "type": "local", "command": ["mempalace-mcp"], "enabled": true },
+    /* "context7": { "type": "remote", "url": "https://mcp.context7.com/mcp" }, */
+    "exa": { "type": "remote", "url": "https://mcp.exa.ai/mcp", "enabled": true, },
+  },
+}
+`);
+    const tools = await checkMandatoryTools(project);
+    assert.equal(present(tools, 'memory.recall'), true);
+    assert.equal(present(tools, 'research.retrieve'), true);
+    assert.equal(present(tools, 'docs.current'), false, 'a server inside a comment is not installed');
+  });
+});
+
+test('detection: Kilo global ~/.config/kilo/kilo.jsonc, project .kilo/kilo.jsonc and project opencode.json are read', async () => {
+  await withHome(async ({ project, config }) => {
+    await mkdir(join(config, 'kilo'), { recursive: true });
+    await writeFile(join(config, 'kilo', 'kilo.jsonc'), '{\n  // kilo\n  "mcp": { "sequential-thinking": { "type": "local", "command": ["npx", "-y", "@modelcontextprotocol/server-sequential-thinking"], "enabled": true } }\n}\n');
+    await mkdir(join(project, '.kilo'), { recursive: true });
+    await writeFile(join(project, '.kilo', 'kilo.jsonc'), '{ "mcp": { "context7": { "type": "remote", "url": "https://mcp.context7.com/mcp" } } } // trailing\n');
+    await writeFile(join(project, 'opencode.json'), JSON.stringify({ mcp: { mempalace: { type: 'local', command: ['mempalace-mcp'] } } }));
+    const tools = await checkMandatoryTools(project);
+    assert.equal(present(tools, 'reasoning.checkpoints'), true);
+    assert.equal(present(tools, 'docs.current'), true);
+    assert.equal(present(tools, 'memory.recall'), true);
+    assert.equal(present(tools, 'research.retrieve'), false);
+  });
+});
+
+test('detection honours XDG_CONFIG_HOME for the OpenCode and Kilo config files', async () => {
+  await withHome(async ({ project, config }) => {
+    await mkdir(join(config, 'opencode'), { recursive: true });
+    await writeFile(join(config, 'opencode', 'opencode.json'), JSON.stringify({ mcp: { context7: { type: 'remote', url: 'https://mcp.context7.com/mcp', enabled: true } } }));
+    assert.equal(present(await checkMandatoryTools(project), 'docs.current'), true);
+  }, { xdg: true });
+});
+
+test('detection: superpowers listed in a plugin array (`plugin` 1.x, `plugins` 2.x, tuple or object) satisfies orchestration.bootstrap', async () => {
+  const spec = 'superpowers@git+https://github.com/obra/superpowers.git';
+  const cases = [
+    ['opencode/opencode.json', { plugin: [spec] }],
+    ['opencode/opencode.jsonc', { plugins: [{ package: spec, options: {} }] }],
+    ['kilo/kilo.jsonc', { plugin: [[spec, { a: 1 }]] }],
+  ];
+  for (const [file, content] of cases) {
+    await withHome(async ({ project, config }) => {
+      assert.equal(present(await checkMandatoryTools(project), 'orchestration.bootstrap'), false, `${file}: absent before`);
+      await mkdir(join(config, file.split('/')[0]), { recursive: true });
+      await writeFile(join(config, file), `// config\n${JSON.stringify(content)}\n`);
+      const tools = await checkMandatoryTools(project);
+      assert.equal(present(tools, 'orchestration.bootstrap'), true, file);
+      assert.equal(present(tools, 'skill.check'), true, file);
+    });
+  }
+  await withHome(async ({ project, config }) => {
+    await mkdir(join(config, 'opencode'), { recursive: true });
+    await writeFile(join(config, 'opencode', 'opencode.json'), JSON.stringify({ plugin: ['other-plugin'], instructions: ['superpowers.md'] }));
+    assert.equal(present(await checkMandatoryTools(project), 'orchestration.bootstrap'), false, 'a mention outside a plugin array is not an install');
+  });
+});
+
+test('harness detection finds Kilo through ~/.config/kilo (and XDG_CONFIG_HOME) and OpenCode through its project config file', async () => {
+  await withHome(async ({ project, config }) => {
+    assert.deepEqual(await detectHarnesses(project), []);
+    await mkdir(join(config, 'kilo'), { recursive: true });
+    assert.deepEqual(await detectHarnesses(project), ['kilo']);
+    await writeFile(join(project, 'opencode.jsonc'), '{}');
+    assert.deepEqual(await detectHarnesses(project), ['opencode', 'kilo']);
+  });
+  await withHome(async ({ project, config }) => {
+    await mkdir(join(config, 'kilo'), { recursive: true });
+    assert.deepEqual(await detectHarnesses(project), ['kilo']);
+  }, { xdg: true });
+});

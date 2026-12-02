@@ -4,7 +4,7 @@ import {homedir} from 'node:os';
 import {dirname, resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 
-import {defaultSkillsRoot} from '../lib/first-run.mjs';
+import {codexHomeDir, defaultSkillsRoot} from '../lib/first-run.mjs';
 
 const packageRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -76,7 +76,9 @@ export function parseOptions(argv, command) {
     linkClaude: values.link_claude === true,
     // undefined keeps whatever the project's last install chose (default: on).
     flowHooks: values.flow_hooks,
-    codexPromptsRoot: values.codex_prompts_root ?? (harnesses.includes('codex') ? resolve(home, '.codex', 'prompts') : undefined),
+    // Codex reads custom prompts from $CODEX_HOME/prompts; the variable counts when it is absolute and inside the
+    // home directory (the rule `install --global` uses for every other Codex file), else ~/.codex.
+    codexPromptsRoot: values.codex_prompts_root ?? (harnesses.includes('codex') ? resolve(codexHomeDir(values.home ? {} : process.env, home, {insideHome: true}), 'prompts') : undefined),
     apply: values.apply === true,
   };
 }

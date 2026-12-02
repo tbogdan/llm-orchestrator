@@ -82,6 +82,7 @@ if (args.length === 0 || args.includes('--help') || args.includes('-h')) {
           process.stdout.write(`${result.name ?? result.id}: ${result.status}${result.reason ? ` — ${result.reason}` : ''}${result.verified === false ? ' (verify failed)' : result.verified ? ' (verified)' : ''}\n`);
           for (const step of result.steps ?? []) process.stdout.write(`  $ ${step.command} → exit ${step.code}${step.code ? `\n${step.output.split('\n').slice(-5).map((line) => `    ${line}`).join('\n')}` : ''}\n`);
           if (result.status === 'planned') for (const command of result.commands) process.stdout.write(`  would run: ${command}\n`);
+          for (const note of result.notes ?? []) process.stdout.write(`  note: ${note}\n`);
           if (result.config?.applied) process.stdout.write(`  config: ${result.config.unchanged ? 'already in' : 'added to'} ${result.config.path}${result.config.backup ? ` (previous file kept as ${result.config.backup})` : ''}\n`);
           else if (result.manual) process.stdout.write(`  ${result.config ? `could not edit ${result.config.path} (${result.config.reason}); ` : ''}add to ${result.manual.path}: ${JSON.stringify(result.manual.block)}\n`);
         }

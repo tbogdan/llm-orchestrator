@@ -53,10 +53,16 @@ try {
       ? {scope: 'global', applies_to: 'every project opened with these harnesses', opt_out: [`a ${OPT_OUT_FILE} file in the project root`, 'a line "orchestrate-core: off" in the project\'s AGENTS.md or CLAUDE.md', `${OPT_OUT_ENV}=1 in the environment`]}
       : undefined;
     const flowHooksOn = result.manifest?.flow_hooks !== false;
-    const flowHooks = {
-      enabled: flowHooksOn,
-      ...(flowHooksOn && options.harnesses.includes('codex') ? {note: 'Codex runs new hooks only after they are trusted once in /hooks'} : {}),
-    };
+    const flowHooks = {enabled: flowHooksOn};
+    if (flowHooksOn && options.harnesses.includes('codex')) {
+      // Codex skips a hook until it is trusted in /hooks (recorded as trusted_hash in config.toml); a dry run has
+      // written nothing yet, so every handler it would add is untrusted by definition.
+      const {codexFlowHookTrust, CODEX_TRUST_NOTE} = await import('../lib/first-run.mjs');
+      const {FLOW_MARKER} = await import('../adapters/hooks.mjs');
+      const trust = options.apply ? await codexFlowHookTrust({project: options.project, home: options.home, env: options.env, marker: FLOW_MARKER}) : null;
+      flowHooks.note = `Codex runs new hooks only after they are trusted: ${CODEX_TRUST_NOTE}`;
+      if (trust) flowHooks.codex_untrusted = trust.untrusted;
+    }
     process.stdout.write(`${JSON.stringify({...result, files: result.files?.map(({absolutePath, content, ...file}) => file), ...(claudeSymlink ? {claudeSymlink} : {}), ...(bindings ? {bindings} : {}), ...(engagement ? {engagement} : {}), flow_hooks: flowHooks}, null, 2)}\n`);
     // A harness in conflict is skipped and listed under `skipped` with its reason;
     // the exit status is non-zero only when nothing at all could be applied.

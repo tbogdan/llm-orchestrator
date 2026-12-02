@@ -230,8 +230,9 @@ test('install --global twice with different harness lists extends one manifest; 
 
   const removed = call(['uninstall', '--global', '--home', home, '--apply']);
   assert.equal(removed.status, 0, removed.stderr);
-  assert.equal(JSON.parse(removed.stdout).changes.length, 4);
-  for (const path of ['.claude/settings.json', '.claude/CLAUDE.md', '.codex/hooks.json', '.codex/AGENTS.md']) await assert.rejects(readFile(join(home, path), 'utf8'), path);
+  // Claude: span + hooks; Codex: span + hooks + its 11 prompts (a global install writes them since 1.7.8).
+  assert.equal(JSON.parse(removed.stdout).changes.length, 15);
+  for (const path of ['.claude/settings.json', '.claude/CLAUDE.md', '.codex/hooks.json', '.codex/AGENTS.md', '.codex/prompts/orchestrate.md', '.codex/prompts/task.md']) await assert.rejects(readFile(join(home, path), 'utf8'), path);
 });
 
 test('the link --link-claude creates is recognised by a later claude-only install; a foreign link is still refused, with a reason', async () => {

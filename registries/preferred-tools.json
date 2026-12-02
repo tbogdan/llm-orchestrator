@@ -33,23 +33,21 @@
         ],
         "opencode": {
           "commands": [
-            "uv tool install mempalace",
-            "opencode mcp add mempalace --global -- mempalace-mcp"
+            "uv tool install mempalace"
           ],
           "path": "~/.config/opencode/opencode.json",
           "block": {
             "mcp": {
-              "servers": {
-                "mempalace": {
-                  "type": "local",
-                  "command": [
-                    "mempalace-mcp"
-                  ]
-                }
+              "mempalace": {
+                "type": "local",
+                "command": [
+                  "mempalace-mcp"
+                ],
+                "enabled": true
               }
             }
           },
-          "note": "OpenCode 2.x shape; OpenCode 1.x reads mcp.<name> with \"enabled\": true"
+          "note": "OpenCode 1.x shape (mcp.<name> with enabled); OpenCode 2.x still reads it (migrate-v1: supported V1 configuration keeps working, no warning). The 2.x-only mcp.servers/disabled shape is not written because 1.x and Kilo do not read it"
         },
         "kilo": {
           "commands": [
@@ -223,27 +221,25 @@
         "opencode": {
           "commands": [
             "uv tool install -p 3.13 serena-agent",
-            "serena init",
-            "opencode mcp add serena --global -- serena start-mcp-server --context ide --project-from-cwd"
+            "serena init"
           ],
           "path": "~/.config/opencode/opencode.json",
           "block": {
             "mcp": {
-              "servers": {
-                "serena": {
-                  "type": "local",
-                  "command": [
-                    "serena",
-                    "start-mcp-server",
-                    "--context",
-                    "ide",
-                    "--project-from-cwd"
-                  ]
-                }
+              "serena": {
+                "type": "local",
+                "command": [
+                  "serena",
+                  "start-mcp-server",
+                  "--context",
+                  "ide",
+                  "--project-from-cwd"
+                ],
+                "enabled": true
               }
             }
           },
-          "note": "OpenCode 2.x shape; OpenCode 1.x reads mcp.<name> with \"enabled\": true"
+          "note": "OpenCode 1.x shape (mcp.<name> with enabled); OpenCode 2.x still reads it (migrate-v1: supported V1 configuration keeps working, no warning). The 2.x-only mcp.servers/disabled shape is not written because 1.x and Kilo do not read it"
         },
         "kilo": {
           "commands": [
@@ -316,7 +312,7 @@
       "install": "`npx impeccable install` (shell, project root); or in Claude Code: `/plugin marketplace add pbakaus/impeccable` then `/plugin install impeccable@impeccable`",
       "source_url": "https://impeccable.style",
       "license": "Apache-2.0",
-      "notes": "One skill, invoked /impeccable <command> <target>. `npx impeccable install` runs from the project root and installs for every harness folder it detects (Claude Code, Codex, Cursor, Gemini CLI, OpenCode, Copilot, ...); `npx impeccable update` refreshes it. The Claude Code plugin exposes it as impeccable:impeccable. A harness the installer does not detect is a declared gap.",
+      "notes": "One skill, invoked /impeccable <command> <target>. `npx impeccable install` runs from the project root and installs for every harness folder it detects (Claude Code, Codex, Cursor, Gemini CLI, OpenCode, Copilot, ...); `npx impeccable update` refreshes it. The Claude Code plugin exposes it as impeccable:impeccable. A harness the installer does not detect is a declared gap. Kilo is not in the impeccable README harness list (checked 2026-12-02), so there is no kilo install route.",
       "importance": "A design pass before building UI and a polish pass before review, with an anti-pattern detector.",
       "prerequisites": [
         "Node.js 18.19+"
@@ -616,20 +612,22 @@
           "claude plugin install superpowers@claude-plugins-official"
         ],
         "codex": [
-          "codex plugin add superpowers@openai-curated-remote"
+          "codex plugin marketplace add anthropics/claude-plugins-official",
+          "codex plugin add superpowers@claude-plugins-official"
         ],
         "opencode": {
           "commands": [],
           "path": "~/.config/opencode/opencode.json",
           "block": {
-            "plugins": [
+            "plugin": [
               "superpowers@git+https://github.com/obra/superpowers.git"
             ]
           },
-          "note": "OpenCode 2.x key `plugins`; 1.x uses `plugin`"
+          "note": "OpenCode 1.x key `plugin`; OpenCode 2.x normalizes the legacy `plugin` key into `plugins` (packages/core/src/config/normalize.ts), so one key works on both. `plugins` is not written: OpenCode 1.19 reports it as unsupported and older 1.x rejects unknown keys. superpowers 6.4.1+ is needed on 2.x, 6.3.0 and earlier load only on 1.x"
         }
       },
-      "install_evidence": "official README checked 2026-12-01"
+      "install_evidence": "official README checked 2026-12-01",
+      "notes": "No Kilo route: the superpowers docs (README.opencode.md) cover Claude Code, Codex and OpenCode only, so on Kilo it is a declared gap."
     },
     {
       "id": "native-workflow-selection",
@@ -723,25 +721,22 @@
           "codex mcp add sequential-thinking -- npx -y @modelcontextprotocol/server-sequential-thinking"
         ],
         "opencode": {
-          "commands": [
-            "opencode mcp add sequential-thinking --global -- npx -y @modelcontextprotocol/server-sequential-thinking"
-          ],
+          "commands": [],
           "path": "~/.config/opencode/opencode.json",
           "block": {
             "mcp": {
-              "servers": {
-                "sequential-thinking": {
-                  "type": "local",
-                  "command": [
-                    "npx",
-                    "-y",
-                    "@modelcontextprotocol/server-sequential-thinking"
-                  ]
-                }
+              "sequential-thinking": {
+                "type": "local",
+                "command": [
+                  "npx",
+                  "-y",
+                  "@modelcontextprotocol/server-sequential-thinking"
+                ],
+                "enabled": true
               }
             }
           },
-          "note": "OpenCode 2.x shape; OpenCode 1.x reads mcp.<name> with \"enabled\": true"
+          "note": "OpenCode 1.x shape (mcp.<name> with enabled); OpenCode 2.x still reads it (migrate-v1: supported V1 configuration keeps working, no warning). The 2.x-only mcp.servers/disabled shape is not written because 1.x and Kilo do not read it"
         },
         "kilo": {
           "commands": [],
@@ -800,24 +795,28 @@
           "claude mcp add --scope user --transport http exa https://mcp.exa.ai/mcp"
         ],
         "codex": [
-          "codex mcp add exa --url https://mcp.exa.ai/mcp"
+          {
+            "command": "codex mcp add exa --url https://mcp.exa.ai/mcp",
+            "timeout_s": 20,
+            "success_if": {
+              "codex_mcp": "exa"
+            },
+            "note": "`codex mcp add` writes the [mcp_servers.exa] entry first and then starts an OAuth login in a browser when the server asks for one, which cannot finish headless. The step is limited to 20 s and counts as done when the entry is in config.toml; if Exa then asks for sign-in, run `codex mcp login exa`."
+          }
         ],
         "opencode": {
-          "commands": [
-            "opencode mcp add exa --global --url https://mcp.exa.ai/mcp"
-          ],
+          "commands": [],
           "path": "~/.config/opencode/opencode.json",
           "block": {
             "mcp": {
-              "servers": {
-                "exa": {
-                  "type": "remote",
-                  "url": "https://mcp.exa.ai/mcp"
-                }
+              "exa": {
+                "type": "remote",
+                "url": "https://mcp.exa.ai/mcp",
+                "enabled": true
               }
             }
           },
-          "note": "OpenCode 2.x shape; OpenCode 1.x reads mcp.<name> with \"enabled\": true"
+          "note": "OpenCode 1.x shape (mcp.<name> with enabled); OpenCode 2.x still reads it (migrate-v1: supported V1 configuration keeps working, no warning). The 2.x-only mcp.servers/disabled shape is not written because 1.x and Kilo do not read it"
         },
         "kilo": {
           "commands": [],
@@ -833,7 +832,8 @@
           }
         }
       },
-      "install_evidence": "official README checked 2026-12-01"
+      "install_evidence": "official README checked 2026-12-01",
+      "notes": "On OpenCode and Kilo this remote server is keyless by default (no header is written); if the server challenges, the harness may ask for sign-in (OpenCode: opencode mcp auth <name>; Kilo: kilo mcp auth <name>) or accept a key header. On Codex `codex mcp add` may start a browser OAuth login that blocks a headless run; the install step is time-limited and succeeds once [mcp_servers.exa] is in config.toml, then `codex mcp login exa` signs in if the server asks."
     },
     {
       "id": "native-web",
@@ -874,21 +874,18 @@
           "codex mcp add context7 -- npx -y @upstash/context7-mcp"
         ],
         "opencode": {
-          "commands": [
-            "opencode mcp add context7 --global --url https://mcp.context7.com/mcp"
-          ],
+          "commands": [],
           "path": "~/.config/opencode/opencode.json",
           "block": {
             "mcp": {
-              "servers": {
-                "context7": {
-                  "type": "remote",
-                  "url": "https://mcp.context7.com/mcp"
-                }
+              "context7": {
+                "type": "remote",
+                "url": "https://mcp.context7.com/mcp",
+                "enabled": true
               }
             }
           },
-          "note": "OpenCode 2.x shape; OpenCode 1.x reads mcp.<name> with \"enabled\": true"
+          "note": "OpenCode 1.x shape (mcp.<name> with enabled); OpenCode 2.x still reads it (migrate-v1: supported V1 configuration keeps working, no warning). The 2.x-only mcp.servers/disabled shape is not written because 1.x and Kilo do not read it"
         },
         "kilo": {
           "commands": [],
@@ -904,7 +901,8 @@
           }
         }
       },
-      "install_evidence": "official README checked 2026-12-01"
+      "install_evidence": "official README checked 2026-12-01",
+      "notes": "On OpenCode and Kilo this remote server is keyless by default (no header is written); if the server challenges, the harness may ask for sign-in (OpenCode: opencode mcp auth <name>; Kilo: kilo mcp auth <name>) or accept a key header. On Codex `codex mcp add` may start a browser OAuth login that blocks a headless run; the install step is time-limited and succeeds once [mcp_servers.exa] is in config.toml, then `codex mcp login exa` signs in if the server asks."
     },
     {
       "id": "project-test-runner",
@@ -948,24 +946,21 @@
           "codex mcp add playwright -- npx @playwright/mcp@latest"
         ],
         "opencode": {
-          "commands": [
-            "opencode mcp add playwright --global -- npx @playwright/mcp@latest"
-          ],
+          "commands": [],
           "path": "~/.config/opencode/opencode.json",
           "block": {
             "mcp": {
-              "servers": {
-                "playwright": {
-                  "type": "local",
-                  "command": [
-                    "npx",
-                    "@playwright/mcp@latest"
-                  ]
-                }
+              "playwright": {
+                "type": "local",
+                "command": [
+                  "npx",
+                  "@playwright/mcp@latest"
+                ],
+                "enabled": true
               }
             }
           },
-          "note": "OpenCode 2.x shape; OpenCode 1.x reads mcp.<name> with \"enabled\": true"
+          "note": "OpenCode 1.x shape (mcp.<name> with enabled); OpenCode 2.x still reads it (migrate-v1: supported V1 configuration keeps working, no warning). The 2.x-only mcp.servers/disabled shape is not written because 1.x and Kilo do not read it"
         },
         "kilo": {
           "commands": [],

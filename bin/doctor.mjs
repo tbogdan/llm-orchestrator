@@ -12,7 +12,7 @@ import { normalizeHarness } from '../lib/harness.mjs';
 import { resolveCapabilities } from '../lib/capability-resolver.mjs';
 import { discoverProject } from '../lib/project-discovery.mjs';
 import { discoverTools } from '../lib/tool-discovery.mjs';
-import { checkConditionalMandatoryTools, checkMandatoryTools, checkRecommendedTools } from '../lib/first-run.mjs';
+import { checkConditionalMandatoryTools, checkMandatoryTools, checkRecommendedTools, codexFlowHookTrust, codexInstructionHazards } from '../lib/first-run.mjs';
 
 const MAX_FILE_BYTES = 64 * 1024;
 const MAX_DIRECTORY_ENTRIES = 64;
@@ -187,14 +187,30 @@ async function flowReport(root, harness, home, env) {
   if (engagement.mode === 'opted_out') notes.push(`this project opted out of orchestrate-core (${project.signal}); the hooks stay silent here and no ledger is written`);
   else if (project.state === 'not_a_project') notes.push('this directory does not look like a project (no .git, AGENTS.md, CLAUDE.md or ledger), so the hooks stay silent here until a run is started or a prompt opens with a package command such as /llm-orchestrator:task');
   if (!hooksOn) notes.push('flow hooks not installed for this harness; run install (without --no-flow-hooks) to add them, or install --global to steer every project');
-  if ((installed || globalHooks) && harness === 'codex') notes.push('Codex runs new hooks only after they are trusted once in /hooks');
+  // Codex skips a non-managed hook until it is trusted in /hooks; its trust is recorded in config.toml.
+  let codexHooks = null;
+  let codexInstructions = null;
+  if (harness === 'codex') {
+    const [trust, hazards] = await Promise.all([
+      codexFlowHookTrust({ project: root, home, env, marker: FLOW_MARKER }),
+      codexInstructionHazards({ project: root, home, env }),
+    ]);
+    codexHooks = trust;
+    codexInstructions = hazards;
+    const shown = (path) => (path.startsWith(`${home}${sep}`) ? `~/${path.slice(home.length + 1)}` : path);
+    if (trust.untrusted.length > 0) notes.push(`${trust.untrusted.length} of this package's Codex flow hook handlers have no trusted_hash in config.toml, so Codex skips them: ${trust.untrusted.map((entry) => `${entry.event} (group ${entry.group}) in ${shown(entry.file)}`).join('; ')}. ${trust.note}`);
+    else if (trust.files.length > 0) notes.push('Codex flow hooks are trusted; after a change to a hook command, Codex asks to trust it again in /hooks');
+    for (const file of hazards.overrides) notes.push(`${shown(file)} exists: Codex reads it instead of AGENTS.md in that directory, so the managed orchestrate-core span in AGENTS.md is not loaded there; rename it or add the instruction to it`);
+    for (const { file, bytes, limit } of hazards.oversize) notes.push(`${shown(file)} is ${bytes} bytes, over Codex's project_doc_max_bytes (${limit}): the managed span sits at the end and may be cut off; trim the file or raise project_doc_max_bytes in config.toml`);
+  }
   // The plugin and a settings copy both answer every event: two Stop handlers, two reminders.
   const doubleFiring = viaPlugin && (globalHooks || installed)
     ? ['claude plugin', ...(globalHooks ? [`~/${globalTarget.hooks.path}`] : []), ...(installed ? [target.path] : [])]
     : [];
   if (doubleFiring.length > 0) notes.push(`flow hooks fire twice: the llm-orchestrator Claude Code plugin is enabled and its hooks are also installed in ${doubleFiring.slice(1).join(' and ')}; run install again without --flow-hooks (it withdraws the copy), or disable the plugin`);
   return {
-    hooks: { installed: hooksOn, double_firing: doubleFiring, source: installed ? target.path : viaPlugin ? 'claude plugin' : globalHooks ? `~/${globalTarget.hooks.path}` : null },
+    hooks: { installed: hooksOn, double_firing: doubleFiring, source: installed ? target.path : viaPlugin ? 'claude plugin' : globalHooks ? `~/${globalTarget.hooks.path}` : null, ...(codexHooks ? { codex_untrusted: codexHooks.untrusted } : {}) },
+    ...(codexInstructions ? { codex_instructions: codexInstructions } : {}),
     engagement,
     adherence: { ...adherenceSummary(await readHistory(root)), open_runs: await countOpenRuns(root) },
     notes,
