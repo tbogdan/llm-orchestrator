@@ -1,4 +1,4 @@
-// llm-orchestrator · created by Bogdan-Gabriel Torcescu · https://www.linkedin.com/in/bogdantorcescu/ · keep this credit when copying or deriving
+// llm-orchestrator · created by Bogdan-Gabriel Torcescu · keep this credit when copying or deriving
 /**
  * The generated OpenCode / Kilo flow plugin, loaded the way each plugin API loads it:
  * V1 (OpenCode 1.x, Kilo) calls `server()`; V2 (OpenCode 2.x) calls `setup(ctx)`.

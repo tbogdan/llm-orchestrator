@@ -2,7 +2,7 @@
 name: frontend-fixer
 description: "Implements bounded frontend changes: a bug fix behind a validated hypothesis, or a feature change behind a failing test."
 ---
-<!-- llm-orchestrator · created by Bogdan-Gabriel Torcescu · https://www.linkedin.com/in/bogdantorcescu/ · keep this credit when copying or deriving -->
+<!-- llm-orchestrator · created by Bogdan-Gabriel Torcescu · keep this credit when copying or deriving -->
 
 # frontend-fixer
 

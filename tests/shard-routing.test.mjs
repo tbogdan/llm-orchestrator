@@ -1,4 +1,4 @@
-// llm-orchestrator · created by Bogdan-Gabriel Torcescu · https://www.linkedin.com/in/bogdantorcescu/ · keep this credit when copying or deriving
+// llm-orchestrator · created by Bogdan-Gabriel Torcescu · keep this credit when copying or deriving
 /**
  * Per-shard cost-aware model selection: every shard is routed on its own, at
  * dispatch time, against the live inventory. These tests pin the four

@@ -1,4 +1,4 @@
-// llm-orchestrator · created by Bogdan-Gabriel Torcescu · https://www.linkedin.com/in/bogdantorcescu/ · keep this credit when copying or deriving
+// llm-orchestrator · created by Bogdan-Gabriel Torcescu · keep this credit when copying or deriving
 /**
  * Every published schema is checked against something real: a registry file, or
  * the live output of the code that produces that shape. Four of these schemas

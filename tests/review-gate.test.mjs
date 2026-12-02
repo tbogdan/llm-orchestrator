@@ -1,4 +1,4 @@
-// llm-orchestrator · created by Bogdan-Gabriel Torcescu · https://www.linkedin.com/in/bogdantorcescu/ · keep this credit when copying or deriving
+// llm-orchestrator · created by Bogdan-Gabriel Torcescu · keep this credit when copying or deriving
 // Independent review at close: a typed FEATURE, BUG_FIX or REFACTOR run that edited files and
 // started no reviewer is sent back once.
 import test from 'node:test';

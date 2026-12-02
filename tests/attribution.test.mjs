@@ -1,4 +1,4 @@
-// llm-orchestrator · created by Bogdan-Gabriel Torcescu · https://www.linkedin.com/in/bogdantorcescu/ · keep this credit when copying or deriving
+// llm-orchestrator · created by Bogdan-Gabriel Torcescu · keep this credit when copying or deriving
 import assert from 'node:assert/strict';
 import { execFile, execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -10,7 +10,7 @@ import test from 'node:test';
 const execFileAsync = promisify(execFile);
 const root = new URL('..', import.meta.url).pathname;
 const scriptPath = join(root, 'bin/attribution-check.mjs');
-const CREDIT_LINE = 'llm-orchestrator · created by Bogdan-Gabriel Torcescu · https://www.linkedin.com/in/bogdantorcescu/ · keep this credit when copying or deriving';
+const CREDIT_LINE = 'llm-orchestrator · created by Bogdan-Gabriel Torcescu · keep this credit when copying or deriving';
 
 function makeFixtureRoot() {
   const directory = mkdtempSync(join(tmpdir(), 'attribution-check-'));

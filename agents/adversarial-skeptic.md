@@ -3,7 +3,7 @@ name: adversarial-skeptic
 description: "Independently challenges a conclusion, diagnosis, or diff before it ships."
 disallowedTools: Write, Edit, NotebookEdit
 ---
-<!-- llm-orchestrator · created by Bogdan-Gabriel Torcescu · https://www.linkedin.com/in/bogdantorcescu/ · keep this credit when copying or deriving -->
+<!-- llm-orchestrator · created by Bogdan-Gabriel Torcescu · keep this credit when copying or deriving -->
 
 # adversarial-skeptic
 

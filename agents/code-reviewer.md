@@ -3,7 +3,7 @@ name: code-reviewer
 description: "Performs the review pass at the task's review risk floor."
 disallowedTools: Write, Edit, NotebookEdit
 ---
-<!-- llm-orchestrator · created by Bogdan-Gabriel Torcescu · https://www.linkedin.com/in/bogdantorcescu/ · keep this credit when copying or deriving -->
+<!-- llm-orchestrator · created by Bogdan-Gabriel Torcescu · keep this credit when copying or deriving -->
 
 # code-reviewer
 

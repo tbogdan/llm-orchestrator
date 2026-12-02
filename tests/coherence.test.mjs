@@ -1,4 +1,4 @@
-// llm-orchestrator · created by Bogdan-Gabriel Torcescu · https://www.linkedin.com/in/bogdantorcescu/ · keep this credit when copying or deriving
+// llm-orchestrator · created by Bogdan-Gabriel Torcescu · keep this credit when copying or deriving
 /**
  * Mechanical coherence checks. Each test maps to one cross-reference class in
  * docs/COHERENCE.md, and fails when a name drifts between its source of truth

@@ -3,7 +3,7 @@ name: route-data-flow-tracer
 description: "Traces a request/data path across layers (frontend, API, DB, provider) read-only."
 disallowedTools: Write, Edit, NotebookEdit
 ---
-<!-- llm-orchestrator · created by Bogdan-Gabriel Torcescu · https://www.linkedin.com/in/bogdantorcescu/ · keep this credit when copying or deriving -->
+<!-- llm-orchestrator · created by Bogdan-Gabriel Torcescu · keep this credit when copying or deriving -->
 
 # route-data-flow-tracer
 

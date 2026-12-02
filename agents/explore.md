@@ -3,7 +3,7 @@ name: explore
 description: "Read-only breadth search across a codebase: where something is defined, what calls it, which files are involved."
 disallowedTools: Write, Edit, NotebookEdit
 ---
-<!-- llm-orchestrator · created by Bogdan-Gabriel Torcescu · https://www.linkedin.com/in/bogdantorcescu/ · keep this credit when copying or deriving -->
+<!-- llm-orchestrator · created by Bogdan-Gabriel Torcescu · keep this credit when copying or deriving -->
 
 # explore
 
