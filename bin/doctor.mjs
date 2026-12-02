@@ -155,7 +155,7 @@ async function nativeCoreEntries() {
  */
 async function flowReport(root, harness, home, env) {
   const { FLOW_HOOK_TARGETS, GLOBAL_MARKER } = await import('../lib/adapter-renderer.mjs');
-  const { FLOW_MARKER } = await import('../adapters/hooks.mjs');
+  const { FLOW_MARKER, extractFlowGroups } = await import('../adapters/hooks.mjs');
   const { claudePluginEnabled, resolveGlobalTargets } = await import('../lib/installation.mjs');
   // The same resolution install --global uses (CODEX_HOME, XDG_CONFIG_HOME), against the real home path.
   home = await realpath(home).catch(() => home);
@@ -184,6 +184,23 @@ async function flowReport(root, harness, home, env) {
   };
   const hooksOn = installed || viaPlugin || globalHooks;
   const notes = [];
+  // Hooks written by an earlier version lack the post-tool one: they steer, but no answer reaches the gate.
+  const noAnswerHook = async (base, path) => {
+    if (!await carries(base, path, FLOW_MARKER)) return false;
+    const text = await readFile(join(base, path), 'utf8');
+    if (!path.endsWith('.json')) return !text.includes('PostToolUse');
+    try {
+      const groups = extractFlowGroups(JSON.parse(text));
+      return Object.keys(groups).length > 0 && !groups.PostToolUse;
+    } catch {
+      return false;
+    }
+  };
+  const stale = [
+    ...(await noAnswerHook(root, target?.path) ? [target.path] : []),
+    ...(await noAnswerHook(home, globalTarget?.hooks?.path) ? [`~/${globalTarget.hooks.path}`] : []),
+  ];
+  if (stale.length > 0) notes.push(`the flow hooks in ${stale.join(' and ')} have no post-tool hook for the question tool, so \`tools skip review|delegation\` stays refused even after the user answers; run install again (with --global for the user-scope file) to add it`);
   if (engagement.mode === 'opted_out') notes.push(`this project opted out of orchestrate-core (${project.signal}); the hooks stay silent here and no ledger is written`);
   else if (project.state === 'not_a_project') notes.push('this directory does not look like a project (no .git, AGENTS.md, CLAUDE.md or ledger), so the hooks stay silent here until a run is started or a prompt opens with a package command such as /llm-orchestrator:task');
   if (!hooksOn) notes.push('flow hooks not installed for this harness; run install (without --no-flow-hooks) to add them, or install --global to steer every project');

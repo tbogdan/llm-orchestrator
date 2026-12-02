@@ -129,7 +129,7 @@ the dispatch itself. Cost-effective routing is the default path, not an extra st
 **Reminders from the flow gate.** The gate watches which tools a run uses and reminds once per run
 when a mandatory or recommended one should have been used by now (`registries/tool-use.json`), and
 and it enforces what models skipped in practice: a subagent start needs a `dispatch`, a typed `run start`
-needs the skill loaded, `--inline` means one shard, a trivial run that grew must be reopened typed,
+needs the skill loaded, `--inline` means one shard (never `FEATURE`), a trivial run that grew must be reopened typed,
 nothing is changed with no run open, a typed run dispatches named roles, a question to the user
 goes through the question tool, a mandatory tool ignored after its reminder holds back changes, a
 multi-shard plan is dispatched, a turn that ends sounding finished while the run is open is sent
@@ -138,6 +138,14 @@ and — after a frontier answer — the strategy card. Use the tool; if it is mi
 portability rule below; if the user does not want it, record that —
 `llm-orchestrator tools skip <tool> --reason "<their reason>"` — and carry `degraded: <tool>`.
 Never skip a tool on your own judgment. Details: [capabilities](policies/capabilities.md).
+
+**Enforced in a typed `FEATURE`, `BUG_FIX` or `REFACTOR` run.** The main thread changes no project
+file (Claude Code, Codex): `dispatch --phase <implementation|fix|mechanical_steps>`, then the named
+role makes the change. `run close`, or a new `run start` over the run, is refused every time until a
+reviewer started after the last change. `--trivial` and `--light` do not replace the run, and until
+the user's next prompt no weaker run follows it unless its review passed. Only the user waives:
+`LLM_ORCHESTRATOR_NO_ENFORCE=1`, or `tools skip review|delegation` once they answered a question in
+the run (asking is not enough). With nobody to answer, leave the run open.
 
 ### When a mandatory item is not installed (portability rule)
 

@@ -21,6 +21,11 @@ dispatch pays for one subagent — and `doctor` reports `denied_dispatches`.
 `LLM_ORCHESTRATOR_NO_ENFORCE=1` turns the refusal into a reminder. Running `route`, `strategy decide` and `budget spend` separately is the same
 thing in three steps.
 
+**Enforced in a typed `FEATURE`, `BUG_FIX` or `REFACTOR` run.** Subagents make the changes: the
+main thread's edits, shell writes and writing interpreter runs on project files are refused (Claude
+Code and Codex; OpenCode and Kilo are review-only). The run is closed only after a reviewer started
+following the last change: `dispatch --phase review --role code-reviewer`.
+
 ## Clean Session Protocol
 
 Long tasks use short, bounded sessions. Do not carry the full transcript into every phase.
@@ -330,7 +335,7 @@ Everything around that chain is still sharded:
   for it (`tool.discovery`) before concluding dispatch is unavailable.
 - Declare the inline chain when opening the run: `run start --type <T> --shards <n> --inline
   "stateful:<what state>"`. The reason must name the live state; `run start` rejects any other
-  reason, and an `--inline` declared only after a dispatch reminder is recorded as retroactive. Undeclared, a planned multi-shard run whose main thread keeps working
+  reason, `FEATURE` takes none, and an `--inline` declared only after a dispatch reminder is recorded as retroactive. Undeclared, a planned multi-shard run whose main thread keeps working
   with no subagent started gets one reminder from the flow hooks, and the audit counts it.
 - Name the real seam you will split at, e.g. iOS simulator vs Android emulator: independent devices
   with independent state are parallel shards even when each one is inline inside.

@@ -35,7 +35,7 @@ const safeguards = {
   task: 'Execute the requested task within the project contract.',
   'task-plan': 'Plan only: stay read-only and do not dispatch builders or modify files.',
   'task-status': 'Report status only: stay read-only and do not resume work.',
-  'task-cancel': 'Cancel only agents and work owned by this task. Preserve current changes and do not perform cleanup.',
+  'task-cancel': 'Cancel only agents and work owned by this task. Preserve current changes and do not perform cleanup. A cancelled typed FEATURE, BUG_FIX or REFACTOR run with changes still ends only through a reviewer started after the last change, or a review skip the user agreed to through a question.',
   'task-verify': 'Verify acceptance evidence only. Do not perform cleanup.',
   'incident-start': 'Record the incident and start bounded evidence collection. Stay read-only and do not form or apply a fix before evidence is gathered.',
   'incident-evidence': 'Collect production logs, metrics, and traces only. Do not apply a fix before evidence is gathered.',

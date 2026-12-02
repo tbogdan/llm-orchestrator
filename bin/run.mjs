@@ -12,7 +12,10 @@ import { INLINE_REASON, parseRunArgs, TASK_TYPES } from '../lib/flow-gate.mjs';
 const USAGE = `Usage: llm-orchestrator run start --type <${TASK_TYPES.join('|')}> [--shards N] [--inline "stateful:<what>"]
        llm-orchestrator run start --light --type <TYPE>   (single-part task, no risk area; not DEPLOY, INCIDENT or FEATURE)
        llm-orchestrator run start --trivial "<reason>"
-       llm-orchestrator run close`;
+       llm-orchestrator run close
+In a typed FEATURE, BUG_FIX or REFACTOR run the flow gate has subagents make the changes (Claude Code, Codex),
+refuses close until a reviewer started after the last change, refuses --trivial and --light over it,
+and refuses --inline for FEATURE.`;
 
 const args = process.argv.slice(2);
 if (args.length === 0 || args.includes('--help') || args.includes('-h')) {

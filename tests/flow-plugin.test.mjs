@@ -258,3 +258,37 @@ test('Codex flow hooks name their harness, so a SessionStart brief is for Codex'
   const commands = JSON.stringify(codexHookGroups('/rt'));
   assert.match(commands, /gate --project .* --harness codex/);
 });
+
+for (const harness of ['opencode', 'kilo']) {
+  const input = { questions: [{ question: 'Skip?', header: 'Skip', options: [] }] };
+  const posts = async (calls) => (await calls()).map(({ payload }) => payload).filter((payload) => payload.hook_event_name === 'PostToolUse');
+
+  test(`${harness}: V1 — only the question tool's result is sent after it ran, with its answers; child sessions are not`, async () => {
+    const { module, project, calls } = await load(harness);
+    const plugin = await module.default.server({ directory: project });
+    await plugin.event({ event: { type: 'session.created', properties: { info: { id: 'child', parentID: 's1' } } } });
+    const output = { title: 'Asked 1 question', output: 'text', metadata: { answers: [['Yes']] } };
+    await plugin['tool.execute.after']({ tool: 'bash', sessionID: 's1', callID: 'c0', args: {} }, { output: 'x', metadata: {} });
+    await plugin['tool.execute.after']({ tool: 'question', sessionID: 'child', callID: 'c1', args: input }, output);
+    await plugin['tool.execute.after']({ tool: 'question', sessionID: 's1', callID: 'c2', args: input }, output);
+    assert.deepEqual(await posts(calls), [{ harness, hook_event_name: 'PostToolUse', session_id: 's1', tool_name: 'question', tool_input: input, tool_response: { answers: [['Yes']] }, tool_use_id: 'c2' }]);
+    assert.equal((await calls()).length, 2, 'the child start and the answer: no other call runs the gate after it');
+    assert.equal(output.output, 'text');
+  });
+
+  test(`${harness}: V2 — a completed question is sent after it ran; a failed one and other tools are not`, async () => {
+    const { module, project, calls } = await load(harness);
+    const { ctx, hooks, emit } = fakeContext(project);
+    const cleanup = await module.default.setup(ctx);
+    await emit({ type: 'session.created', location: { directory: project }, data: { sessionID: 'child', parentID: 's1' } });
+    const result = { output: { answers: [['Yes']] }, content: 'User has answered', metadata: { answers: [['Yes']] } };
+    await hooks['tool.execute.after']({ tool: 'shell', sessionID: 's1', id: 'c0', input: {}, status: 'completed', result: { content: 'out' } });
+    await hooks['tool.execute.after']({ tool: 'question', sessionID: 's1', id: 'c1', input, status: 'error', error: { message: 'dismissed' } });
+    await hooks['tool.execute.after']({ tool: 'question', sessionID: 'child', id: 'c2', input, status: 'completed', result });
+    await hooks['tool.execute.after']({ tool: 'question', sessionID: 's1', id: 'c3', input, status: 'completed', result });
+    await hooks['tool.execute.after']({ tool: 'question', sessionID: 's1', id: 'c4', input, status: 'completed', result: { content: 'x', metadata: { answers: [], dismissed: true } } });
+    cleanup();
+    assert.deepEqual((await posts(calls)).map(({ tool_use_id, tool_response }) => [tool_use_id, tool_response]), [['c3', { answers: [['Yes']] }], ['c4', { answers: [], dismissed: true }]]);
+    assert.equal(result.content, 'User has answered');
+  });
+}

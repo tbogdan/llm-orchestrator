@@ -49,7 +49,16 @@
         "light": { "type": "boolean", "description": "A light run: the fast path for a single-part task." },
         "carried_files": { "type": "integer", "minimum": 0, "description": "Light run: files of earlier light runs of the prompt, counted in its file limit." },
         "changed": { "type": "boolean", "description": "Typed run: the main thread or a subagent changed files, so close asks for an independent review." },
-        "reviewed": { "type": "boolean", "description": "Typed run: a reviewer subagent was started." },
+        "reviewed": { "type": "boolean", "description": "Typed run: a reviewer subagent was started after the last change." },
+        "cleared": { "type": "string", "description": "What changed after a review, by tool or interpreter name only." },
+        "answered": { "type": "boolean", "description": "A question tool returned the user's answer while this run was open." },
+        "waived": { "type": "array", "items": { "enum": ["review", "delegation"] }, "description": "Enforced checks the user waived in this run." },
+        "reviewer_ids": { "type": "array", "items": { "type": "string", "pattern": "^[0-9a-f]{12}$" }, "description": "Short hashes of the reviewer subagents started under this run." },
+        "starts": { "type": "array", "items": { "type": "boolean" }, "description": "OpenCode, Kilo and Codex: subagent calls whose child has not started yet, true for a reviewer." },
+        "routed": { "type": "array", "items": { "type": "boolean" }, "description": "Codex: routed dispatches no subagent call has used yet, true for a review." },
+        "stuck": { "type": "boolean", "description": "A close was refused for its review and nothing changed since." },
+        "stuck_nudged": { "type": "boolean", "description": "The one turn-end nudge for a refused review was sent." },
+        "close_nudged": { "type": "boolean", "description": "The turn-end reminder to close was sent." },
         "unverified": { "type": "boolean", "description": "Light run: files changed and nothing that can check them has run since." },
         "stop_continues_prompt": { "type": "integer", "minimum": 0, "maximum": 2, "description": "The same count for the current prompt; it bounds forced continuations and resets on the next prompt." }
       }
@@ -79,6 +88,7 @@
         "light_blocked": { "type": "boolean", "description": "Per prompt: a light run outgrew one part, so edits are refused until a typed run opens or the next prompt." },
         "light_clean": { "type": "boolean", "description": "Per prompt: the last run was a light run closed verified, so test runners may run again." },
         "light_files": { "type": "array", "items": { "type": "string" }, "description": "Per prompt: hashes of the files light runs closed verified changed; the next light run counts them." },
+        "code_run": { "type": "object", "additionalProperties": false, "required": ["type"], "properties": { "type": { "enum": ["FEATURE", "BUG_FIX", "REFACTOR"] }, "waived": { "type": "array", "items": { "enum": ["review", "delegation"] } } }, "description": "Per prompt: a code run was opened and has not passed its review, so no weaker run follows it." },
         "denials": { "type": "object", "description": "Refusals per reason, this session.", "additionalProperties": { "type": "integer", "minimum": 0 } },
         "seen": { "type": "array", "items": { "type": "string" } }
       }

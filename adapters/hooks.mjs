@@ -16,7 +16,12 @@ export const FLOW_MARKER = 'orchestrate-core:flow';
 // SessionStart and UserPromptSubmit both accept model-only `additionalContext` on
 // Claude Code and Codex (their hook references, checked 2026-12-01); the gate uses
 // whichever fires first to get the skill loaded, once per session.
-export const FLOW_EVENTS = ['SessionStart', 'UserPromptSubmit', 'PreToolUse', 'SubagentStart', 'Stop', 'SessionEnd'];
+export const FLOW_EVENTS = ['SessionStart', 'UserPromptSubmit', 'PreToolUse', 'PostToolUse', 'SubagentStart', 'Stop', 'SessionEnd'];
+
+// PostToolUse runs for the question tool only: its result is how the gate knows the user answered
+// (code.claude.com/docs/en/hooks; openai/codex rust-v0.162.1 core/src/tools; checked 2026-12-02).
+// Both are literal, exact-match names: Codex's `request_user_input_async` returns before any answer.
+const QUESTION_TOOL = { claude: 'AskUserQuestion', codex: 'request_user_input' };
 
 /** Spell the runtime path through $HOME when it lives there, so committed settings stay portable. */
 export function runtimeCliPath(runtimeRoot) {
@@ -30,11 +35,12 @@ function gateCommand(cliPath, { projectArg = '' } = {}) {
   return `node "${cliPath}" gate${projectArg} 2>/dev/null || true # ${FLOW_MARKER}`;
 }
 
-function hookGroups(command, { matcherAll }) {
+function hookGroups(command, { matcherAll, questionTool }) {
   const groups = {};
   for (const event of FLOW_EVENTS) {
     const group = { hooks: [{ type: 'command', command, timeout: 3 }] };
     if (event === 'PreToolUse' && matcherAll) group.matcher = matcherAll;
+    if (event === 'PostToolUse') group.matcher = questionTool;
     groups[event] = [group];
   }
   return groups;
@@ -42,19 +48,19 @@ function hookGroups(command, { matcherAll }) {
 
 /** Hook groups merged into `.claude/settings.json` — a project's, or the user's own on a global install. */
 export function claudeHookGroups(runtimeRoot) {
-  return hookGroups(gateCommand(runtimeCliPath(runtimeRoot)), { matcherAll: '*' });
+  return hookGroups(gateCommand(runtimeCliPath(runtimeRoot)), { matcherAll: '*', questionTool: QUESTION_TOOL.claude });
 }
 
 /** Hook groups merged into `.codex/hooks.json` (project or user scope). Codex runs hooks from the session cwd. */
 export function codexHookGroups(runtimeRoot) {
   // Codex SessionStart carries nothing that names the harness, so the hook names it.
   const projectArg = ' --project "$(git rev-parse --show-toplevel 2>/dev/null || pwd)" --harness codex';
-  return hookGroups(gateCommand(runtimeCliPath(runtimeRoot), { projectArg }), { matcherAll: '.*' });
+  return hookGroups(gateCommand(runtimeCliPath(runtimeRoot), { projectArg }), { matcherAll: '.*', questionTool: QUESTION_TOOL.codex });
 }
 
 /** The Claude Code plugin's own `hooks/hooks.json` (shipped in the repository root). */
 export function pluginHooksFile() {
-  const groups = hookGroups(gateCommand('${CLAUDE_PLUGIN_ROOT}/bin/llm-orchestrator.mjs'), { matcherAll: '*' });
+  const groups = hookGroups(gateCommand('${CLAUDE_PLUGIN_ROOT}/bin/llm-orchestrator.mjs'), { matcherAll: '*', questionTool: QUESTION_TOOL.claude });
   return `${JSON.stringify({ hooks: groups }, null, 2)}\n`;
 }
 
@@ -152,7 +158,7 @@ export function opencodePluginFile(runtimeRoot, harness = 'opencode') {
   return `// ${FLOW_MARKER} — llm-orchestrator · created by Bogdan-Gabriel Torcescu · keep this credit when copying or deriving
 // Flow adherence: reminders appended to tool output, and one refusal — a subagent
 // started with no routed \`dispatch\` is stopped by throwing, as OpenCode plugins do.
-// Any other failure is silent.
+// After the question tool the gate is told what the user answered. Any other failure is silent.
 // Loaded by both plugin APIs: V1 (OpenCode 1.x, Kilo) calls \`server()\` or the named
 // export; V2 (OpenCode 2.x) calls \`setup(ctx)\`.
 import { spawnSync } from "node:child_process";
@@ -223,6 +229,11 @@ const flow = (directory) => {
       if (typeof note === "string") held.set(sessionID, note);
     },
     /** Returns the refusal reason, or null. A reminder is kept for this call's output. */
+    /** After the question tool only: what the user answered, for the gate to judge. A child's does not count. */
+    answered(sessionID, tool, input, callID, result) {
+      if (tool !== "question" || !sessionID || parentOf.has(sessionID)) return;
+      gate({ hook_event_name: "PostToolUse", session_id: sessionID, tool_name: tool, tool_input: input, tool_response: result, tool_use_id: callID });
+    },
     before(sessionID, tool, input, callID) {
       const answer = gate({ hook_event_name: "PreToolUse", ...owner(sessionID), tool_name: tool, tool_input: input, tool_use_id: callID });
       const nudge = typeof answer === "string" ? answer : null;
@@ -281,6 +292,9 @@ export const OrchestrateFlow = async ({ directory }) => {
     },
     "tool.execute.after": async (input, output) => {
       try {
+        core.answered(input?.sessionID, input?.tool, input?.args, input?.callID, output?.metadata);
+      } catch {}
+      try {
         const note = core.note(input?.callID);
         if (note && typeof output?.output === "string") {
           core.delivered(input.callID);
@@ -316,6 +330,9 @@ const registerV2 = async (ctx) => {
   });
 
   await register(ctx?.tool, "execute.after", (event) => {
+    try {
+      if (event?.status === "completed") core.answered(event.sessionID, event.tool, event.input, event.id, event.result?.output ?? event.result?.metadata);
+    } catch {}
     try {
       const note = core.note(event?.id);
       if (!note) return;

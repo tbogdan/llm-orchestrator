@@ -21,11 +21,13 @@ const USAGE = `Usage: llm-orchestrator tools status [--project ROOT] [--json]
 and the exact install steps for the harness. "install" prints those steps; with --yes it runs them, stops
 at the first failure and checks the result. Run it with --yes only after the user agreed.
 The flow gate reminds once per run when a mandatory or recommended tool should have been used by now
-(registries/tool-use.json). It never blocks. "skip" records that the user does not want a tool: no more
+(registries/tool-use.json); a mandatory one still unused holds back changes. "skip" records that the user does not want a tool: no more
 reminders for it, in this project or — with --global — in every project. The work then carries a
 "degraded: <tool>" line. Only skip a tool the user declined; a tool that is merely missing is a gap to declare.
 Also honoured: a line "orchestrate-core: skip <tool>[, <tool>]" in AGENTS.md or CLAUDE.md, and ${SKIP_ENV}=<tool>[,<tool>].
-Tools: ${[...new Set(toolUseRules().map((rule) => rule.tool))].join(', ')} (a capability id such as memory.checkpoint skips one rule only).`;
+Tools: ${[...new Set(toolUseRules().map((rule) => rule.tool))].join(', ')} (a capability id such as memory.checkpoint skips one rule only).
+"review" and "delegation" are the gate's own checks. In a typed FEATURE, BUG_FIX or REFACTOR run only a skip
+run in the session after the user answered a question waives them; a stored skip does not.`;
 
 function parse(args) {
   const [action, ...rest] = args;

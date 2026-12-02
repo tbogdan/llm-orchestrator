@@ -31,6 +31,8 @@ const PROMPT = claude('UserPromptSubmit');
 const SKILL = tool('Skill', { skill: 'orchestrate-core' });
 const LIGHT = bash('llm-orchestrator run start --light --type BUG_FIX');
 const TYPED = bash('llm-orchestrator run start --type BUG_FIX --shards 1');
+// A typed run whose main thread may edit: in a code run it delegates (tests/enforced-flow.test.mjs).
+const TYPED_CONFIG = bash('llm-orchestrator run start --type CONFIG --shards 1');
 const CLOSE = bash('llm-orchestrator run close');
 const CHECK = bash('npm test');
 
@@ -217,7 +219,7 @@ test('an escalated light run cannot be declared light or trivial again; the type
   assert.equal(closed.history[0].overreach, true);
   assert.equal(play([...over, CHECK, CLOSE, PROMPT, LIGHT]).outputs.at(-1), null, 'a new prompt starts clean');
   assert.equal(label(play([...over, TYPED]).outputs.at(-1)), 'deny:no_skill', 'the typed run needs the skill');
-  const typed = play([...over, SKILL, TYPED, edit('/p/src/auth.mjs')]);
+  const typed = play([...over, SKILL, TYPED_CONFIG, edit('/p/src/auth.mjs')]);
   assert.deepEqual(typed.outputs.slice(3).map(label).filter((entry) => entry?.startsWith('deny:')), []);
   assert.equal(typed.session.run.light, undefined);
   assert.equal(play([...over, SKILL, TYPED, CHECK, CLOSE, PROMPT, LIGHT]).outputs.at(-1), null, 'a typed run settles it');
@@ -457,7 +459,7 @@ test('4: after an escalation nothing more is edited in that prompt until a typed
   assert.doesNotMatch(String(last([...over, tool('Read', { file_path: '/p/src/a.mjs' })])), /^deny/, 'reading stays allowed');
   assert.doesNotMatch(play([...over, bash('grep x')]).outputs.at(-1).additionalContext, /--light/);
   for (const why of ['no_run_work', 'no_skill']) assert.doesNotMatch(denialFor(undefined, why, { noLight: true }), /--light/, why);
-  assert.doesNotMatch(String(last([...over, SKILL, TYPED, edit('/p/src/auth.mjs')])), /^deny/, 'the typed run edits it');
+  assert.doesNotMatch(String(last([...over, SKILL, TYPED_CONFIG, edit('/p/src/auth.mjs')])), /^deny/, 'the typed run edits it');
 });
 
 test('4: a new prompt starts clean after an escalation', () => {
@@ -531,7 +533,7 @@ test('5: the order inside one command decides whether a check is still owed', ()
   assert.equal(unverifiedAfter(bash("sed -i 's/a/b/' src/a.mjs && npm test")), false);
   assert.equal(unverifiedAfter(bash("npm test && sed -i 's/a/b/' src/a.mjs")), true);
   assert.equal(last([PROMPT, LIGHT, bash("sed -i 's/a/b/' src/a.mjs && llm-orchestrator run close")]), 'deny:light_unverified');
-  const typed = play([PROMPT, SKILL, bash('llm-orchestrator run start --type BUG_FIX'), bash('echo x > src/auth.mjs')]);
+  const typed = play([PROMPT, SKILL, bash('llm-orchestrator run start --type CONFIG'), bash('echo x > src/auth.mjs')]);
   assert.equal(typed.outputs.at(-1), null, 'typed runs are as before');
   const trivial = play([PROMPT, bash('llm-orchestrator run start --trivial "typo"'), bash("sed -i s/a/b/ a.js"), bash("sed -i s/a/b/ b.js")]);
   assert.deepEqual(trivial.session.run.edited_files, [], 'and so are trivial runs');

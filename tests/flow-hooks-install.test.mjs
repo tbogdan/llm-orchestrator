@@ -1,13 +1,14 @@
 // llm-orchestrator · created by Bogdan-Gabriel Torcescu · keep this credit when copying or deriving
 import assert from 'node:assert/strict';
 import { mkdtemp, mkdir, readFile, writeFile } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 
 import { applyInstallation, planInstallation, planUninstall, uninstallInstallation } from '../lib/installation.mjs';
-import { FLOW_MARKER, pluginHooksFile, extractFlowGroups } from '../adapters/hooks.mjs';
+import { FLOW_MARKER, pluginHooksFile, extractFlowGroups, claudeHookGroups, codexHookGroups } from '../adapters/hooks.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 
@@ -37,7 +38,8 @@ test('claude: flow hooks merge into .claude/settings.json and leave everything e
   const settings = await readJson(settingsPath);
   assert.deepEqual(settings.permissions, USER_SETTINGS.permissions);
   assert.equal(settings.hooks.PreToolUse[0].hooks[0].command, 'echo user-hook', 'the user hook stays first and unchanged');
-  for (const event of ['SessionStart', 'UserPromptSubmit', 'PreToolUse', 'SubagentStart', 'Stop', 'SessionEnd']) {
+  assert.equal(settings.hooks.PostToolUse.at(-1).matcher, 'AskUserQuestion', 'no other tool call starts the gate after it ran');
+  for (const event of ['SessionStart', 'UserPromptSubmit', 'PreToolUse', 'PostToolUse', 'SubagentStart', 'Stop', 'SessionEnd']) {
     assert.ok(settings.hooks[event].some((group) => group.hooks[0].command.includes(FLOW_MARKER)), `${event} flow hook missing`);
   }
   assert.equal(first.manifest.json_entries.length, 1);
@@ -124,11 +126,103 @@ test('--no-flow-hooks installs none, persists, and withdraws hooks a previous in
 test('the plugin hooks/hooks.json is exactly the rendered plugin footprint', async () => {
   assert.equal(await readFile(join(root, 'hooks', 'hooks.json'), 'utf8'), pluginHooksFile());
   const groups = extractFlowGroups(JSON.parse(pluginHooksFile()));
-  assert.deepEqual(Object.keys(groups).sort(), ['PreToolUse', 'SessionEnd', 'SessionStart', 'Stop', 'SubagentStart', 'UserPromptSubmit']);
+  assert.deepEqual(Object.keys(groups).sort(), ['PostToolUse', 'PreToolUse', 'SessionEnd', 'SessionStart', 'Stop', 'SubagentStart', 'UserPromptSubmit']);
+  assert.deepEqual(groups.PostToolUse.map(({ matcher }) => matcher), ['AskUserQuestion']);
   for (const [, eventGroups] of Object.entries(groups)) {
     const { command, timeout } = eventGroups[0].hooks[0];
     assert.match(command, /\|\| true # orchestrate-core:flow$/, 'a missing runtime must stay silent');
     assert.equal(timeout, 3);
+  }
+});
+
+test('the post-tool hook matches the question tool only: the literal name per harness, same command and timeout', () => {
+  for (const [groups, matcher] of [[claudeHookGroups('/rt'), 'AskUserQuestion'], [codexHookGroups('/rt'), 'request_user_input']]) {
+    assert.equal(groups.PostToolUse.length, 1);
+    assert.equal(groups.PostToolUse[0].matcher, matcher);
+    assert.deepEqual(groups.PostToolUse[0].hooks, groups.PreToolUse[0].hooks);
+  }
+});
+
+/** What an install written before the post-tool hook looks like: the same files and manifest, without it. */
+async function asOlderInstall(settingsPath, manifestPath) {
+  const settings = await readJson(settingsPath);
+  settings.hooks.PostToolUse = settings.hooks.PostToolUse.filter((group) => !group.hooks[0].command.includes(FLOW_MARKER));
+  if (settings.hooks.PostToolUse.length === 0) delete settings.hooks.PostToolUse;
+  await writeFile(settingsPath, `${JSON.stringify(settings, null, 2)}\n`);
+  const manifest = await readJson(manifestPath);
+  const groups = extractFlowGroups(settings);
+  const hash = createHash('sha256').update(JSON.stringify(Object.keys(groups).sort().map((event) => [event, groups[event]]))).digest('hex');
+  const entry = manifest.json_entries.find((item) => item.path.endsWith('.json'));
+  assert.equal(entry.hash.length, hash.length, 'the manifest hash is a sha256 in hex');
+  entry.hash = hash;
+  await writeFile(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`);
+}
+
+const OWN_POST = { matcher: 'Edit', hooks: [{ type: 'command', command: 'echo user-post' }] };
+
+test('an older install: re-running install adds the post-tool hook, and uninstall removes it, user hooks untouched', async () => {
+  const fx = await fixture();
+  const settingsPath = join(fx.project, '.claude', 'settings.json');
+  const userSettings = { ...USER_SETTINGS, hooks: { ...USER_SETTINGS.hooks, PostToolUse: [OWN_POST] } };
+  await mkdir(join(fx.project, '.claude'), { recursive: true });
+  await writeFile(settingsPath, `${JSON.stringify(userSettings, null, 2)}\n`);
+  const first = await applyInstallation(options(fx));
+  await asOlderInstall(settingsPath, first.manifestPath);
+  assert.deepEqual((await readJson(settingsPath)).hooks.PostToolUse, [OWN_POST]);
+
+  const again = await applyInstallation(options(fx));
+  assert.deepEqual(again.conflicts, [], 'the older footprint is recognised as ours');
+  const upgraded = await readJson(settingsPath);
+  assert.deepEqual(upgraded.hooks.PostToolUse.map(({ matcher }) => matcher), ['Edit', 'AskUserQuestion']);
+
+  await uninstallInstallation(options(fx));
+  assert.deepEqual(await readJson(settingsPath), userSettings);
+});
+
+test('an older install can be uninstalled without re-running install first', async () => {
+  const fx = await fixture();
+  const settingsPath = join(fx.project, '.claude', 'settings.json');
+  await mkdir(join(fx.project, '.claude'), { recursive: true });
+  await writeFile(settingsPath, `${JSON.stringify(USER_SETTINGS, null, 2)}\n`);
+  const first = await applyInstallation(options(fx));
+  await asOlderInstall(settingsPath, first.manifestPath);
+  await uninstallInstallation(options(fx));
+  assert.deepEqual(await readJson(settingsPath), USER_SETTINGS);
+});
+
+test('an older Codex install: re-running install adds the post-tool hook, and uninstall removes the file it created', async () => {
+  const fx = await fixture();
+  const codex = options(fx, { harnesses: ['codex'], codexPromptsRoot: fx.prompts });
+  const hooksPath = join(fx.project, '.codex', 'hooks.json');
+  const first = await applyInstallation(codex);
+  await asOlderInstall(hooksPath, first.manifestPath);
+  assert.equal((await readJson(hooksPath)).hooks.PostToolUse, undefined);
+
+  assert.deepEqual((await applyInstallation(codex)).conflicts, []);
+  assert.deepEqual((await readJson(hooksPath)).hooks.PostToolUse.map(({ matcher }) => matcher), ['request_user_input']);
+
+  await uninstallInstallation(codex);
+  await assert.rejects(readFile(hooksPath));
+});
+
+test('an older OpenCode or Kilo plugin file is replaced by a re-run of install', async () => {
+  for (const [harness, path] of [['opencode', '.opencode/plugins/orchestrate-flow.js'], ['kilo', '.kilo/plugin/orchestrate-flow.js']]) {
+    const fx = await fixture();
+    const only = options(fx, { harnesses: [harness] });
+    const first = await applyInstallation(only);
+    const file = join(fx.project, path);
+    const current = await readFile(file, 'utf8');
+    const older = current.replaceAll('PostToolUse', 'Removed');
+    assert.notEqual(older, current);
+    await writeFile(file, older);
+    const manifest = await readJson(first.manifestPath);
+    manifest.files.find((entry) => entry.path === path).hash = createHash('sha256').update(older).digest('hex');
+    await writeFile(first.manifestPath, `${JSON.stringify(manifest, null, 2)}\n`);
+
+    assert.deepEqual((await applyInstallation(only)).conflicts, [], harness);
+    assert.equal(await readFile(file, 'utf8'), current, harness);
+    await uninstallInstallation(only);
+    await assert.rejects(readFile(file), harness);
   }
 });
 

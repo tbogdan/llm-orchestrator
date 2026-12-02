@@ -7,4 +7,4 @@ Load and follow the `orchestrate-core` skill (or, in a project install, the brid
 Mode: cancel
 Arguments: $ARGUMENTS
 
-Cancel only agents and work owned by this task. Preserve current changes and do not perform cleanup.
+Cancel only agents and work owned by this task. Preserve current changes and do not perform cleanup. A cancelled typed FEATURE, BUG_FIX or REFACTOR run with changes still ends only through a reviewer started after the last change, or a review skip the user agreed to through a question.

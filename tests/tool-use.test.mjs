@@ -19,7 +19,9 @@ const json = (path) => JSON.parse(readFileSync(new URL(`../${path}`, import.meta
 const T0 = Date.parse('2026-12-01T10:00:00Z');
 const tool = (tool_name, tool_input = {}) => normalizePayload({ hook_event_name: 'PreToolUse', session_id: 's1', tool_name, tool_input });
 const bash = (command) => tool('Bash', { command });
-const edit = (file_path) => tool('Edit', { file_path, old_string: 'a', new_string: 'b' });
+// These tests are about reminders on the main thread's own edits. Kilo is review-only; on Claude Code
+// a code run refuses them (tests/enforced-flow.test.mjs).
+const edit = (file_path) => normalizePayload({ hook_event_name: 'PreToolUse', session_id: 's1', harness: 'kilo', tool_name: 'Edit', tool_input: { file_path, old_string: 'a', new_string: 'b' } });
 const start = (type = 'FEATURE') => bash(`llm-orchestrator run start --type ${type} --shards 1`);
 const close = () => bash('llm-orchestrator run close');
 const work = (n) => Array.from({ length: n }, (_, index) => bash(`make step-${index}`));
@@ -383,7 +385,7 @@ test('a multi-shard run whose main thread keeps building after the dispatch remi
   const { denials } = play([bash('llm-orchestrator run start --type FEATURE --shards 2'), ...builds(10)], all);
   const first = denials.indexOf('undispatched');
   assert.ok(first > 4, `refused only after the reminder and its grace (at ${first})`);
-  const inline = play([bash('llm-orchestrator run start --type FEATURE --shards 1 --inline "stateful: one browser session"'), ...builds(10)], all);
+  const inline = play([bash('llm-orchestrator run start --type REFACTOR --shards 1 --inline "stateful: one browser session"'), ...builds(10)], all);
   assert.ok(!inline.denials.includes('undispatched'), 'one declared stateful shard is built inline');
   const dispatched = play([bash('llm-orchestrator run start --type FEATURE --shards 2'), normalizePayload({ hook_event_name: 'SubagentStart', session_id: 's1', agent_id: 'a1', agent_type: 'llm-orchestrator:backend-fixer' }), ...builds(10)], all);
   assert.ok(!dispatched.denials.includes('undispatched'));

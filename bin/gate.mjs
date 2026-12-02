@@ -38,7 +38,7 @@ function projectFrom(args, payload) {
 try {
   const args = process.argv.slice(2);
   if (args.includes('--help') || args.includes('-h')) {
-    process.stdout.write('Usage: llm-orchestrator gate [--project ROOT] [--harness NAME] < hook-payload.json\nHook handler for flow adherence. Adds one model-only reminder when work starts with no orchestrate-core run open, and never denies a tool call. At the end of a turn it may answer decision:block once or twice, when a typed run is open and the last message announced more work.\n');
+    process.stdout.write('Usage: llm-orchestrator gate [--project ROOT] [--harness NAME] < hook-payload.json\nHook handler for flow adherence. Adds model-only reminders and denies the calls that skip the flow: an unrouted subagent, and in a typed code run a main-thread change or an unreviewed close. At the end of a turn it may answer decision:block when a typed run is open.\n');
   } else {
     const text = await readStdin();
     const payload = text ? JSON.parse(text) : null;

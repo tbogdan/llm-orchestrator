@@ -77,9 +77,10 @@ test('reading the orchestration instructions and calling the CLI never trigger t
 });
 
 test('an open run silences the nudge; subagents are never nudged', () => {
-  const opened = run([claude('UserPromptSubmit'), bash('llm-orchestrator run start --type BUG_FIX --shards 3'), bash('grep x'), tool('Edit', { file_path: '/p/a.js' })]);
+  // CONFIG: in a code run the main thread's own edit is refused (tests/enforced-flow.test.mjs).
+  const opened = run([claude('UserPromptSubmit'), bash('llm-orchestrator run start --type CONFIG --shards 3'), bash('grep x'), tool('Edit', { file_path: '/p/a.js' })]);
   assert.ok(opened.outputs.every((output) => output === null));
-  assert.equal(opened.session.run.task_type, 'BUG_FIX');
+  assert.equal(opened.session.run.task_type, 'CONFIG');
   assert.equal(opened.session.run.planned_shards, 3);
 
   const sub = run([claude('UserPromptSubmit'), bash('grep x', { agent_id: 'a1', agent_type: 'Explore' })]);
@@ -382,7 +383,7 @@ test('Codex apply_patch counts every file in the patch', () => {
 });
 
 test('a typed run never gets the overreach nudge', () => {
-  const { outputs } = run([claude('UserPromptSubmit'), bash('llm-orchestrator run start --type FEATURE --shards 1'), edit('/p/a.mjs'), edit('/p/b.mjs'), edit('/p/test/a.test.mjs')]);
+  const { outputs } = run([claude('UserPromptSubmit'), bash('llm-orchestrator run start --type CONFIG --shards 1'), edit('/p/a.mjs'), edit('/p/b.mjs'), edit('/p/test/a.test.mjs')]);
   assert.ok(outputs.every((output) => output === null));
 });
 

@@ -326,7 +326,8 @@ more instructions:
   counts `denied_dispatches`.
 - **Other refusals, each where a reminder alone was ignored in real sessions.** A typed `run start` is
   refused until the `orchestrate-core` skill was loaded in the session (the command line alone
-  leaves out routing, roles and tools). `--inline` is refused on a plan of more than one shard. On a
+  leaves out routing, roles and tools). `--inline` is refused on a plan of more than one shard, and
+  on `FEATURE` always. On a
   trivial run that has outgrown one line, the next edit is refused until the run is reopened as
   typed. With no run open, a file change or a command other than reading is refused after the first
   reminder of the prompt; reading and searching stay allowed. In a typed run on Claude Code, an
@@ -340,13 +341,48 @@ more instructions:
   dispatches or reopens as one stateful shard. `run close` is sent back once when the run did real
   work without its verification pass or memory checkpoint, or used a frontier model (the advisor
   role, `fable`/`astra`, `strategy advisor --run`) without a `strategy add`; the next close goes
-  through and records `closed_without`. A typed `FEATURE`, `BUG_FIX` or `REFACTOR` run that edited
-  files and started no reviewer subagent (`code-reviewer`, `adversarial-skeptic` or a name containing
-  `review`) is sent back by the same one-time check and records `closed_without: ["review"]`
-  (`tools skip review` turns it off; subagents' edits count too).
+  through and records `closed_without`.
   `LLM_ORCHESTRATOR_NO_ENFORCE=1` turns every refusal back
   into a reminder. Every other tool call passes; the handler fails open on any error and is wrapped so a
   missing runtime is a silent no-op.
+- **Enforced code runs: delegation and review.** In a typed (not light, not trivial) `FEATURE`,
+  `BUG_FIX` or `REFACTOR` run:
+  - A project file is one under the project root or in any other git work tree (not the home
+    directory's); never `~/.claude`, `~/.codex`, temp directories or `/dev`.
+  - On Claude Code and Codex the main thread changes no project file: edit tools, MCP file writes,
+    shell writes, and interpreter code on the line or in a heredoc that calls `open(…, 'w'|'a'|'x')`,
+    `write_text`, `write_bytes`, `writeFile`, `appendFile` or `createWriteStream` are refused, whatever
+    path it names. Subagents may write; reads, tests, builds, git, the CLI, remote MCP servers and
+    other writes outside the project pass.
+    OpenCode and Kilo get the review rule only. Codex needs a version whose hook input names
+    subagents (`agent_id`). A Codex child of a built-in type (`default`, `worker`, `explorer`) is the
+    reviewer when the spawn call names a reviewer role or, naming none, was routed with
+    `dispatch --phase review --role code-reviewer`.
+  - `run close` is refused every time until a reviewer subagent (`code-reviewer`,
+    `adversarial-skeptic` or a name containing `review`) started after the last change; asking for one
+    is not enough. A script run counts as a change. A reviewer's own writing code does not when every
+    path is a literal outside the project or comes from a temp-dir API, and nothing else in it can
+    change a file. Any later change clears that. A `run start` over a run with unreviewed changes is
+    judged the same way.
+  - `--trivial` and `--light` do not replace the run, and creating `.orchestrator-off` from the main
+    thread is refused.
+  - Once such a run was opened, until the user's next prompt (a task or subagent notification is not
+    one), a passed review or a waiver: trivial, light and other-type runs are refused, and on Claude
+    Code and Codex so are project changes with no run open. Another code run may be opened.
+  - Only the user waives either rule: `LLM_ORCHESTRATOR_NO_ENFORCE=1` in the hook's environment, or
+    `tools skip review|delegation` run after the user answered a question in the same run. Asking is
+    not enough: the gate reads what the tool returned (`PostToolUse` for `AskUserQuestion` on Claude
+    Code and `request_user_input` on Codex, the flow plugin's after-tool hook for `question` on
+    OpenCode and Kilo), and every question of that call needs an answer. A denied, dismissed,
+    auto-resolved or still open question counts for nothing. Without that signal only the variable
+    waives: no question tool to answer (headless runs, a Codex mode without `request_user_input`),
+    another question tool (`ask_followup_question`, `request_user_input_async`), or hooks from an
+    earlier version (run `install` again; `doctor` says so, and Codex asks to trust the new handler
+    in `/hooks`). Stored skips do not count. When nobody can answer, the run stays open and the
+    `Stop` hook says so once.
+  - The gate reads command words and call names only. Writes by a script file, a formatter, a patch
+    or `git` command, or through a shell variable are not refused; running an interpreter still
+    counts as a change to review.
 - **One thing is decided, at the end of a turn.** When a typed run is still open and the model's
   last message announces more work instead of doing it ("Next, I'll…", "I will now…"), the `Stop`
   hook answers `decision: "block"` with one sentence: continue, or ask the user explicitly, or

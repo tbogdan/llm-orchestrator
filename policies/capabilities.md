@@ -115,6 +115,11 @@ hold stop:
 A skipped tool is carried as `degraded: <tool>` in the plan and the final report. The orchestrator
 never skips a tool on its own judgment.
 
+The gate's own `review` and `delegation` checks are stricter in a typed `FEATURE`, `BUG_FIX` or
+`REFACTOR` run: stored skips, instruction lines and `LLM_ORCHESTRATOR_SKIP_TOOLS` do not waive them.
+Only `tools skip` run after the user answered a question in that run, or
+`LLM_ORCHESTRATOR_NO_ENFORCE=1` set by the user, does.
+
 ### Recommended by design: text written for people
 
 `content.copywriting` is **Optional with a hard trigger**: the trigger is not a judgment call, and

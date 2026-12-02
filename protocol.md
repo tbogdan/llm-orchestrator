@@ -42,7 +42,8 @@ No dispatch, edit or shell command may precede this object. Opening the run
 
 **Inline shards.** A run whose shards must stay in the main thread because they hold live state
 (a browser session, an interactive shell, a simulator) says so when it opens:
-`run start --type <T> --shards <n> --inline "stateful:<what>"`. Independent reads around that state
+`run start --type <T> --shards <n> --inline "stateful:<what>"`. `FEATURE` takes no `--inline`, and in
+`BUG_FIX` and `REFACTOR` runs file changes are still delegated. Independent reads around that state
 are still dispatched — see "A shard ends where state ends" in [dispatch](policies/dispatch.md).
 
 **Trivial tasks.** A one-line, obviously scoped change (a typo, a version bump) may skip the full
@@ -50,7 +51,8 @@ flow, but only by declaring it: `llm-orchestrator run start --trivial "<reason>"
 declaration and its reason are recorded; an undeclared skip is recorded as a skipped flow. A bug
 fix that needs a regression test, or any change across two or more files, is **not** trivial — it
 is a typed run. A trivial run that grows past that line gets one reminder to reopen it as a typed
-run, and the audit counts it as `trivial_overreach`. A trivial run lasts one turn. Skipping the
+run, and the audit counts it as `trivial_overreach`. A trivial run lasts one turn. A trivial or light
+run never replaces an open typed `FEATURE`, `BUG_FIX` or `REFACTOR` run. Skipping the
 flow never lifts edit denial: under the orchestrator agent the trivial change is dispatched to
 `general`; without an orchestrator agent it is made by the harness's default build agent.
 

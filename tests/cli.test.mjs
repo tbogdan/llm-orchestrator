@@ -295,3 +295,33 @@ test('doctor resolves user scope like install does (CODEX_HOME) and flags hooks 
   assert.equal(call(['install', '--project', project, '--harness', 'claude', '--apply'], env).status, 0);
   assert.deepEqual(flow('claude').hooks.double_firing, []);
 });
+
+test('doctor says when the installed flow hooks predate the post-tool hook, and stops saying it after install', async () => {
+  const { mkdir, readFile, writeFile } = await import('node:fs/promises');
+  const { base, home, call } = await globalFixture('llm-orchestrator-doctor-answer-');
+  const project = join(base, 'app');
+  await mkdir(join(project, '.git'), { recursive: true });
+  const env = { HOME: home };
+  const flow = (harness) => JSON.parse(call(['doctor', '--project', project, '--harness', harness], env).stdout).flow;
+  const missing = (report) => report.notes.filter((note) => /tools skip review\|delegation/.test(note));
+  const cases = [
+    ['claude', '.claude/settings.json', (text) => { const document = JSON.parse(text); delete document.hooks.PostToolUse; return JSON.stringify(document); }],
+    ['codex', '.codex/hooks.json', (text) => { const document = JSON.parse(text); delete document.hooks.PostToolUse; return JSON.stringify(document); }],
+    ['opencode', '.opencode/plugins/orchestrate-flow.js', (text) => text.replaceAll('PostToolUse', 'Removed')],
+    ['kilo', '.kilo/plugin/orchestrate-flow.js', (text) => text.replaceAll('PostToolUse', 'Removed')],
+  ];
+  for (const [harness, path, older] of cases) {
+    const installed = call(['install', '--project', project, '--harness', harness, '--apply'], env);
+    assert.equal(installed.status, 0, installed.stderr);
+    assert.deepEqual(missing(flow(harness)), [], `${harness}: a current install`);
+    const file = join(project, path);
+    const current = await readFile(file, 'utf8');
+    await writeFile(file, older(current));
+    const stale = flow(harness);
+    assert.equal(stale.hooks.installed, true, `${harness}: the other hooks still steer`);
+    assert.equal(missing(stale).length, 1, `${harness}: ${stale.notes.join(' / ')}`);
+    assert.match(missing(stale)[0], /install/);
+    assert.ok(missing(stale)[0].includes(path), missing(stale)[0]);
+    await writeFile(file, current);
+  }
+});
