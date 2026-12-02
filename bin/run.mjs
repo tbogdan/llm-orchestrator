@@ -27,6 +27,10 @@ if (args.length === 0 || args.includes('--help') || args.includes('-h')) {
     process.stderr.write('--inline must name the live state a subagent cannot inherit, as "stateful:<what state>" (a browser session mid-flow, an interactive shell). Independent reads are never inline — dispatch them.\n');
     process.exitCode = 1;
   } else if (!parsed) {
+    // A light start of a type that is never small is told why, ahead of the usage.
+    const type = args.includes('--light') ? args[args.indexOf('--type') + 1]?.toUpperCase() : null;
+    const noun = { FEATURE: 'A feature', DEPLOY: 'A deploy', INCIDENT: 'An incident' }[type];
+    if (args[0] === 'start' && args.includes('--type') && noun) process.stderr.write(`${noun} has no light run; open \`run start --type ${type} --shards <n>\` instead.\n`);
     process.stderr.write(`${USAGE}\n`);
     process.exitCode = 1;
   } else {

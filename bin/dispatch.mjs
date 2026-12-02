@@ -21,6 +21,7 @@ import { promisify } from 'node:util';
 
 import { loadLearning } from '../lib/budget.mjs';
 import { cardBlock, requireCard } from '../lib/card-delivery.mjs';
+import { SCRIPT_AFTER_REVIEW } from '../lib/flow-gate.mjs';
 import { resolveProjectRoot } from '../lib/project-root.mjs';
 import { cheapestFor } from '../lib/router.mjs';
 import { defaultStateRoot } from '../lib/strategy-store.mjs';
@@ -146,6 +147,8 @@ if (args.length === 0 || args.includes('--help') || args.includes('-h')) {
     next.push(family
       ? `start the subagent with model "${family}" (Agent tool \`model\` parameter) and ask for ${routed.thinking_level} thinking in its prompt; a subagent does not inherit them`
       : 'pass the model and the thinking level in the dispatch itself; a subagent does not inherit them');
+
+    if (options.phase === 'review') next.push(SCRIPT_AFTER_REVIEW);
 
     const brief = {
       dispatch: {

@@ -1076,7 +1076,7 @@ test('side door: a passed review or a waiver lifts it', async (t) => {
   await delegation.ask();
   allowed(await delegation.bash('llm-orchestrator tools skip delegation --reason "user"'), 'delegation skip');
   allowed(await delegation.close(), 'close');
-  allowed(await delegation.edit(delegation.inside), 'an edit with no run, delegation waived');
+  refused(await delegation.edit(delegation.inside), 'an edit with no run, delegation waived or not', /No orchestrate-core run is open/);
 });
 
 test('side door: OpenCode and Kilo refuse the weaker runs but not an edit with no run open', async (t) => {

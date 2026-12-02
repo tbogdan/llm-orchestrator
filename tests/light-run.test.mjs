@@ -466,7 +466,9 @@ test('4: after an escalation nothing more is edited in that prompt until a typed
 test('4: a new prompt starts clean after an escalation', () => {
   for (const over of [[PROMPT, LIGHT, edit('/p/src/auth.mjs'), CHECK, CLOSE], [PROMPT, LIGHT, edit('/p/src/auth.mjs')]]) {
     for (const next of [edit('/p/README.md'), bash('echo x >> README.md'), bash('llm-orchestrator run start --trivial "typo"'), LIGHT]) {
-      assert.doesNotMatch(String(last([...over, PROMPT, next])), /^deny/, next.command ?? 'edit');
+      // A change before any run is refused as on any prompt; the escalation itself no longer holds.
+      const want = next.run ? /^(?!deny)/ : /^deny:no_run_change$/;
+      assert.match(String(last([...over, PROMPT, next])), want, next.command ?? 'edit');
     }
     assert.match(play([...over, PROMPT, bash('grep x')]).outputs.at(-1).additionalContext, /--light/, 'and light is offered again');
   }
@@ -666,4 +668,12 @@ test('the hook speaks the new refusals with the runnable CLI', async () => {
   assert.ok(again.includes(`${cli} run start --type`), again);
   const soft = await pre('Bash', start, { LLM_ORCHESTRATOR_NO_ENFORCE: '1' });
   assert.ok(soft.hookSpecificOutput.additionalContext.includes(`${cli} run start --type`));
+});
+
+test('a refused light FEATURE, DEPLOY or INCIDENT says why and what to open', () => {
+  for (const type of ['FEATURE', 'deploy', 'Incident']) {
+    const refused = spawnSync(process.execPath, [join(root, 'bin', 'llm-orchestrator.mjs'), 'run', 'start', '--light', '--type', type], { encoding: 'utf8' });
+    assert.equal(refused.status, 1, type);
+    assert.match(refused.stderr, new RegExp(`has no light run.*run start --type ${type.toUpperCase()} --shards <n>`), type);
+  }
 });

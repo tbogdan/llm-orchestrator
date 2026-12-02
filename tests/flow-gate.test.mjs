@@ -271,10 +271,10 @@ test('after the entrypoint is loaded, discovery reads before run start are not a
 });
 
 test('with the entrypoint loaded, an edit or a mutating command before run start still gets the nudge', () => {
-  for (const work of [tool('Edit', { file_path: '/p/a.js' }), bash('npm install left-pad'), bash('cat a.js > b.js')]) {
-    const { outputs } = run([claude('UserPromptSubmit'), tool('Skill', { skill: 'orchestrate-core' }), work]);
-    assert.equal(outputs[2]?.additionalContext, NUDGE, JSON.stringify(work));
-  }
+  const first = (work) => run([claude('UserPromptSubmit'), tool('Skill', { skill: 'orchestrate-core' }), work]).outputs[2];
+  assert.equal(first(bash('npm install left-pad'))?.additionalContext, NUDGE);
+  // A recognised change to project files is refused instead, before any reminder.
+  for (const work of [tool('Edit', { file_path: '/p/a.js' }), bash('cat a.js > b.js')]) assert.equal(first(work)?.why, 'no_run_change', JSON.stringify(work));
   // A subagent start before any run is not nudged: it is denied (routing is enforced).
   assert.equal(run([claude('UserPromptSubmit'), tool('Skill', { skill: 'orchestrate-core' }), tool('Agent', { prompt: 'fix it' })]).outputs[2]?.kind, 'deny');
 });
@@ -350,7 +350,7 @@ test('echo and printf without redirection are read-only discovery', () => {
   const { outputs } = run([claude('UserPromptSubmit'), tool('Skill', { skill: 'orchestrate-core' }), bash('find .agents -maxdepth 4 -type f | sort && echo --- && cat AGENTS.md')]);
   assert.ok(outputs.every((output) => output === null));
   const { outputs: redirected } = run([claude('UserPromptSubmit'), tool('Skill', { skill: 'orchestrate-core' }), bash('echo x > notes.md')]);
-  assert.equal(redirected[2]?.additionalContext, NUDGE);
+  assert.equal(redirected[2]?.why, 'no_run_change');
 });
 
 // ------------------------------------------------------------------ trivial overreach + turn end
@@ -1271,7 +1271,12 @@ test('shell commands and patches point into a project too', async () => {
     () => use('Grep', { pattern: 'a', path: repo }, { session: 'grep' }),
     () => use('apply_patch', { command: `*** Begin Patch\n*** Add File: ${join(repo, 'src', 'new.js')}\n+x\n*** End Patch` }, { session: 'patch' }),
   ];
-  for (const [index, call] of calls.entries()) assert.ok(noticed(await call()), `call ${index}`);
+  for (const [index, call] of calls.entries()) {
+    const output = await call();
+    // The patch changes the repository with no run open: it is refused, with the reminder.
+    if (index === 5) assert.match(output?.hookSpecificOutput?.permissionDecisionReason ?? '', /No orchestrate-core run is open/);
+    else assert.ok(noticed(output), `call ${index}`);
+  }
   const chosen = await Promise.all((await readdir(join(state, 'gate-sessions'))).map((name) => readFile(join(state, 'gate-sessions', name), 'utf8')));
   assert.deepEqual(chosen.map((entry) => JSON.parse(entry).project), calls.map(() => repo));
   assert.deepEqual(await readdir(cwd), []);
@@ -1419,4 +1424,37 @@ test('a system or dependency checkout is never chosen', async () => {
   for (const path of ['/testbed', '/tmp/x', '/private/tmp/x', '/var/folders/a/b', '/private/var/folders/a/b', '/Users/u/code/vendors', '/usrdata/x', '/opt/app']) {
     assert.equal(gate.dependencyCheckout(path, '/Users/u'), false, path);
   }
+});
+
+test('with no run open a project change is refused at once on Claude Code and Codex', () => {
+  const first = (event) => run([claude('UserPromptSubmit'), event]).raw.at(-1);
+  const heredoc = "cd /p && python - <<'EOF'\np = 'a.js'\ns = open(p).read()\nopen(p, 'w').write(s)\nEOF";
+  const writes = [
+    bash(heredoc),
+    tool('Edit', { file_path: '/p/a.js' }),
+    tool('Write', { file_path: 'a.js' }),
+    bash('echo x > a.js'),
+    bash('sed -i s/a/b/ a.js'),
+    bash('echo x > a.js; llm-orchestrator run close'),
+    tool('apply_patch', { command: '*** Begin Patch\n*** Update File: a.js\n*** End Patch' }, { harness: 'codex' }),
+  ];
+  for (const event of writes) {
+    const output = first(event);
+    assert.equal(output?.why, 'no_run_change', event.command ?? event.tool);
+    const reason = gate.denialFor('cli', output.why, output);
+    for (const needle of ['No orchestrate-core run is open', 'cli run start --type', 'orchestrate-core']) assert.ok(reason.includes(needle), `${needle}: ${reason}`);
+  }
+  const allowed = [
+    tool('Write', { file_path: '/elsewhere/a.js' }),
+    bash('echo x > /elsewhere/a.js'),
+    bash(`python3 -c "open('/elsewhere/a.js','w').write('x')"`),
+    bash('npm install'),
+    bash('ls'),
+    bash('llm-orchestrator run start --trivial "typo" && echo x > a.js'),
+    tool('Edit', { file_path: '/p/a.js' }, { harness: 'opencode' }),
+    tool('Edit', { file_path: '/p/a.js' }, { harness: 'kilo' }),
+    tool('Write', { file_path: '/p/.orchestrator-off' }),
+    { ...tool('Edit', { file_path: '/p/a.js' }), noEnforce: true },
+  ];
+  for (const event of allowed) assert.notEqual(first(event)?.kind, 'deny', event.command ?? event.tool);
 });

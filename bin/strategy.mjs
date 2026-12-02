@@ -227,6 +227,7 @@ if (args.length === 0 || args.includes('--help') || args.includes('-h')) {
       }
       case 'explored': {
         const stored = await recordExploration({ ...base, signature: signatureOf(options), result: options.result }, config);
+        if (options.result === 'same') await noteAdvisorEvent(await projectOf(namedProject(args)), 'explored');
         process.stdout.write(`${JSON.stringify(stored)}\n`);
         break;
       }
@@ -252,8 +253,9 @@ if (args.length === 0 || args.includes('--help') || args.includes('-h')) {
         throw new Error(USAGE);
     }
   } catch (error) {
-    // The gate cleared the card debt when it saw `add`, so every refusal of it is recorded.
-    if (args[0] === 'add') await noteAdvisorEvent(await projectOf(namedProject(args)), 'card_failed');
+    // The gate cleared the card debt when it saw `add` or `explored`, so every refusal of either is recorded.
+    const failed = { add: 'card_failed', explored: 'explored_failed' }[args[0]];
+    if (failed) await noteAdvisorEvent(await projectOf(namedProject(args)), failed);
     process.stderr.write(`${error.message}\n`);
     process.exitCode = error.exitCode ?? 1;
   }

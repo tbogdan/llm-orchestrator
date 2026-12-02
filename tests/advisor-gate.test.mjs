@@ -276,3 +276,82 @@ test('a light run that sounds finished at Stop is still asked to close', () => {
   const output = play([PROMPT, light('REFACTOR'), bash('npm test'), stop]).outputs.at(-1);
   assert.deepEqual([output.kind, output.light], ['close', true]);
 });
+
+const EXPLORE = [bash('llm-orchestrator dispatch --task-type CONFIG --phase plan'), call('llm-orchestrator:explore', { model: 'fable' }), started('llm-orchestrator:explore', 'e1')];
+const explored = (result) => bash(`llm-orchestrator strategy explored --task-type CONFIG --phase plan --area api-crud --result ${result}`);
+
+test('explored same settles an exploratory consult, never an advisor consult', () => {
+  assert.equal(last(run(...EXPLORE, explored('same'), CLOSE)), null);
+  assert.equal(last(run(...EXPLORE, bash('llm-orchestrator strategy explored --task-type CONFIG --phase plan --result same && llm-orchestrator run close'))), null);
+  assert.equal(last(run(...EXPLORE, explored('different'), CLOSE)), REFUSED);
+  assert.equal(last(run(...ADVISED, explored('same'), CLOSE)), REFUSED);
+  assert.equal(last(run(...ADVISED, ...EXPLORE, explored('same'), CLOSE)), REFUSED);
+  assert.equal(last(run(...ADVISED, bash('llm-orchestrator strategy explored --task-type CONFIG --phase plan --result same && llm-orchestrator run close'))), REFUSED);
+  assert.equal(last(run(RUN_ADVISOR, explored('same'), CLOSE), { records: [{ kind: 'consult', at: T0 + 4500 }] }), REFUSED);
+  // A second consult after the settled one owes again.
+  assert.equal(last(run(...EXPLORE, explored('same'), started('advisor', 'a2'), CLOSE)), REFUSED);
+});
+
+test('an explored command the CLI rejected leaves the card owed', () => {
+  const events = run(...EXPLORE, explored('same'), CLOSE);
+  const at = T0 + 7500;
+  assert.equal(last(events, { records: [{ kind: 'explored_failed', at }] }), REFUSED);
+  assert.equal(last(events, { records: [{ kind: 'explored_failed', at }, { kind: 'explored', at: at + 1 }] }), null);
+});
+
+test('the gate reads what strategy explored recorded in the project', async () => {
+  const project = await mkdtemp(join(tmpdir(), 'advisor-explored-'));
+  await mkdir(join(project, '.git'));
+  const home = await mkdtemp(join(tmpdir(), 'advisor-home-'));
+  const send = (hook_event_name, extra) => handleHook({ payload: { hook_event_name, session_id: 's1', cwd: project, ...extra }, project, env: {}, home, now: Date.now() });
+  const pre = (tool_name, tool_input) => send('PreToolUse', { tool_name, tool_input });
+  const sh = (command) => pre('Bash', { command });
+  const ledger = join(project, '.orchestrator-run', 'consults.jsonl');
+  const kinds = async () => (await readFile(ledger, 'utf8').catch(() => '')).split('\n').filter(Boolean).map((line) => JSON.parse(line).kind);
+  const cli = (...args) => spawnSync(process.execPath, [bin('strategy.mjs'), 'explored', ...args, '--project', project, '--state-root', join(home, 'state')], { cwd: home, encoding: 'utf8', env: { ...process.env, HOME: home } });
+  const command = 'llm-orchestrator strategy explored --task-type FEATURE --phase implementation --area api-crud --result same';
+  await send('UserPromptSubmit', {});
+  await pre('Skill', { skill: 'orchestrate-core' });
+  await sh('llm-orchestrator run start --type CONFIG --shards 1');
+  await sh('llm-orchestrator dispatch --task-type CONFIG --phase plan');
+  await pre('Agent', { subagent_type: 'llm-orchestrator:explore', model: 'fable', prompt: 'x' });
+  await send('SubagentStart', { agent_id: 'e1', agent_type: 'llm-orchestrator:explore' });
+  await sh(command);
+  assert.notEqual(cli('--result', 'same').status, 0);
+  assert.deepEqual(await kinds(), ['explored_failed']);
+  assert.equal((await sh('llm-orchestrator run close'))?.hookSpecificOutput?.permissionDecision, 'deny');
+  await sh(command);
+  const ok = cli('--task-type', 'FEATURE', '--phase', 'implementation', '--area', 'api-crud', '--result', 'same');
+  assert.equal(ok.status, 0, ok.stderr);
+  assert.deepEqual(await kinds(), ['explored_failed', 'explored']);
+  assert.notEqual((await sh('llm-orchestrator run close'))?.hookSpecificOutput?.permissionDecision, 'deny');
+});
+
+test('the review refusal and the review brief say a script run needs a new reviewer', () => {
+  const note = /script run after the review requires a new reviewer.*node --test.*npm test/;
+  assert.match(denialFor('cli', 'close_incomplete', { missing: [], review: 'FEATURE' }), note);
+  const brief = (phase) => spawnSync(process.execPath, [bin('dispatch.mjs'), '--task-type', 'FEATURE', '--phase', phase, '--role', 'code-reviewer', '--harness', 'claude', '--dry-run'], { encoding: 'utf8' });
+  const review = brief('review');
+  assert.equal(review.status, 0, review.stderr);
+  assert.match(review.stdout, note);
+  assert.doesNotMatch(brief('plan').stdout, note);
+});
+
+test('a rejected add keeps the advisor marker, and an incomplete explored settles nothing', () => {
+  const settle = bash('llm-orchestrator strategy explored --task-type CONFIG --phase plan --result same && llm-orchestrator run close');
+  const at = T0 + 7500;
+  assert.equal(last(run(...ADVISED, ADD, settle), { records: [{ kind: 'card_failed', at }] }), REFUSED);
+  assert.equal(last(run(...ADVISED, ADD, explored('same'), CLOSE), { records: [{ kind: 'card_failed', at }] }), REFUSED);
+  for (const flags of ['--phase plan --result same', '--task-type CONFIG --result same', '--task-type CONFIG --phase plan same']) {
+    assert.equal(last(run(...EXPLORE, bash(`llm-orchestrator strategy explored ${flags} && llm-orchestrator run close`))), REFUSED, flags);
+  }
+});
+
+test('explored same settles an exploratory debt that a rejected add had set aside', () => {
+  const events = run(...EXPLORE, ADD, explored('same'), CLOSE);
+  const failed = { kind: 'card_failed', at: T0 + 7500 };
+  assert.equal(last(events, { records: [failed] }), null);
+  assert.equal(last(events, { records: [failed, { kind: 'explored', at: T0 + 8500 }] }), null);
+  assert.equal(last(events, { records: [failed, { kind: 'explored_failed', at: T0 + 8500 }] }), REFUSED);
+  assert.equal(last(run(...EXPLORE, ADD, explored('different'), CLOSE), { records: [failed] }), REFUSED);
+});
