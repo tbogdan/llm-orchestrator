@@ -182,10 +182,11 @@ export const OrchestrateFlow = async ({ directory }) => {
         if (event?.type === "session.deleted" && ended && !parentOf.has(ended)) gate({ hook_event_name: "SessionEnd", session_id: ended });
       } catch {}
     },
-    "chat.message": async (input) => {
+    "chat.message": async (input, output) => {
       try {
         if (parentOf.has(input?.sessionID)) return;
-        const note = gate({ hook_event_name: "UserPromptSubmit", session_id: input?.sessionID, prompt_id: input?.messageID });
+        const prompt = (Array.isArray(output?.parts) ? output.parts : []).filter((part) => part?.type === "text" && typeof part.text === "string").map((part) => part.text).join("\\n");
+        const note = gate({ hook_event_name: "UserPromptSubmit", session_id: input?.sessionID, prompt_id: input?.messageID, prompt });
         if (typeof note === "string") held.set(input.sessionID, note);
       } catch {}
     },

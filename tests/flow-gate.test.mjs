@@ -695,6 +695,50 @@ test('outside a project nothing engages: a bare directory and the home directory
   assert.deepEqual(await engagementOf(bare, { env: {}, home: '/nonexistent-home' }), { engaged: true, state: 'engaged', signal: 'ledger' });
 });
 
+test('an explicit orchestrator command in the prompt opts a bare directory in: notice, ledger, and the gate stays engaged', async () => {
+  const env = {};
+  const home = '/nonexistent-home';
+  const bare = await mkdtemp(join(tmpdir(), 'flow-gate-invoked-'));
+  const out = await handleHook({ payload: { session_id: 'inv', hook_event_name: 'UserPromptSubmit', prompt: '/llm-orchestrator:task "fix it"' }, project: bare, env, home });
+  assert.ok(out, 'the invoked prompt is answered');
+  assert.ok(out.hookSpecificOutput.additionalContext.includes(ENTRYPOINT_NOTICE));
+  assert.equal(await ledgerExists(bare), true);
+  assert.deepEqual(await engagementOf(bare, { env, home }), { engaged: true, state: 'engaged', signal: 'ledger' });
+  const steered = await handleHook({ payload: { session_id: 'inv', ...HOOK_WORK }, project: bare, env, home });
+  assert.ok(steered, 'a work tool after the invoked prompt is steered, so the gate stayed engaged');
+});
+
+test('bare /cmd and /prompts:cmd invoke too; lookalikes, mid-sentence mentions and plain prompts do not', async () => {
+  const env = {};
+  const home = '/nonexistent-home';
+  for (const prompt of ['/task x', '  \n/prompts:task x', '/llm-orchestrator:incident-start', '/orchestrate-core', '/llm-orchestrator:whatever now']) {
+    const bare = await mkdtemp(join(tmpdir(), 'flow-gate-invoked-'));
+    const out = await handleHook({ payload: { session_id: 'inv', hook_event_name: 'UserPromptSubmit', prompt }, project: bare, env, home });
+    assert.ok(out, `${JSON.stringify(prompt)} engages`);
+    assert.equal(await ledgerExists(bare), true, prompt);
+  }
+  for (const prompt of ['/taskforce x', '/task-foo x', 'please run /llm-orchestrator:task now', 'fix the bug', '/prompts:other x', '/llm-orchestrator:', '', 42]) {
+    const bare = await mkdtemp(join(tmpdir(), 'flow-gate-invoked-'));
+    const out = await handleHook({ payload: { session_id: 'inv', hook_event_name: 'UserPromptSubmit', prompt }, project: bare, env, home });
+    assert.equal(out, null, `${JSON.stringify(prompt)} does not engage`);
+    assert.equal(await ledgerExists(bare), false, String(prompt));
+  }
+});
+
+test('an invoked prompt in an opted-out project stays untouched', async () => {
+  const project = await projectDir('flow-gate-invoked-off-', { '.git/HEAD': 'x\n', '.orchestrator-off': '' });
+  const out = await handleHook({ payload: { session_id: 'inv', hook_event_name: 'UserPromptSubmit', prompt: '/llm-orchestrator:task "x"' }, project, env: {}, home: '/nonexistent-home' });
+  assert.equal(out, null);
+  assert.equal(await ledgerExists(project), false);
+});
+
+test('an invoked prompt in the home directory leaves no ledger there', async () => {
+  const home = await mkdtemp(join(tmpdir(), 'flow-gate-invoked-home-'));
+  const out = await handleHook({ payload: { session_id: 'invh', hook_event_name: 'UserPromptSubmit', prompt: '/llm-orchestrator:task "x"' }, project: home, env: {}, home });
+  assert.equal(out, null);
+  assert.equal(await ledgerExists(home), false);
+});
+
 // ------------------------------------------------------------------ the hook gets the skill loaded
 test('the first prompt of a session is told to load orchestrate-core — once per session, never after it is loaded', () => {
   const first = run([claude('UserPromptSubmit'), claude('UserPromptSubmit'), bash('grep x'), claude('UserPromptSubmit')]);
@@ -939,4 +983,11 @@ test('a finished session leaves no session file, and an unchanged state is not r
   assert.equal((await statFile(join(sessions, file))).mtimeMs, before, 'a duplicate event writes nothing');
   await send({ hook_event_name: 'SessionEnd' });
   assert.deepEqual((await readdir(sessions)).filter((name) => name.endsWith('.json')), []);
+});
+
+test('the invocation list matches the package commands: every commands/*.md plus orchestrate-core', async () => {
+  const { readdir } = await import('node:fs/promises');
+  const { PACKAGE_COMMANDS } = await import('../lib/flow-gate.mjs');
+  const files = (await readdir(new URL('../commands/', import.meta.url))).filter((name) => name.endsWith('.md')).map((name) => name.slice(0, -3));
+  assert.deepEqual([...PACKAGE_COMMANDS].sort(), [...files, 'orchestrate-core'].sort());
 });
