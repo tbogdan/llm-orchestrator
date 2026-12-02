@@ -67,6 +67,7 @@ test('tool names satisfy their rule on every harness spelling, and a shell comma
   assert.deepEqual(satisfied('serena_find_referencing_symbols'), ['code.semantic_edit']);
   assert.deepEqual(satisfied('Skill', 'impeccable:impeccable'), ['ui.design_system']);
   assert.deepEqual(satisfied('Skill', 'copy-editing'), ['content.copywriting']);
+  assert.deepEqual(satisfied('Skill', 'marketing-psychology'), ['content.copywriting']);
   assert.deepEqual(satisfied('mcp__hexagon__example'), [], '"exa" inside another word is not Exa');
   assert.deepEqual(toolUseFacts({ toolName: 'Bash', command: 'grep -r serena . && mempalace search x' }).satisfies, []);
 });
@@ -248,6 +249,11 @@ test('init reports Serena as mandatory on a project with code, and the copywriti
   const text = formatInitReport({ project: '/p', detected_harnesses: [], proposed_harnesses: [], skills_root: '/s', mandatory_tools: [], conditional_mandatory_tools: [{ ...serena, present: false }], recommended_tools: [{ ...copy, present: false }], bindings_present: true, next_commands: [] });
   assert.match(text, /Mandatory by domain.*\n  \[MISSING\] code\.semantic_edit \(serena\)/);
   assert.match(text, /Recommended \(never blocking.*\n  \[not installed\] content\.copywriting \(copywriting\)/);
+  const persuasion = (await checkRecommendedTools(root)).find((entry) => entry.tool === 'marketing-psychology');
+  assert.equal(persuasion.applies, true);
+  assert.match(persuasion.install_hint, /marketingskills/);
+  const { findTool, installPlanFor } = await import('../lib/tool-install.mjs');
+  assert.deepEqual(installPlanFor(findTool('marketing-psychology'), 'claude').commands, ['npx skills add coreyhaines31/marketingskills -g -a claude-code -y'], 'installs after the user agrees, like the rest of the pack');
 });
 
 // ------------------------------------------------------------------ routed dispatches

@@ -180,7 +180,7 @@
       "id": "content.copywriting",
       "tool": "copywriting",
       "level": "recommended",
-      "satisfied_by": "copywriting|copy-editing|humanizer|product-marketing",
+      "satisfied_by": "copywriting|copy-editing|humanizer|product-marketing|marketing-psychology",
       "triggers": [
         {
           "kind": "edit_path",
@@ -188,7 +188,7 @@
         }
       ],
       "why": "this run edits text people will read",
-      "use": "Use `copywriting` for new or rewritten text and `copy-editing` for existing text: diagnose first, no invented proof, keep the language and voice, a point edit stays a point edit."
+      "use": "Use `copywriting` for new or rewritten text and `copy-editing` for existing text: diagnose first, no invented proof, keep the language and voice, a point edit stays a point edit. For persuasive text (landing and pricing pages, calls to action, onboarding, launch emails, store listings) add `marketing-psychology` at G0 and G2 to choose the angle and framing, and at G5 to check that every persuasion device is honest; it advises and never writes, and it is not used for docs prose or release notes."
     },
     {
       "id": "verification.checks",

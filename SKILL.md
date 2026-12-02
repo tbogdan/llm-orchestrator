@@ -103,7 +103,7 @@ and its absence never blocks a task:
 
 | Capability | Item | When | Contract |
 |---|---|---|---|
-| `content.copywriting` | `copywriting` (new or rewritten text), `copy-editing` (existing text) | Any task that writes, rewrites, edits, reviews or localises text people will read outside a UI surface: marketing and product copy, emails, store listings, social posts, release notes, docs prose | [capabilities](policies/capabilities.md): diagnose before writing, no invented proof, keep the language and voice of the text, a point edit stays a point edit. UI strings stay with `D1` |
+| `content.copywriting` | `copywriting` (new or rewritten text), `copy-editing` (existing text) | Any task that writes, rewrites, edits, reviews or localises text people will read outside a UI surface: marketing and product copy, emails, store listings, social posts, release notes, docs prose | [capabilities](policies/capabilities.md): diagnose before writing, no invented proof, keep the language and voice of the text, a point edit stays a point edit. Persuasive text adds `marketing-psychology` at G0/G2 (angle, framing) and G5 (honesty check); it advises, never writes. UI strings stay with `D1` |
 
 Plus every row of the project's `## Orchestration bindings (project)` section marked mandatory.
 

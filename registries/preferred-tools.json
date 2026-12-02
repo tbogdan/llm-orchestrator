@@ -387,6 +387,41 @@
       "notes": "For text that already exists: a point edit changes only the line asked for; a review or polish runs the full sweep."
     },
     {
+      "id": "marketing-psychology",
+      "kind": "skill",
+      "capabilities": [
+        "content.copywriting"
+      ],
+      "scope": "user",
+      "source": "recommended complement for persuasive text: angle and framing at G0/G2, an honesty check at G5",
+      "display_name": "Marketing psychology (marketingskills)",
+      "recommendation_kind": "product",
+      "installable": true,
+      "install": "`npx skills add coreyhaines31/marketingskills`",
+      "source_url": "https://github.com/coreyhaines31/marketingskills",
+      "license": "MIT",
+      "importance": "Persuasive text (landing and pricing pages, calls to action, onboarding, launch emails) picks an honest angle at G0/G2 and is checked for manipulative devices at G5.",
+      "prerequisites": [
+        "Node.js"
+      ],
+      "install_steps": {
+        "claude": [
+          "npx skills add coreyhaines31/marketingskills -g -a claude-code -y"
+        ],
+        "codex": [
+          "npx skills add coreyhaines31/marketingskills -g -a codex -y"
+        ],
+        "opencode": [
+          "npx skills add coreyhaines31/marketingskills -g -a opencode -y"
+        ],
+        "kilo": [
+          "npx skills add coreyhaines31/marketingskills -g -a kilo -y"
+        ]
+      },
+      "install_evidence": "same pack as copywriting; official README checked 2026-12-01",
+      "notes": "Mental models and behavioural principles (anchoring, social proof, loss aversion, framing) for text meant to persuade: landing and pricing pages, calls to action, onboarding, launch emails, store listings. Use it while planning (G0) and designing (G2) the copy to pick an angle, and at review (G5) to confirm every device is honest and supported. Advisory only: copywriting or copy-editing writes the text. Not for docs prose, READMEs or release notes."
+    },
+    {
       "id": "product-marketing",
       "kind": "skill",
       "capabilities": [

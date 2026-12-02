@@ -80,8 +80,10 @@ Text for people — when the task writes, rewrites, edits, reviews or localises 
 outside a UI surface (marketing and product copy, emails, store listings, social posts, release
 notes, docs prose), use \`copywriting\` for new or rewritten text and \`copy-editing\` for existing
 text (content.copywriting): diagnose before writing, no invented proof, keep the language and voice
-of the text, a point edit stays a point edit. UI strings stay with D1. Recommended by design: a
-missing skill is named once with its install and never blocks the task.
+of the text, a point edit stays a point edit. Persuasive text (landing and pricing pages, calls to
+action, onboarding, launch emails) adds \`marketing-psychology\` at G0 and G2 for the angle and at G5
+to check every persuasion device is honest; it advises and never writes. UI strings stay with D1.
+Recommended by design: a missing skill is named once with its install and never blocks the task.
 
 Tool reminders — the flow gate reminds once per run when one of these tools should have been used
 by now. Use the tool; if it is missing, declare the gap and recommend its install once; if the user
