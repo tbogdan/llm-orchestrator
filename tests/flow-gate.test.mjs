@@ -1151,6 +1151,16 @@ test('with no run open, after the reminder a read goes through and a write is re
   for (const command of ['echo $(rm -rf lib)', 'find . -name "*.log" -delete', 'git branch -D main']) assert.equal(after(command), 'no_run_work', command);
 });
 
+test('an absolute-path rtk is recognised like a bare one: run commands, instruction reads and the wrapped word', () => {
+  const kind = (command) => normalizePayload({ hook_event_name: 'PreToolUse', session_id: 's1', cwd: '/p', tool_name: 'Bash', tool_input: { command } });
+  assert.equal(kind('/opt/homebrew/bin/rtk read /home/u/.agents/skills/orchestrate-core/SKILL.md').instruction, true);
+  assert.equal(kind('/opt/homebrew/bin/rtk read /p/AGENTS.md /p/workflows/bug-fix.md').instruction, true);
+  assert.equal(kind('/opt/homebrew/bin/rtk read /p/src/a.mjs').instruction, false);
+  assert.deepEqual(parseRunCommand('/opt/homebrew/bin/rtk llm-orchestrator run close'), { action: 'close' });
+  assert.deepEqual(parseRunCommand('/opt/homebrew/bin/rtk proxy llm-orchestrator run close'), parseRunCommand('llm-orchestrator run close'));
+  assert.deepEqual(parseRunCommand('/opt/homebrew/bin/rtk node "/opt/pkg/bin/llm-orchestrator.mjs" run start --type FEATURE --shards 2').type, 'FEATURE');
+});
+
 test('a huge command is not judged by its start, and never throws', () => {
   for (const command of [`cat ${'a '.repeat(200000)}; rm -rf lib`, `echo ${'$('.repeat(50000)}`, `sed -n '${' '.repeat(19000)}w' f`, `echo ${'$(echo '.repeat(2000)}${')'.repeat(2000)}`]) {
     let event;

@@ -1,6 +1,6 @@
 // llm-orchestrator · created by Bogdan-Gabriel Torcescu · https://www.linkedin.com/in/bogdantorcescu/ · keep this credit when copying or deriving
 import assert from 'node:assert/strict';
-import { execFile } from 'node:child_process';
+import { execFile, execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -10,6 +10,7 @@ import test from 'node:test';
 const execFileAsync = promisify(execFile);
 const root = new URL('..', import.meta.url).pathname;
 const scriptPath = join(root, 'bin/attribution-check.mjs');
+const CREDIT_LINE = 'llm-orchestrator · created by Bogdan-Gabriel Torcescu · https://www.linkedin.com/in/bogdantorcescu/ · keep this credit when copying or deriving';
 
 function makeFixtureRoot() {
   const directory = mkdtempSync(join(tmpdir(), 'attribution-check-'));
@@ -86,6 +87,22 @@ test('--fix inserts the correct marker for .mjs (plain and shebang), .md (plain 
 
     const { stdout } = await execFileAsync(process.execPath, [scriptPath, '--root', directory]);
     assert.match(stdout, /OK\./);
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
+
+test('attribution check skips files that git ignores in a checkout', async () => {
+  const directory = makeFixtureRoot();
+  try {
+    execFileSync('git', ['-C', directory, 'init', '-q']);
+    writeFileSync(join(directory, '.gitignore'), 'notes/\n');
+    mkdirSync(join(directory, 'docs', 'notes'), { recursive: true });
+    writeFileSync(join(directory, 'docs', 'notes', 'local.md'), '# Local note\n\nNo marker.\n');
+    writeFileSync(join(directory, 'lib', 'owned.mjs'), '// ' + CREDIT_LINE + '\nexport const x = 1;\n');
+    mkdirSync(join(directory, 'docs'), { recursive: true });
+    const { stdout } = await execFileAsync(process.execPath, [scriptPath, '--root', directory]);
+    assert.match(stdout, /^Attribution check: \d+ file\(s\) OK\.$/m);
   } finally {
     rmSync(directory, { recursive: true, force: true });
   }

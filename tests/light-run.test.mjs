@@ -144,6 +144,15 @@ test('a test, a build or a script after the last edit is the fresh check, also i
   }
 });
 
+test('an absolute-path rtk (as the hook rewrites it) is read like a bare rtk: a read is not the owed check, its wrapped test is', () => {
+  const read = play([PROMPT, LIGHT, edit('/p/src/a.mjs'), bash('/opt/homebrew/bin/rtk grep x a'), CLOSE]);
+  assert.equal(label(read.outputs.at(-1)), 'deny:light_unverified', 'a grep is not a check');
+  for (const command of ['/opt/homebrew/bin/rtk npm test', '/opt/homebrew/bin/rtk proxy npm test']) {
+    const checked = play([PROMPT, LIGHT, edit('/p/src/a.mjs'), bash(command), CLOSE]);
+    assert.equal(checked.outputs.at(-1), null, command);
+  }
+});
+
 test('LLM_ORCHESTRATOR_NO_ENFORCE turns the close refusal into a reminder and still records it', () => {
   const { outputs, history } = play([PROMPT, LIGHT, edit('/p/src/a.mjs'), CLOSE], { noEnforce: true });
   assert.equal(label(outputs.at(-1)), 'light_unverified');
