@@ -999,3 +999,21 @@ test('run start accepts a loosely spelled task type: bugfix, bug-fix and Bug_Fix
   assert.equal(parseRunCommand('llm-orchestrator run start --type incident')?.type, 'INCIDENT');
   assert.equal(parseRunCommand('llm-orchestrator run start --type bugs'), null, 'an unknown type is still refused');
 });
+
+test('a typed run that did work and ends its turn sounding finished is sent back once to verify and close', async () => {
+  const { closeNudgeFor } = await import('../lib/flow-gate.mjs');
+  const stopAt = (text) => claude('Stop', { last_assistant_message: text });
+  const open = bash('llm-orchestrator run start --type BUG_FIX --shards 1');
+  const done = 'The release build no longer crashes and valgrind reports no leaks.';
+  const { outputs } = run([claude('UserPromptSubmit'), open, bash('make test'), stopAt(done), stopAt(done)]);
+  assert.equal(outputs[3]?.kind, 'close', 'first finished-sounding stop with the run open');
+  assert.equal(outputs[4], null, 'once per run');
+  assert.match(closeNudgeFor('x'), /x run close/);
+
+  // Nothing done yet, a question, or the run already closed: no push.
+  assert.equal(run([claude('UserPromptSubmit'), open, stopAt(done)]).outputs[2], null, 'no work since run start');
+  assert.notEqual(run([claude('UserPromptSubmit'), open, bash('make test'), stopAt('Should I also update the docs?')]).outputs[3]?.kind, 'close');
+  assert.equal(run([claude('UserPromptSubmit'), open, bash('make test'), bash('llm-orchestrator run close'), stopAt(done)]).outputs[4], null);
+  // The harness cannot continue a turn (OpenCode, Kilo) or the user turned continuation off.
+  assert.equal(run([claude('UserPromptSubmit'), open, bash('make test'), { ...stopAt(done), noContinue: true }]).outputs[3], null);
+});

@@ -120,7 +120,8 @@ and it enforces what models skipped in practice: a subagent start needs a `dispa
 needs the skill loaded, `--inline` means one shard, a trivial run that grew must be reopened typed,
 nothing is changed with no run open, a typed run dispatches named roles, a question to the user
 goes through the question tool, a mandatory tool ignored after its reminder holds back changes, a
-multi-shard plan is dispatched, and `run close` waits once for verification, the memory checkpoint
+multi-shard plan is dispatched, a turn that ends sounding finished while the run is open is sent
+back once to verify and close it, and `run close` waits once for verification, the memory checkpoint
 and — after a frontier answer — the strategy card. Use the tool; if it is missing, follow the
 portability rule below; if the user does not want it, record that —
 `llm-orchestrator tools skip <tool> --reason "<their reason>"` — and carry `degraded: <tool>`.
