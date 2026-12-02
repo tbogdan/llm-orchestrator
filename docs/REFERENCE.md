@@ -427,10 +427,11 @@ more instructions:
   `.orchestrator-run/` directory, even if a run is started. Outside a project — no `.git`,
   `AGENTS.md`, `CLAUDE.md` or ledger, or your home directory itself — the hooks stay silent until a
   main-thread tool call points into a project (an absolute file path, a leading `cd` or `git -C`, a
-  read command; not the home directory, dot-folders under home such as `~/.claude`, this package or
-  an instruction file), which then holds the ledger for the rest of the session (never for a session
-  started in the home directory), or until a run is started there, or until a prompt opens with one
-  of the package commands (`/llm-orchestrator:task`, `/task`, `/prompts:task` and the other
+  read command; not the home directory, dot-folders under home such as `~/.claude`, system or
+  dependency checkouts such as `/opt/homebrew` or `node_modules`, this package or an instruction
+  file), which then holds the ledger for the rest of the session (never for a session started in the
+  home directory), or until a run is started there, or until a prompt opens with one of the package
+  commands (`/llm-orchestrator:task`, `/task`, `/prompts:task` and the other
   commands); that explicit invocation opts the directory in. The home directory and an opted-out
   project stay silent even then. `doctor` reports which applies under `flow.engagement`: `global`,
   `per_project`, `opted_out` or `none`. It also lists under `flow.hooks.double_firing` the case

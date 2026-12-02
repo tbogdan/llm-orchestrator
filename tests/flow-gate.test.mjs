@@ -2,6 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtemp, readFile, writeFile, mkdir, readdir } from 'node:fs/promises';
+import * as gate from '../lib/flow-gate.mjs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
@@ -1114,6 +1115,10 @@ const READS = [
   'find . -name "*.log" -print', 'find .agents -maxdepth 4 -type f | sort && echo --- && cat AGENTS.md', 'sort -u -k1 a | uniq -c', 'tree -L 2', 'node --version', 'npm --help',
   'echo $(grep -c x a)', 'echo "found $(ls lib | wc -l)"', 'echo `git rev-parse HEAD`', "grep '$(rm x)' a", "echo 'a `b` c'", 'echo "\\$(rm x)"', 'cat <(ls) a',
   "grep -f - a <<'EOF'\n$(rm x) > y\nEOF", '# look\nls', 'X=$(git rev-parse HEAD) && git show "$X"',
+  // Braces inside a word are part of it.
+  'git show stash@{0}', 'git log @{u}..HEAD', 'git rev-parse --abbrev-ref @{u}', 'git log HEAD@{1}..', 'ls *.{js,mjs}', 'grep -r foo src/{a,b}', 'ls $DIR/{a,b}', '{ ls; }',
+  // `find -exec` of a command that reads.
+  'find . -name "*.js" -exec grep -l foo {} +', 'find . -name "*.js" -exec cat {} \\;', "find . -execdir head -3 {} ';'", 'find . -exec cat {} \\; -exec wc -l {} +', 'find . -exec rtk grep x {} +',
 ];
 
 const NOT_READS = [
@@ -1135,6 +1140,10 @@ const NOT_READS = [
   'claude plugin install x', 'claude mcp add x', 'claude -p hi', 'curl -d a=b https://example.com', 'curl --data-raw=x u', 'curl -X POST u', 'curl -sXDELETE u', 'curl -o f u',
   'curl -sSLo f u', 'curl -O u', 'curl -T f u', 'curl --upload-file f u', 'curl -F a=@f u', 'curl --output f u', 'curl -D headers.txt u', 'curl -c jar u', "curl -w '%output{f}x' u", 'curl -w @format.txt u',
   'npm test', 'node -e 1', 'make', 'unknown-tool', '', '   ',
+  'find . {-delete,}', 'find . -{delete,print}', "find . ''{-delete,}", 'find . $x{-delete,}', 'find . x{$(rm y),}', 'echo a{;rm x;}', '{ rm x; }', 'uniq a{1,2}',
+  'find . -exec rm {} \\;', 'find . -exec rm {} +', 'find . -exec cat {} \\; -exec rm {} \\;', 'find . -exec cat {} \\; -delete', 'find . -exec sh -c "rm x" \\;',
+  'find . -exec {} \\;', 'find . -exec \\;', 'find . -exec cat {}', 'find . -exec sort -o out {} \\;', 'find . -exec uniq {} +', 'find . -exec sort + -o x {} \\;',
+  'find . -exec env rm {} +', 'find . -exec sed -i s/a/b/ {} +', 'find . -exec cat {} \\; > out',
 ];
 
 test('a command that only reads is recognised, however it is quoted or wrapped', () => {
@@ -1388,5 +1397,25 @@ test('two hooks on the first steered call give one notice and one run, in the re
     assert.equal(outputs.filter(noticed).length, 1);
     assert.equal((await runOf(repo)).trivial, true);
     assert.deepEqual(await readdir(cwd), []);
+  }
+});
+
+test('a system or dependency checkout is never chosen', async () => {
+  const { base, repo, home, use, remembered } = await outsideWorld();
+  const checkouts = ['app/node_modules/dep', 'app/vendor/dep', 'App/SourcePackages/checkouts/dep', '.cargo/registry/src/dep', 'go/pkg/mod/dep', 'venv/lib/site-packages/dep']
+    .map((path) => join(base, path)).concat(join(home, 'Library', 'Caches', 'dep'));
+  for (const checkout of checkouts) {
+    await mkdir(join(checkout, '.git'), { recursive: true });
+    assert.equal(await use('Read', { file_path: join(checkout, 'a.js') }), null, checkout);
+  }
+  assert.deepEqual(await remembered(), []);
+  assert.ok(noticed(await use('Read', { file_path: join(repo, 'src', 'a.js') })), 'a temp directory stays eligible');
+
+  // The system prefixes are judged by path alone: a test must not write under them.
+  for (const path of ['/opt/homebrew', '/opt/homebrew/etc', '/usr/local/Homebrew', '/Library/Developer/x', '/System/x', '/private/var/lib/x', '/var/lib/x']) {
+    assert.equal(gate.dependencyCheckout(path, '/Users/u'), true, path);
+  }
+  for (const path of ['/testbed', '/tmp/x', '/private/tmp/x', '/var/folders/a/b', '/private/var/folders/a/b', '/Users/u/code/vendors', '/usrdata/x', '/opt/app']) {
+    assert.equal(gate.dependencyCheckout(path, '/Users/u'), false, path);
   }
 });
