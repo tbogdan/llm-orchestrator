@@ -47,7 +47,8 @@ export function claudeHookGroups(runtimeRoot) {
 
 /** Hook groups merged into `.codex/hooks.json` (project or user scope). Codex runs hooks from the session cwd. */
 export function codexHookGroups(runtimeRoot) {
-  const projectArg = ' --project "$(git rev-parse --show-toplevel 2>/dev/null || pwd)"';
+  // Codex SessionStart carries nothing that names the harness, so the hook names it.
+  const projectArg = ' --project "$(git rev-parse --show-toplevel 2>/dev/null || pwd)" --harness codex';
   return hookGroups(gateCommand(runtimeCliPath(runtimeRoot), { projectArg }), { matcherAll: '.*' });
 }
 
@@ -123,6 +124,11 @@ export function removeFlowHooks(existingText) {
   return { content: `${JSON.stringify(document, null, 2)}\n`, empty: Object.keys(document).length === 0 };
 }
 
+// The package commands the OpenCode / Kilo plugin recognises when one is invoked. Keep in step
+// with commands/ and with PACKAGE_COMMANDS in lib/flow-gate.mjs.
+const PLUGIN_COMMANDS = ['task', 'task-plan', 'task-verify', 'task-status', 'task-cancel', 'orchestrate', 'orchestrate-core',
+  'incident-start', 'incident-evidence', 'incident-fix', 'incident-verify', 'incident-close'];
+
 /**
  * OpenCode / Kilo plugin. These harnesses have no model-context channel before a
  * tool runs, so the reminder is appended to that same tool's output afterwards.
@@ -130,6 +136,16 @@ export function removeFlowHooks(existingText) {
  * on the session's next tool output.
  * Subagent (child) sessions are mapped onto their parent session, the way Claude
  * Code and Codex report subagents with an `agent_id`.
+ *
+ * One file serves both plugin APIs (opencode.ai/docs/build/plugins/server "Support V1",
+ * kilo.ai/docs/automate/extending/plugins "Module shape"; checked 2026-12-02):
+ * - V1 (OpenCode 1.x from 1.18.29, Kilo) reads the default export's `server()`. The named
+ *   function export is kept for V1 builds that expect function exports (the docs say older
+ *   ones may; not tested against one).
+ * - V2 (OpenCode 2.x) reads only the default export's `id` and `setup(ctx)`, and ignores
+ *   `server()`. The default export is a plain object: `@opencode/plugin` is not imported.
+ * Both adapters send the gate the same payloads. Every V2 call is guarded, so a context
+ * that lacks a hook registers nothing instead of failing the plugin load.
  */
 export function opencodePluginFile(runtimeRoot, harness = 'opencode') {
   const cli = runtimeCliPath(runtimeRoot).replace('$HOME', '${process.env.HOME}');
@@ -137,22 +153,31 @@ export function opencodePluginFile(runtimeRoot, harness = 'opencode') {
 // Flow adherence: reminders appended to tool output, and one refusal — a subagent
 // started with no routed \`dispatch\` is stopped by throwing, as OpenCode plugins do.
 // Any other failure is silent.
+// Loaded by both plugin APIs: V1 (OpenCode 1.x, Kilo) calls \`server()\` or the named
+// export; V2 (OpenCode 2.x) calls \`setup(ctx)\`.
 import { spawnSync } from "node:child_process";
 
 const CLI = \`${cli}\`;
 const HARNESS = "${harness}";
+// The package's slash commands. These harnesses expand a command into its template
+// before the prompt hook runs; the gate is told the invocation instead.
+const COMMANDS = new Set(${JSON.stringify(PLUGIN_COMMANDS)});
+const COMMAND_TTL_MS = 60000;
 
-export const OrchestrateFlow = async ({ directory }) => {
+/** The state and the gate calls both APIs share; one instance per plugin load. */
+const flow = (directory) => {
   const parentOf = new Map();
   const pending = new Map();
   const held = new Map();
+  const invoked = new Map();
 
-  const gate = (payload) => {
+  const gate = (payload, env) => {
     try {
       const result = spawnSync("node", [CLI, "gate", "--project", directory], {
         input: JSON.stringify({ harness: HARNESS, ...payload }),
         encoding: "utf8",
         timeout: 3000,
+        ...(env ? { env: { ...process.env, ...env } } : {}),
       });
       const text = (result.stdout || "").trim();
       const answer = text ? JSON.parse(text)?.hookSpecificOutput ?? null : null;
@@ -169,50 +194,173 @@ export const OrchestrateFlow = async ({ directory }) => {
   };
 
   return {
+    created(sessionID, parentID) {
+      if (!sessionID || !parentID) return;
+      parentOf.set(sessionID, parentID);
+      gate({ hook_event_name: "SubagentStart", session_id: parentID, agent_id: sessionID });
+    },
+    // These harnesses cannot continue a turn that has ended: the gate is told not to try.
+    idle(sessionID) {
+      if (sessionID && !parentOf.has(sessionID)) gate({ hook_event_name: "Stop", session_id: sessionID }, { LLM_ORCHESTRATOR_NO_CONTINUE: "1" });
+    },
+    deleted(sessionID) {
+      if (!sessionID || parentOf.has(sessionID)) return;
+      invoked.delete(sessionID);
+      gate({ hook_event_name: "SessionEnd", session_id: sessionID });
+    },
+    command(sessionID, command, args) {
+      const name = typeof command === "string" ? command.trim().replace(/^\\//, "") : "";
+      if (!sessionID || !COMMANDS.has(name)) return;
+      const prompt = \`/\${name} \${typeof args === "string" ? args : ""}\`.trimEnd();
+      invoked.set(sessionID, { prompt, at: Date.now() });
+    },
+    prompt(sessionID, messageID, text) {
+      if (parentOf.has(sessionID)) return;
+      const command = invoked.get(sessionID);
+      invoked.delete(sessionID);
+      const prompt = command && Date.now() - command.at < COMMAND_TTL_MS ? command.prompt : text;
+      const note = gate({ hook_event_name: "UserPromptSubmit", session_id: sessionID, prompt_id: messageID, prompt });
+      if (typeof note === "string") held.set(sessionID, note);
+    },
+    /** Returns the refusal reason, or null. A reminder is kept for this call's output. */
+    before(sessionID, tool, input, callID) {
+      const answer = gate({ hook_event_name: "PreToolUse", ...owner(sessionID), tool_name: tool, tool_input: input, tool_use_id: callID });
+      const nudge = typeof answer === "string" ? answer : null;
+      const notice = held.get(sessionID);
+      if (notice) held.delete(sessionID);
+      const note = [notice, nudge].filter(Boolean).join("\\n\\n");
+      if (note) pending.set(callID, note);
+      return answer && typeof answer === "object" ? answer.deny ?? null : null;
+    },
+    note: (callID) => pending.get(callID) ?? null,
+    delivered: (callID) => pending.delete(callID),
+    /** A reminder that found no output to ride on waits for the session's next tool output. */
+    hold(sessionID, callID) {
+      const note = pending.get(callID);
+      if (!note) return;
+      pending.delete(callID);
+      if (sessionID) held.set(sessionID, [held.get(sessionID), note].filter(Boolean).join("\\n\\n"));
+    },
+  };
+};
+
+// The one refusal, for both APIs: a tool call the gate denied is stopped by throwing.
+const refuse = (refusal) => {
+  if (refusal) throw new Error(refusal);
+};
+
+// V1 plugin API: a function that returns hooks keyed by name.
+export const OrchestrateFlow = async ({ directory }) => {
+  const core = flow(directory);
+  return {
     event: async ({ event }) => {
       try {
         const info = event?.properties?.info;
-        if (event?.type === "session.created" && info?.parentID) {
-          parentOf.set(info.id, info.parentID);
-          gate({ hook_event_name: "SubagentStart", session_id: info.parentID, agent_id: info.id });
-        }
-        const idle = event?.properties?.sessionID;
-        if (event?.type === "session.idle" && idle && !parentOf.has(idle)) gate({ hook_event_name: "Stop", session_id: idle });
-        const ended = info?.id;
-        if (event?.type === "session.deleted" && ended && !parentOf.has(ended)) gate({ hook_event_name: "SessionEnd", session_id: ended });
+        if (event?.type === "session.created") core.created(info?.id, info?.parentID);
+        if (event?.type === "session.idle") core.idle(event?.properties?.sessionID);
+        if (event?.type === "session.deleted") core.deleted(info?.id);
+      } catch {}
+    },
+    "command.execute.before": async (input) => {
+      try {
+        core.command(input?.sessionID, input?.command, input?.arguments);
       } catch {}
     },
     "chat.message": async (input, output) => {
       try {
-        if (parentOf.has(input?.sessionID)) return;
         const prompt = (Array.isArray(output?.parts) ? output.parts : []).filter((part) => part?.type === "text" && typeof part.text === "string").map((part) => part.text).join("\\n");
-        const note = gate({ hook_event_name: "UserPromptSubmit", session_id: input?.sessionID, prompt_id: input?.messageID, prompt });
-        if (typeof note === "string") held.set(input.sessionID, note);
+        core.prompt(input?.sessionID, input?.messageID, prompt);
       } catch {}
     },
     "tool.execute.before": async (input, output) => {
       let refusal = null;
       try {
-        const answer = gate({ hook_event_name: "PreToolUse", ...owner(input?.sessionID), tool_name: input?.tool, tool_input: output?.args, tool_use_id: input?.callID });
-        if (answer && typeof answer === "object") refusal = answer.deny;
-        const nudge = typeof answer === "string" ? answer : null;
-        const notice = held.get(input?.sessionID);
-        if (notice) held.delete(input.sessionID);
-        const note = [notice, nudge].filter(Boolean).join("\\n\\n");
-        if (note) pending.set(input.callID, note);
+        refusal = core.before(input?.sessionID, input?.tool, output?.args, input?.callID);
       } catch {}
-      if (refusal) throw new Error(refusal);
+      refuse(refusal);
     },
     "tool.execute.after": async (input, output) => {
       try {
-        const note = pending.get(input?.callID);
+        const note = core.note(input?.callID);
         if (note && typeof output?.output === "string") {
-          pending.delete(input.callID);
+          core.delivered(input.callID);
           output.output = \`\${output.output}\\n\\n\${note}\`;
         }
       } catch {}
     },
   };
+};
+
+// V2 plugin API: hooks are registered on the context, one mutable event per call.
+const registerV2 = async (ctx) => {
+  const core = flow(ctx?.location?.directory ?? process.cwd());
+  const here = ctx?.location?.directory;
+  const register = async (domain, name, callback) => {
+    try {
+      if (typeof domain?.hook === "function") await domain.hook(name, callback);
+    } catch {}
+  };
+
+  await register(ctx?.session, "prompt", (event) => {
+    try {
+      core.prompt(event?.sessionID, event?.messageID, typeof event?.prompt?.text === "string" ? event.prompt.text : "");
+    } catch {}
+  });
+
+  await register(ctx?.tool, "execute.before", (event) => {
+    let refusal = null;
+    try {
+      refusal = core.before(event?.sessionID, event?.tool, event?.input, event?.id);
+    } catch {}
+    refuse(refusal);
+  });
+
+  await register(ctx?.tool, "execute.after", (event) => {
+    try {
+      const note = core.note(event?.id);
+      if (!note) return;
+      // A Code Mode call returns to the calling script, not to the model: its result is left as it is.
+      const result = event?.status === "completed" && event.codemode !== true ? event.result : null;
+      const content = result?.content;
+      if (typeof content === "string") event.result = { ...result, content: \`\${content}\\n\\n\${note}\` };
+      else if (Array.isArray(content)) event.result = { ...result, content: [...content, { type: "text", text: note }] };
+      else return core.hold(event?.sessionID, event?.id);
+      core.delivered(event.id);
+    } catch {}
+  });
+
+  // The event stream is an async iterable: it is read in the background and ended on unload.
+  if (typeof ctx?.event?.subscribe !== "function" || typeof AbortController !== "function") return undefined;
+  const controller = new AbortController();
+  void (async () => {
+    try {
+      const stream = ctx.event.subscribe({ types: ["session.created", "session.idle", "session.deleted"], signal: controller.signal });
+      for await (const event of stream) {
+        try {
+          // The stream is the server's; this plugin instance answers for its own location only.
+          const where = event?.location?.directory;
+          if (here && where && where !== here) continue;
+          const data = event?.data ?? event?.properties;
+          if (event?.type === "session.created") core.created(data?.sessionID ?? data?.info?.id, data?.parentID ?? data?.info?.parentID);
+          if (event?.type === "session.idle") core.idle(data?.sessionID);
+          if (event?.type === "session.deleted") core.deleted(data?.sessionID ?? data?.info?.id);
+        } catch {}
+      }
+    } catch {}
+  })();
+  return () => controller.abort();
+};
+
+export default {
+  id: "orchestrate-flow",
+  server: OrchestrateFlow,
+  async setup(ctx) {
+    try {
+      return await registerV2(ctx);
+    } catch {
+      return undefined;
+    }
+  },
 };
 `;
 }

@@ -232,19 +232,19 @@ test('global opencode: an unmanaged plugin already at the target is a conflict, 
   assert.equal(await text(plugin), '// hand-made\nexport const Mine = async () => ({});\n', 'uninstall never removes a file it did not write');
 });
 
-test('global opencode and kilo on a clean home: plugin and span created for opencode, span only for kilo, all removed again', async () => {
+test('global opencode and kilo on a clean home: plugin and span created for both, all removed again', async () => {
   const fx = await homeFixture();
   const applied = await applyInstallation(globalOptions(fx, ['opencode', 'kilo']));
   assert.deepEqual(applied.conflicts, []);
   assert.match(await text(join(fx.home, '.config', 'opencode', 'plugins', 'orchestrate-flow.js')), /tool\.execute\.before/);
   assert.match(await text(join(fx.home, '.config', 'opencode', 'AGENTS.md')), SPAN);
   assert.match(await text(join(fx.home, '.config', 'kilo', 'AGENTS.md')), SPAN, 'the file kilo.jsonc points at is created when absent');
-  assert.deepEqual(applied.skipped.map(({ harness, target }) => `${harness}: ${target}`), ['kilo: flow hooks']);
-  await assert.rejects(text(join(fx.home, '.config', 'kilo', 'plugin', 'orchestrate-flow.js')), 'no unverified global plugin path is written for Kilo');
+  assert.deepEqual(applied.skipped, [], 'both harnesses have a user-scope plugin directory, so nothing is skipped');
+  assert.match(await text(join(fx.home, '.config', 'kilo', 'plugin', 'orchestrate-flow.js')), /tool\.execute\.before/, 'Kilo auto-loads ~/.config/kilo/plugin/');
   await assert.rejects(text(join(fx.home, '.kilo', 'plugin', 'orchestrate-flow.js')));
 
   await uninstallInstallation(globalOptions(fx, ['opencode', 'kilo']));
-  for (const path of ['.config/opencode/plugins/orchestrate-flow.js', '.config/opencode/AGENTS.md', '.config/kilo/AGENTS.md']) await assert.rejects(text(join(fx.home, path)), path);
+  for (const path of ['.config/opencode/plugins/orchestrate-flow.js', '.config/opencode/AGENTS.md', '.config/kilo/AGENTS.md', '.config/kilo/plugin/orchestrate-flow.js']) await assert.rejects(text(join(fx.home, path)), path);
 });
 
 test('global claude: span plus settings hooks for a non-plugin user; with the plugin enabled the hooks are skipped, and said so', async () => {
@@ -429,6 +429,7 @@ test('global: CODEX_HOME and XDG_CONFIG_HOME move the user-scope targets; an inj
   assert.match(await text(join(fx.home, 'xdg', 'opencode', 'AGENTS.md')), SPAN);
   assert.match(await text(join(fx.home, 'xdg', 'opencode', 'plugins', 'orchestrate-flow.js')), /tool\.execute\.before/);
   assert.match(await text(join(fx.home, 'xdg', 'kilo', 'AGENTS.md')), SPAN);
+  assert.match(await text(join(fx.home, 'xdg', 'kilo', 'plugin', 'orchestrate-flow.js')), /tool\.execute\.before/);
   await assert.rejects(text(join(fx.home, '.codex', 'AGENTS.md')));
   await assert.rejects(text(join(fx.home, '.config', 'opencode', 'AGENTS.md')));
 
