@@ -340,7 +340,11 @@ more instructions:
   dispatches or reopens as one stateful shard. `run close` is sent back once when the run did real
   work without its verification pass or memory checkpoint, or used a frontier model (the advisor
   role, `fable`/`astra`, `strategy advisor --run`) without a `strategy add`; the next close goes
-  through and records `closed_without`. `LLM_ORCHESTRATOR_NO_ENFORCE=1` turns every refusal back
+  through and records `closed_without`. A typed `FEATURE`, `BUG_FIX` or `REFACTOR` run that edited
+  files and started no reviewer subagent (`code-reviewer`, `adversarial-skeptic` or a name containing
+  `review`) is sent back by the same one-time check and records `closed_without: ["review"]`
+  (`tools skip review` turns it off; subagents' edits count too).
+  `LLM_ORCHESTRATOR_NO_ENFORCE=1` turns every refusal back
   into a reminder. Every other tool call passes; the handler fails open on any error and is wrapped so a
   missing runtime is a silent no-op.
 - **One thing is decided, at the end of a turn.** When a typed run is still open and the model's
@@ -363,12 +367,14 @@ more instructions:
   `verification-before-completion` when the run closes. The rules are data
   (`registries/tool-use.json`). The gate sees the main thread only, and a reminder is a sentence,
   never a denial.
-- **Light run.** The fast path for a single-part task (one cause, a few files, no risk area):
+- **Light run.** The fast path for a single-part task (one cause, one behaviour, no public interface
+  change, a few files, no risk area):
   `llm-orchestrator run start --light --type <TYPE>` (`--shards` and `--inline` are ignored;
   `--trivial`, `DEPLOY`, `INCIDENT` or no valid type is refused). It needs no skill load or dispatch
   and gets no tool reminders, mandatory-tool refusals or memory and strategy checks.
-  - It is only the first run since the user's last message: it never replaces an open run or follows
-    one closed in that prompt. It ends at the next prompt if not closed.
+  - It never replaces an open run, and since the user's last message it follows only light runs closed
+    verified and not escalated; those share the file limit, and test runners may be run again after
+    one. It ends at the next prompt if not closed.
   - `run close` is sent back once if files were edited and nothing that can check them ran after the
     last edit; reading, version control and file chores do not count. A light run that ends any way
     with that check owed records `closed_without: ["verification"]`.

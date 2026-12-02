@@ -47,6 +47,9 @@
         "plain_questions": { "type": "integer", "minimum": 0 },
         "tool_use": { "type": "object", "description": "Tool-use reminders: rule ids only, never tool inputs.", "additionalProperties": false, "properties": { "used": { "type": "object", "additionalProperties": { "type": "integer", "minimum": 0 } }, "due": { "type": "array", "items": { "type": "string" } }, "nudged": { "type": "array", "items": { "type": "string" } }, "followed": { "type": "array", "items": { "type": "string" } }, "skipped": { "type": "array", "items": { "type": "string" } }, "code_searches": { "type": "integer", "minimum": 0 }, "nudged_at": { "type": "object", "additionalProperties": { "type": "integer", "minimum": 0 } } } },
         "light": { "type": "boolean", "description": "A light run: the fast path for a single-part task." },
+        "carried_files": { "type": "integer", "minimum": 0, "description": "Light run: files of earlier light runs of the prompt, counted in its file limit." },
+        "changed": { "type": "boolean", "description": "Typed run: the main thread or a subagent changed files, so close asks for an independent review." },
+        "reviewed": { "type": "boolean", "description": "Typed run: a reviewer subagent was started." },
         "unverified": { "type": "boolean", "description": "Light run: files changed and nothing that can check them has run since." },
         "stop_continues_prompt": { "type": "integer", "minimum": 0, "maximum": 2, "description": "The same count for the current prompt; it bounds forced continuations and resets on the next prompt." }
       }
@@ -72,8 +75,10 @@
         "pre_tool_use": { "type": "object", "description": "Tool-use reminders: rule ids only, never tool inputs.", "additionalProperties": false, "properties": { "used": { "type": "object", "additionalProperties": { "type": "integer", "minimum": 0 } }, "due": { "type": "array", "items": { "type": "string" } }, "nudged": { "type": "array", "items": { "type": "string" } }, "followed": { "type": "array", "items": { "type": "string" } }, "skipped": { "type": "array", "items": { "type": "string" } }, "code_searches": { "type": "integer", "minimum": 0 }, "nudged_at": { "type": "object", "additionalProperties": { "type": "integer", "minimum": 0 } } } },
         "asked_natively": { "type": "boolean" },
         "ask_nudged": { "type": "boolean" },
-        "had_run": { "type": "boolean", "description": "Per prompt: a run was opened or closed, so a light run is no longer accepted." },
+        "had_run": { "type": "boolean", "description": "Per prompt: a run was opened or closed (not a light run closed verified), so a light run is no longer accepted." },
         "light_blocked": { "type": "boolean", "description": "Per prompt: a light run outgrew one part, so edits are refused until a typed run opens or the next prompt." },
+        "light_clean": { "type": "boolean", "description": "Per prompt: the last run was a light run closed verified, so test runners may run again." },
+        "light_files": { "type": "array", "items": { "type": "string" }, "description": "Per prompt: hashes of the files light runs closed verified changed; the next light run counts them." },
         "denials": { "type": "object", "description": "Refusals per reason, this session.", "additionalProperties": { "type": "integer", "minimum": 0 } },
         "seen": { "type": "array", "items": { "type": "string" } }
       }

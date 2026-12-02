@@ -358,7 +358,7 @@ test('1: a light run cannot be declared again to drop its pending check and coun
   const worked = [PROMPT, LIGHT, edit('/p/src/a.mjs')];
   assert.equal(last([...worked, LIGHT]), 'deny:light_not_first');
   assert.equal(last([...worked, bash('llm-orchestrator run close; llm-orchestrator run start --light --type BUG_FIX')]), 'deny:light_not_first');
-  assert.equal(last([PROMPT, LIGHT, CHECK, CLOSE, LIGHT]), 'deny:light_not_first', 'close then reopen');
+  assert.equal(last([PROMPT, LIGHT, CHECK, CLOSE, LIGHT]), null, 'a cleanly closed one may be followed by another');
   assert.equal(last([...worked, bash('llm-orchestrator run start --trivial "typo"')]), 'deny:light_not_first');
   assert.equal(last([PROMPT, LIGHT, CHECK, CLOSE, PROMPT, LIGHT]), null, 'the next prompt may open one');
   assert.equal(last([PROMPT, LIGHT, LIGHT]), null, 'the same command retried before any work loses nothing');
@@ -385,8 +385,55 @@ test('2: a light run is refused over, or right after, any other run of the promp
   assert.equal(last(refused), 'deny:trivial_edit');
   assert.equal(last([...refused, LIGHT]), 'deny:light_not_first');
   assert.equal(last([...refused, bash('llm-orchestrator run close; llm-orchestrator run start --light --type BUG_FIX')]), 'deny:light_not_first');
-  const { outputs } = play([PROMPT, LIGHT, CHECK, CLOSE, bash('grep x')]);
+  const { outputs } = play([PROMPT, SKILL, TYPED, CLOSE, bash('make x')]);
   assert.doesNotMatch(outputs.at(-1).additionalContext, /--light/, 'the nudge does not offer what would be refused');
+});
+
+// A cleanly closed light run is one finished part: the next part may be light too
+test('a light run closed verified allows the check after it and another light run', () => {
+  // The reminder was already sent in this prompt, so what follows the close would be refused.
+  const done = [PROMPT, bash('grep x'), LIGHT, edit('/p/src/a.mjs'), CHECK, CLOSE];
+  for (const check of [CHECK, bash('pytest -q'), bash('cd /p && rtk npm test'), bash('npm test 2>&1 | tail -20'), bash('python3 -m pytest > test.log'), bash('npx tsc --noEmit && git status')]) assert.equal(last([...done, check]), null, check.command);
+  assert.equal(last([...done, CHECK, LIGHT]), null);
+  assert.equal(last([...done, LIGHT, edit('/p/src/b.mjs'), CHECK, CLOSE, LIGHT]), null);
+  // A change still needs a run, and the refusal offers the light one.
+  const changed = play([...done, edit('/p/src/b.mjs')]).outputs.at(-1);
+  assert.equal(label(changed), 'deny:no_run_work');
+  assert.match(denialFor(undefined, changed.why, changed), /run start --light/);
+  for (const command of ['python3 gen.py', 'npm test > src/a.mjs; echo x > src/b.mjs', 'make deploy', 'make test deploy', 'git push origin test',
+    'npm test; touch src/new.mjs', 'npm test; ls src | xargs sed -i s/a/b/', 'pytest; source ./x.sh', 'npm test && git commit -am x', 'npm test $(./gen.sh)',
+    'npx prettier --write src', 'npx eslint --fix src', 'npx jest -u', 'npx tsc', './gen.sh test',
+    'npm run test:update', 'npm run test:fix', 'yarn test:update-snapshots', 'tsc --noEmit false --outDir lib', 'npx tsc --noEmit=false',
+    'go test -coverprofile=lib/a.go ./...', 'go test -cpuprofile lib/a.go', 'go test --memprofile=lib/a.go']) {
+    assert.equal(last([...done, bash(command)]), 'deny:no_run_work', command);
+  }
+  assert.deepEqual(play([...done, CHECK, PROMPT]).history.length, 1, 'a check after the close is not a skipped flow');
+});
+
+test('a light run closed unverified or escalated still blocks the next one', () => {
+  const unverified = [PROMPT, bash('grep x'), LIGHT, edit('/p/src/a.mjs'), CLOSE, CLOSE];
+  assert.equal(last([...unverified, LIGHT]), 'deny:light_not_first');
+  assert.equal(last([...unverified, CHECK]), 'deny:no_run_work');
+  const escalated = [PROMPT, LIGHT, edit('/p/src/auth.mjs'), CHECK, CLOSE];
+  assert.equal(last([...escalated, LIGHT]), 'deny:light_escalated');
+  assert.equal(last([PROMPT, SKILL, TYPED, CLOSE, LIGHT]), 'deny:light_not_first');
+});
+
+test('light runs of one prompt share the file limit', () => {
+  const part = (...names) => [LIGHT, ...names.map((name) => edit(`/p/src/${name}.mjs`)), CHECK, CLOSE];
+  assert.equal(last([PROMPT, ...part('a', 'b'), LIGHT, edit('/p/src/a.mjs'), edit('/p/src/c.mjs')]), null);
+  assert.equal(last([PROMPT, ...part('a', 'b', 'c'), LIGHT, edit('/p/src/d.mjs')]), 'deny:light_grew');
+  assert.equal(last([PROMPT, ...part('a'), ...part('b'), ...part('c'), LIGHT, edit('/p/src/d.mjs')]), 'deny:light_grew');
+  assert.equal(last([PROMPT, ...part('a', 'b', 'c'), bash('llm-orchestrator run start --light --type BUG_FIX && echo x > src/d.mjs')]), 'deny:light_grew');
+  assert.equal(last([PROMPT, ...part('a', 'b', 'c'), PROMPT, LIGHT, edit('/p/src/d.mjs')]), null, 'a new prompt starts clean');
+  assert.equal(last([PROMPT, ...part('a'), LIGHT, LIGHT]), null, 'the second light start retried before any work');
+});
+
+test('the light scope says a public interface or a second behaviour is not single-part', () => {
+  for (const [name, text] of [['notice', ENTRYPOINT_NOTICE], ['task', read('commands/task.md')], ['skill', read('SKILL.md').split('## Light run')[1].split('\n## ')[0]]]) {
+    assert.match(text, /public interface/, name);
+    assert.match(text, /(one|a second|more than one) behaviou?r/, name);
+  }
 });
 
 // 3 — a patch is data, never a command

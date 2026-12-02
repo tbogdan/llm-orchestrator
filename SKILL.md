@@ -64,10 +64,11 @@ Skipping the core does not make the work merely worse — it makes it invalid.
 ## Light run
 
 The fast path for a single-part task: one cause, a few files, no risk area (auth, payments,
-migrations, secrets, deploy, production). `... run start --light --type <TYPE>` (not `DEPLOY` or
+migrations, secrets, deploy, production). A feature that adds or changes a public interface, or
+touches more than one behaviour, is not single-part. `... run start --light --type <TYPE>` (not `DEPLOY` or
 `INCIDENT`), work directly, run the test or check after the last edit, `... run close`. No skill load,
 pre-evaluation, dispatch, tool reminders or memory and strategy checks. It is the first run of its
-prompt and ends with it. A fourth file, a subagent or a change in a risk area is refused, and more
+prompt, or follows light runs closed verified (they share the file limit), and ends with it. A fourth file, a subagent or a change in a risk area is refused, and more
 than 20 work calls warns; for the rest of that request nothing is edited until this skill is loaded
 and a typed run is open.
 
