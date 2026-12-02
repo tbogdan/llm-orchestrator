@@ -9,6 +9,9 @@ exists:
 
 1. `${CLAUDE_PLUGIN_ROOT}/SKILL.md` — when this package is installed as a Claude Code plugin.
 2. `../../SKILL.md` relative to this file — when the package is used from a checkout.
+3. If neither exists, `~/.agents/skills/orchestrate-core/SKILL.md` — the global install, only as a full copy (a `protocol.md` must sit next to it). A copy of this pointer does not count.
+
+If none of these exists, the package is not installed. Tell the user this skill needs the `llm-orchestrator` package, and ask once, through the question tool, whether to install it. Only on an explicit yes, run `npx --yes llm-orchestrator install --global --harness <claude|codex|opencode|kilo> --apply`, then read the installed `SKILL.md`. Never install without that yes.
 
 The root skill ships with its relative resources (`protocol.md`, `policies/`, `workflows/`), which
 resolve against the same package root. This entrypoint is only a pointer: it is not an application

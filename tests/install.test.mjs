@@ -253,3 +253,17 @@ test('a differing pre-existing Codex prompt file is reported as a conflict, not 
   const plan = await planInstallation(options(fx, {codexPromptsRoot}));
   assert.ok(plan.conflicts.some((conflict) => conflict.includes('orchestrate.md')));
 });
+
+test('the orchestrate-core pointer falls back to a full global copy, then asks before installing the package', async () => {
+  const pointer = await readFile(new URL('../skills/orchestrate-core/SKILL.md', import.meta.url), 'utf8');
+  const steps = pointer.match(/^\d+\. .*$/gm) ?? [];
+  assert.equal(steps.length, 3, 'three paths: plugin root, checkout, then the global copy');
+  assert.match(steps[1], /\.\.\/\.\.\/SKILL\.md/);
+  assert.match(steps[2], /~\/\.agents\/skills\/orchestrate-core\/SKILL\.md/);
+  assert.match(pointer, /protocol\.md. must sit next to it/, 'a copy of this pointer does not count as the global install');
+  assert.match(pointer, /ask once, through the question tool/);
+  assert.match(pointer, /npx --yes llm-orchestrator install --global --harness <claude\|codex\|opencode\|kilo> --apply/);
+  assert.match(pointer, /Only on an explicit yes/);
+  assert.match(pointer, /Never install without that yes/);
+  assert.ok(pointer.split('\n').length <= 30, 'the pointer stays short');
+});
