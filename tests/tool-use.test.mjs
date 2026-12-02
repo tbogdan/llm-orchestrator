@@ -394,3 +394,16 @@ test('a Codex subagent start is recognised with or without its namespace', () =>
     assert.equal(playAll([tool(name, { message: 'read a.txt' })]).outputs[0], 'deny', name);
   }
 });
+
+test('OpenCode and Kilo skill tools name the skill as name or id, and only a skill tool does', () => {
+  const payload = (tool_name, tool_input) => normalizePayload({ hook_event_name: 'PreToolUse', session_id: 's1', tool_name, tool_input });
+  const satisfied = (event) => event.use.satisfies;
+  assert.deepEqual(satisfied(payload('skill', { name: 'systematic-debugging' })), ['workflow.systematic_debugging'], 'V1 passes {name}');
+  assert.deepEqual(satisfied(payload('skill', { id: 'systematic-debugging' })), ['workflow.systematic_debugging'], 'V2 passes {id}');
+  assert.deepEqual(satisfied(payload('Skill', { skill: 'systematic-debugging' })), ['workflow.systematic_debugging'], 'Claude passes {skill}');
+  assert.deepEqual(satisfied(payload('Skill', { name: 'copy-editing' })), ['content.copywriting'], 'case-insensitive tool name');
+  assert.deepEqual(satisfied(payload('bash', { name: 'systematic-debugging' })), [], 'another tool\'s name argument is not a skill');
+  assert.deepEqual(satisfied(payload('skill', { name: 42, id: {} })), [], 'strings only');
+  assert.deepEqual(toolUseFacts({ toolName: 'skill', input: { name: 'systematic-debugging' } }).satisfies, ['workflow.systematic_debugging'], 'toolUseFacts reads the input itself');
+  assert.deepEqual(toolUseFacts({ toolName: 'read', input: { name: 'systematic-debugging' } }).satisfies, []);
+});

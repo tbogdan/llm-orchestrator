@@ -38,11 +38,14 @@ function projectFrom(args, payload) {
 try {
   const args = process.argv.slice(2);
   if (args.includes('--help') || args.includes('-h')) {
-    process.stdout.write('Usage: llm-orchestrator gate [--project ROOT] < hook-payload.json\nHook handler for flow adherence. Adds one model-only reminder when work starts with no orchestrate-core run open, and never denies a tool call. At the end of a turn it may answer decision:block once or twice, when a typed run is open and the last message announced more work.\n');
+    process.stdout.write('Usage: llm-orchestrator gate [--project ROOT] [--harness NAME] < hook-payload.json\nHook handler for flow adherence. Adds one model-only reminder when work starts with no orchestrate-core run open, and never denies a tool call. At the end of a turn it may answer decision:block once or twice, when a typed run is open and the last message announced more work.\n');
   } else {
     const text = await readStdin();
     const payload = text ? JSON.parse(text) : null;
     if (payload && typeof payload === 'object') {
+      // A hook installed for one harness names it; Codex SessionStart carries nothing that says so.
+      const at = args.indexOf('--harness');
+      if (at !== -1 && args[at + 1] && typeof payload.harness !== 'string') payload.harness = args[at + 1];
       const { handleHook } = await import('../lib/flow-gate.mjs');
       const output = await handleHook({ payload, project: projectFrom(args, payload), cli: CLI });
       if (output) process.stdout.write(`${JSON.stringify(output)}\n`);

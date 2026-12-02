@@ -1017,3 +1017,80 @@ test('a typed run that did work and ends its turn sounding finished is sent back
   // The harness cannot continue a turn (OpenCode, Kilo) or the user turned continuation off.
   assert.equal(run([claude('UserPromptSubmit'), open, bash('make test'), { ...stopAt(done), noContinue: true }]).outputs[3], null);
 });
+
+// ------------------------------------------------------------------ OpenCode / Kilo payload shapes
+test('a skill load by name or id opens the entrypoint on OpenCode and Kilo', () => {
+  const load = (tool_name, tool_input) => normalizePayload({ harness: 'opencode', hook_event_name: 'PreToolUse', session_id: 's', tool_name, tool_input }).loadsEntrypoint;
+  assert.equal(load('skill', { name: 'orchestrate-core' }), true);
+  assert.equal(load('skill', { id: 'orchestrate-core' }), true);
+  assert.equal(load('skill', { skill: 'llm-orchestrator:orchestrate-core' }), true);
+  assert.equal(load('bash', { name: 'orchestrate-core' }), false, 'only a skill tool names a skill');
+  assert.equal(load('skill', { name: 'something-else' }), false);
+});
+
+test('an expanded command template invokes the package command; a later mention does not', async () => {
+  const { nativeCommands } = await import('../adapters/commands.mjs');
+  const template = nativeCommands('/x').find((entry) => entry.path.endsWith('/task.md')).content.replace(/^---\n[\s\S]*?\n---\n/, '');
+  assert.ok(template.startsWith('<!-- llm-orchestrator'));
+  const invoked = (prompt) => normalizePayload({ hook_event_name: 'UserPromptSubmit', session_id: 's', prompt }).invoked;
+  assert.equal(invoked(template), true);
+  assert.equal(invoked(`\n  ${template.replace('Arguments: $ARGUMENTS', 'Arguments: fix the bug')}`), true, 'leading whitespace');
+  assert.equal(invoked('<!-- llm-orchestrator · credit -->\n\nLoad and follow the `orchestrate-core` skill (or the bridge) before handling this request.'), true);
+  assert.equal(invoked(`${'x'.repeat(500)}\n${template}`), false, 'a mention later in the prompt');
+  assert.equal(invoked('<!-- llm-orchestrator · credit -->\n' + 'y'.repeat(450) + '\nLoad and follow the `orchestrate-core` skill'), false, 'beyond the first 400 characters');
+  assert.equal(invoked('<!-- llm-orchestrator · credit -->\nfix the bug'), false, 'a credit comment alone');
+  assert.equal(invoked('please do this: Load and follow the `orchestrate-core` skill'), false);
+});
+
+test('patchText edits are counted, and subagent / general dispatches are recognised', () => {
+  const tool = (tool_name, tool_input) => normalizePayload({ harness: 'opencode', hook_event_name: 'PreToolUse', session_id: 's', tool_name, tool_input });
+  const patchText = '*** Begin Patch\n*** Update File: src/a.js\n@@\n-a\n+b\n*** Add File: tests/a.test.js\n+x\n*** End Patch';
+  for (const name of ['patch', 'apply_patch']) {
+    const event = tool(name, { patchText });
+    assert.equal(event.edits.length, 2, name);
+    assert.deepEqual(event.edits.map((edit) => edit.test), [false, true]);
+  }
+  assert.equal(tool('apply_patch', { patchText: 'not a recognisable patch' }).edits.length, 1, 'an unparsed patch still counts as an edit');
+  assert.equal(tool('bash', { patchText }).edits.length, 0, 'not an edit tool');
+  assert.equal(tool('subagent', { subagent_type: 'explore', prompt: 'x' }).dispatch, true);
+  assert.equal(tool('task', { subagent_type: 'general', prompt: 'x' }).genericAgent, true);
+  assert.equal(tool('task', { subagent_type: 'general-purpose', prompt: 'x' }).genericAgent, true);
+  assert.equal(tool('subagent', { agent: 'general', prompt: 'x' }).genericAgent, true);
+  assert.equal(tool('task', { subagent_type: 'llm-orchestrator:backend-fixer', prompt: 'x' }).genericAgent, false);
+  assert.equal(tool('task', { subagent_type: 'explore', prompt: 'x' }).genericAgent, false);
+  assert.equal(tool('agent', { prompt: 'x' }).genericAgent, true, 'the Claude case is unchanged');
+});
+
+test('a Stop from OpenCode or Kilo (no last_assistant_message) never continues, closes or asks, and does not touch state', () => {
+  const open = bash('llm-orchestrator run start --type BUG_FIX --shards 1');
+  for (const harness of ['opencode', 'kilo']) {
+    const stop = normalizePayload({ harness, hook_event_name: 'Stop', session_id: 's1' });
+    assert.equal(stop.noContinue, true, harness);
+    const { outputs, session } = run([claude('UserPromptSubmit'), open, bash('make test'), stop]);
+    assert.equal(outputs[3], null, `${harness}: no output`);
+    assert.ok(!session.run.close_nudged, 'no state mutation');
+    assert.equal(session.run.plain_questions ?? 0, 0);
+    // A plain-text question can not be nudged either: there is no message to read, and ask_native is off.
+    const asking = normalizePayload({ harness, hook_event_name: 'Stop', session_id: 's1', last_assistant_message: 'Should I also update the docs?' });
+    const asked = run([claude('UserPromptSubmit'), open, bash('make test'), asking]);
+    assert.equal(asked.outputs[3], null);
+    assert.ok(!asked.session.ask_nudged);
+    const continuing = normalizePayload({ harness, hook_event_name: 'Stop', session_id: 's1', last_assistant_message: 'Next I will run the tests.' });
+    assert.equal(run([claude('UserPromptSubmit'), open, bash('make test'), continuing]).outputs[3], null);
+  }
+  // Claude and Codex Stops are unchanged.
+  const claudeStop = normalizePayload({ hook_event_name: 'Stop', session_id: 's1' });
+  assert.equal(claudeStop.noContinue, undefined);
+  assert.equal(run([claude('UserPromptSubmit'), open, bash('make test'), claudeStop]).outputs[3]?.kind, 'close');
+});
+
+test('Codex: a $orchestrate-core mention invokes and counts as the skill loaded; AGENTS.override.md marks a project', async () => {
+  const mention = normalizePayload({ hook_event_name: 'UserPromptSubmit', session_id: 'c', turn_id: 't1', prompt: '$orchestrate-core fix the login bug' });
+  assert.equal(mention.invoked, true);
+  assert.equal(mention.mentionsEntrypoint, true);
+  assert.equal(normalizePayload({ hook_event_name: 'UserPromptSubmit', session_id: 'c', prompt: 'costs $orchestrated money' }).mentionsEntrypoint, false);
+  const after = decide(emptySession('c'), mention, T0).session;
+  assert.equal(after.entrypoint_seen, true);
+  const project = await projectDir('flow-gate-override-', { 'AGENTS.override.md': '# local\n' });
+  assert.equal((await projectEngagement(project, { env: {}, home: '/nonexistent-home' })).engaged, true);
+});
