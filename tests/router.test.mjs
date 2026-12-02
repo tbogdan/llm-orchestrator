@@ -1079,3 +1079,10 @@ test('the published helpers keep their contracts: ladderFor, pairKey, cheapestFo
   assert.equal(route.parseArgs(['--task', 'FEATURE', '--flow', '--provider', 'X.AI']).provider, 'xai');
   assert.match(route.run(['--task', 'FEATURE', '--flow', '--harness', 'kilo']), /blocked: no ladder for this harness/);
 });
+
+test('a wrong phase name says which phases exist', () => {
+  for (const guess of ['analysis', 'source', 'evidence']) {
+    assert.throws(() => classify({ task_type: 'RESEARCH', phase: guess }), new RegExp(`Unknown phase ${guess} for task type RESEARCH\\. Valid phases: source_collection, synthesis, corroboration`), guess);
+  }
+  assert.ok(classify({ task_type: 'RESEARCH', phase: 'source_collection' }).pair);
+});
