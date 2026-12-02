@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 
 import { turnEndSignal, continueNudgeFor, MAX_STOP_CONTINUES, shellCommands, resumeNoticeFor, envFlag } from '../lib/flow-gate.mjs';
 import { skippableIds } from '../lib/tool-use.mjs';
-import { decide, emptySession, normalizePayload, handleHook, adherenceSummary, NUDGE, LOAD_NUDGE, ENTRYPOINT_NOTICE, dispatchNudgeFor, parseRunCommand, projectEngagement, entrypointNoticeFor } from '../lib/flow-gate.mjs';
+import { decide, emptySession, normalizePayload, handleHook, adherenceSummary, NUDGE, LOAD_NUDGE, ENTRYPOINT_NOTICE, dispatchNudgeFor, parseRunCommand, parseRoutingCalls, projectEngagement, entrypointNoticeFor } from '../lib/flow-gate.mjs';
 
 const engagementOf = async (...args) => { const { root, ...rest } = await projectEngagement(...args); return rest; };
 const DISPATCH_NUDGE = (n, type) => dispatchNudgeFor('llm-orchestrator', n, type);
@@ -1093,4 +1093,107 @@ test('Codex: a $orchestrate-core mention invokes and counts as the skill loaded;
   assert.equal(after.entrypoint_seen, true);
   const project = await projectDir('flow-gate-override-', { 'AGENTS.override.md': '# local\n' });
   assert.equal((await projectEngagement(project, { env: {}, home: '/nonexistent-home' })).engaged, true);
+});
+
+// ------------------------------------------------------------------ which commands only read
+const READS = [
+  'grep -n "a => b" f', 'rg "foo|bar" lib', 'grep -E "x;y" a', 'cd lib && ls', 'sed -n 1,20p f', 'cd /p && grep -n x a 2>&1 | head -3',
+  'jq .version package.json', "jq '.a > 1' f", 'du -sh .', 'df -h', 'date', 'date +%s', 'env', 'ps aux', 'uname -a', 'awk "{print $1}" a', "awk -F: '{print $1}' a",
+  'cut -d: -f1 a', 'diff a b', 'wc -l < f', 'grep x a 2>/dev/null', 'grep x a >/dev/null 2>&1', 'grep x a &>/dev/null', 'grep x a >& /dev/null', 'grep x a >&2',
+  'git config --get user.name', 'git config user.name', 'git config --list', 'git config --global --get user.email', 'git tag', 'git tag --list', "git tag -l 'v1*'",
+  'git ls-tree HEAD', 'git blame a', 'git -C /p status', 'git -c color.ui=false log --oneline -3', 'git --no-pager diff --stat', 'git ls-remote --tags origin',
+  'git branch', 'git branch -a -vv', 'git branch --contains HEAD', 'git remote -v', 'git remote get-url origin', 'git stash list', 'git status; git log | head',
+  'docker ps', 'docker images', 'docker logs web', 'docker system df', 'podman inspect x', 'kubectl get pods', 'kubectl -n prod describe pod x', 'kubectl logs x',
+  'npm outdated', 'npm view zod version', 'npm ls --depth=0', 'npm config get registry', 'gh auth status', 'gh pr list', 'gh release list', 'gh pr view 1 --json title',
+  'gh pr checks 1', 'gh api repos/o/r/pulls', 'gh api -X GET repos/o/r', 'claude plugin validate --strict .', 'claude plugin list', 'claude mcp list', 'claude --version',
+  'curl -sI https://example.com', 'curl -sSL -H "Accept: application/json" https://example.com', 'curl -X HEAD https://example.com',
+  'rtk proxy grep x a', '/opt/homebrew/bin/rtk grep x a', '/opt/homebrew/bin/rtk proxy grep x a', 'rtk read a', '/opt/homebrew/bin/rtk read a --max-lines 20',
+  'rtk git status', 'rtk --version', 'command -v rtk && rtk --version', 'command -v node', '/usr/bin/grep x a', 'LC_ALL=C grep x a', 'timeout 5 grep x a',
+  'timeout -k 1 5s grep x a', 'nice -n 5 grep x a', 'env LC_ALL=C grep x a', 'for f in a b; do cat $f; done', 'if true; then cat a; fi', 'while read f; do cat "$f"; done < list',
+  'test -f a && cat a', '[ -d lib ] && ls lib', 'true || false', 'sed -n -E "/^a;b/,/c/p" f', "sed -n '/two words/p' f", "sed -n 's/a/b/p' f",
+  'find . -name "*.log" -print', 'find .agents -maxdepth 4 -type f | sort && echo --- && cat AGENTS.md', 'sort -u -k1 a | uniq -c', 'tree -L 2', 'node --version', 'npm --help',
+  'echo $(grep -c x a)', 'echo "found $(ls lib | wc -l)"', 'echo `git rev-parse HEAD`', "grep '$(rm x)' a", "echo 'a `b` c'", 'echo "\\$(rm x)"', 'cat <(ls) a',
+  "grep -f - a <<'EOF'\n$(rm x) > y\nEOF", '# look\nls', 'X=$(git rev-parse HEAD) && git show "$X"',
+];
+
+const NOT_READS = [
+  'echo $(rm -rf lib)', 'echo `touch x`', 'echo "$(rm -rf lib)"', 'echo "`touch x`"', 'echo $(echo $(rm x))', 'echo ${A:-$(rm x)}', "echo $'a\\'' ; rm x ; echo '",
+  'cat <<EOF\n$(rm x)\nEOF', 'cat <<EOF-1\na\nEOF-1\nrm x', 'cat <(rm x)', 'ls >(cat)', '$(which rm) x', '$CMD x',
+  'find . -name "*.log" -delete', 'find . -exec rm {} \;', 'find . -execdir touch x +', 'find . -ok rm {} \;', 'find . -fprint out',
+  'git branch -D main', 'git branch topic', 'git branch -m a b', 'git remote add x y', 'git remote remove x', 'git config user.name bob', 'git config --unset user.name',
+  'git config --global --add a.b c', 'git tag v1', 'git tag -d v1', 'git tag -a v1 -m x', 'git stash', 'git stash pop', 'git diff --output=patch.txt', 'git log --output patch.txt',
+  'git commit -m x', 'git -C /p push', 'git checkout .', 'git ls-remote --upload-pack=touch origin', 'git grep -Otouch x', 'git',
+  'sort -o out.txt a', 'sort -uo out.txt a', 'sort --output=out a', 'uniq a out', 'tree -o out', 'rm -rf x --version', 'mv a b --help', 'touch x --version',
+  'npm install x --help', 'node build.js --version', 'shred --version', 'sed -i s/a/b/ f', 'sed -ni p f', 'sed s/a/b/ f', "sed -n 'w out' f", "sed -n 's/a/b/w out' f",
+  "sed -n '1e touch x' f", 'sed -n -f s.sed f', 'sed -n p f > g', "awk 'BEGIN{system(\"rm x\")}'", "awk '{print > \"out\"}' a", "awk '{print | \"sh\"}' a",
+  "awk -f p.awk a", "awk -i inplace '{print}' a", 'echo x > f', 'echo x >> f', 'echo x >f 2>&1', 'echo x >& f', 'echo x >&f', 'echo x &> f', 'echo x >| f', 'cat a > /dev/nullx',
+  'ls > $(echo /dev/null)', 'cat <> f', 'for f in a b; do rm $f; done', 'if true; then touch x; fi', 'ls && rm x', 'ls; touch x', 'ls\nrm x', 'ls | tee f',
+  'ls | xargs rm', 'env rm x', 'timeout 5 rm x', 'nice rm x', 'command rm x', 'rtk proxy rm x', '/opt/homebrew/bin/rtk proxy rm x', 'rtk test npm test', 'rtk err rm x',
+  'LC_ALL=C rm x', '/bin/rm x', './grep x', 'bin/test', 'sudo ls', 'date -s 2020-01-01', 'date 010100002030', 'hostname box', 'rg --pre ./x foo',
+  'docker rm x', 'docker run x', 'docker system prune', 'kubectl delete pod x', 'kubectl apply -f x', 'npm install left-pad', 'npm config set a b', 'npm run build',
+  'gh pr merge 1', 'gh release create v1', 'gh api -X DELETE repos/o/r', 'gh api -XPOST repos/o/r', 'gh api repos/o/r -f a=b', 'gh api --method=PATCH repos/o/r', 'gh api graphql',
+  'claude plugin install x', 'claude mcp add x', 'claude -p hi', 'curl -d a=b https://example.com', 'curl --data-raw=x u', 'curl -X POST u', 'curl -sXDELETE u', 'curl -o f u',
+  'curl -sSLo f u', 'curl -O u', 'curl -T f u', 'curl --upload-file f u', 'curl -F a=@f u', 'curl --output f u', 'curl -D headers.txt u', 'curl -c jar u', "curl -w '%output{f}x' u", 'curl -w @format.txt u',
+  'npm test', 'node -e 1', 'make', 'unknown-tool', '', '   ',
+];
+
+test('a command that only reads is recognised, however it is quoted or wrapped', () => {
+  assert.deepEqual(READS.filter((command) => !bash(command).readOnly), []);
+});
+
+test('a command that writes, or is unknown, is never taken for a read', () => {
+  assert.deepEqual(NOT_READS.filter((command) => bash(command).readOnly), []);
+});
+
+test('with no run open, after the reminder a read goes through and a write is refused', () => {
+  const after = (command) => run([claude('UserPromptSubmit'), bash('grep x a'), bash(command)]).outputs[2]?.why ?? null;
+  for (const command of ['grep -n "a => b" f', '/opt/homebrew/bin/rtk grep x a', 'sed -n 1,20p f']) assert.equal(after(command), null, command);
+  for (const command of ['echo $(rm -rf lib)', 'find . -name "*.log" -delete', 'git branch -D main']) assert.equal(after(command), 'no_run_work', command);
+});
+
+test('a huge command is not judged by its start, and never throws', () => {
+  for (const command of [`cat ${'a '.repeat(200000)}; rm -rf lib`, `echo ${'$('.repeat(50000)}`, `sed -n '${' '.repeat(19000)}w' f`, `echo ${'$(echo '.repeat(2000)}${')'.repeat(2000)}`]) {
+    let event;
+    assert.doesNotThrow(() => { event = bash(command); });
+    assert.equal(event.readOnly, false, command.slice(0, 40));
+  }
+});
+
+// ------------------------------------------------------------------ a CLI path held in a variable
+test('a variable set earlier in the same command is read where the CLI is called', () => {
+  const O = 'O=/x/bin/llm-orchestrator.mjs';
+  const typed = (type, shards = '') => parseRunCommand(`llm-orchestrator run start --type ${type}${shards}`);
+  const research = typed('RESEARCH', ' --shards 3');
+  const bugFix = typed('BUG_FIX');
+  for (const [command, expected] of [
+    [`${O}; node $O run start --type RESEARCH --shards 3`, research],
+    [`${O}; node "$O" run start --type RESEARCH --shards 3`, research],
+    [`export ${O} && node \${O} run start --type RESEARCH --shards 3`, research],
+    ['C="node /x/bin/llm-orchestrator.mjs"; $C run start --type BUG_FIX', bugFix],
+    ['R=/x/llm-orchestrator\nO="$R/bin/llm-orchestrator.mjs"\nnode "$O" run start --type BUG_FIX', bugFix],
+    ['O="/Users/a b/bin/llm-orchestrator.mjs"; node "$O" run start --type BUG_FIX', bugFix],
+    [`${O}; T=BUG_FIX; node $O run start --type $T`, bugFix],
+    [`${O}; node $O run close`, parseRunCommand('llm-orchestrator run close')],
+  ]) {
+    assert.ok(expected, command);
+    assert.deepEqual(parseRunCommand(command), expected, command);
+    assert.equal(bash(command).orchestratorCall, true, command);
+  }
+  for (const command of [
+    `${O} node $O run start --type BUG_FIX`,                       // the shell expands before this assignment applies
+    'node $O run start --type BUG_FIX; O=/x/bin/llm-orchestrator.mjs',
+    'M="llm-orchestrator run close"; echo "$M"',
+    `${O}; echo "node $O run close"`,
+  ]) assert.equal(parseRunCommand(command), null, command);
+  assert.doesNotThrow(() => parseRunCommand(`A=llm-orchestrator; ${'A=$A$A$A$A$A$A$A$A; '.repeat(40)}$A run close`));
+});
+
+test('routing steps run through a variable are counted, and the run it starts is registered', () => {
+  const O = 'O=/x/bin/llm-orchestrator.mjs';
+  assert.deepEqual(parseRoutingCalls(`${O}; node "$O" dispatch --task-type RESEARCH --phase synthesis --role orchestrator`), { route: 1, decide: 1, spend: 1, advisor: 0, capture: 0 });
+  assert.equal(parseRoutingCalls(`${O}; node $O strategy add --title t`).capture, 1);
+  assert.equal(parseRoutingCalls(`${O}; node $O budget spend --task t`).spend, 1);
+  const { session, outputs } = run([claude('UserPromptSubmit'), tool('Skill', { skill: 'orchestrate-core' }), bash(`${O}; node $O run start --type RESEARCH --shards 3`), bash('npm test')]);
+  assert.equal(session.run?.task_type, 'RESEARCH');
+  assert.equal(outputs[3], null);
 });

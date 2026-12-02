@@ -34,16 +34,16 @@ no clarification is needed).
 
 ## Roles and routing by phase
 
-| Phase | Roles | Pair |
-|---|---|---|
-| Plan / design | orchestrator (plus `feature-dev-code-architect` where the harness has it) | S T3; X T3–T4 complex; F T4 frontier |
-| TDD | test-engineer | S T2 |
-| Standard implementation (API CRUD, UI components) | backend-fixer, frontend-fixer | S T2 |
-| Complex state / realtime / native bridge | frontend-specialist | S T3 |
-| Money or security implementation | backend-fixer under the domain floor | X T3 |
-| Mechanical subtasks | worker roles | W T0–T1 |
-| Review | code-reviewer (independent) | S T3; risk floors override upward |
-| Re-review (verify fixes landed) | code-reviewer | S T1, scoped to the fix range |
+| Phase | Roles | Pair | `dispatch --phase` |
+|---|---|---|---|
+| Plan / design | orchestrator (plus `feature-dev-code-architect` where the harness has it) | S T3; X T3–T4 complex; F T4 frontier | `plan` |
+| TDD | test-engineer | S T2 | `tdd` |
+| Standard implementation (API CRUD, UI components) | backend-fixer, frontend-fixer | S T2 | `implementation` |
+| Complex state / realtime / native bridge | frontend-specialist | S T3 | `implementation` |
+| Money or security implementation | backend-fixer under the domain floor | X T3 | `implementation` |
+| Mechanical subtasks | worker roles | W T0–T1 | `mechanical` |
+| Review | code-reviewer (independent) | S T3; risk floors override upward | `review` |
+| Re-review (verify fixes landed) | code-reviewer | S T1, scoped to the fix range | `re_review` |
 
 The planning model must not execute all subtasks itself: X/F plans, S builds, W does mechanical work,
 X reviews. Parallel builders require disjoint ownership.

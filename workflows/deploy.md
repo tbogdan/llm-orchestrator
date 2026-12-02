@@ -26,12 +26,12 @@ Performance profiling skills, infrastructure API MCPs.
 
 ## Roles and routing by phase
 
-| Phase | Roles | Pair |
-|---|---|---|
-| Pre-checks, compatibility, migration readiness | verifier, db-migration-author | W T0 collection; S T3 for migration readiness |
-| Deploy execution | verifier under explicit authorization | W T0 (discovered project command) |
-| Smoke | verifier | W T0 |
-| Soak / telemetry interpretation | production-telemetry-collector | W T0 collection, S T2 interpretation |
+| Phase | Roles | Pair | `dispatch --phase` |
+|---|---|---|---|
+| Pre-checks, compatibility, migration readiness | verifier, db-migration-author | W T0 collection; S T3 for migration readiness | `pre_checks` |
+| Deploy execution | verifier under explicit authorization | W T0 (discovered project command) | — |
+| Smoke | verifier | W T0 | `smoke` |
+| Soak / telemetry interpretation | production-telemetry-collector | W T0 collection, S T2 interpretation | `soak` |
 
 Use the **discovered project deployment commands** from the project bindings section; this package
 bundles none.

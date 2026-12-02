@@ -418,3 +418,13 @@ test('a search run on another machine is not a code search: ssh, docker exec and
   assert.equal(code('docker compose exec api rg panic'), false);
   assert.equal(code('kubectl exec -it pod -- grep ERROR /var/log/x'), false);
 });
+
+test('a search through an rtk path or `rtk proxy` is judged like the bare command', () => {
+  const searches = (command) => bash(command).use.codeSearch;
+  for (const rtk of ['', 'rtk ', 'rtk proxy ', '/opt/homebrew/bin/rtk ', '/opt/homebrew/bin/rtk proxy ']) {
+    for (const remote of ['ssh prod "grep ERROR /var/log/app.log"', 'docker exec web grep x /log', 'docker compose exec web rg x', 'kubectl exec p -- grep x /log']) {
+      assert.equal(searches(`${rtk}${remote}`), false, `${rtk}${remote}`);
+    }
+    for (const local of ['grep -rn foo src', 'rg foo']) assert.equal(searches(`${rtk}${local}`), true, `${rtk}${local}`);
+  }
+});

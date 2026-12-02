@@ -33,12 +33,12 @@ reviewer-provided prompts directly).
 
 ## Roles and routing by phase
 
-| Phase | Roles | Pair |
-|---|---|---|
-| Default review | code-reviewer | S T2–T3 |
-| Money / security diff review | code-reviewer + independent second reviewer | **X T4** |
-| Challenge | adversarial-skeptic | S T3 |
-| Re-review after fixes | code-reviewer | S T1, scoped to the fix range only |
+| Phase | Roles | Pair | `dispatch --phase` |
+|---|---|---|---|
+| Default review | code-reviewer | S T2–T3 | `review` |
+| Money / security diff review | code-reviewer + independent second reviewer | **X T4** | `review` |
+| Challenge | adversarial-skeptic | S T3 | `adversarial_review` |
+| Re-review after fixes | code-reviewer | S T1, scoped to the fix range only | `review` |
 
 ## Gates
 

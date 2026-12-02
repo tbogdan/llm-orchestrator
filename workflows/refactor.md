@@ -27,13 +27,13 @@ Bounded ≤2-file builder, the `explore` role, traceability analysis where the p
 
 ## Roles and routing by phase
 
-| Phase | Roles | Pair |
-|---|---|---|
-| Analysis + incremental plan | orchestrator, code-simplifier, explore | S T2 |
-| Coverage | test-engineer | S T2 |
-| Mechanical steps (moves, scoped extractions) | worker roles | W T0 |
-| Refactor in money or security areas | domain specialist | S T3 implementation + X T4 review |
-| Review | code-reviewer (independent) | S T3; risk floors override upward |
+| Phase | Roles | Pair | `dispatch --phase` |
+|---|---|---|---|
+| Analysis + incremental plan | orchestrator, code-simplifier, explore | S T2 | `analysis` |
+| Coverage | test-engineer | S T2 | `verification` |
+| Mechanical steps (moves, scoped extractions) | worker roles | W T0 | `mechanical_steps` |
+| Refactor in money or security areas | domain specialist | S T3 implementation + X T4 review | `review` |
+| Review | code-reviewer (independent) | S T3; risk floors override upward | `review` |
 
 ## Gates
 

@@ -374,3 +374,16 @@ test('coherence 10: SKILL.md references every policy file and every referenced p
     assert.ok(existsSync(root + `policies/${file}`));
   }
 });
+
+// `dispatch --phase` takes registry names only, so each workflow table has to show them.
+test('every workflow table names the phases `dispatch --phase` accepts', () => {
+  const flows = json('registries/routing-matrix.json').task_flows;
+  for (const entry of json('registries/task-mappings.json').task_types) {
+    const table = read(entry.workflow).split('## Roles and routing by phase')[1].split('\n## ')[0];
+    const [header, , ...rows] = table.split('\n').filter((line) => line.startsWith('|')).map((line) => line.split('|').slice(1, -1).map((cell) => cell.trim()));
+    assert.equal(header.at(-1), '`dispatch --phase`', entry.workflow);
+    for (const row of rows) assert.match(row.at(-1), /^(`[a-z_]+`(, `[a-z_]+`)*|—)$/, `${entry.workflow}: ${row[0]}`);
+    const named = new Set(rows.flatMap((row) => [...row.at(-1).matchAll(/`([a-z_]+)`/g)].map((match) => match[1])));
+    assert.deepEqual([...named].sort(), flows[entry.type].phases.map(({ phase }) => phase).sort(), entry.workflow);
+  }
+});

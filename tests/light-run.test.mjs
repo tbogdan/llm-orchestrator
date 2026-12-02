@@ -499,6 +499,10 @@ test('5: MCP write tools are edits', () => {
   assert.equal(last([PROMPT, LIGHT, tool('mcp__filesystem__read_text_file', { path: '/p/src/auth.mjs' })]), null);
 });
 
+test('5: a close called through a variable is still the close, not the check', () => {
+  assert.equal(last([PROMPT, LIGHT, edit('/p/src/a.mjs'), bash('O=/x/bin/llm-orchestrator.mjs; node $O run close')]), 'deny:light_unverified');
+});
+
 // 6 — what counts as the check
 test('6: reading, version control and trivial commands are not the check', () => {
   for (const command of ['date', 'test -f src/a.mjs', '[ -f src/a.mjs ]', 'git commit -m x', 'git add -A', 'git -C . diff', 'git push', 'LC_ALL=C grep x src/a.mjs', 'for f in a b; do cat $f; done', 'if true; then cat a; fi', 'npm --version', 'command -v node', 'touch x', 'mkdir -p x', 'echo done', 'gh pr view 1', 'rtk git status', 'env', 'rtk ls', 'pwd && date']) {

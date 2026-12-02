@@ -26,15 +26,15 @@ Incident orchestration workflow, adversarial-skeptic, read-only exploration agen
 
 ## Roles and routing by phase
 
-| Phase | Roles | Pair |
-|---|---|---|
-| Evidence | production-telemetry-collector ×N, route-data-flow-tracer, log specialist, DB/runtime specialist | 4× W/S T1–T2 + S log specialist + S DB/runtime specialist |
-| Hypothesis / synthesis | synthesizer, adversarial-skeptic | X T3; F T3 only if X finds no solid hypothesis |
-| Fix (standard) | backend-fixer / frontend-fixer | S T2 |
-| Fix (money, concurrency, security) | db-concurrency-specialist, provider-webhook-specialist | X T3 |
-| Regression test | test-engineer | S T2 |
-| Review | code-reviewer (independent) | S T3; risk floors override upward |
-| Verify / soak | production-telemetry-collector | W T0 collection, S T2 interpretation |
+| Phase | Roles | Pair | `dispatch --phase` |
+|---|---|---|---|
+| Evidence | production-telemetry-collector ×N, route-data-flow-tracer, log specialist, DB/runtime specialist | 4× W/S T1–T2 + S log specialist + S DB/runtime specialist | `evidence`, `specialist_evidence` |
+| Hypothesis / synthesis | synthesizer, adversarial-skeptic | X T3; F T3 only if X finds no solid hypothesis | `synthesis` |
+| Fix (standard) | backend-fixer / frontend-fixer | S T2 | `fix` |
+| Fix (money, concurrency, security) | db-concurrency-specialist, provider-webhook-specialist | X T3 | `fix` |
+| Regression test | test-engineer | S T2 | `verify` |
+| Review | code-reviewer (independent) | S T3; risk floors override upward | `review` |
+| Verify / soak | production-telemetry-collector | W T0 collection, S T2 interpretation | `verify` |
 
 Evidence agents run in parallel with disjoint scopes; fan-out minimum is 4 for a CRITICAL incident.
 Synthesis is sequential.
