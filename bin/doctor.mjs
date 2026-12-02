@@ -167,7 +167,7 @@ async function flowReport(root, harness, home, env) {
   const target = FLOW_HOOK_TARGETS[harness];
   const globalTarget = GLOBAL_TARGETS[harness].outside ? null : GLOBAL_TARGETS[harness];
   const installed = await carries(root, target?.path, FLOW_MARKER);
-  const viaPlugin = harness === 'claude' && await claudePluginEnabled(home, { project: root });
+  const viaPlugin = harness === 'claude' && await claudePluginEnabled(home, { project: root, env });
   const globalHooks = await carries(home, globalTarget?.hooks?.path, FLOW_MARKER);
   const globalInstruction = await carries(home, globalTarget?.instructions, GLOBAL_MARKER);
   const projectInstruction = await carries(root, 'AGENTS.md', 'orchestrate-core:agents:begin');
@@ -185,7 +185,7 @@ async function flowReport(root, harness, home, env) {
   const hooksOn = installed || viaPlugin || globalHooks;
   const notes = [];
   if (engagement.mode === 'opted_out') notes.push(`this project opted out of orchestrate-core (${project.signal}); the hooks stay silent here and no ledger is written`);
-  else if (project.state === 'not_a_project') notes.push('this directory does not look like a project (no .git, AGENTS.md, CLAUDE.md or ledger), so the hooks stay silent here until a run is started');
+  else if (project.state === 'not_a_project') notes.push('this directory does not look like a project (no .git, AGENTS.md, CLAUDE.md or ledger), so the hooks stay silent here until a run is started or a prompt opens with a package command such as /llm-orchestrator:task');
   if (!hooksOn) notes.push('flow hooks not installed for this harness; run install (without --no-flow-hooks) to add them, or install --global to steer every project');
   if ((installed || globalHooks) && harness === 'codex') notes.push('Codex runs new hooks only after they are trusted once in /hooks');
   // The plugin and a settings copy both answer every event: two Stop handlers, two reminders.
@@ -246,7 +246,7 @@ try {
     degraded: capabilityPlan.degraded,
     bindings: project.bindings,
   };
-  const flow = await flowReport(root, args['--harness'], home, args['--home'] ? {} : { CODEX_HOME: process.env.CODEX_HOME, XDG_CONFIG_HOME: process.env.XDG_CONFIG_HOME });
+  const flow = await flowReport(root, args['--harness'], home, args['--home'] ? {} : { CODEX_HOME: process.env.CODEX_HOME, XDG_CONFIG_HOME: process.env.XDG_CONFIG_HOME, CLAUDE_CONFIG_DIR: process.env.CLAUDE_CONFIG_DIR });
   // Recommended by design: worth installing, never a gap. Skips are the tools the user declined.
   const { readSkips } = await import('../lib/tool-use.mjs');
   const recommended = { tools: await checkRecommendedTools(root), skipped: await readSkips(root) };

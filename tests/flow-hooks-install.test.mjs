@@ -509,3 +509,75 @@ test('global: hooks written under an earlier CODEX_HOME stay owned when the vari
   await uninstallInstallation(globalOptions(fx, ['codex']));
   for (const path of [join(old, 'hooks.json'), join(old, 'AGENTS.md'), join(fx.home, '.codex', 'hooks.json')]) await assert.rejects(text(path), path);
 });
+
+test('globalTargets: CLAUDE_CONFIG_DIR replaces .claude like CODEX_HOME replaces .codex; relative or absent keeps the default', async () => {
+  const { globalTargets } = await import('../lib/adapter-renderer.mjs');
+  const home = '/h/user';
+  const moved = globalTargets({ home, env: { CLAUDE_CONFIG_DIR: '/h/user/custom-claude' } }).claude;
+  assert.equal(moved.instructions, 'custom-claude/CLAUDE.md');
+  assert.deepEqual(moved.hooks, { path: 'custom-claude/settings.json', kind: 'json-hooks' });
+  assert.equal(moved.outside, undefined);
+  for (const env of [{}, { CLAUDE_CONFIG_DIR: '' }, { CLAUDE_CONFIG_DIR: 'relative/claude' }]) {
+    const fallback = globalTargets({ home, env }).claude;
+    assert.equal(fallback.instructions, '.claude/CLAUDE.md');
+    assert.equal(fallback.hooks.path, '.claude/settings.json');
+    assert.equal(fallback.outside, undefined);
+  }
+  const outside = globalTargets({ home, env: { CLAUDE_CONFIG_DIR: '/elsewhere/claude' } }).claude;
+  assert.match(outside.outside.reason, /CLAUDE_CONFIG_DIR points outside the home directory/);
+  assert.equal(outside.instructions, '.claude/CLAUDE.md');
+});
+
+test('global claude: CLAUDE_CONFIG_DIR inside home receives the span and the flow hooks; uninstall without the variable still removes them', async () => {
+  const fx = await homeFixture();
+  const env = { CLAUDE_CONFIG_DIR: join(fx.home, 'custom-claude') };
+  const plan = await planInstallation(globalOptions(fx, ['claude'], { env }));
+  assert.deepEqual(plan.conflicts, []);
+  assert.ok(plan.changes.some((change) => change.path === 'custom-claude/CLAUDE.md'), 'the plan names the moved instruction file');
+  const applied = await applyInstallation(globalOptions(fx, ['claude'], { env }));
+  assert.deepEqual(applied.conflicts, []);
+  assert.deepEqual(applied.applied_harnesses, ['claude']);
+  assert.match(await text(join(fx.home, 'custom-claude', 'CLAUDE.md')), SPAN);
+  assert.ok(await flowCount(join(fx.home, 'custom-claude', 'settings.json')) > 0);
+  await assert.rejects(text(join(fx.home, '.claude', 'CLAUDE.md')), 'nothing lands in the default directory');
+  await assert.rejects(text(join(fx.home, '.claude', 'settings.json')));
+  assert.ok(applied.manifest.spans.some(({ path }) => path === 'custom-claude/CLAUDE.md'));
+  assert.ok(applied.manifest.json_entries.some(({ path }) => path === 'custom-claude/settings.json'));
+
+  await uninstallInstallation(globalOptions(fx, ['claude']));
+  assert.doesNotMatch(await text(join(fx.home, 'custom-claude', 'CLAUDE.md')).catch(() => ''), SPAN);
+  assert.equal(await flowCount(join(fx.home, 'custom-claude', 'settings.json')).catch(() => 0), 0);
+});
+
+test('global claude: the default directory is unchanged without CLAUDE_CONFIG_DIR', async () => {
+  const fx = await homeFixture();
+  const applied = await applyInstallation(globalOptions(fx, ['claude']));
+  assert.deepEqual(applied.conflicts, []);
+  assert.match(await text(join(fx.home, '.claude', 'CLAUDE.md')), SPAN);
+  assert.ok(await flowCount(join(fx.home, '.claude', 'settings.json')) > 0);
+});
+
+test('global claude: a CLAUDE_CONFIG_DIR outside the home directory is reported, like CODEX_HOME, and nothing is written', async () => {
+  const fx = await homeFixture();
+  const elsewhere = join(fx.base, 'elsewhere');
+  const result = await applyInstallation(globalOptions(fx, ['claude', 'kilo'], { env: { CLAUDE_CONFIG_DIR: elsewhere } }));
+  assert.deepEqual(result.applied_harnesses, ['kilo']);
+  assert.match(result.conflict_reasons[0].reason, /CLAUDE_CONFIG_DIR .*outside the home directory/);
+  await assert.rejects(text(join(elsewhere, 'CLAUDE.md')));
+  await assert.rejects(text(join(fx.home, '.claude', 'CLAUDE.md')));
+});
+
+test('claudePluginEnabled reads the user setting from an absolute CLAUDE_CONFIG_DIR, and ignores a relative one', async () => {
+  const { claudePluginEnabled } = await import('../lib/installation.mjs');
+  const fx = await homeFixture();
+  const custom = join(fx.home, 'custom-claude');
+  await mkdir(custom, { recursive: true });
+  await writeFile(join(custom, 'settings.json'), JSON.stringify({ enabledPlugins: { 'llm-orchestrator@tbogdan': true } }));
+  assert.equal(await claudePluginEnabled(fx.home), false, 'the default directory holds no setting');
+  assert.equal(await claudePluginEnabled(fx.home, { env: { CLAUDE_CONFIG_DIR: custom } }), true);
+  assert.equal(await claudePluginEnabled(fx.home, { env: { CLAUDE_CONFIG_DIR: 'custom-claude' } }), false);
+  // A global install with the plugin enabled in that directory leaves the hooks to the plugin.
+  const applied = await applyInstallation(globalOptions(fx, ['claude'], { env: { CLAUDE_CONFIG_DIR: custom } }));
+  assert.ok(applied.skipped.some(({ harness }) => harness === 'claude'));
+  assert.equal(await flowCount(join(custom, 'settings.json')), 0);
+});

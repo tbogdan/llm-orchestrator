@@ -214,7 +214,7 @@ async function globalFixture(prefix) {
   const home = join(base, 'home');
   await mkdir(home, { recursive: true });
   const env = { ...process.env, HOME: join(base, 'real-home'), XDG_STATE_HOME: join(base, 'xdg-state') };
-  for (const name of ['CODEX_HOME', 'XDG_CONFIG_HOME', 'LLM_ORCHESTRATOR_OFF']) delete env[name];
+  for (const name of ['CODEX_HOME', 'XDG_CONFIG_HOME', 'CLAUDE_CONFIG_DIR', 'LLM_ORCHESTRATOR_OFF']) delete env[name];
   const call = (args, extraEnv = {}) => spawnSync(process.execPath, [cli, ...args], { cwd: repoRoot, encoding: 'utf8', env: { ...env, ...extraEnv } });
   return { base, home, call };
 }

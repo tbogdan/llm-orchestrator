@@ -138,7 +138,7 @@ can `npx`.
 | `docs.current` | context7 | `claude mcp add context7 -- npx -y @upstash/context7-mcp` |
 | `research.retrieve` | exa | `claude mcp add exa -- npx -y exa-mcp-server` |
 | `tool.discovery` | harness-native tool search | built in, nothing to install |
-| `content.copywriting` (text written for people; recommended, never blocking) | copywriting + copy-editing | `npx skills add coreyhaines31/marketingskills` (MIT; the whole pack, for the harnesses it detects — also offered as a Claude Code and Codex plugin marketplace). Complement for README and release-note prose: `npx skills add blader/humanizer` (MIT) |
+| `content.copywriting` (text written for people; recommended, never blocking) | copywriting + copy-editing; marketing-psychology for persuasive text at G0/G2 (angle) and G5 (honesty check) | `npx skills add coreyhaines31/marketingskills` (MIT; the whole pack, for the harnesses it detects — also offered as a Claude Code and Codex plugin marketplace). Complement for README and release-note prose: `npx skills add blader/humanizer` (MIT) |
 | `code.semantic_edit` (any task on code) | serena | `uv tool install -p 3.13 serena-agent && serena init`, then `serena setup claude-code` or `serena setup codex`; any other harness: register `serena start-mcp-server` as an MCP server (client list in its docs) (GPL-3.0-or-later; docs at https://oraios.github.io/serena) |
 | `ui.design_system` (frontend/UI tasks) | impeccable | `npx impeccable install` from the project root (detects Claude Code, Codex, Cursor, Gemini CLI, OpenCode, Copilot, … and installs into each; refresh with `npx impeccable update`), or on Claude Code `/plugin marketplace add pbakaus/impeccable` then `/plugin install impeccable@impeccable` (skill id `impeccable:impeccable`). A harness the installer does not detect (Kilo is not in its published list) is a declared gap. Start a new project with `/impeccable init` |
 
@@ -203,7 +203,7 @@ npx llm-orchestrator uninstall --global --apply                   # everything a
 | Harness | What `--global` writes (relative to your home directory) |
 | --- | --- |
 | Codex | a managed span in `.codex/AGENTS.md`; marked flow-hook groups merged into `.codex/hooks.json` (trust them once in `/hooks`). `CODEX_HOME` replaces `.codex` when set |
-| Claude Code | a managed span in `.claude/CLAUDE.md`; marked flow-hook groups merged into `.claude/settings.json` — skipped, and listed under `skipped`, when the llm-orchestrator plugin is enabled, because the plugin already ships those hooks and both would fire |
+| Claude Code | a managed span in `.claude/CLAUDE.md`; marked flow-hook groups merged into `.claude/settings.json` — skipped, and listed under `skipped`, when the llm-orchestrator plugin is enabled, because the plugin already ships those hooks and both would fire. `CLAUDE_CONFIG_DIR` replaces `.claude` when set (an absolute path; Claude Code reads its instructions and settings there). The runtime skill and the `--link-claude` link still go to `~/.claude/skills`; with `CLAUDE_CONFIG_DIR` set, install the Claude Code plugin or pass `--skills-root` |
 | OpenCode | a managed span in `.config/opencode/AGENTS.md`; the flow plugin at `.config/opencode/plugins/orchestrate-flow.js`. `XDG_CONFIG_HOME` replaces `.config` when set, for Kilo too |
 | Kilo | a managed span in `.config/kilo/AGENTS.md` (created when absent); no hooks — no user-scope plugin directory is verified for Kilo, so the plan lists it under `skipped` and a project install adds them per project |
 
@@ -222,10 +222,10 @@ again to add the skipped harness. `--no-flow-hooks` installs the instruction spa
 applies to the whole install, not to one harness. A symbolic link of your own (a dotfile manager's
 `~/.claude`, a linked `CLAUDE.md`) is written through, never replaced, as long as it resolves to a
 regular file or directory inside the install root; one that leaves it is a conflict. A global
-install only writes inside the home directory, so a `CODEX_HOME` or `XDG_CONFIG_HOME` outside it
+install only writes inside the home directory, so a `CLAUDE_CONFIG_DIR`, `CODEX_HOME` or `XDG_CONFIG_HOME` outside it
 skips that harness. `--home <dir>` says where user scope is (default: your home directory) and rebases the
 default skills, state and Codex prompts roots under it — for tests and non-standard layouts; with
-it, `CODEX_HOME` and `XDG_CONFIG_HOME` are ignored.
+it, `CLAUDE_CONFIG_DIR`, `CODEX_HOME` and `XDG_CONFIG_HOME` are ignored.
 
 A project opts out of a global install — and of the Claude Code plugin — with any one of: a
 `.orchestrator-off` file in its root, a line `orchestrate-core: off` in its `AGENTS.md` or
@@ -404,7 +404,9 @@ more instructions:
   `CLAUDE.md`, or `LLM_ORCHESTRATOR_OFF=1` in the environment; it then gets no reminders and no
   `.orchestrator-run/` directory, even if a run is started. Outside a project — no `.git`,
   `AGENTS.md`, `CLAUDE.md` or ledger, or your home directory itself — the hooks stay silent until a
-  run is started there. `doctor` reports which applies under `flow.engagement`: `global`,
+  run is started there, or until a prompt opens with one of the package commands (`/llm-orchestrator:task`,
+  `/task`, `/prompts:task` and the other commands); that explicit invocation opts the directory in. The
+  home directory and an opted-out project stay silent even then. `doctor` reports which applies under `flow.engagement`: `global`,
   `per_project`, `opted_out` or `none`. It also lists under `flow.hooks.double_firing` the case
   where the Claude Code plugin is enabled and a settings copy of the hooks exists as well.
 - After a compaction or a resumed session (`SessionStart` with source `compact` or `resume`) an

@@ -63,9 +63,9 @@ export function parseOptions(argv, command) {
     harnesses,
     // `uninstall --global` without --harness removes every harness the manifest records.
     harnessExplicit: Boolean(values.harness),
-    // User-scope locations follow CODEX_HOME / XDG_CONFIG_HOME; an overridden home is
+    // User-scope locations follow CODEX_HOME / XDG_CONFIG_HOME / CLAUDE_CONFIG_DIR; an overridden home is
     // self-contained and ignores them, like the state root above.
-    env: values.home ? {} : {CODEX_HOME: process.env.CODEX_HOME, XDG_CONFIG_HOME: process.env.XDG_CONFIG_HOME},
+    env: values.home ? {} : {CODEX_HOME: process.env.CODEX_HOME, XDG_CONFIG_HOME: process.env.XDG_CONFIG_HOME, CLAUDE_CONFIG_DIR: process.env.CLAUDE_CONFIG_DIR},
     packageRoot: values.package_root ?? packageRoot,
     stateRoot,
     skillsRoot,
