@@ -136,7 +136,7 @@ can `npx`.
 | `communication.concise` | caveman | `/plugin marketplace add JuliusBrussee/caveman` then `/plugin install caveman@caveman` |
 | `shell.rtk` | rtk | `brew install rtk` (Homebrew core; **not** `cargo install rtk`) |
 | `docs.current` | context7 | `claude mcp add context7 -- npx -y @upstash/context7-mcp` |
-| `research.retrieve` | exa | `claude mcp add exa -- npx -y exa-mcp-server` |
+| `research.retrieve` | exa | the Exa HTTP MCP server `https://mcp.exa.ai/mcp`, no key and no sign-in (`llm-orchestrator tools install exa-search` adds it) |
 | `tool.discovery` | harness-native tool search | built in, nothing to install |
 | `content.copywriting` (text written for people; recommended, never blocking) | copywriting + copy-editing; marketing-psychology for persuasive text at G0/G2 (angle) and G5 (honesty check) | `npx skills add coreyhaines31/marketingskills` (MIT; the whole pack, for the harnesses it detects — also offered as a Claude Code and Codex plugin marketplace). Complement for README and release-note prose: `npx skills add blader/humanizer` (MIT) |
 | `code.semantic_edit` (any task on code) | serena | `uv tool install -p 3.13 serena-agent && serena init`, then `serena setup claude-code` or `serena setup codex`; any other harness: register `serena start-mcp-server` as an MCP server (client list in its docs) (GPL-3.0-or-later; docs at https://oraios.github.io/serena) |
