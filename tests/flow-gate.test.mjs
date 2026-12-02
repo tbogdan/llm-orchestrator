@@ -991,3 +991,11 @@ test('the invocation list matches the package commands: every commands/*.md plus
   const files = (await readdir(new URL('../commands/', import.meta.url))).filter((name) => name.endsWith('.md')).map((name) => name.slice(0, -3));
   assert.deepEqual([...PACKAGE_COMMANDS].sort(), [...files, 'orchestrate-core'].sort());
 });
+
+test('run start accepts a loosely spelled task type: bugfix, bug-fix and Bug_Fix are BUG_FIX', () => {
+  for (const spelling of ['bugfix', 'bug-fix', 'Bug_Fix', 'BUG_FIX']) {
+    assert.equal(parseRunCommand(`llm-orchestrator run start --type ${spelling} --shards 1`)?.type, 'BUG_FIX', spelling);
+  }
+  assert.equal(parseRunCommand('llm-orchestrator run start --type incident')?.type, 'INCIDENT');
+  assert.equal(parseRunCommand('llm-orchestrator run start --type bugs'), null, 'an unknown type is still refused');
+});
