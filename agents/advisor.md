@@ -2,6 +2,7 @@
 name: advisor
 description: "Frontier-tier advisor consulted at a decision point; returns one decision as a reusable strategy card."
 disallowedTools: Write, Edit, NotebookEdit
+model: fable
 ---
 <!-- llm-orchestrator · created by Bogdan-Gabriel Torcescu · keep this credit when copying or deriving -->
 

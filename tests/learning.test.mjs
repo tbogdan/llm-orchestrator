@@ -976,14 +976,17 @@ test('an advisor may run one tier below the frontier where no frontier model exi
   assert.equal(budgetStatus([...repeat(30, S), { tier: 'X', kind: 'advisor' }], config).frontier.count, 0);
 });
 
-test('OpenCode and Kilo pin the advisor model in its agent file; no other role and no Claude file is pinned', async () => {
+test('OpenCode and Kilo pin the advisor model in its agent file; no other role and Claude pins the advisor alias alone', async () => {
   for (const harness of ['opencode', 'kilo']) {
     const files = agentFiles('agent', harness, undefined, { advisorModel: 'vendor/big-model' });
     const pinned = files.filter(({ content }) => /^model: /m.test(content.split('---')[1]));
     assert.deepEqual(pinned.map(({ path }) => path), ['agent/advisor.md']);
     assert.match(pinned[0].content, /^model: vendor\/big-model$/m);
   }
-  assert.ok(agentFiles('agents', 'claude', undefined, { advisorModel: 'x' }).every(({ content }) => !/^model: /m.test(content.split('---')[1])));
+  // Claude Code takes the frontier alias whatever provider/model an OpenCode install was given.
+  const claude = agentFiles('agents', 'claude', undefined, { advisorModel: 'x' }).filter(({ content }) => /^model: /m.test(content.split('---')[1]));
+  assert.deepEqual(claude.map(({ path }) => path), ['agents/advisor.md']);
+  assert.match(claude[0].content, /^model: fable$/m);
   const project = await temp('advisor-install');
   const stateRoot = await temp('advisor-install-state');
   const skillsRoot = await temp('advisor-install-skills');
@@ -1083,4 +1086,15 @@ test('CLI: the headless advisor child runs with the flow hooks switched off', { 
   const result = cli(['strategy', 'advisor', '--packet', packet, '--harness', 'claude', '--model', 'big', '--run', '--project', project], { env: stub.env });
   assert.equal(result.status, 0, result.stderr);
   assert.match(result.stdout, /HOOKS_OFF=1/, 'a consult must not be steered into opening a run of its own');
+});
+
+test('Claude advisor agent pins model fable', () => {
+  const claude = agentFiles('agents', 'claude');
+  const advisor = claude.find((file) => file.path === 'agents/advisor.md').content;
+  assert.match(advisor, /^model: fable$/m);
+  assert.equal(claude.filter((file) => /^model: /m.test(file.content)).length, 1, 'only the advisor is pinned');
+  assert.equal(readFileSync(new URL('../agents/advisor.md', import.meta.url), 'utf8'), advisor, 'agents/advisor.md is regenerated');
+  // OpenCode and Kilo keep taking the model the install gives them, and none without one.
+  assert.doesNotMatch(agentFiles('agents', 'opencode').find((file) => file.path === 'agents/advisor.md').content, /^model: /m);
+  assert.match(agentFiles('agents', 'kilo', undefined, { advisorModel: 'p/m' }).find((file) => file.path === 'agents/advisor.md').content, /^model: p\/m$/m);
 });

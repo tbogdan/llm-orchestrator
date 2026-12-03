@@ -124,18 +124,27 @@ function execute(argv) {
     return { output: values.json ? JSON.stringify(flow, null, 2) : explain(flow), status: flow.blocked_phases.length > 0 ? EXIT_BLOCKED : 0 };
   }
 
-  const result = classify({
-    task_type: values.task,
-    phase: values.phase,
-    role: values.role ?? null,
-    risk: values.risk ?? null,
-    complexity,
-    area: values.area ?? null,
-    kind: values.kind ?? null,
-    context_tokens: values.context_tokens === undefined ? null : Number(values.context_tokens),
-    harness,
-    provider,
-  });
+  let result;
+  try {
+    result = classify({
+      task_type: values.task,
+      phase: values.phase,
+      role: values.role ?? null,
+      risk: values.risk ?? null,
+      complexity,
+      area: values.area ?? null,
+      kind: values.kind ?? null,
+      context_tokens: values.context_tokens === undefined ? null : Number(values.context_tokens),
+      harness,
+      provider,
+    });
+  } catch (error) {
+    // `fix` is the BUG_FIX phase; a FEATURE builds in `implementation`.
+    if (values.task === 'FEATURE' && values.phase === 'fix' && /^Unknown phase/.test(error.message)) {
+      throw new Error(`${error.message}. A FEATURE run has no fix phase: use --phase implementation (or open a BUG_FIX run).`);
+    }
+    throw error;
+  }
   // A phase gated by a review or a challenge is itself a review seat.
   const ranked = rankModels({ pair: result.pair, provider, harness, inventory, explicitFable51, includeCandidates, independentReview: result.independent_review, reviewSeat: result.review_seat });
   const reviewRanked = result.review_floor

@@ -3,6 +3,8 @@ import { createHash } from 'node:crypto';
 import { mkdtemp, mkdir, readFile, symlink, writeFile, unlink } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { spawnSync } from 'node:child_process';
+import { readdir } from 'node:fs/promises';
 import test from 'node:test';
 
 import { applyInstallation, planInstallation, planUninstall, uninstallInstallation } from '../lib/installation.mjs';
@@ -266,4 +268,37 @@ test('the orchestrate-core pointer falls back to a full global copy, then asks b
   assert.match(pointer, /Only on an explicit yes/);
   assert.match(pointer, /Never install without that yes/);
   assert.ok(pointer.split('\n').length <= 30, 'the pointer stays short');
+});
+
+test('project install writes nothing outside the project and the given state root', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'project-install-'));
+  const [project, home, state] = ['p', 'home', 'state'].map((name) => join(root, name));
+  await Promise.all([mkdir(project), mkdir(home)]);
+  const cli = join(import.meta.dirname, '..', 'bin', 'install.mjs');
+  for (const harness of ['codex', 'claude', 'opencode']) {
+    const result = spawnSync(process.execPath, [cli, '--project', project, '--harness', harness, '--apply', '--home', home, '--state-root', state], { encoding: 'utf8' });
+    assert.equal(result.status, 0, result.stderr);
+    assert.deepEqual(await readdir(home, { recursive: true }), [], `${harness}: nothing under the home directory`);
+    assert.ok((await readdir(state, { recursive: true })).length > 0, `${harness}: the runtime is in the state root`);
+  }
+  // A global install is what writes into the home directory.
+  const global = spawnSync(process.execPath, [cli, '--global', '--harness', 'codex', '--apply', '--home', home, '--state-root', state], { encoding: 'utf8' });
+  assert.equal(global.status, 0, global.stderr);
+  assert.ok((await readdir(home, { recursive: true })).length > 0);
+});
+
+test('a Codex project install writes an advisor agent without a model pin; a Claude one pins fable', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'advisor-pin-'));
+  const [home, state] = ['home', 'state'].map((name) => join(root, name));
+  await mkdir(home);
+  const cli = join(import.meta.dirname, '..', 'bin', 'install.mjs');
+  for (const [harness, file, pinned] of [['codex', '.agents/agents/advisor.md', false], ['claude', '.claude/agents/advisor.md', true]]) {
+    const project = join(root, harness);
+    await mkdir(project);
+    const result = spawnSync(process.execPath, [cli, '--project', project, '--harness', harness, '--with-agents', '--apply', '--home', home, '--state-root', state], { encoding: 'utf8' });
+    assert.equal(result.status, 0, result.stderr);
+    const advisor = await readFile(join(project, file), 'utf8');
+    assert.equal(/^model: /m.test(advisor), pinned, `${harness}: ${file}`);
+    if (pinned) assert.match(advisor, /^model: fable$/m);
+  }
 });

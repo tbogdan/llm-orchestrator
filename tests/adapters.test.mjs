@@ -218,7 +218,8 @@ test('Claude agent files deny edit tools to roles whose permission profile does 
     const {top} = parseFrontmatter(splitFrontmatter(content).frontmatter, role.id);
     const keys = top.map(([key]) => key);
     if (editDenied(role)) {
-      assert.deepEqual(keys, ['name', 'description', 'disallowedTools'], `${role.id}: frontmatter keys`);
+      // The advisor alone is pinned, to the frontier alias.
+      assert.deepEqual(keys, ['name', 'description', 'disallowedTools', ...(role.id === 'advisor' ? ['model'] : [])], `${role.id}: frontmatter keys`);
       assert.equal(Object.fromEntries(top).disallowedTools, 'Write, Edit, NotebookEdit', `${role.id}: disallowedTools`);
     } else {
       assert.deepEqual(keys, ['name', 'description'], `${role.id}: an RW role keeps the default tool set`);

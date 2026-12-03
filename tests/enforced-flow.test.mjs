@@ -1502,3 +1502,18 @@ test('delegation: an interpreter behind /usr/bin/env, nice or timeout is still s
     delegationRefused(await s.bash(command), command);
   }
 });
+
+// ------------------------------------------------------------------ role names per harness
+test('OpenCode and Kilo refusals name unprefixed roles; Claude Code keeps the plugin prefix', async (t) => {
+  for (const harness of ['opencode', 'kilo', undefined]) {
+    const s = await session(t, { harness, open: 'FEATURE' });
+    const lower = harness === 'opencode' || harness === 'kilo';
+    allowed(await s.bash('llm-orchestrator budget spend --tier S --area none'), 'spend');
+    const reason = reasonOf(await s.pre(lower ? 'task' : 'Agent', { subagent_type: lower ? 'backend-fixer' : 'llm-orchestrator:backend-fixer', prompt: 'x' }));
+    assert.match(reason, /--phase tdd/, `${harness}: the first test is owed`);
+    if (lower) {
+      assert.match(reason, /--role test-engineer/);
+      assert.doesNotMatch(reason, /llm-orchestrator:test-engineer/);
+    } else assert.match(reason, /--role llm-orchestrator:test-engineer/);
+  }
+});

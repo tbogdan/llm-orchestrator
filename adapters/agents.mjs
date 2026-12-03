@@ -72,12 +72,16 @@ const ORCHESTRATOR_RULES = [
 // so every role declares its mode and an edit-denied role carries `permission.edit`.
 const HARNESS_FORMATS = new Set(['claude', 'opencode', 'kilo']);
 const EDIT_TOOLS = 'Write, Edit, NotebookEdit';
+// The advisor's point is a frontier model; on Claude Code the `fable` alias is the frontier one (`resolveAlias`).
+const CLAUDE_ADVISOR_MODEL = 'fable';
 
 function frontmatter(role, profile, harness, model = null) {
   const editDenied = !(profile?.required_access ?? []).includes('edit');
   const lines = [`name: ${role.id}`, `description: ${JSON.stringify(role.description)}`];
   if (harness === 'claude') {
     if (editDenied) lines.push(`disallowedTools: ${EDIT_TOOLS}`);
+    // Claude Code takes a subagent's model from its agent file too; an alias, so it follows the account's own frontier model.
+    if (model) lines.push(`model: ${model}`);
   } else {
     lines.push(`mode: ${role.permission_profile === 'ORCHESTRATOR' ? 'primary' : 'subagent'}`);
     // OpenCode and Kilo take a subagent's model from its agent file, not from the dispatch.
@@ -156,11 +160,13 @@ ${sections.join('\n\n')}
  * frontmatter format of `harness` (`claude` — also the plugin's agents/ — `opencode`
  * or `kilo`). Pure and deterministic; callers own filesystem writes and ownership checks.
  */
-export function agentFiles(directory, harness = 'claude', registry = loadRegistry(), {advisorModel = null} = {}) {
+export function agentFiles(directory, harness = 'claude', registry = loadRegistry(), {advisorModel = null, pinAlias = harness === 'claude'} = {}) {
   if (!HARNESS_FORMATS.has(harness)) throw new Error(`agentFiles: unsupported agent harness ${harness}`);
   return registry.roles.map((role) => ({
     path: `${directory}/${role.id}.md`,
-    // Only the advisor is pinned: it is the one role whose point is a larger model.
-    content: renderRole(role, registry.permission_profiles?.[role.permission_profile], harness, role.id === 'advisor' ? advisorModel : null),
+    // Only the advisor is pinned: it is the one role whose point is a larger model. Claude Code always takes the
+    // frontier alias, and only where the file is Claude Code's (`.claude/agents`, the plugin): Codex's generic copy uses
+    // the same format and must not carry it. `--advisor-model` is a provider/model for OpenCode and Kilo.
+    content: renderRole(role, registry.permission_profiles?.[role.permission_profile], harness, role.id === 'advisor' ? (harness === 'claude' ? (pinAlias ? CLAUDE_ADVISOR_MODEL : null) : advisorModel) : null),
   }));
 }

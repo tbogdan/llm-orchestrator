@@ -1460,3 +1460,34 @@ test('with no run open a project change is refused at once on Claude Code and Co
   ];
   for (const event of allowed) assert.notEqual(first(event)?.kind, 'deny', event.command ?? event.tool);
 });
+
+test('a for loop with literal items pays for each dispatch; an open list counts once', () => {
+  const call = 'llm-orchestrator dispatch --task-type FEATURE --phase implementation --role backend-fixer --area none';
+  assert.equal(parseRoutingCalls(`for i in 1 2; do ${call}; done`).spend, 2);
+  assert.equal(parseRoutingCalls(`for i in a b c\ndo\n  ${call}\ndone`).spend, 3);
+  assert.equal(parseRoutingCalls(`for i in 1 2; do for j in x y; do ${call}; done; done`).spend, 4);
+  // The count of a list that is only known when it runs cannot be read: it counts once.
+  assert.equal(parseRoutingCalls(`for i in $(seq 1 3); do ${call}; done`).spend, 1);
+  assert.equal(parseRoutingCalls(`for i in {1..3}; do ${call}; done`).spend, 1);
+  assert.equal(parseRoutingCalls(`while read x; do ${call}; done`).spend, 1);
+  assert.equal(parseRoutingCalls(`for i in 1 2; do ${call}; done; ${call}`).spend, 3);
+  assert.equal(parseRoutingCalls(`for i in 1 2; do ${call} --dry-run; done`).spend, 0);
+});
+
+test('route rejects fix for FEATURE with a hint', () => {
+  const route = fileURLToPath(new URL('../bin/route.mjs', import.meta.url));
+  const bad = spawnSync(process.execPath, [route, '--task', 'FEATURE', '--phase', 'fix'], { encoding: 'utf8' });
+  assert.notEqual(bad.status, 0);
+  assert.match(bad.stderr, /Unknown phase fix for task type FEATURE/);
+  assert.match(bad.stderr, /use --phase implementation \(or open a BUG_FIX run\)/);
+  // A phase that exists in no flow gets no such hint.
+  const other = spawnSync(process.execPath, [route, '--task', 'FEATURE', '--phase', 'nonsense'], { encoding: 'utf8' });
+  assert.notEqual(other.status, 0);
+  assert.doesNotMatch(other.stderr, /or open a BUG_FIX run/);
+});
+
+test('a C-style or positional for loop inside a literal loop keeps its own frame', () => {
+  const call = 'llm-orchestrator dispatch --task-type FEATURE --phase implementation --role backend-fixer --area none';
+  assert.equal(parseRoutingCalls(`for i in 1 2; do for ((j=0; j<3; j++)); do ${call}; done; ${call}; done`).spend, 2 + 2);
+  assert.equal(parseRoutingCalls(`for i in 1 2; do for j; do :; done; ${call}; done`).spend, 2);
+});

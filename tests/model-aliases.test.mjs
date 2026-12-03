@@ -65,8 +65,16 @@ test('--probe asks each alias from a temp directory and caches the family model'
   for (const call of probes) {
     assert.notEqual(call.cwd, s.project);
     assert.deepEqual(call.overrides, [], 'the cache holds what the harness itself runs');
-    assert.deepEqual(call.args.slice(4), ['--output-format', 'json', '--setting-sources', '', '--strict-mcp-config', '--tools', '', '--system-prompt', 'Reply with one word.']);
+    assert.deepEqual(call.args.slice(4), ['--output-format', 'json', '--setting-sources', '', '--strict-mcp-config', '--tools', '', '--system-prompt', 'Reply with one word.', '--no-session-persistence']);
   }
+});
+
+test('alias probe passes --no-session-persistence, so it leaves no session folder behind', async (t) => {
+  const s = await sandbox(t);
+  assert.equal(s.probe().status, 0);
+  const probes = (await s.calls()).filter((call) => call.args[0] === '-p');
+  assert.equal(probes.length, 4);
+  for (const call of probes) assert.ok(call.args.includes('--no-session-persistence'), call.args.join(' '));
 });
 
 test('--probe keeps an unavailable alias as null, writes nothing when all fail, and is claude only', async (t) => {

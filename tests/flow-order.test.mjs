@@ -308,3 +308,24 @@ test('the dispatch brief of a FEATURE implementation names the tdd dispatch that
   const fix = p.run('dispatch.mjs', ['--task-type', 'BUG_FIX', '--phase', 'fix', '--role', 'llm-orchestrator:backend-fixer', '--area', 'none', '--dry-run']);
   assert.doesNotMatch(fix.stdout, /--phase tdd/);
 });
+
+// 5. The consult runs on the frontier model.
+test('advisor_owed message tells model "fable" (or "opus" when the alias map says fable runs nothing)', async () => {
+  const b = await bench();
+  await b.tddDispatch();
+  await b.record('advisor_due');
+  // No alias map: the alias itself is passed, and the harness resolves it.
+  assert.match(denied(await b.start('backend-fixer')), /pass `model: "fable"`/);
+  assert.doesNotMatch(denied(await b.start('backend-fixer')), /model: "opus"/);
+
+  // A probed map in which fable runs nothing: the next frontier alias.
+  const state = await mkdtemp(join(tmpdir(), 'flow-order-state-'));
+  const bin = await mkdtemp(join(tmpdir(), 'flow-order-bin-'));
+  await writeFile(join(bin, 'claude'), `#!${process.execPath}\nconsole.log('2.1.310 (Claude Code)');\n`, { mode: 0o755 });
+  await writeFile(join(state, 'claude-model-aliases.json'), JSON.stringify({ entries: [{ cliVersion: '2.1.310', probedAt: new Date().toISOString(), provider: { bedrock: false, vertex: false, foundry: false, baseUrlHost: null }, aliases: { haiku: 'claude-haiku-5-5', sonnet: 'claude-sonnet-5-5', opus: 'claude-opus-5-5', fable: null } }] }));
+  const env = { LLM_ORCHESTRATOR_STATE: state, PATH: `${bin}:${process.env.PATH}` };
+  const c = await bench({ env });
+  await c.tddDispatch();
+  await c.record('advisor_due');
+  assert.match(denied(await c.start('backend-fixer')), /pass `model: "opus"`/);
+});

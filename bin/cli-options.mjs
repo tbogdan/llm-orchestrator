@@ -53,7 +53,10 @@ export function parseOptions(argv, command) {
   // Per-harness skill-root defaults (codex/claude/opencode/kilo); a multi-harness
   // request without an explicit root falls back to the shared ~/.agents/skills,
   // and every selected IDE must be pointed at it (see README).
-  const skillsRoot = values.skills_root ?? defaultSkillsRoot(harnesses, home);
+  // A project install that names its own state root or home keeps everything it writes inside them (the project, the
+  // state root and, through it, the runtime): it never reaches the user scope. `--global` is what writes there.
+  const contained = !values.global && Boolean(values.state_root || values.home);
+  const skillsRoot = values.skills_root ?? (contained ? resolve(stateRoot, 'skills') : defaultSkillsRoot(harnesses, home));
   return {
     // A global install is rooted at the home directory; `project` stays the root
     // the rest of the CLI reports against.
@@ -78,7 +81,7 @@ export function parseOptions(argv, command) {
     flowHooks: values.flow_hooks,
     // Codex reads custom prompts from $CODEX_HOME/prompts; the variable counts when it is absolute and inside the
     // home directory (the rule `install --global` uses for every other Codex file), else ~/.codex.
-    codexPromptsRoot: values.codex_prompts_root ?? (harnesses.includes('codex') ? resolve(codexHomeDir(values.home ? {} : process.env, home, {insideHome: true}), 'prompts') : undefined),
+    codexPromptsRoot: values.codex_prompts_root ?? (harnesses.includes('codex') && !contained ? resolve(codexHomeDir(values.home ? {} : process.env, home, {insideHome: true}), 'prompts') : undefined),
     apply: values.apply === true,
   };
 }
