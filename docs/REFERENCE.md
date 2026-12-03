@@ -461,6 +461,35 @@ more instructions:
   The refusal prints the exact command with `LLM_ORCHESTRATOR_SESSION=<id>`; with no session named and
   several waiting, `signal` refuses and lists them, and a named session with no state falls back to the one
   session waiting.
+- **Fix-loop breaker.** Another implementation round on a topic whose earlier work was delivered is
+  refused (reason `fix-loop breaker`) until `systematic-debugging` is loaded in the run and the type's
+  decision phase (`hypothesis` for BUG_FIX, `plan` for FEATURE) was dispatched since the previous writer.
+  Delivered means a reviewer started on the topic since the previous writer, the model classified a prompt
+  `reopened`, or an earlier run of the session or a ledger row of the 14-day window had rounds on it;
+  parallel writers of one round with no review between them never trigger it, and a topic classified `new`
+  is not an earlier round. A match with only another session's closed run (ledger rows, no round of this
+  session) is not decided by words: the first writer start is held for `signal --prompt-kind`; `new` releases
+  that topic for the session, `followup` or `reopened` makes the breaker apply. Headless runs satisfy it with those two steps. Waiver: after an answered
+  question, `tools skip loop_breaker`; `LLM_ORCHESTRATOR_NO_ENFORCE=1` turns the refusal off.
+- **Surface check.** When the request or a complaint names a surface (`surface_patterns` in
+  `registries/signals.json`: Safari/WebKit, Firefox, Chrome, iOS, Android, Windows, macOS, a store build;
+  a URL is not one), the first `run close` with no reviewer check naming it is refused once (reason
+  `surface`). A check is a command or a browser or device call made by a reviewer, after the last change,
+  whose own text names the surface (a command counts only for what it executes beyond `echo`, `printf`, `cat` and `true`); a brief that only mentions it, a writer's call and the main thread's
+  do not count. The next close goes through and records `closed_without: ["surface"]`. Waiver: after an
+  answered question, `tools skip surface` (nothing is recorded). The `code-reviewer` charter asks for the
+  invariant test and the surface check on a fix round.
+- **Run rotation.** A real prompt that shares no content word with the open typed run's request (and is not a
+  confirmation of four words or fewer) only earns one note asking the model to classify it: words cannot tell a
+  new task from a follow-up in every language. `signal --prompt-kind new` then closes the run with
+  `closed_by: "rotated"` (verification state recorded), keeps the new prompt as the next request and asks for
+  a new `run start`; `followup` and `reopened` never rotate. A run that still owes a review is not rotated:
+  one note asks to close it first. A run open longer than `long_run_hours` (8) gets one note, and a BUG_FIX
+  run whose new prompt adds an interface (`interface_patterns`) is asked once to re-type as FEATURE.
+- **Ledger writes.** A ledger directory (`.orchestrator-run`) that is a symlink is refused and the hook does nothing; every helper also checks that the directory it writes to resolves inside the project. Every write under `.orchestrator-run/` to a fixed name (profile, announced stamp,
+  request, prompts, skips, run task) goes to a new temporary file and is renamed into place, so a symlink
+  planted there is replaced, never followed; appends (history, consults, deliveries, dispatch ledger)
+  refuse a target that is not a regular file and open without following links.
 - **Telemetry.** Each closed run's ledger row may carry `topic` (hashes), `rounds`, `complaints`,
   `review_failed`, and on Claude Code `tokens` per model (input, output, cache read, main and subagent
   transcripts together) and `tokens_subagents`, read at run close with a 1 s budget; an unreadable transcript only leaves `tokens` out.

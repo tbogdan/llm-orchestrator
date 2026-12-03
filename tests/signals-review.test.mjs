@@ -65,9 +65,9 @@ async function fixture(t) {
     return s;
   };
   /** A session with one fix round done on FIRST. */
-  const worked = async (id) => {
+  const worked = async (id, request = FIRST) => {
     const s = open(id);
-    await s.prompt(FIRST);
+    await s.prompt(request);
     await s.pre('Skill', { skill: 'orchestrate-core' });
     await s.start();
     assert.notEqual(decision(await s.writer()), 'deny');
@@ -230,7 +230,8 @@ test('topic hashes are keyed with a per-install secret, and prompt text is only 
   assert.ok(secret.length >= 32);
   assert.ok(!JSON.stringify(row).includes(secret), 'the secret is never in the ledger');
   // Mid-run, with a prompt waiting, the session state holds no readable request.
-  const open = await f.worked('s2');
+  // Setup: another session's work on the same request would make this a second round on the topic (the fix-loop breaker), so it works on another request.
+  const open = await f.worked('s2', UNRELATED);
   await open.prompt('and the discount on the shipping line too');
   const saved = await readFile(join(f.project, '.orchestrator-run', 'sessions', 's2.json'), 'utf8');
   for (const word of ['checkout', 'discount', 'shipping']) assert.ok(!saved.includes(word), `the session state must not hold "${word}"`);

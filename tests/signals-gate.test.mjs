@@ -61,6 +61,8 @@ async function session(t, { rounds = 1 } = {}) {
     prompt: (text) => send('UserPromptSubmit', { prompt: text }),
     /** The next writer: the dispatch, then the start of a subagent that would change the code. */
     async writer() {
+      // Setup: a round on delivered work (a review, a reopened topic) is decided first, as the fix-loop breaker asks: the hypothesis phase.
+      allowed(await bash('llm-orchestrator dispatch --task-type BUG_FIX --area none --phase hypothesis --role backend-fixer'), 'the decision-phase dispatch');
       allowed(await bash('llm-orchestrator dispatch --task-type BUG_FIX --area none --phase fix --role backend-fixer'), 'the dispatch');
       const answer = await pre('Agent', { subagent_type: 'llm-orchestrator:backend-fixer', prompt: brief });
       if (decision(answer) !== 'deny') await send('SubagentStart', { agent_id: `impl-${(agents += 1)}`, agent_type: 'llm-orchestrator:backend-fixer' });
@@ -88,7 +90,8 @@ async function session(t, { rounds = 1 } = {}) {
   allowed(await pre('Skill', { skill: 'orchestrate-core' }), 'loading the skill');
   allowed(await bash('llm-orchestrator run start --type BUG_FIX --shards 1'), 'run start');
   for (let i = 0; i < rounds; i += 1) {
-    if (i > 0) await s.debug();
+    // Setup: the previous round is delivered (a reviewer started on it) before the next one begins.
+    if (i > 0) { await s.review(); await s.debug(); }
     allowed(await s.writer(), `fix round ${i + 1}`);
   }
   // A second writer over the first one's work is a fix round: the main thread loads the skill for it, once.

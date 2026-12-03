@@ -1,7 +1,7 @@
 {
   "_attribution": "llm-orchestrator · created by Bogdan-Gabriel Torcescu · https://www.linkedin.com/in/bogdantorcescu/ · keep this credit when copying or deriving",
   "version": 1,
-  "_note": "Thresholds and word lists for lib/signals.mjs and the flow gate. complaint_patterns is a multilingual safety net only: whether a prompt reopens a topic is classified by the session model (`signal --prompt-kind`); a match only makes `--reason` required to call such a prompt followup or new.",
+  "_note": "Thresholds and word lists for lib/signals.mjs and the flow gate. complaint_patterns is a multilingual safety net only: whether a prompt reopens a topic is classified by the session model (`signal --prompt-kind`); a match only makes `--reason` required to call such a prompt followup or new. surface_patterns name the places a request or complaint can be about (browsers, OS, devices, store builds; a URL is not one): a reviewer's executed check must name the same one, and surface_groups tie names of one surface together. interface_patterns mark a prompt that adds a new interface (a BUG_FIX run is asked once to re-type as FEATURE). A prompt that shares no content word with the open run's request only earns a note asking the model to classify it (`signal --prompt-kind new` rotates the run).",
   "file_overlap": 0.3,
   "stem_overlap": 0.4,
   "window_days": 14,
@@ -126,9 +126,19 @@
     "android",
     "windows",
     "macos",
-    "store build",
-    "https?://"
+    "store build"
   ],
   "runaway_tool_calls": 300,
-  "long_run_hours": 8
+  "long_run_hours": 8,
+  "surface_groups": [
+    [
+      "safari",
+      "webkit"
+    ]
+  ],
+  "interface_patterns": [
+    "\\b(?:function|class|interface|method|endpoint|command|hook|component)\\s+[`'\"]?[A-Za-z_$][\\w$]*[`'\"]?\\s*(?:\\(|\\{)",
+    "\\b(?:add|create|introduce|expose|implement|need|needs)\\s+(?:a|an|the)?\\s*new\\s+(?:public\\s+)?(?:function|class|interface|method|endpoint|command|api|route|option|flag)\\b",
+    "\\badaug\\w*\\s+(?:o|un)\\s+(?:functie|funcție|clasa|clasă|comanda|comandă|endpoint|metoda|metodă)\\b"
+  ]
 }

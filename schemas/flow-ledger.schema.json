@@ -62,6 +62,15 @@
         "unrun_accepted": { "type": "boolean", "description": "A reviewer started after that refusal: accepted with nothing executed." },
         "cleared": { "type": "string", "description": "What changed after a review, by tool or interpreter name only." },
         "answered": { "type": "boolean", "description": "A question tool returned the user's answer while this run was open." },
+        "phase_marks": { "type": "object", "additionalProperties": { "type": "integer", "minimum": 0 }, "description": "Per phase a dispatch paid for: the number of writer rounds started before it (the fix-loop breaker wants a decision phase after the previous round)." },
+        "surfaces": { "type": "array", "items": { "type": "string" }, "description": "Surfaces the request names (browser, OS, device, store build, URL host): ids from registries/signals.json, never the request text." },
+        "surface_checked": { "type": "array", "items": { "type": "string" }, "description": "Surfaces a reviewer's own call named since the last change." },
+        "surface_refused": { "type": "boolean", "description": "`run close` was refused once for a surface no reviewer check named." },
+        "rotation_suspect": { "type": "boolean", "description": "The last prompt shared no topic words with the request: `signal --prompt-kind new` may rotate the run." },
+        "suspect_noted": { "type": "boolean", "description": "The note asking for that classification was sent." },
+        "owes_noted": { "type": "boolean", "description": "The note that a run owing a review is not rotated was sent." },
+        "long_noted": { "type": "boolean", "description": "The note that the run has been open for hours was sent." },
+        "retype_noted": { "type": "boolean", "description": "The note that a bug fix adds an interface (open a FEATURE run) was sent." },
         "waived": { "type": "array", "items": { "enum": ["review", "delegation"] }, "description": "Enforced checks the user waived in this run." },
         "reviewer_ids": { "type": "array", "items": { "type": "string", "pattern": "^[0-9a-f]{12}$" }, "description": "Short hashes of the reviewer subagents started under this run." },
         "starts": { "type": "array", "items": { "type": "boolean" }, "description": "OpenCode, Kilo and Codex: subagent calls whose child has not started yet, true for a reviewer." },
@@ -88,11 +97,13 @@
       "description": "Per-topic rounds of this session (lib/signals.mjs) and the prompt waiting for the model's classification. Hashes and counts only.",
       "additionalProperties": false,
       "properties": {
-        "topics": { "type": "array", "items": { "type": "object", "additionalProperties": false, "required": ["id", "topic", "rounds", "complaints"], "properties": { "id": { "type": "string", "pattern": "^[0-9a-f]{12}$" }, "topic": { "$ref": "#/$defs/topicKey" }, "rounds": { "type": "integer", "minimum": 0 }, "reviewed": { "type": "boolean" }, "reviewed_after": { "type": "integer", "minimum": 0 }, "complaints": { "type": "integer", "minimum": 0 }, "last_at": { "type": ["integer", "null"] }, "delivered": { "type": "boolean" }, "released": { "type": "boolean" } } } },
-        "pending": { "type": "object", "description": "A real user prompt after a fix round that the model has not classified yet: the topic it would attach to, when it arrived, and whether a safety-net phrase matched it.", "additionalProperties": false, "required": ["topic", "at"], "properties": { "topic": { "type": "string", "pattern": "^[0-9a-f]{12}$" }, "at": { "type": "integer" }, "safety_net": { "type": "boolean" } } },
+        "topics": { "type": "array", "items": { "type": "object", "additionalProperties": false, "required": ["id", "topic", "rounds", "complaints"], "properties": { "id": { "type": "string", "pattern": "^[0-9a-f]{12}$" }, "topic": { "$ref": "#/$defs/topicKey" }, "rounds": { "type": "integer", "minimum": 0 }, "reviewed": { "type": "boolean" }, "reviewed_after": { "type": "integer", "minimum": 0 }, "complaints": { "type": "integer", "minimum": 0 }, "last_at": { "type": ["integer", "null"] }, "delivered": { "type": "boolean" }, "released": { "type": "boolean" }, "answered_complaints": { "type": "integer", "minimum": 0, "description": "Complaints a writer round already answered: the fix-loop breaker looks at the ones after." } } } },
+        "pending": { "type": "object", "description": "A real user prompt after a fix round that the model has not classified yet: the topic it would attach to, when it arrived, and whether a safety-net phrase matched it.", "additionalProperties": false, "required": ["topic", "at"], "properties": { "topic": { "type": "string", "pattern": "^[0-9a-f]{12}$" }, "at": { "type": "integer" }, "ledger": { "type": "boolean", "description": "The held start matched only another sessions closed run." }, "safety_net": { "type": "boolean" } } },
         "complaints": { "type": "integer", "minimum": 0, "description": "Complaints recorded in this session." },
         "booked": { "type": "integer", "minimum": 0, "description": "Complaints already written to a closed run's ledger row." },
         "risk_files": { "type": "array", "maxItems": 100, "items": { "type": "string" }, "description": "Project-relative paths touched in risk areas by allowed writes of the open run; session state only, cleared when the run closes, never in the ledger or a report." },
+        "ledger_released": { "type": "array", "items": { "type": "string", "pattern": "^[0-9a-f]{12}$" }, "description": "Topics of other sessions closed runs the model classified new for this session." },
+        "ledger_confirmed": { "type": "array", "items": { "type": "string", "pattern": "^[0-9a-f]{12}$" }, "description": "Topics of other sessions closed runs the model classified as the same work." },
         "stepped_for": { "type": "integer", "minimum": 0, "description": "Failures (failed reviews and complaints) already answered by a step-up: the writing round that started consumed them." }
       }
     },
@@ -178,7 +189,7 @@
         "decisions": { "type": "array", "items": { "type": "object", "additionalProperties": false, "required": ["what", "why"], "properties": { "what": { "type": "string" }, "why": { "type": "string" } } } },
         "tokens": { "type": "object", "description": "Token counts per model for the run, read from the transcript at close (Claude Code only).", "additionalProperties": { "type": "object", "additionalProperties": false, "required": ["input", "output", "cache_read"], "properties": { "input": { "type": "integer", "minimum": 0 }, "output": { "type": "integer", "minimum": 0 }, "cache_read": { "type": "integer", "minimum": 0 } } } },
         "light": { "type": "boolean", "description": "Present on a light run." },
-        "closed_by": { "enum": ["run_close", "next_prompt", "succession", "turn_end", "session_end"] }
+        "closed_by": { "enum": ["run_close", "next_prompt", "succession", "turn_end", "session_end", "rotated"] }
       }
     }
   }
