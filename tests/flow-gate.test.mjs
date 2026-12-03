@@ -299,7 +299,7 @@ test('the dispatch nudge stays silent once a subagent started, for --inline, and
   const dispatched = run([claude('UserPromptSubmit'), bash('llm-orchestrator run start --type INCIDENT --shards 3'), claude('SubagentStart', { agent_id: 'a1' }), ...work(8)]);
   assert.ok(dispatched.outputs.every((output) => output === null));
 
-  const inline = run([claude('UserPromptSubmit'), bash('llm-orchestrator run start --type BUG_FIX --shards 1 --inline "stateful:browser checkout session"'), ...work(8)]);
+  const inline = run([claude('UserPromptSubmit'), bash('llm-orchestrator run start --type CONFIG --shards 1 --inline "stateful:browser checkout session"'), ...work(8)]);
   assert.ok(inline.outputs.every((output) => output === null));
   assert.equal(inline.session.run.inline_reason, 'stateful:browser checkout session');
   const fanOut = run([claude('UserPromptSubmit'), bash('llm-orchestrator run start --type BUG_FIX --shards 2 --inline "stateful:browser checkout session"')]);

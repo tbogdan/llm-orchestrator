@@ -9,8 +9,8 @@ import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 
-import { adherenceSummary, decide, emptySession, handleHook, normalizePayload, parseRoutingCalls, routingDenialFor, routingNudgeFor } from '../lib/flow-gate.mjs';
-import { addSkip, projectToolBrief, projectTools, readSkips, removeSkip, skippableIds, toolUseFacts, toolUseNudgeFor, toolUseRules } from '../lib/tool-use.mjs';
+import { adherenceSummary, decide, dispatchFollowupFor, dispatchNudgeFor, emptySession, handleHook, normalizePayload, parseRoutingCalls, routingDenialFor, routingNudgeFor } from '../lib/flow-gate.mjs';
+import { addSkip, projectToolBrief, projectTools, readSkips, removeSkip, requiredToolUse, skippableIds, toolUseFacts, toolUseNudgeFor, toolUseRules } from '../lib/tool-use.mjs';
 
 const run = promisify(execFile);
 const CLI = fileURLToPath(new URL('../bin/llm-orchestrator.mjs', import.meta.url));
@@ -434,4 +434,73 @@ test('a search through an rtk path or `rtk proxy` is judged like the bare comman
     }
     for (const local of ['grep -rn foo src', 'rg foo']) assert.equal(searches(`${rtk}${local}`), true, `${rtk}${local}`);
   }
+});
+
+// ------------------------------------------------------------------ task-aware reminders (Task 10)
+/**
+ * The real hook, in a real temporary project: a prompt, the skill, a `run start`, the memory and checkpoint tools the
+ * run is reminded about first, then `calls`. Returns what the hook said on each call, the open run and the project.
+ */
+async function hookRun(start, calls) {
+  const root = await project();
+  const env = { LLM_ORCHESTRATOR_STATE: await mkdtemp(join(tmpdir(), 'tool-use-state-')) };
+  const send = (tool_name, tool_input) => handleHook({ payload: { hook_event_name: 'PreToolUse', session_id: 'n', tool_use_id: `t${Math.random()}`, tool_name, tool_input }, project: root, cli: 'node /x/cli.mjs', env, home: '/nonexistent-home' });
+  await handleHook({ payload: { hook_event_name: 'UserPromptSubmit', session_id: 'n', prompt: 'look at what the staging server runs and report' }, project: root, env, home: '/nonexistent-home' });
+  await send('Skill', { skill: 'orchestrate-core' });
+  await send('Bash', { command: start });
+  await send('mcp__mempalace__mempalace_search', { query: 'status' });
+  await send('mcp__sequentialthinking__sequentialthinking', { thought: 'plan' });
+  const said = [];
+  for (const [name, input] of calls) said.push((await send(name, input))?.hookSpecificOutput?.additionalContext ?? '');
+  const saved = JSON.parse(await readFile(join(root, '.orchestrator-run', 'sessions', 'n.json'), 'utf8'));
+  return { said, run: saved.run, root };
+}
+const searches = (n) => Array.from({ length: n }, (_, index) => ['Grep', { pattern: `fn${index}`, path: '/p/src' }]);
+const OPS_START = 'llm-orchestrator run start --type OPS --shards 1 --pre "nginx 1.24 running" --rollback "restore the backup config and reload"';
+// Dependency work on a server, the facts that make Context7 due in a code run.
+const dependency = [['Bash', { command: 'npm install -g pm2' }], ['Bash', { command: 'pnpm add zod' }]];
+
+test('no Serena or Context7 nudge in OPS or RESEARCH runs with no code files touched', async () => {
+  for (const [type, start] of [['RESEARCH', 'llm-orchestrator run start --type RESEARCH --shards 1'], ['OPS', OPS_START]]) {
+    const { said, run } = await hookRun(start, [...searches(8), ...dependency, ...searches(2)]);
+    assert.equal(run?.task_type, type, `the ${type} run is open`);
+    assert.deepEqual(said.filter((text) => text.includes('code.semantic_edit')), [], `${type}: no Serena reminder after a streak of searches`);
+    assert.deepEqual(said.filter((text) => text.includes('docs.current')), [], `${type}: no Context7 reminder for a dependency command`);
+  }
+  // The rules that do fit stay: research still asks for retrieval with Exa.
+  const research = await hookRun('llm-orchestrator run start --type RESEARCH --shards 1', [['Bash', { command: 'make a' }], ['Bash', { command: 'make b' }], ['Bash', { command: 'make c' }]]);
+  assert.ok(research.said.some((text) => text.includes('research.retrieve')), 'a RESEARCH run is still reminded to retrieve with Exa');
+});
+
+test('a FEATURE run still gets the Serena and Context7 nudges', async () => {
+  const serena = await hookRun('llm-orchestrator run start --type FEATURE --shards 1', searches(8));
+  assert.ok(serena.said.some((text) => text.includes('code.semantic_edit')), 'Serena after a streak of code searches');
+  const context = await hookRun('llm-orchestrator run start --type FEATURE --shards 1', dependency);
+  assert.ok(context.said.some((text) => text.includes('docs.current')), 'Context7 for a dependency command');
+});
+
+test('no code-tracing role suggested for RESEARCH dispatch nudges', async () => {
+  const TRACER = /route-data-flow-tracer/;
+  // The first reminder (three shards, none dispatched) and the firmer one after it.
+  assert.doesNotMatch(dispatchNudgeFor('node /x/cli.mjs', 3, 'RESEARCH', true), TRACER);
+  assert.doesNotMatch(dispatchFollowupFor('node /x/cli.mjs', 3, 'RESEARCH'), TRACER);
+  // Through the hook: whatever the run is told while the main thread keeps gathering sources itself.
+  const calls = Array.from({ length: 12 }, (_, index) => ['Bash', { command: `make step-${index}` }]);
+  const research = await hookRun('llm-orchestrator run start --type RESEARCH --shards 3', calls);
+  const told = research.said.filter((text) => /planned 3 shards|dispatch reminder was not acted on/.test(text));
+  assert.ok(told.length > 0, 'the run was told to dispatch its shards');
+  for (const text of told) assert.doesNotMatch(text, TRACER, 'a market-research run is not sent to a role that traces code and data paths');
+  // The evidence flows that read code and telemetry keep it.
+  for (const type of ['INVESTIGATION', 'INCIDENT']) {
+    assert.match(dispatchNudgeFor('node /x/cli.mjs', 3, type, true), TRACER, type);
+    const { said } = await hookRun(`llm-orchestrator run start --type ${type} --shards 3`, calls);
+    assert.ok(said.some((text) => /planned 3 shards/.test(text) && TRACER.test(text)), `${type}: the dispatch reminder still names it`);
+  }
+});
+
+test('requiredToolUse never requires a rule the run\'s type is not in', () => {
+  const state = { used: {}, nudged: ['docs.current'], nudged_at: { 'docs.current': 0 } };
+  const rules = toolUseRules().filter((rule) => rule.id === 'docs.current');
+  assert.equal(requiredToolUse(state, { workCalls: 10, taskType: 'FEATURE' }, rules), 'docs.current');
+  for (const taskType of ['OPS', 'RESEARCH']) assert.equal(requiredToolUse(state, { workCalls: 10, taskType }, rules), null, `${taskType} is not held by docs.current`);
 });

@@ -1,7 +1,7 @@
 {
   "_attribution": "llm-orchestrator · created by Bogdan-Gabriel Torcescu · https://www.linkedin.com/in/bogdantorcescu/ · keep this credit when copying or deriving",
   "version": 1,
-  "_note": "Thresholds and word lists for lib/signals.mjs and the flow gate. complaint_patterns is a multilingual safety net only: whether a prompt reopens a topic is classified by the session model (`signal --prompt-kind`); a match only makes `--reason` required to call such a prompt followup or new. surface_patterns name the places a request or complaint can be about (browsers, OS, devices, store builds; a URL is not one): a reviewer's executed check must name the same one, and surface_groups tie names of one surface together. interface_patterns mark a prompt that adds a new interface (a BUG_FIX run is asked once to re-type as FEATURE). A prompt that shares no content word with the open run's request only earns a note asking the model to classify it (`signal --prompt-kind new` rotates the run).",
+  "_note": "Thresholds and word lists for lib/signals.mjs and the flow gate. complaint_patterns is a multilingual safety net only: whether a prompt reopens a topic is classified by the session model (`signal --prompt-kind`); a match only makes `--reason` required to call such a prompt followup or new. surface_patterns name the places a request or complaint can be about (browsers, OS, devices, store builds; a URL is not one): a reviewer's executed check must name the same one, and surface_groups tie names of one surface together. interface_patterns mark a prompt that adds a new interface (a BUG_FIX run is asked once to re-type as FEATURE). source_extensions are the file extensions of project source code, templates, stylesheets, queries, shell scripts and infrastructure code: an OPS run refuses to change a project file with one of them (the change is a FEATURE or BUG_FIX run's). ops_state_commands name the commands that change server state: in an OPS run they owe a check like a file change. A prompt that shares no content word with the open run's request only earns a note asking the model to classify it (`signal --prompt-kind new` rotates the run).",
   "file_overlap": 0.3,
   "stem_overlap": 0.4,
   "window_days": 14,
@@ -130,6 +130,41 @@
   ],
   "runaway_tool_calls": 300,
   "long_run_hours": 8,
+  "source_extensions": [
+    "mjs", "cjs", "js", "jsx", "ts", "tsx", "mts", "cts", "vue", "svelte", "astro",
+    "py", "pyi", "ipynb", "rb", "erb", "php", "go", "rs", "java", "kt", "kts", "scala", "groovy", "swift", "cs", "fs", "vb", "dart",
+    "c", "h", "cc", "cpp", "hpp", "m", "mm", "lua", "ex", "exs", "erl", "hs", "clj", "cljs", "elm", "r", "jl", "zig", "nim", "pl", "pm",
+    "css", "scss", "sass", "less", "styl", "html", "htm", "twig", "hbs", "handlebars", "mustache", "ejs", "pug", "jinja", "j2", "njk", "liquid", "blade", "cshtml", "razor", "jsp",
+    "sql", "graphql", "gql", "proto", "sh", "bash", "zsh", "fish", "ps1", "psm1", "bat", "cmd", "tf", "tfvars", "hcl"
+  ],
+  "ops_state_valued": {
+    "_note": "Per command in ops_state_commands: the options that take the next word as their value, set aside when its first operands are read. A command not listed has none (`systemctl --user restart` keeps its verb).",
+    "kubectl": ["-n", "--namespace", "--context", "--cluster", "--kubeconfig", "-s", "--server", "--token", "--user", "--as", "--as-group", "-l", "--selector", "-o", "--output", "-c", "--container", "-f", "--filename"],
+    "docker": ["-f", "--file", "-p", "--project-name", "-H", "--host", "--profile", "--project-directory", "--log-level", "--context", "-c", "--config", "--env-file"],
+    "docker-compose": ["-f", "--file", "-p", "--project-name", "-H", "--host", "--profile", "--project-directory", "--log-level", "--context", "--env-file"],
+    "podman": ["-f", "--file", "-p", "--project-name", "--url", "-c", "--connection", "--profile", "--project-directory", "--env-file"],
+    "helm": ["-n", "--namespace", "--kube-context", "--kubeconfig", "-f", "--values", "--set", "--version"],
+    "systemctl": ["-H", "--host", "-M", "--machine", "-t", "--type", "-p", "--property"],
+    "pulumi": ["-s", "--stack", "-C", "--cwd"]
+  },
+  "ops_state_commands": {
+    "_note": "Commands that change a server's or a cluster's state without writing a project file: in an OPS run one of them owes a check, like a file change. Each entry is the first operands of a call that changes state, in order (option values set aside; `*` stands for any one operand, and an entry of `*` alone for any call; an entry that starts with `-` is an option anywhere). `ssh` with a remote command is judged by that command.",
+    "systemctl": ["start", "stop", "restart", "reload", "try-restart", "reload-or-restart", "enable", "disable", "mask", "unmask", "kill", "daemon-reload", "isolate"],
+    "service": ["* start", "* stop", "* restart", "* reload", "* force-reload"],
+    "launchctl": ["load", "unload", "bootstrap", "bootout", "kickstart", "start", "stop", "enable", "disable"],
+    "kubectl": ["apply", "delete", "create", "replace", "patch", "scale", "set", "edit", "drain", "cordon", "uncordon", "taint", "label", "annotate", "rollout restart", "rollout undo", "rollout pause", "rollout resume"],
+    "docker": ["rm", "restart", "stop", "start", "kill", "pause", "unpause", "rmi", "service update", "service rm", "stack deploy", "stack rm", "compose up", "compose down", "compose restart", "compose start", "compose stop", "compose rm", "compose kill"],
+    "docker-compose": ["up", "down", "restart", "start", "stop", "rm", "kill"],
+    "podman": ["rm", "restart", "stop", "start", "kill", "rmi", "compose up", "compose down", "compose restart"],
+    "helm": ["install", "upgrade", "uninstall", "rollback", "delete"],
+    "terraform": ["apply", "destroy", "import"],
+    "tofu": ["apply", "destroy", "import"],
+    "pulumi": ["up", "destroy", "refresh"],
+    "ansible-playbook": ["*"],
+    "nginx": ["-s"],
+    "pm2": ["start", "stop", "restart", "reload", "delete"],
+    "supervisorctl": ["start", "stop", "restart", "reload", "update"]
+  },
   "surface_groups": [
     [
       "safari",

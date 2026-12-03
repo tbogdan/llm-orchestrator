@@ -10,16 +10,18 @@
 import { homedir } from 'node:os';
 
 import { closeRunTask, openRunTask } from '../lib/budget.mjs';
-import { INLINE_REASON, parseRunArgs, projectEngagement, TASK_TYPES } from '../lib/flow-gate.mjs';
+import { canonicalType, INLINE_REASON, NO_INLINE_TYPES, opsLines, parseRunArgs, projectEngagement, TASK_TYPES } from '../lib/flow-gate.mjs';
 import { samePath } from '../lib/project-root.mjs';
 
 const USAGE = `Usage: llm-orchestrator run start --type <${TASK_TYPES.join('|')}> [--shards N] [--inline "stateful:<what>"]
-       llm-orchestrator run start --light --type <TYPE>   (single-part task, no risk area; not DEPLOY, INCIDENT or FEATURE)
+       llm-orchestrator run start --type OPS --shards N --pre "<state before>" --rollback "<how to undo>"   (ssh, server, deploy and cost work)
+       llm-orchestrator run start --light --type <TYPE>   (single-part task, no risk area; not DEPLOY, INCIDENT or FEATURE, nor OPS)
        llm-orchestrator run start --trivial "<reason>"
        llm-orchestrator run close
 In a typed FEATURE, BUG_FIX or REFACTOR run the flow gate has subagents make the changes (Claude Code, Codex),
 refuses close until a reviewer started after the last change, refuses --trivial and --light over it,
-and refuses --inline for FEATURE.`;
+and refuses --inline for FEATURE and BUG_FIX. An OPS run needs --pre and --rollback, refuses edits to project
+source files (use FEATURE or BUG_FIX for those) and closes only after a command ran since the last change.`;
 
 /** The run's task id for the dispatch ledger. Best effort: a read-only project still opens and closes runs. */
 async function markRun(action) {
@@ -41,15 +43,24 @@ if (args.length === 0 || args.includes('--help') || args.includes('-h')) {
   if (!parsed && inlineAt !== -1 && !INLINE_REASON.test(args[inlineAt + 1] ?? '')) {
     process.stderr.write('--inline must name the live state a subagent cannot inherit, as "stateful:<what state>" (a browser session mid-flow, an interactive shell). Independent reads are never inline — dispatch them.\n');
     process.exitCode = 1;
+  } else if (parsed?.action === 'start' && parsed.inline && NO_INLINE_TYPES.has(parsed.type)) {
+    // The gate refuses the same start; the command says so too, so a run without the gate does not open one either.
+    process.stderr.write(`--inline is not accepted for ${parsed.type}: a code change is made by a subagent. Drop it and dispatch the shards; work that needs a live shell or browser session is an OPS, CONFIG or INVESTIGATION run.\n`);
+    process.exitCode = 1;
   } else if (!parsed) {
-    // A light start of a type that is never small is told why, ahead of the usage.
-    const type = args.includes('--light') ? args[args.indexOf('--type') + 1]?.toUpperCase() : null;
-    const noun = { FEATURE: 'A feature', DEPLOY: 'A deploy', INCIDENT: 'An incident' }[type];
-    if (args[0] === 'start' && args.includes('--type') && noun) process.stderr.write(`${noun} has no light run; open \`run start --type ${type} --shards <n>\` instead.\n`);
+    // A start of a type that needs more, or a light start of a type that is never small, is told why, ahead of the usage.
+    const type = args[0] === 'start' && args.includes('--type') ? canonicalType(args[args.indexOf('--type') + 1]) : null;
+    const noun = args.includes('--light') ? { FEATURE: 'A feature', DEPLOY: 'A deploy', INCIDENT: 'An incident', OPS: 'An operation' }[type] : null;
+    if (noun) process.stderr.write(`${noun} has no light run; open \`run start --type ${type} --shards <n>\` instead.\n`);
+    else if (type === 'OPS' && !args.includes('--trivial')) {
+      const { pre, rollback } = opsLines(args);
+      const missing = [pre ? null : '--pre "<the state before the change>"', rollback ? null : '--rollback "<how to undo it>"'].filter(Boolean);
+      if (missing.length > 0) process.stderr.write(`An OPS run is opened with the state it starts from and the way back: missing ${missing.join(' and ')}.\n`);
+    }
     process.stderr.write(`${USAGE}\n`);
     process.exitCode = 1;
   } else {
     await markRun(parsed.action);
-    process.stdout.write(`${JSON.stringify({ run: parsed.action, ...(parsed.action === 'start' ? { type: parsed.type, trivial: parsed.trivial, shards: parsed.shards, reason: parsed.reason, inline: parsed.inline, ...(parsed.light ? { light: true } : {}) } : {}) })}\n`);
+    process.stdout.write(`${JSON.stringify({ run: parsed.action, ...(parsed.action === 'start' ? { type: parsed.type, trivial: parsed.trivial, shards: parsed.shards, reason: parsed.reason, inline: parsed.inline, ...(parsed.light ? { light: true } : {}), ...(parsed.type === 'OPS' ? { pre: parsed.pre, rollback: parsed.rollback } : {}) } : {}) })}\n`);
   }
 }

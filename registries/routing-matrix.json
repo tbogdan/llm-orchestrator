@@ -240,9 +240,16 @@
     },
     "RESEARCH": {
       "phases": [
-        {"phase": "source_collection", "pair": "W T0-T1", "roles": ["route-data-flow-tracer"], "gate": "sources_recorded", "parallelizable": true},
+        {"phase": "source_collection", "pair": "W T0-T1", "roles": ["explore", "general"], "gate": "sources_recorded", "parallelizable": true},
         {"phase": "synthesis", "pair": "S T3", "roles": ["orchestrator"], "gate": "claims_corroborated", "parallelizable": false},
         {"phase": "corroboration", "pair": "S T2", "roles": ["adversarial-skeptic"], "gate": "independent_challenge", "parallelizable": false}
+      ]
+    },
+    "OPS": {
+      "phases": [
+        {"phase": "pre_check", "pair": "W T0-T1", "roles": ["explore"], "gate": "pre_state_recorded", "parallelizable": true},
+        {"phase": "change", "pair": "S T2", "roles": ["general"], "gate": "rollback_ready", "parallelizable": false},
+        {"phase": "verify", "pair": "W T0-T1", "roles": ["test-engineer"], "gate": "verification_passed", "parallelizable": false}
       ]
     }
   },

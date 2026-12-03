@@ -368,7 +368,7 @@ Everything around that chain is still sharded:
   for it (`tool.discovery`) before concluding dispatch is unavailable.
 - Declare the inline chain when opening the run: `run start --type <T> --shards <n> --inline
   "stateful:<what state>"`. The reason must name the live state; `run start` rejects any other
-  reason, `FEATURE` takes none, and an `--inline` declared only after a dispatch reminder is recorded as retroactive. Undeclared, a planned multi-shard run whose main thread keeps working
+  reason, `FEATURE` and `BUG_FIX` take none, and an `--inline` declared only after a dispatch reminder is recorded as retroactive. Undeclared, a planned multi-shard run whose main thread keeps working
   with no subagent started gets one reminder from the flow hooks, and the audit counts it.
 - Name the real seam you will split at, e.g. iOS simulator vs Android emulator: independent devices
   with independent state are parallel shards even when each one is inline inside.

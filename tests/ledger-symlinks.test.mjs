@@ -5,17 +5,20 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { lstat, mkdir, mkdtemp, readdir, readFile, readlink, rm, symlink, writeFile } from 'node:fs/promises';
+import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 import { noteAdvisorEvent } from '../lib/advisor.mjs';
-import { openRunTask } from '../lib/budget.mjs';
+import { closeRunTask, openRunTask } from '../lib/budget.mjs';
 import { noteGate } from '../lib/card-delivery.mjs';
-import { handleHook } from '../lib/flow-gate.mjs';
+import { applyPromptKind, handleHook } from '../lib/flow-gate.mjs';
 import { announceProfileChange, writeProfile } from '../lib/profile.mjs';
-import { requestPath, writeRequest } from '../lib/request-file.mjs';
+import { dropRequest, requestPath, sessionKey, writeRequest } from '../lib/request-file.mjs';
 import { projectSkipPath, addSkip } from '../lib/tool-use.mjs';
 
+const CLI_FILE = fileURLToPath(new URL('../bin/llm-orchestrator.mjs', import.meta.url));
 const SECRET = 'outside the ledger: must never change\n';
 
 /** A project with a ledger directory and an outside file; `plant(name)` makes `.orchestrator-run/<name>` a symlink to that file. */
@@ -118,7 +121,101 @@ test('a ledger directory that is itself a symlink is not followed: nothing lands
   const send = (hook_event_name, extra = {}) => handleHook({
     payload: { hook_event_name, session_id: 's1', cwd: project, ...extra }, project, env, home: '/home/u', cli: 'llm-orchestrator', now: Date.now(),
   });
-  assert.equal(await send('UserPromptSubmit', { prompt: 'fix the checkout total rounding in the cart' }), null, 'the hook keeps going and does nothing');
+  // The hook keeps going and does nothing (it may say, once, that the gate is inactive; see the next test).
+  await assert.doesNotReject(send('UserPromptSubmit', { prompt: 'fix the checkout total rounding in the cart' }));
   await send('PreToolUse', { tool_name: 'Bash', tool_input: { command: 'llm-orchestrator run start --trivial "one line"' } });
   assert.deepEqual(await readdir(away), [], 'nothing was written through the linked ledger directory');
+});
+
+// ------------------------------------------------------------------ the user is told, and the sessions directory is held to the same rule
+test('a ledger directory that is a symlink is announced once per event: the gate is inactive, and nothing is written outside', async (t) => {
+  const { base, project, ledger } = await setup(t);
+  await rm(ledger, { recursive: true, force: true });
+  const away = join(base, 'away');
+  await mkdir(away);
+  await symlink('../away', ledger);
+  const send = (hook_event_name, extra = {}) => handleHook({
+    payload: { hook_event_name, session_id: 's1', cwd: project, ...extra }, project, env: { LLM_ORCHESTRATOR_STATE: join(base, 'state') }, home: '/home/u', cli: 'llm-orchestrator', now: Date.now(),
+  });
+  // The hook must not crash on any event; the notice rides on the session start or the prompt, the events whose text the model reads.
+  const started = await send('SessionStart', { source: 'startup' });
+  const prompted = await send('UserPromptSubmit', { prompt: 'fix the checkout total rounding in the cart' });
+  await send('PreToolUse', { tool_name: 'Bash', tool_input: { command: 'llm-orchestrator run start --trivial "one line"' } });
+  await send('Stop', {});
+  const texts = [started, prompted].map((answer) => answer?.hookSpecificOutput?.additionalContext ?? '');
+  const notice = (text) => text.split('\n').filter((line) => /not a real directory/i.test(line));
+  const said = texts.flatMap(notice);
+  assert.ok(said.length > 0, `one of the two events says the ledger directory is not a real directory: ${JSON.stringify(texts)}`);
+  for (const text of texts) assert.ok(notice(text).length <= 1, 'one line per event, not a paragraph');
+  assert.match(said[0], /\.orchestrator-run/, 'it names the directory');
+  assert.match(said[0], /inactive/i, 'and says the gate is inactive');
+  assert.deepEqual(await readdir(away), [], 'nothing was written through the linked ledger directory');
+});
+
+test('a sessions directory that is a symlink out of the project is refused: no session state, lock or temporary file lands outside', async (t) => {
+  const { base, project, ledger } = await setup(t);
+  const outside = join(base, 'outside-sessions');
+  await mkdir(outside);
+  await symlink(outside, join(ledger, 'sessions'));
+  const send = (hook_event_name, extra = {}) => handleHook({
+    payload: { hook_event_name, session_id: 's1', cwd: project, ...extra }, project, env: { LLM_ORCHESTRATOR_STATE: join(base, 'state') }, home: '/home/u', cli: 'llm-orchestrator', now: Date.now(),
+  });
+  // Every event that would write the session's state returns (the gate stays out of the way) and leaves the target empty.
+  // Checked after each event: the end of a session removes its own file, which would hide a write.
+  const events = [
+    ['SessionStart', { source: 'startup' }],
+    ['UserPromptSubmit', { prompt: 'fix the checkout total rounding in the cart' }],
+    ['PreToolUse', { tool_name: 'Skill', tool_input: { skill: 'orchestrate-core' } }],
+    ['PreToolUse', { tool_name: 'Bash', tool_input: { command: 'llm-orchestrator run start --type BUG_FIX --shards 1' } }],
+    ['PreToolUse', { tool_name: 'Bash', tool_input: { command: 'llm-orchestrator run start --trivial "one line"' } }],
+    ['Stop', {}],
+    ['SessionEnd', {}],
+  ];
+  for (const [name, extra] of events) {
+    await send(name, extra);
+    assert.deepEqual(await readdir(outside), [], `${name}: nothing was written through the linked sessions directory`);
+  }
+  assert.ok((await lstat(join(ledger, 'sessions'))).isSymbolicLink(), 'the link itself is left alone');
+});
+
+test('`signal` on a sessions directory that is a symlink refuses (ELEDGERLINK) and changes nothing outside', async (t) => {
+  const { base, project, ledger } = await setup(t);
+  const outside = join(base, 'outside-sessions');
+  await mkdir(outside);
+  // A state an attacker planted: a ledger-held topic waiting for its classification, the kind the command rewrites.
+  const planted = `${JSON.stringify({ session: 's1', signals: { pending: { topic: 'aaaaaaaaaaaa', at: 1, safety_net: false, ledger: true } } })}\n`;
+  await writeFile(join(outside, 's1.json'), planted);
+  await symlink(outside, join(ledger, 'sessions'));
+  await assert.rejects(applyPromptKind(project, { session: 's1', kind: 'followup' }), (error) => error.code === 'ELEDGERLINK', 'the API refuses with ELEDGERLINK');
+  const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith('LLM_ORCHESTRATOR_')));
+  const done = spawnSync(process.execPath, [CLI_FILE, 'signal', '--prompt-kind', 'followup', '--project', project], { encoding: 'utf8', env: { ...env, LLM_ORCHESTRATOR_STATE: join(base, 'state'), LLM_ORCHESTRATOR_SESSION: 's1' }, cwd: project });
+  assert.notEqual(done.status, 0, 'the command refuses');
+  assert.doesNotMatch(done.stderr, /at .*\.mjs:\d+/, 'with a message, not a stack trace');
+  assert.equal(await readFile(join(outside, 's1.json'), 'utf8'), planted, 'the state outside the project is untouched');
+  assert.deepEqual(await readdir(outside), ['s1.json'], 'no lock, temporary or other file was added outside');
+});
+
+test('dropping the request file of a ledger that is a symlink deletes nothing outside the project', async (t) => {
+  const { base, project } = await setup(t);
+  // `.orchestrator-run` points at a directory outside the project that holds a file of the request file's name.
+  const elsewhere = join(base, 'elsewhere');
+  await mkdir(elsewhere, { recursive: true });
+  const victim = join(elsewhere, `request-${sessionKey('s1')}.md`);
+  await writeFile(victim, SECRET);
+  await rm(join(project, '.orchestrator-run'), { recursive: true, force: true });
+  await symlink(elsewhere, join(project, '.orchestrator-run'));
+  await dropRequest(project, 's1');
+  assert.equal(await readFile(victim, 'utf8'), SECRET, 'the file behind the linked ledger was deleted');
+});
+
+test('closing the run task of a ledger that is a symlink deletes nothing outside the project', async (t) => {
+  const { base, project } = await setup(t);
+  const elsewhere = join(base, 'elsewhere');
+  await mkdir(elsewhere, { recursive: true });
+  const victim = join(elsewhere, 'run-task');
+  await writeFile(victim, SECRET);
+  await rm(join(project, '.orchestrator-run'), { recursive: true, force: true });
+  await symlink(elsewhere, join(project, '.orchestrator-run'));
+  await closeRunTask(project).catch(() => {});
+  assert.equal(await readFile(victim, 'utf8'), SECRET, 'the file behind the linked ledger was deleted');
 });

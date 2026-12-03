@@ -16,7 +16,8 @@
     { "type": "DEPLOY", "id": "deployment", "workflow": "workflows/deploy.md" },
     { "type": "CONFIG", "id": "config", "workflow": "workflows/config.md" },
     { "type": "REVIEW", "id": "review", "workflow": "workflows/review.md" },
-    { "type": "RESEARCH", "id": "research", "workflow": "workflows/research.md" }
+    { "type": "RESEARCH", "id": "research", "workflow": "workflows/research.md" },
+    { "type": "OPS", "id": "ops", "workflow": "workflows/ops.md" }
   ],
   "mappings": [
     {

@@ -42,8 +42,8 @@ No dispatch, edit or shell command may precede this object. Opening the run
 
 **Inline shards.** A run whose shards must stay in the main thread because they hold live state
 (a browser session, an interactive shell, a simulator) says so when it opens:
-`run start --type <T> --shards <n> --inline "stateful:<what>"`. `FEATURE` takes no `--inline`, and in
-`BUG_FIX` and `REFACTOR` runs file changes are still delegated. Independent reads around that state
+`run start --type <T> --shards <n> --inline "stateful:<what>"`. `FEATURE` and `BUG_FIX` take no `--inline`, and in
+`REFACTOR` runs file changes are still delegated. An `OPS` run (`--pre` and `--rollback` required) is the type for ssh, server and deploy work. Independent reads around that state
 are still dispatched — see "A shard ends where state ends" in [dispatch](policies/dispatch.md).
 
 **Trivial tasks.** A one-line, obviously scoped change (a typo, a version bump) may skip the full
@@ -59,7 +59,7 @@ flow never lifts edit denial: under the orchestrator agent the trivial change is
 ```json
 {
   "raw_request": "user exact words",
-  "task_type": "INCIDENT|FEATURE|BUG_FIX|REFACTOR|INVESTIGATION|DEPLOY|CONFIG|REVIEW|RESEARCH",
+  "task_type": "INCIDENT|FEATURE|BUG_FIX|REFACTOR|INVESTIGATION|DEPLOY|CONFIG|REVIEW|RESEARCH|OPS",
   "domain": "<project domain from the bindings section>|FRONTEND|BACKEND|DB|INFRA|UNKNOWN",
   "complexity": "SIMPLE|MODERATE|COMPLEX|CRITICAL",
   "urgency": "LOW|MEDIUM|HIGH|CRITICAL",
@@ -128,6 +128,7 @@ shards only. See [dispatch](policies/dispatch.md) and [routing](policies/routing
 | **CONFIG** | "configure", "migrate", "set up" | Plan → Change → Validate → Review | backend-fixer → db-migration-author → code-reviewer |
 | **REVIEW** | "review", "audit", "check" | Analyze → Report | code-reviewer → adversarial-skeptic |
 | **RESEARCH** | "research", "compare", "find out", time-sensitive facts | Source → Extract → Corroborate → Document | research collectors ×N → synthesizer → adversarial-skeptic |
+| **OPS** | "ssh", "restart", "deploy to the server", "rotate", cost or server work | Pre-check → Change → Verify | explore → general → test-engineer |
 
 Model and thinking assignments for every phase come from the flow matrix in
 [routing](policies/routing.md). Agent role names above are the generic roster; the project's

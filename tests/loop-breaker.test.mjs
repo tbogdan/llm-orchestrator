@@ -330,3 +330,91 @@ test('the note that a prompt shares no topic words with the run is said once per
   const second = await s.prompt('rewrite the receipt formatter for the shipping labels');
   assert.doesNotMatch(second?.hookSpecificOutput?.additionalContext ?? '', /signal --prompt-kind new/, 'said once');
 });
+
+// ------------------------------------------------------------------ a ledger-only match, answered `followup` or `reopened`
+/**
+ * The first writer of a fresh session (s2) whose request words match a run another session (s1) closed: only the
+ * ledger knows the topic, so the start is held for the model's classification. Returns the pieces to answer it.
+ */
+async function ledgerOnlyHeld(t, request = 'add a cart total export to csv') {
+  const old = await session(t);
+  await old.edit();
+  await old.review();
+  allowed(await old.close(), 'closing the old session\'s run');
+  const { project, state } = old;
+  let at = T0 + 3600 * 1000;
+  const send = (hook_event_name, extra = {}) => handleHook({
+    payload: { hook_event_name, session_id: 's2', cwd: project, ...extra }, project, env: { LLM_ORCHESTRATOR_SKIP_TOOLS: TOOL_SKIPS, LLM_ORCHESTRATOR_STATE: state }, home: HOME, cli: CLI, now: (at += 1000),
+  });
+  const bash = (command, extra) => send('PreToolUse', { tool_name: 'Bash', tool_input: { command }, ...extra });
+  const brief = `fix it. The user's request is in ${requestPath(project, 's2')}`;
+  const reviewer = { agent_id: 'review-s2', agent_type: 'llm-orchestrator:code-reviewer' };
+  const implementer = { agent_id: 'impl-s2', agent_type: 'llm-orchestrator:backend-fixer' };
+  const s2 = {
+    project, send, bash, implementer,
+    start: () => send('PreToolUse', { tool_name: 'Agent', tool_input: { subagent_type: implementer.agent_type, prompt: brief } }),
+    debug: async () => allowed(await send('PreToolUse', { tool_name: 'Skill', tool_input: { skill: 'superpowers:systematic-debugging' } }), 'the debugging skill'),
+    decide: async () => allowed(await bash('llm-orchestrator dispatch --task-type BUG_FIX --area none --phase hypothesis --role backend-fixer'), 'the decision-phase dispatch'),
+    signal: (kind) => spawnSync(process.execPath, [CLI_FILE, 'signal', '--prompt-kind', kind, '--project', project],
+      { encoding: 'utf8', env: { ...cleanEnv(), LLM_ORCHESTRATOR_STATE: state, LLM_ORCHESTRATOR_SESSION: 's2' }, cwd: project }),
+    async history() {
+      const text = await readFile(join(project, '.orchestrator-run', 'history.jsonl'), 'utf8').catch(() => '');
+      return text.trim().split('\n').filter(Boolean).map((line) => JSON.parse(line));
+    },
+    /** The round the held writer started: a change, a reviewer that ran a check, and the close. */
+    async finish() {
+      allowed(await send('PreToolUse', { tool_name: 'Edit', tool_input: { file_path: join(project, 'src', 'cart.mjs'), old_string: 'a', new_string: 'b' }, ...implementer }), 'the writer\'s edit');
+      allowed(await bash('llm-orchestrator dispatch --task-type BUG_FIX --area none --phase review --role code-reviewer'), 'the review dispatch');
+      allowed(await send('PreToolUse', { tool_name: 'Agent', tool_input: { subagent_type: reviewer.agent_type, prompt: brief } }), 'the reviewer start');
+      await send('SubagentStart', reviewer);
+      allowed(await bash('npm test', reviewer), 'the reviewer check');
+      return bash('llm-orchestrator run close');
+    },
+  };
+  await send('UserPromptSubmit', { prompt: request });
+  allowed(await send('PreToolUse', { tool_name: 'Skill', tool_input: { skill: 'orchestrate-core' } }), 'the skill');
+  allowed(await bash('llm-orchestrator run start --type BUG_FIX --shards 1'), 'run start');
+  allowed(await bash('llm-orchestrator dispatch --task-type BUG_FIX --area none --phase fix --role backend-fixer'), 'the dispatch');
+  refused(await s2.start(), 'the first writer of the fresh session', /signal --prompt-kind new\|followup\|reopened/);
+  return s2;
+}
+
+test('a ledger-only match answered `followup` makes the fix-loop breaker apply: the writer needs the debugging skill and the decision phase', async (t) => {
+  const s2 = await ledgerOnlyHeld(t);
+  const done = s2.signal('followup');
+  assert.equal(done.status, 0, done.stderr);
+  const answer = JSON.parse(done.stdout);
+  assert.equal(answer.signal, 'followup');
+  assert.match(answer.topic ?? '', /^[0-9a-f]{12}$/, 'the answer names the topic it attached to');
+  assert.equal(answer.ignored, undefined, 'a topic the ledger holds is not "no fix round yet"');
+  const held = await s2.start();
+  refused(held, 'the writer after `followup`: the earlier rounds are the ledger\'s', BREAKER);
+  assert.doesNotMatch(reasonOf(held), /signal --prompt-kind/, 'it is the breaker now, not another classification');
+  assert.match(reasonOf(held), /systematic-debugging/);
+  assert.match(reasonOf(held), HYPOTHESIS);
+  await s2.debug();
+  await s2.decide();
+  allowed(await s2.start(), 'the writer with both steps');
+  await s2.send('SubagentStart', s2.implementer);
+  allowed(await s2.finish(), 'the close');
+  const rows = await s2.history();
+  assert.ok(!(rows[1].complaints > 0), 'a followup is not a complaint');
+});
+
+test('a ledger-only match answered `reopened` applies the breaker the same way and records the complaint on the run it closes', async (t) => {
+  const s2 = await ledgerOnlyHeld(t);
+  const done = s2.signal('reopened');
+  assert.equal(done.status, 0, done.stderr);
+  const answer = JSON.parse(done.stdout);
+  assert.equal(answer.signal, 'reopened');
+  assert.equal(answer.ignored, undefined, 'the ledger has the earlier fix round: there is something to reopen');
+  refused(await s2.start(), 'the writer after `reopened`', BREAKER);
+  await s2.debug();
+  await s2.decide();
+  allowed(await s2.start(), 'the writer with both steps');
+  await s2.send('SubagentStart', s2.implementer);
+  allowed(await s2.finish(), 'the close');
+  const rows = await s2.history();
+  assert.equal(rows.length, 2, 'the old run and this one');
+  assert.ok(rows[1].complaints >= 1, `the user said the earlier fix failed: ${JSON.stringify(rows[1].complaints)}`);
+});

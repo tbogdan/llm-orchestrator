@@ -444,8 +444,11 @@ test('side door: --inline is refused for FEATURE', async (t) => {
   refused(await s.bash('llm-orchestrator run start --type FEATURE --shards 1 --inline "stateful: an open browser session"'), 'an inline FEATURE run', /inline/i);
 });
 
-test('side door: --inline is still accepted for BUG_FIX, REFACTOR and CONFIG', async (t) => {
-  for (const type of ['BUG_FIX', 'REFACTOR', 'CONFIG']) {
+test('side door: --inline is still accepted for REFACTOR and CONFIG, and refused for BUG_FIX', async (t) => {
+  const bugFix = await session(t, { open: null });
+  allowed(await bugFix.pre('Skill', { skill: 'orchestrate-core' }), 'loading the skill');
+  refused(await bugFix.bash('llm-orchestrator run start --type BUG_FIX --shards 1 --inline "stateful: an open shell"'), 'an inline BUG_FIX run', /inline/i);
+  for (const type of ['REFACTOR', 'CONFIG']) {
     const s = await session(t, { open: null });
     allowed(await s.pre('Skill', { skill: 'orchestrate-core' }), 'loading the skill');
     allowed(await s.bash(`llm-orchestrator run start --type ${type} --shards 1 --inline "stateful: an open shell"`), type);

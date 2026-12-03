@@ -15,7 +15,7 @@
         "topic": { "$ref": "#/$defs/topicKey", "description": "The work this run is on, as hashes: stems of the request when the first fix round started, and the files subagents changed since." },
         "rounds": { "type": "integer", "minimum": 0, "description": "Implementation rounds started in this run." },
         "review_failed": { "type": "boolean", "description": "An implementation round followed a reviewer start on the topic." },
-        "task_type": { "type": ["string", "null"], "enum": ["INCIDENT", "FEATURE", "BUG_FIX", "REFACTOR", "INVESTIGATION", "DEPLOY", "CONFIG", "REVIEW", "RESEARCH", null] },
+        "task_type": { "type": ["string", "null"], "enum": ["INCIDENT", "FEATURE", "BUG_FIX", "REFACTOR", "INVESTIGATION", "DEPLOY", "CONFIG", "REVIEW", "RESEARCH", "OPS", null] },
         "trivial": { "type": "boolean" },
         "reason": { "type": ["string", "null"] },
         "opened_at": { "type": "number" },
@@ -78,7 +78,9 @@
         "stuck": { "type": "boolean", "description": "A close was refused for its review and nothing changed since." },
         "stuck_nudged": { "type": "boolean", "description": "The one turn-end nudge for a refused review was sent." },
         "close_nudged": { "type": "boolean", "description": "The turn-end reminder to close was sent." },
-        "unverified": { "type": "boolean", "description": "Light run: files changed and nothing that can check them has run since." },
+        "unverified": { "type": "boolean", "description": "Light or OPS run: something changed and nothing that can check it has run since." },
+        "pre": { "type": "string", "minLength": 1, "maxLength": 200, "description": "OPS run: the one line describing the state the operation starts from (`run start --pre`). Session state only; the closed-run history row never carries it." },
+        "rollback": { "type": "string", "minLength": 1, "maxLength": 200, "description": "OPS run: the one line saying how to undo the operation (`run start --rollback`). Session state only; the closed-run history row never carries it." },
         "stop_continues_prompt": { "type": "integer", "minimum": 0, "maximum": 2, "description": "The same count for the current prompt; it bounds forced continuations and resets on the next prompt." }
       }
     },
@@ -147,7 +149,7 @@
       "properties": {
         "session": { "type": "string", "minLength": 1 },
         "task_id": { "type": ["string", "null"] },
-        "task_type": { "type": ["string", "null"], "enum": ["INCIDENT", "FEATURE", "BUG_FIX", "REFACTOR", "INVESTIGATION", "DEPLOY", "CONFIG", "REVIEW", "RESEARCH", null] },
+        "task_type": { "type": ["string", "null"], "enum": ["INCIDENT", "FEATURE", "BUG_FIX", "REFACTOR", "INVESTIGATION", "DEPLOY", "CONFIG", "REVIEW", "RESEARCH", "OPS", null] },
         "trivial": { "type": "boolean" },
         "reason": { "type": ["string", "null"] },
         "opened_at": { "type": ["string", "null"] },

@@ -69,8 +69,8 @@ Skipping the core does not make the work merely worse — it makes it invalid.
 
 The fast path for a single-part task: one cause, a few files, no risk area (auth, payments,
 migrations, secrets, deploy, production). A feature that adds or changes a public interface, or
-touches more than one behaviour, is not single-part. `... run start --light --type <TYPE>` (not `FEATURE`, `DEPLOY` or
-`INCIDENT`), work directly, run the test or check after the last edit, `... run close`. No skill load,
+touches more than one behaviour, is not single-part. `... run start --light --type <TYPE>` (not `FEATURE`, `DEPLOY`, `INCIDENT` or
+`OPS`), work directly, run the test or check after the last edit, `... run close`. No skill load,
 pre-evaluation, dispatch, tool reminders or memory and strategy checks. It is the first run of its
 prompt, or follows light runs closed verified (they share the file limit), and ends with it. A refused `--light --type FEATURE` bars every light start until the next prompt (Claude Code, Codex). A fourth file, a subagent or a change in a risk area is refused, and more
 than 20 work calls warns; for the rest of that request nothing is edited until this skill is loaded
@@ -137,7 +137,7 @@ Cost-effective routing is the default path, not an extra step. On Claude Code,
 **Reminders from the flow gate.** The gate watches which tools a run uses and reminds once per run
 when a mandatory or recommended one should have been used by now (`registries/tool-use.json`), and
 and it enforces what models skipped in practice: a subagent start needs a `dispatch`, a typed `run start`
-needs the skill loaded, `--inline` means one shard (never `FEATURE`), a trivial run that grew must be reopened typed,
+needs the skill loaded, `--inline` means one shard (never `FEATURE` or `BUG_FIX`), a trivial run that grew must be reopened typed,
 nothing is changed with no run open, a typed run dispatches named roles, a question to the user
 goes through the question tool, a mandatory tool ignored after its reminder holds back changes, a
 multi-shard plan is dispatched, a turn that ends sounding finished while the run is open is sent

@@ -690,6 +690,9 @@ override these upward, never downward.**
 | | money/security diff review | X T4 | Opus xhigh | Sol high + 2nd Sol high |
 | RESEARCH | source collection | W T0–T1 | Haiku | Luna low |
 | | synthesis + corroboration | S T2–T3 | Sonnet medium/high | Terra medium/high |
+| OPS | pre-check (read the state) | W T0–T1 | Haiku | Luna low |
+| | change (config, service, host) | S T2 | Sonnet medium | Terra medium |
+| | verify (a command after the last change) | W T0–T1 | Haiku | Luna low |
 | INCIDENT | evidence | 4x W/S T1–T2 + S log specialist + S DB/runtime specialist | Haiku/Sonnet + Sonnet + Sonnet | Luna/Terra + Terra + Terra |
 | | synthesis | X T3; F T3 only if X finds no solid hypothesis | Opus high; Fable high | Sol high; Astra high |
 

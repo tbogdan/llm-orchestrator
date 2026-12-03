@@ -169,6 +169,7 @@ Rules that hold whichever skill is bound:
 | **CONFIG** | db-migration-author for **any schema change** — never hand-write a migration | provider-webhook-specialist (payment or store webhook); platform-config MCP; provider SDK upgrade skill | infrastructure API MCPs |
 | **REVIEW** | code-reviewer; **independent reviewer seat whenever a risk floor applies — cut the implementer, never the reviewer**; `impeccable` `critique` + `audit` on a UI diff | adversarial-skeptic (money, auth, client compatibility); PR-review workflow (PR-shaped change) | compact reviewer, secondary reviewer role |
 | **RESEARCH** | **`exa` + the `search` skill — always**; dated provenance for every time-sensitive claim; adversarial challenge before publishing a conclusion | `context7` for library/API behavior | documentation skills |
+| **OPS** | `--pre` and `--rollback` lines at the start; a shell-command check after the last change (a test-engineer's counts); no project source or risk-area file is changed (that is a reviewed run) | the provider's CLI or an infrastructure API MCP (the platform has a first-party interface); production-telemetry-collector (the effect has to be read from live logs or metrics) | no Serena or Context7 reminders (the work is not code); `--inline "stateful:<what>"` for a live shell |
 
 ## Mandatory MCP by use case
 

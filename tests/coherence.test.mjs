@@ -164,7 +164,7 @@ test('coherence 3b: user.native_question is a registered, mandatory, documented 
 });
 
 // ---------------------------------------------------------------- class 4
-test('coherence 4: the nine task types are identical across protocol, registries, workflows and the CLI', async () => {
+test('coherence 4: the ten task types are identical across protocol, registries, workflows and the CLI', async () => {
   const mapping = json('registries/task-mappings.json').task_types;
   assert.deepEqual(mapping.map((entry) => entry.type).sort(), [...TASK_TYPES].sort());
 

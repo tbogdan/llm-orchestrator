@@ -1,7 +1,7 @@
 {
   "_attribution": "llm-orchestrator · created by Bogdan-Gabriel Torcescu · https://www.linkedin.com/in/bogdantorcescu/ · keep this credit when copying or deriving",
   "version": 1,
-  "description": "When the flow gate reminds the orchestrator to use a tool. Each rule names the capability, the preferred tool, the tool or skill names that satisfy it, and the observed facts that make it due. A reminder is sent once per run, never blocks, and stops for a tool the user skipped (`llm-orchestrator tools skip <tool>`). Thresholds are this package's judgment, not a measurement.",
+  "description": "When the flow gate reminds the orchestrator to use a tool. Each rule names the capability, the preferred tool, the tool or skill names that satisfy it, and the observed facts that make it due. A rule may carry a `task_types` allow list (a rule with none applies to every type); a type left out gets no reminder of that rule at all, whatever the trigger. A reminder is sent once per run, never blocks, and stops for a tool the user skipped (`llm-orchestrator tools skip <tool>`). Thresholds are this package's judgment, not a measurement.",
   "rules": [
     {
       "id": "memory.recall",
@@ -87,8 +87,19 @@
     },
     {
       "id": "docs.current",
+      "_note": "Not sent in OPS or RESEARCH runs at all (task_types leaves them out, whatever the trigger, a dependency change included): an operation and a research run write no project code.",
       "tool": "context7",
       "level": "mandatory",
+      "task_types": [
+        "INCIDENT",
+        "FEATURE",
+        "BUG_FIX",
+        "REFACTOR",
+        "INVESTIGATION",
+        "DEPLOY",
+        "CONFIG",
+        "REVIEW"
+      ],
       "satisfied_by": "context7(?!.*resolve)",
       "triggers": [
         {
@@ -139,8 +150,19 @@
     },
     {
       "id": "code.semantic_edit",
+      "_note": "Not sent in OPS or RESEARCH runs at all (task_types leaves them out, whatever the trigger, searching code by reading files included): an operation and a research run write no project code.",
       "tool": "serena",
       "level": "mandatory",
+      "task_types": [
+        "INCIDENT",
+        "FEATURE",
+        "BUG_FIX",
+        "REFACTOR",
+        "INVESTIGATION",
+        "DEPLOY",
+        "CONFIG",
+        "REVIEW"
+      ],
       "satisfied_by": "serena.*(symbol|find_declaration|find_implementations|replace_content|replace_in_files|get_diagnostics)",
       "triggers": [
         {
