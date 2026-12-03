@@ -31,6 +31,13 @@ llm-orchestrator strategy explored --task-type FEATURE --phase implementation --
 llm-orchestrator budget status
 ```
 
+Without `--complexity`, `strategy decide` and `dispatch` infer it from the request file
+(`complexity_inference` in the registry: size, distinct interfaces, code blocks, exception and edge-case lines;
+never CRITICAL, an explicit value always wins). In a FEATURE, BUG_FIX or REFACTOR run whose declared or inferred
+complexity is COMPLEX, the flow gate refuses the first subagent that writes the change until a `dispatch` of the
+decision phase (plan, hypothesis, analysis) was run, so the advisor path is reached; that dispatch satisfies it
+even when `strategy decide` answers `normal`. `LLM_ORCHESTRATOR_NO_ENFORCE` waives it.
+
 Thresholds are starting defaults, not measured optima. A project may tighten them. It may not raise
 the frontier cap; the schema refuses a registry that does.
 

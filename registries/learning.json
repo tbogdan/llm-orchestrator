@@ -215,5 +215,19 @@
     "retire": { "harmful_min": 2 },
     "stale_days": 90,
     "do_not_capture": ["environment or tooling failures", "claims that a tool is broken", "attempts that did not pass their gates", "one-off tasks with no repeatable class", "finished output, secrets, credentials, personal data, private paths"]
+  },
+  "complexity_inference": {
+    "rationale": "A request that is long, names several interfaces and lists its own exceptions and edge cases is hard to get right from the text alone, and the default (MODERATE) gives it no advisor and a mid tier. Only measurable features of the request text count; the thresholds are starting defaults, not measured optima. An explicit --complexity always wins and CRITICAL is never inferred.",
+    "enabled": true,
+    "measures": {
+      "interface_pattern": "\\b(?:def|class|function|fn|func|interface|struct|trait)\\s+([A-Za-z_]\\w*)\\s*[(<{:]",
+      "code_fence": "```",
+      "non_code_fence_tags": ["text", "txt", "log", "logs", "console", "output", "plaintext", "stderr", "stdout", "trace"],
+      "log_line_pattern": "^\\s*(?:at\\s+\\S|File\\s+\\\"|Traceback\\b|[\\w.]*(?:Error|Exception)\\s*:|\\[?\\d{4}-\\d{2}-\\d{2}|\\d{2}:\\d{2}:\\d{2}|\\[?(?:ERROR|WARN(?:ING)?|INFO|DEBUG|FATAL)\\b)",
+      "edge_case_pattern": "\\b(?:raises?|throws?|exceptions?|errors?|edge cases?|invalid|must not|should not|never|fails? (?:if|when))\\b"
+    },
+    "simple": { "max_bytes": 1500, "max_interfaces": 1, "max_code_blocks": 1, "max_edge_cases": 1 },
+    "complex": { "min_signals": 2, "needs_one_of": ["interfaces", "code_blocks"], "bytes": 8000, "interfaces": 4, "code_blocks": 4, "edge_cases": 6 },
+    "gate": { "decision_phase": { "FEATURE": "plan", "BUG_FIX": "hypothesis", "REFACTOR": "analysis" }, "complexities": ["COMPLEX", "CRITICAL"] }
   }
 }

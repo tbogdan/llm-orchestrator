@@ -157,10 +157,11 @@ test('each session has its own request file, and a start must carry its own', as
   assert.equal(denied(await b.agent(`Read ${FILE(b.project, 's2')} first.`, 'llm-orchestrator:backend-fixer', {}, { session_id: 's2' })), null);
   // dispatch cannot see the session: the exact file when the environment names it, else the newest with a note.
   await utimes(FILE(b.project, 's1'), new Date(Date.now() - 60000), new Date(Date.now() - 60000));
-  const run = (env) => spawnSync(process.execPath, [bin('dispatch.mjs'), '--task-type', 'BUG_FIX', '--phase', 'fix', '--area', 'none', '--role', 'llm-orchestrator:backend-fixer', '--dry-run', '--project', b.project], { encoding: 'utf8', env: { ...process.env, HOME: b.home, ...env } });
+  const run = (env) => spawnSync(process.execPath, [bin('dispatch.mjs'), '--task-type', 'BUG_FIX', '--phase', 'fix', '--area', 'none', '--role', 'llm-orchestrator:backend-fixer', '--dry-run', '--project', b.project], { encoding: 'utf8', env: { ...process.env, HOME: b.home, LLM_ORCHESTRATOR_SESSION: '', CLAUDE_CODE_SESSION_ID: '', CLAUDE_SESSION_ID: '', ...env } });
   const newest = run({});
   assert.ok(newest.stdout.includes(FILE(b.project, 's2')) && /newest of 2/.test(newest.stdout), newest.stdout);
   assert.ok(run({ CLAUDE_SESSION_ID: 's1' }).stdout.includes(FILE(b.project, 's1')));
+  assert.ok(run({ CLAUDE_CODE_SESSION_ID: 's1' }).stdout.includes(FILE(b.project, 's1')));
 });
 
 test('only a drawer id of the full shape counts, and the texts show no sample id', async () => {

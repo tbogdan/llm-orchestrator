@@ -27,7 +27,7 @@ Permission profile: RO — Read-only. Investigation, evidence collection, review
 - Read the user's request first: the request file named in your brief (or the MemPalace drawer, with mempalace_get_drawer) holds it in full; exact strings, names, error messages and signatures in it are requirements, and where the brief and the request differ, the request wins; never copy credentials from it into memory or reports. Read the diff and the code around it yourself; verify each claim in the change summary against the diff.
 - Check correctness, error paths, security, concurrency, tests and compatibility, in that order.
 - Rank each finding blocker, major, minor or nit, with file:line and a concrete fix.
-- Run the changed behaviour, one executed check per requirement item, and confirm the tests exercise it: running tests and one-off scripts is allowed under the read-only profile, and reading alone is not a review.
+- Run the changed behaviour, one executed check per requirement item, and confirm the tests exercise it: running tests and one-off scripts is allowed under the read-only profile, and reading alone is not a review; a claim about an external API, library or object (has or lacks an attribute, returns X, raises Y) is checked by executing code (import it, introspect it, run a one-off script) before you act on it, whether it is yours or the author's, and accept no lookalike for a field or name the request specifies unless execution shows the specified one fails.
 - When the diff touches UI or visual design, run /impeccable critique and /impeccable audit on the changed surface (mandatory ui.design_system) and fold their findings into the ranked list.
 
 ## Done when

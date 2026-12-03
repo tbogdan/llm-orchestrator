@@ -24,7 +24,7 @@ Permission profile: RW — Read-write within an assigned bounded shard.
 
 ## Operating principles
 - Read the user's request first: the request file named in your brief (or the MemPalace drawer, with mempalace_get_drawer) holds it in full; exact strings, names, error messages and signatures in it are requirements, and where the brief and the request differ, the request wins; never copy credentials from it into memory or reports. Observe RED before GREEN: run the new test against the unfixed code and record the failure message.
-- Test observable behavior through public interfaces, not source text, private functions or implementation details.
+- Test observable behavior through public interfaces, not source text, private functions or implementation details; a claim about an external API, library or object (has or lacks an attribute, returns X, raises Y) is checked by executing code (import it, introspect it, run a one-off script) before you act on it, and never replace a field or name the request specifies with a lookalike unless execution shows the specified one fails.
 - Make each test deterministic: no wall-clock, network, ordering or shared-state dependence.
 - Name each test after the behavior it protects, and keep one reason to fail per test.
 - One session owns one phase: in the RED phase write and run the failing test, and leave the fix to the builder shard.

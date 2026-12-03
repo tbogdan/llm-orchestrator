@@ -1,0 +1,213 @@
+// llm-orchestrator · created by Bogdan-Gabriel Torcescu · keep this credit when copying or deriving
+// A hard task is told apart from the request text: dispatch and `strategy decide` infer the complexity,
+// a COMPLEX code run needs its decision phase dispatched before a subagent writes the change, and the
+// charters tell a writer or reviewer to check a claim about an object by executing code.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { mkdir, mkdtemp, readFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+import { complexityFor, inferComplexity, measureRequest } from '../lib/complexity.mjs';
+import { handleHook } from '../lib/flow-gate.mjs';
+import { requestPath, writeRequest } from '../lib/request-file.mjs';
+
+const bin = (name) => fileURLToPath(new URL(`../bin/${name}`, import.meta.url));
+
+/** A request that names `count` interfaces, each with a code block and an error case, padded to `bytes`. */
+const request = ({ count, bytes }) => {
+  const parts = ['Implement the following interfaces.'];
+  for (let index = 0; index < count; index += 1) {
+    parts.push(`### Interface ${index}\n\`\`\`python\ndef handler_${index}(value, strict=False):\n    ...\n\`\`\`\nIt raises ValueError when the value is invalid.`);
+  }
+  let text = parts.join('\n\n');
+  while (Buffer.byteLength(text) < bytes) text += '\nThe behaviour is described in prose here, with the surrounding context of the product.';
+  return text;
+};
+const BIG = request({ count: 6, bytes: 21 * 1024 });
+const SMALL = request({ count: 0, bytes: 0 }).replace('Implement the following interfaces.', 'Rename the helper and keep its behaviour.');
+
+async function project(text, session = 's1') {
+  const root = await mkdtemp(join(tmpdir(), 'complexity-'));
+  const home = await mkdtemp(join(tmpdir(), 'complexity-home-'));
+  await mkdir(join(root, '.git'));
+  if (text !== null) await writeRequest(root, session, [text]);
+  return { root, home };
+}
+const dispatch = (p, args, env = {}) => spawnSync(process.execPath, [bin('dispatch.mjs'), ...args, '--dry-run', '--project', p.root], { encoding: 'utf8', env: { ...process.env, HOME: p.home, LLM_ORCHESTRATOR_SESSION: 's1', ...env } });
+
+test('the measures count size, distinct interfaces, code blocks and edge-case lines', () => {
+  const m = measureRequest(BIG);
+  assert.ok(m.bytes >= 21 * 1024);
+  assert.equal(m.interfaces, 6);
+  assert.equal(m.code_blocks, 6);
+  assert.equal(m.edge_cases, 6);
+});
+
+test('a large multi-interface request is COMPLEX, a short one SIMPLE, between them MODERATE; CRITICAL is never inferred', () => {
+  assert.equal(inferComplexity(BIG).complexity, 'COMPLEX');
+  assert.equal(inferComplexity(SMALL).complexity, 'SIMPLE');
+  assert.equal(inferComplexity(request({ count: 2, bytes: 3000 })).complexity, 'MODERATE');
+  // Size alone (a pasted log) is not enough: an interface or a code block must be there too.
+  assert.equal(inferComplexity('error '.repeat(4000)).complexity, 'MODERATE');
+  for (const text of [BIG, SMALL, request({ count: 40, bytes: 200000 })]) assert.notEqual(inferComplexity(text).complexity, 'CRITICAL');
+  assert.equal(inferComplexity(''), null);
+});
+
+test('an explicit complexity wins; no request file means MODERATE', async () => {
+  const p = await project(BIG);
+  assert.equal((await complexityFor({ declared: 'moderate', project: p.root, env: { LLM_ORCHESTRATOR_SESSION: 's1' } })).complexity, 'MODERATE');
+  const bare = await project(null);
+  assert.deepEqual((await complexityFor({ project: bare.root, env: {} })).source, 'default');
+});
+
+test('dispatch infers COMPLEX from the request: the brief says so, the advisor is asked at plan, implementation runs S T3', async () => {
+  const p = await project(BIG);
+  const plan = dispatch(p, ['--task-type', 'FEATURE', '--phase', 'plan', '--role', 'llm-orchestrator:orchestrator', '--area', 'none']);
+  assert.equal(plan.status, 0, plan.stderr);
+  assert.match(plan.stdout, /^complexity COMPLEX \(inferred: 21\.\d KB, 6 interface\(s\), 6 code block\(s\)/m);
+  assert.match(plan.stdout, /^learning: advisor /m);
+  const build = dispatch(p, ['--task-type', 'FEATURE', '--phase', 'implementation', '--role', 'llm-orchestrator:backend-fixer', '--area', 'none']);
+  assert.match(build.stdout, /^dispatch: S T3 /m);
+  assert.match(build.stdout, /complexity COMPLEX raises to S T3/);
+});
+
+test('a short request is not COMPLEX: no advisor, and an explicit complexity wins over the inference', async () => {
+  const small = await project(SMALL);
+  const brief = dispatch(small, ['--task-type', 'FEATURE', '--phase', 'plan', '--role', 'llm-orchestrator:orchestrator', '--area', 'none']);
+  assert.match(brief.stdout, /^complexity SIMPLE \(inferred: /m);
+  assert.match(brief.stdout, /^learning: normal /m);
+  const big = await project(BIG);
+  const declared = dispatch(big, ['--task-type', 'FEATURE', '--phase', 'plan', '--role', 'llm-orchestrator:orchestrator', '--area', 'none', '--complexity', 'MODERATE']);
+  assert.match(declared.stdout, /^complexity MODERATE \(declared\)/m);
+  assert.match(declared.stdout, /^learning: normal /m);
+  const json = JSON.parse(dispatch(big, ['--task-type', 'FEATURE', '--phase', 'plan', '--role', 'llm-orchestrator:orchestrator', '--area', 'none', '--json']).stdout);
+  assert.equal(json.dispatch.complexity.level, 'COMPLEX');
+  assert.equal(json.dispatch.complexity.source, 'inferred');
+});
+
+test('strategy decide infers the complexity too', async () => {
+  const p = await project(BIG);
+  const run = spawnSync(process.execPath, [bin('strategy.mjs'), 'decide', '--task-type', 'FEATURE', '--phase', 'plan', '--project', p.root], { encoding: 'utf8', env: { ...process.env, HOME: p.home, LLM_ORCHESTRATOR_SESSION: 's1' } });
+  assert.equal(run.status, 0, run.stderr);
+  assert.match(run.stdout, /^advisor: /m);
+  assert.match(run.stdout, /^complexity COMPLEX \(inferred: /m);
+});
+
+// The gate.
+async function bench({ type = 'FEATURE', env = {}, text = BIG } = {}) {
+  const root = await mkdtemp(join(tmpdir(), 'complexity-gate-'));
+  const home = await mkdtemp(join(tmpdir(), 'complexity-gate-home-'));
+  await mkdir(join(root, '.git'));
+  await mkdir(join(root, '.orchestrator-run'));
+  let now = Date.now();
+  let calls = 0;
+  const send = (hook_event_name, extra = {}) => handleHook({ payload: { hook_event_name, session_id: 's1', cwd: root, tool_use_id: `t${++calls}`, prompt_id: `p${++calls}`, ...extra }, project: root, env, home, now: (now += 1000) });
+  const tool = (tool_name, tool_input) => send('PreToolUse', { tool_name, tool_input });
+  const shell = (command) => tool('Bash', { command });
+  const file = requestPath(root, 's1');
+  await send('UserPromptSubmit', { prompt: text });
+  await tool('Skill', { skill: 'orchestrate-core' });
+  await shell(`llm-orchestrator run start --type ${type} --shards 3`);
+  const agent = async (role = 'llm-orchestrator:backend-fixer') => {
+    await shell('llm-orchestrator budget spend --tier S --area none');
+    return tool('Agent', { subagent_type: role, prompt: `Read ${file} first, then do the work.` });
+  };
+  return { shell, agent };
+}
+const denied = (output) => (output?.hookSpecificOutput?.permissionDecision === 'deny' ? output.hookSpecificOutput.permissionDecisionReason : null);
+
+test('a COMPLEX run refuses the first writing subagent until its decision phase was dispatched', async () => {
+  for (const [type, phase] of [['FEATURE', 'plan'], ['BUG_FIX', 'hypothesis'], ['REFACTOR', 'analysis']]) {
+    const b = await bench({ type });
+    const reason = denied(await b.agent());
+    assert.ok(reason, type);
+    assert.match(reason, new RegExp(`dispatch --task-type ${type} --phase ${phase} `), reason);
+    assert.match(reason, /COMPLEX/, type);
+    // The decision phase dispatched (even when strategy decide would answer `normal`) satisfies it.
+    await b.shell(`llm-orchestrator dispatch --task-type ${type} --phase ${phase} --role llm-orchestrator:orchestrator --area none`);
+    assert.equal(denied(await b.agent()), null, type);
+  }
+});
+
+test('the gate does not bind a dry run, a read-only role, a small request, a declared lower complexity or NO_ENFORCE', async () => {
+  const dry = await bench();
+  await dry.shell('llm-orchestrator dispatch --task-type FEATURE --phase plan --area none --dry-run');
+  assert.ok(denied(await dry.agent()));
+  assert.equal(denied(await dry.agent('llm-orchestrator:explore')), null);
+  assert.equal(denied(await (await bench({ text: SMALL })).agent()), null);
+  const declared = await bench();
+  await declared.shell('llm-orchestrator route --task FEATURE --phase implementation --complexity MODERATE');
+  assert.equal(denied(await declared.agent()), null);
+  assert.equal(denied(await (await bench({ env: { LLM_ORCHESTRATOR_NO_ENFORCE: '1' } })).agent()), null);
+});
+
+test('a declared COMPLEX binds a run whose request reads small', async () => {
+  const b = await bench({ text: SMALL });
+  await b.shell('llm-orchestrator dispatch --task-type FEATURE --phase tdd --role llm-orchestrator:test-engineer --area none --complexity COMPLEX');
+  assert.match(denied(await b.agent()), /--phase plan/);
+});
+
+test('the charters of a writer and a reviewer say to check a claim about an object by executing code', async () => {
+  const registry = JSON.parse(await readFile(new URL('../registries/agent-roles.json', import.meta.url), 'utf8'));
+  for (const id of ['backend-fixer', 'frontend-fixer', 'frontend-specialist', 'test-engineer', 'code-reviewer', 'adversarial-skeptic']) {
+    const role = registry.roles.find((entry) => entry.id === id);
+    const text = role.charter.principles.join('\n');
+    assert.match(text, /execut\w+ code/i, id);
+    assert.match(text, /lookalike/i, id);
+    assert.match(await readFile(new URL(`../agents/${id}.md`, import.meta.url), 'utf8'), /lookalike/, id);
+    assert.ok(role.charter.principles.length <= 5, id);
+  }
+});
+
+// Ordinary chat is not a spec.
+const LOG = '```\nTraceback (most recent call last):\n  File "app.py", line 3, in run\nValueError: bad value\n2026-01-01 10:00:00 ERROR could not connect\n```';
+const PROSE = 'The function returns the value after the class loads, and the interface should stay stable while the struct holds the state. ';
+const CHAT = (() => {
+  let text = '';
+  while (Buffer.byteLength(text) < 8500) text += PROSE;
+  return `${text}\n${[LOG, LOG.replace('```\n', '```log\n'), LOG, LOG].join('\nmore context\n')}`;
+})();
+const SPEC = (() => {
+  const parts = ['Implement every function below.'];
+  for (let index = 0; index < 24; index += 1) parts.push(`Interface ${index}:\n\`\`\`python\ndef spec_item_${index}(value, strict=False):\n    ...\n\`\`\`\nIt raises KeyError when the key is missing.`);
+  let text = parts.join('\n\n');
+  while (Buffer.byteLength(text) < 20 * 1024) text += '\nContext paragraph that explains the intended behaviour in prose.';
+  return text;
+})();
+
+test('chat with pasted logs and prose that uses the words function, class, interface or struct is not COMPLEX', () => {
+  assert.ok(Buffer.byteLength(CHAT) > 8 * 1024);
+  const m = measureRequest(CHAT);
+  assert.equal(m.interfaces, 0);
+  assert.equal(m.code_blocks, 0);
+  assert.equal(m.edge_cases, 0);
+  assert.notEqual(inferComplexity(CHAT).complexity, 'COMPLEX');
+});
+
+test('a 20 KB spec with many signatures in fences and listed raises stays COMPLEX', () => {
+  const m = measureRequest(SPEC);
+  assert.equal(m.interfaces, 24);
+  assert.equal(m.code_blocks, 24);
+  assert.ok(m.edge_cases >= 20);
+  assert.equal(inferComplexity(SPEC).complexity, 'COMPLEX');
+});
+
+test('the session id Claude Code sets picks the request file; another session\'s file is never read', async () => {
+  const p = await project(BIG, 'mine');
+  await writeRequest(p.root, 'other', [SMALL]);
+  const own = await complexityFor({ project: p.root, env: { CLAUDE_CODE_SESSION_ID: 'mine' } });
+  assert.equal(own.source, 'inferred');
+  assert.equal(own.complexity, 'COMPLEX');
+  const unknown = await complexityFor({ project: p.root, env: {} });
+  assert.equal(unknown.complexity, 'MODERATE');
+  assert.equal(unknown.source, 'unknown session');
+  const foreign = await project(BIG, 'theirs');
+  const known = await complexityFor({ project: foreign.root, env: { CLAUDE_CODE_SESSION_ID: 'mine' } });
+  assert.equal(known.complexity, 'MODERATE');
+  assert.equal(known.source, 'unknown session');
+  const lone = await project(BIG, 'only');
+  assert.equal((await complexityFor({ project: lone.root, env: {} })).source, 'inferred');
+});

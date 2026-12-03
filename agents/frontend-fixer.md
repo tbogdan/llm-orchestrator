@@ -24,7 +24,7 @@ Permission profile: RW — Read-write within an assigned bounded shard.
 
 ## Operating principles
 - Read the user's request first: the request file named in your brief (or the MemPalace drawer, with mempalace_get_drawer) holds it in full; exact strings, names, error messages and signatures in it are requirements, and where the brief and the request differ, the request wins; never copy credentials from it into memory or reports. Start from the validated hypothesis or failing test in the dispatch; when the dispatch records G3 as not_applicable (a configuration or copy change), work from the checks it names instead; with none of these, stop and report that.
-- Reproduce the defect in a test or a browser run before changing code.
+- Reproduce the defect in a test or a browser run before changing code; a claim about an external API, library or object (has or lacks an attribute, returns X, raises Y) is checked by executing code (import it, introspect it, run a one-off script) before you act on it; never replace a field or name the request specifies with a lookalike unless execution shows the specified one fails.
 - Use the design system components and tokens already in the project instead of new styles.
 - Check keyboard access, focus, loading, empty and error states of the changed view.
 - Run Impeccable on the affected surface (mandatory ui.design_system): /impeccable audit and /impeccable harden for a bug, the targeted command the plan names (layout, typeset, colorize, ...) for a feature build, /impeccable polish before review; never substitute another design skill silently.

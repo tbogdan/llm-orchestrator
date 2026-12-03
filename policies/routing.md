@@ -38,6 +38,15 @@ node bin/route.mjs --list        # task types, phases, roles, risk-floor areas, 
 `--provider` accepts any provider the registry carries a model for (`route.mjs --list` prints them);
 the list is read from `models/top-models.json`, not hard-coded.
 
+**Complexity is read from the request when no `--complexity` is given.** `dispatch` and `strategy decide`
+count what the request file holds (`lib/complexity.mjs`): its size, the distinct interfaces it declares, its
+code blocks and the lines that state an exception or an edge case. Two or more of them over their threshold,
+one of them an interface or a code block, make the task COMPLEX; a short request with next to none is SIMPLE;
+anything else is MODERATE. CRITICAL is never inferred and an explicit `--complexity` always wins. The
+thresholds and their rationale are `registries/learning.json#complexity_inference`, and the brief prints
+`complexity COMPLEX (inferred: <signals>)`. COMPLEX raises an implementation shard to S T3 and sends a
+decision phase (plan, hypothesis, analysis) to the advisor when the frontier budget allows.
+
 `classify` resolves in this order: default routing → agent default → task-flow phase → complexity →
 risk floor (upward only) → context rules → caps. Risk raises the **review** floor, never the
 implementation tier — "route by risk, not by LOC" is mechanised, not merely advised. `rankModels`

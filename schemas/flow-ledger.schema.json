@@ -35,6 +35,8 @@
         "decide_calls": { "type": "integer", "minimum": 0 },
         "spend_calls": { "type": "integer", "minimum": 0 },
         "spend_credit": { "type": "integer", "minimum": 0 },
+        "dispatched_phases": { "type": "array", "items": { "type": "string" }, "description": "Phases a non-dry-run dispatch paid for in this run; a COMPLEX code run owes its decision phase before a subagent writes." },
+        "declared_complexity": { "enum": ["SIMPLE", "MODERATE", "COMPLEX", "CRITICAL"], "description": "The last complexity a routing call of this run declared; it wins over the reading of the request." },
         "dispatch_calls": { "type": "integer", "minimum": 0 },
         "unrouted_dispatches": { "type": "integer", "minimum": 0 },
         "denied_dispatches": { "type": "integer", "minimum": 0 },

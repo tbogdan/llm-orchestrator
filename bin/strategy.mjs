@@ -11,6 +11,7 @@ import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 
 import { noteAdvisorEvent } from '../lib/advisor.mjs';
+import { complexityFor, complexityLine } from '../lib/complexity.mjs';
 import { cardBlock, requireCard, undelivered } from '../lib/card-delivery.mjs';
 import { budgetStatus, loadLearning, readDispatches, readRunTask, repeatCount, spendDispatch, validateDispatch } from '../lib/budget.mjs';
 import { advisorBrief, advisorCommand, advisorPlan, AREAS, COMPLEXITIES, decideLearning, resolveComplexity, TASK_TYPES } from '../lib/learning.mjs';
@@ -132,7 +133,8 @@ if (args.length === 0 || args.includes('--help') || args.includes('-h')) {
       }
       case 'decide': {
         const signature = signatureOf(options);
-        const complexity = resolveComplexity(options.complexity ?? 'MODERATE');
+        const resolved = await complexityFor({ declared: options.complexity, project: options.project });
+        const complexity = resolveComplexity(resolved.complexity);
         const consults = consultsOf(options);
         const { tags } = normalizeSignature(signature, config);
         const { note, lines } = tagLines(tags);
@@ -154,8 +156,8 @@ if (args.length === 0 || args.includes('--help') || args.includes('-h')) {
           budget: budgetStatus(records, config),
         }, config);
         const near = await relatedStrategy({ ...base, signature, exclude: decision.action === 'inject' ? match.id : null }, config);
-        const result = { related: near ? { id: near.id, title: near.title } : null, signature: taskClass, tags, note, seen_before: seenBefore, learning: decision, strategy: decision.action === 'inject' ? { id: match.id, title: match.title, body: match.body } : null };
-        print(options, result, [`${decision.action}: ${decision.reason}`, `signature: ${taskClass}`, ...lines, ...(result.related ? [`related: ${result.related.id} "${result.related.title}" (another phase, not injected)`] : []), ...(result.strategy ? ['', cardBlock(result.strategy.id, result.strategy.body)] : [])].join('\n'));
+        const result = { complexity: { level: complexity, source: resolved.source, signals: resolved.signals }, related: near ? { id: near.id, title: near.title } : null, signature: taskClass, tags, note, seen_before: seenBefore, learning: decision, strategy: decision.action === 'inject' ? { id: match.id, title: match.title, body: match.body } : null };
+        print(options, result, [`${decision.action}: ${decision.reason}`, `signature: ${taskClass}`, ...(resolved.source === 'inferred' ? [complexityLine({ complexity, source: resolved.source, signals: resolved.signals })] : []), ...lines, ...(result.related ? [`related: ${result.related.id} "${result.related.title}" (another phase, not injected)`] : []), ...(result.strategy ? ['', cardBlock(result.strategy.id, result.strategy.body)] : [])].join('\n'));
         // `dispatch` records its own requirement, with the role, once the whole brief stands.
         if (result.strategy && !options.no_require) await requireCard(options.project, { id: result.strategy.id, role: options.role, stateRoot: options.stateRoot });
         break;

@@ -25,6 +25,7 @@ import { cardBlock, requireCard } from '../lib/card-delivery.mjs';
 import { AREA_TYPES, REVIEW_RUNS, SCRIPT_AFTER_REVIEW } from '../lib/flow-gate.mjs';
 import { aliasOf, ASK_TO_PROBE, resolveAlias, sameModel } from '../lib/model-aliases.mjs';
 import { resolveProjectRoot } from '../lib/project-root.mjs';
+import { complexityFor, complexityLine } from '../lib/complexity.mjs';
 import { currentRequestFile, requestStepFor } from '../lib/request-file.mjs';
 import { cheapestFor, isReviewerRole } from '../lib/router.mjs';
 import { defaultStateRoot } from '../lib/strategy-store.mjs';
@@ -104,6 +105,9 @@ if (args.length === 0 || args.includes('--help') || args.includes('-h')) {
       throw new Error(`a ${taskType} dispatch needs --area: the risk area the change touches (${areas()}), or --area none when it touches none of them. Nothing was routed or recorded`);
     }
     const harness = options.harness ?? harnessFromEnvironment();
+    // No --complexity: the request file says how hard the task reads; an explicit one is never replaced.
+    const complexity = await complexityFor({ declared: options.complexity, project: await resolveProjectRoot(options.project ?? process.env.CLAUDE_PROJECT_DIR ?? process.cwd()) });
+    if (complexity.source === 'inferred') options.complexity = complexity.complexity;
     const routeArgs = ['--task', options['task-type'].toUpperCase(), ...pass(options, ['phase', 'role', 'area', 'complexity', 'risk', 'inventory']), ...(harness ? ['--harness', harness] : []), '--json'];
     const routed = JSON.parse((await call('route.mjs', routeArgs)).stdout);
     const decided = JSON.parse((await call('strategy.mjs', ['decide', ...pass(options, ['task-type', 'phase', 'area', 'tags', 'complexity', 'novel', 'verifier-failed', 'escalated', 'consults', 'task', 'project']), '--no-require', '--json'])).stdout);
@@ -195,6 +199,7 @@ if (args.length === 0 || args.includes('--help') || args.includes('-h')) {
         model_effective: effective,
         effort: seat?.effort ?? null,
         harness,
+        complexity: { level: complexity.complexity, source: complexity.source, signals: complexity.signals },
         routed_pair: routed.pair,
         review_floor: routed.review_floor ?? null,
         independent_review: Boolean(routed.independent_review),
@@ -213,6 +218,7 @@ if (args.length === 0 || args.includes('--help') || args.includes('-h')) {
       const d = brief.dispatch;
       const lines = [
         `dispatch: ${d.tier} ${d.thinking_level} — ${d.model ?? 'no seated model'}${d.effort ? ` (effort ${d.effort})` : ''}${d.role ? `, role ${d.role}` : ''}${d.est_usd_per_task === null ? '' : `, about $${d.est_usd_per_task} per task`}`,
+        complexityLine({ complexity: d.complexity.level, source: d.complexity.source, signals: d.complexity.signals }),
         `why: ${d.why.join('; ') || 'default routing'}`,
         `learning: ${learning.action} — ${learning.reason}${decided.seen_before ? ` (this class of task was seen ${decided.seen_before} time(s) before)` : ''}`,
         `budget: ${budget.recorded ? `recorded as ${budget.kind}; frontier ${budget.frontier?.count ?? 0} in window (${((budget.frontier?.share ?? 0) * 100).toFixed(1)}% of cap ${(budget.frontier?.share_max ?? 0) * 100}%)` : budget.reason}`,
