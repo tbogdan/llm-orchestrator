@@ -11,6 +11,9 @@ import { fileURLToPath } from 'node:url';
 
 import { decide, denialFor, emptySession, handleHook, LIGHT_FILE_LIMIT, normalizePayload } from '../lib/flow-gate.mjs';
 import { skippableIds } from '../lib/tool-use.mjs';
+import { readDeliveries } from '../lib/card-delivery.mjs';
+import { LEDGER_DIRECTORY } from '../lib/project-root.mjs';
+import { addStrategy, matchStrategy, recordOutcome, relatedStrategy } from '../lib/strategy-store.mjs';
 
 const bin = (name) => fileURLToPath(new URL(`../bin/${name}`, import.meta.url));
 const T0 = Date.parse('2026-12-02T10:00:00Z');
@@ -354,4 +357,76 @@ test('explored same settles an exploratory debt that a rejected add had set asid
   assert.equal(last(events, { records: [failed, { kind: 'explored', at: T0 + 8500 }] }), null);
   assert.equal(last(events, { records: [failed, { kind: 'explored_failed', at: T0 + 8500 }] }), REFUSED);
   assert.equal(last(run(...EXPLORE, ADD, explored('different'), CLOSE), { records: [failed] }), REFUSED);
+});
+
+const CARD = '## When\n- cue\n## Steps\n- do\n## Traps\n- trap\n## Verify\n- check\n';
+const FEEDS = [
+  ['FEATURE', 'plan', ['tdd', 'implementation', 'mechanical'], ['review', 're_review']],
+  ['BUG_FIX', 'hypothesis', ['fix', 'regression_test'], ['reproduce', 'review']],
+  ['REFACTOR', 'analysis', ['mechanical_steps'], ['verification', 'review']],
+  ['INCIDENT', 'synthesis', ['fix'], ['evidence', 'verify', 'review']],
+];
+
+test('a decision-phase card is matched in the execution phases it feeds, and nowhere else', async () => {
+  const stateRoot = await mkdtemp(join(tmpdir(), 'feeds-'));
+  const project = join(stateRoot, 'p');
+  const at = { stateRoot, project };
+  const add = (task_type, phase, extra = {}) => addStrategy({ ...at, signature: { task_type, phase, area: 'api-crud', tags: 'node,hooks', ...extra }, title: `${task_type} ${phase}`, body: CARD });
+  const find = (task_type, phase, extra = {}) => matchStrategy({ ...at, signature: { task_type, phase, area: 'api-crud', tags: 'node,hooks', ...extra } });
+  for (const [type, from, fed, never] of FEEDS) {
+    const { id } = await add(type, from);
+    for (const phase of fed) {
+      const match = await find(type, phase);
+      assert.deepEqual([match?.id, match?.from_phase], [id, from], `${type} ${phase}`);
+      assert.equal(await relatedStrategy({ ...at, signature: { task_type: type, phase, area: 'api-crud', tags: 'node,hooks' }, exclude: id }), null);
+    }
+    for (const phase of never) assert.equal(await find(type, phase), null, `${type} ${phase}`);
+    assert.equal((await find(type, from)).from_phase, undefined);
+  }
+  assert.equal(await find('FEATURE', 'tdd', { tags: 'node,css' }), null, 'one shared tag');
+  assert.equal(await find('FEATURE', 'tdd', { area: 'payments' }), null, 'another area');
+  assert.equal(await find('FEATURE', 'tdd', { area: undefined }), null, 'no area named');
+
+  const exact = await add('FEATURE', 'tdd', { tags: 'node,css' });
+  assert.equal((await find('FEATURE', 'tdd', { tags: 'node,hooks,css' })).id, exact.id, 'the exact phase wins');
+  const { id } = await find('BUG_FIX', 'fix');
+  await recordOutcome({ ...at, id, result: 'fail' });
+  await recordOutcome({ ...at, id, result: 'fail' });
+  assert.equal(await find('BUG_FIX', 'fix'), null, 'a retired card');
+});
+
+test('decide and dispatch inject a decision-phase card, say where it comes from and require its delivery', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'fed-'));
+  const project = join(root, 'p');
+  await mkdir(join(project, '.git'), { recursive: true });
+  await mkdir(join(project, LEDGER_DIRECTORY), { recursive: true });
+  const stateRoot = join(root, 'state');
+  const { id } = await addStrategy({ stateRoot, project, signature: { task_type: 'FEATURE', phase: 'plan', area: 'api-crud', tags: 'node,hooks' }, title: 'The decision', body: CARD });
+  const env = { ...process.env, LLM_ORCHESTRATOR_STATE: stateRoot, HOME: root };
+  const cli = (name, args) => spawnSync(process.execPath, [bin(name), ...args, '--task-type', 'FEATURE', '--area', 'api-crud', '--tags', 'node,hooks', '--project', project], { encoding: 'utf8', env });
+  const decided = JSON.parse(cli('strategy.mjs', ['decide', '--phase', 'implementation', '--complexity', 'CRITICAL', '--novel', '--json']).stdout);
+  assert.deepEqual([decided.learning.action, decided.strategy?.id, decided.related], ['inject', id, null]);
+  assert.match(decided.learning.reason, /from the plan phase/);
+  assert.deepEqual((await readDeliveries(project)).map((entry) => [entry.kind, entry.id]), [['required', id]]);
+  const brief = cli('dispatch.mjs', ['--phase', 'tdd', '--role', 'test-engineer', '--harness', 'claude', '--dry-run']);
+  assert.match(brief.stdout, /from the plan phase/, brief.stderr);
+  assert.match(brief.stdout, new RegExp(`--- strategy card ${id} ---`));
+  assert.doesNotMatch(brief.stdout, /related:/);
+  const review = cli('dispatch.mjs', ['--phase', 'review', '--role', 'code-reviewer', '--harness', 'claude', '--dry-run']);
+  assert.match(review.stdout, new RegExp(`related: ${id} `), review.stderr);
+  assert.doesNotMatch(review.stdout, /- cue/);
+});
+
+test('a frontier reviewer demanded by a review floor is no consult and owes no card', () => {
+  const routed = bash('llm-orchestrator dispatch --task-type FEATURE --phase review --role code-reviewer --area major-architecture');
+  for (const role of ['llm-orchestrator:code-reviewer', 'llm-orchestrator:adversarial-skeptic']) {
+    const review = [routed, call(role, { model: 'fable' })];
+    assert.equal(last(run(...review, started(role), CLOSE)), null, role);
+    assert.equal(last(run(...review, started(null), CLOSE)), null, `${role}, start reported without a type`);
+  }
+  // Codex may name the role only on the routed record.
+  const unnamed = { ...call(undefined, { model: 'gpt-6-astra' }), codex: true, namesRole: false };
+  assert.equal(last(run(routed, unnamed, started(null), CLOSE)), null, 'codex, role from the routed record');
+  // It pays no debt either.
+  assert.equal(last(run(...ADVISED, routed, call('llm-orchestrator:code-reviewer', { model: 'fable' }), started('llm-orchestrator:code-reviewer', 'r1'), CLOSE)), REFUSED);
 });

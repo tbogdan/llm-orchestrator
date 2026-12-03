@@ -246,6 +246,7 @@
       ]
     }
   },
+  "writing_phases": ["implementation", "fix", "change", "migration"],
   "risk_floors": {
     "text": {"implementation": "S T1", "review": "S T2", "independent_review": false},
     "i18n": {"implementation": "S T1", "review": "S T2", "independent_review": false},
@@ -254,12 +255,12 @@
     "api-crud": {"implementation": "S T2", "review": "S T3", "independent_review": false},
     "business-logic": {"implementation": "S T3", "review": "X T3", "independent_review": true},
     "sql": {"implementation": "S T2", "review": "S T3", "independent_review": false},
-    "schema-migration": {"implementation": "S T3", "review": "X T4", "independent_review": true},
+    "schema-migration": {"implementation": "X T3", "non_writing": "S T3", "review": "X T4", "independent_review": true},
     "realtime": {"implementation": "S T3", "review": "X T3", "independent_review": true},
     "client-compatibility": {"implementation": "X T3", "review": "X T4", "independent_review": true},
-    "auth": {"implementation": "S T3", "review": "X T4", "independent_review": true},
-    "security": {"implementation": "S T3", "review": "X T4", "independent_review": true},
-    "payments": {"implementation": "S T3", "review": "X T4", "independent_review": true},
+    "auth": {"implementation": "X T3", "non_writing": "S T3", "review": "X T4", "independent_review": true},
+    "security": {"implementation": "X T3", "non_writing": "S T3", "review": "X T4", "independent_review": true},
+    "payments": {"implementation": "X T3", "non_writing": "S T3", "review": "X T4", "independent_review": true},
     "in-app-purchase": {"implementation": "X T3", "review": "X T4", "independent_review": true},
     "store-billing": {"implementation": "X T3", "review": "X T4", "independent_review": true},
     "refund": {"implementation": "X T3", "review": "X T4", "independent_review": true},

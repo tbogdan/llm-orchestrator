@@ -1086,3 +1086,113 @@ test('a wrong phase name says which phases exist', () => {
   }
   assert.ok(classify({ task_type: 'RESEARCH', phase: 'source_collection' }).pair);
 });
+
+// ---------------------------------------------------------------------------
+// A review seat takes the review floor
+// ---------------------------------------------------------------------------
+const atLeast = (pair, floor) => {
+  const a = parsePair(pair);
+  const b = parsePair(floor);
+  return 'WSXF'.indexOf(a.tier) >= 'WSXF'.indexOf(b.tier) && Number(a.level.slice(1)) >= Number(b.level.slice(1));
+};
+const REVIEW_PHASES = Object.entries(loadMatrix().task_flows).flatMap(([task_type, flow]) => flow.phases
+  .filter((entry) => ['risk_floor_review', 'independent_review', 'independent_challenge', 'fixes_landed'].includes(entry.gate))
+  .map((entry) => ({ task_type, phase: entry.phase, role: entry.roles[0] })));
+
+test('no review phase or reviewer role is seated below the area or risk review floor', () => {
+  const matrix = loadMatrix();
+  assert.ok(REVIEW_PHASES.some((entry) => entry.phase === 're_review'));
+  for (const [area, row] of Object.entries(matrix.risk_floors)) {
+    for (const entry of REVIEW_PHASES) {
+      for (const harness of ['claude', 'codex']) {
+        const result = classify({ ...entry, area, harness });
+        const label = `${area} ${entry.task_type}/${entry.phase} ${harness}: ${result.pair}`;
+        if (row.review) assert.ok(atLeast(result.pair, row.review), `${label} is below ${row.review}`);
+        assert.doesNotMatch(result.reason.join('\n'), /risk floor \S+ implementation/, `${label}: the implementation floor seats no review`);
+        if (row.review) assert.ok(atLeast(classify({ task_type: entry.task_type, phase: entry.phase, area, harness }).pair, row.review), `${label}: no role named`);
+      }
+    }
+    if (row.review) assert.ok(atLeast(classify({ role: 'adversarial-skeptic', area }).pair, row.review), `${area}: a reviewer role with no phase`);
+  }
+  for (const [risk, floor] of Object.entries(matrix.risk_to_review_floor)) {
+    for (const entry of REVIEW_PHASES) assert.ok(atLeast(classify({ ...entry, risk }).pair, floor), `--risk ${risk} ${entry.task_type}/${entry.phase}`);
+  }
+});
+
+test('review seats: the floor decides the model, a re-review stays cheap until a floor raises it', () => {
+  const seat = (input) => { const result = classify({ task_type: 'FEATURE', harness: 'claude', ...input }); return [result.pair, result.resolution.model]; };
+  assert.deepEqual(seat({ phase: 'review', area: 'auth' }), ['X T4', 'claude-opus-5-5']);
+  assert.deepEqual(seat({ phase: 'review', area: 'business-logic' }), ['X T3', 'claude-opus-5-5']);
+  assert.deepEqual(seat({ phase: 'review', area: 'major-architecture' }), ['F T3', 'claude-fable-5']);
+  assert.deepEqual(seat({ phase: 're_review' }), ['S T1', 'claude-sonnet-5-5']);
+  assert.deepEqual(seat({ phase: 're_review', area: 'payments' }), ['X T4', 'claude-opus-5-5']);
+  assert.equal(classify({ task_type: 'FEATURE', phase: 're_review', area: 'text' }).pair, 'S T2');
+});
+
+test('auth, security, payments and schema migrations implement on X T3', () => {
+  for (const area of ['auth', 'security', 'payments', 'schema-migration']) {
+    const result = classify({ task_type: 'FEATURE', phase: 'implementation', area, harness: 'claude' });
+    assert.deepEqual([result.pair, result.review_floor, result.resolution.model, result.resolution.effort], ['X T3', 'X T4', 'claude-opus-5-5', 'high'], area);
+  }
+  for (const [area, pair] of [['business-logic', 'S T3'], ['realtime', 'S T3'], ['api-crud', 'S T2']]) {
+    assert.equal(classify({ task_type: 'FEATURE', phase: 'implementation', area }).pair, pair, area);
+  }
+});
+
+test('dispatch keeps a frontier review floor past the cap, as kind review-floor', () => {
+  const project = mkdtempSync(join(tmpdir(), 'review-floor-'));
+  try {
+    const dispatch = () => {
+      const run = spawnSync(process.execPath, [root + 'bin/dispatch.mjs', '--task-type', 'FEATURE', '--phase', 'review', '--role', 'code-reviewer', '--area', 'major-architecture', '--harness', 'claude', '--project', project, '--json'], { cwd: project, encoding: 'utf8', env: { ...process.env, HOME: project } });
+      assert.equal(run.status, 0, run.stderr);
+      return JSON.parse(run.stdout);
+    };
+    // The 10% cap holds two frontier dispatches in a window of twenty; the third is past it.
+    dispatch();
+    dispatch();
+    const brief = dispatch();
+    assert.deepEqual([brief.dispatch.tier, brief.dispatch.agent_model, brief.budget.kind], ['F', 'fable', 'review-floor']);
+  } finally {
+    rmSync(project, { recursive: true, force: true });
+  }
+});
+
+test('under auth, security, payments and schema-migration only the phases that write the change take X T3', () => {
+  const writing = ['implementation', 'fix', 'change', 'migration'];
+  const reviews = REVIEW_PHASES.map((entry) => `${entry.task_type}/${entry.phase}`);
+  for (const area of ['auth', 'security', 'payments', 'schema-migration']) {
+    for (const [task_type, flow] of Object.entries(loadMatrix().task_flows)) {
+      for (const entry of flow.phases.filter((row) => !reviews.includes(`${task_type}/${row.phase}`))) {
+        const expected = maxPair(entry.pair, writing.includes(entry.phase) ? 'X T3' : 'S T3');
+        assert.equal(classify({ task_type, phase: entry.phase, area }).pair, expected, `${area} ${task_type}/${entry.phase}`);
+      }
+    }
+    assert.equal(classify({ area }).pair, 'X T3', `${area}: no phase named`);
+  }
+  // Areas that were X before keep their floor on every non-review phase.
+  assert.equal(classify({ task_type: 'FEATURE', phase: 'tdd', area: 'refund' }).pair, 'X T3');
+});
+
+test('a role that cannot write takes the non-writing floor, in a writing phase and with no phase', () => {
+  const roles = readJson('registries/agent-roles.json').roles;
+  const reviewer = (id) => /review|adversarial-skeptic/.test(id);
+  const readOnly = roles.filter((role) => role.permission_profile !== 'RW' && !reviewer(role.id)).map((role) => role.id);
+  assert.ok(['explore', 'route-data-flow-tracer', 'production-telemetry-collector'].every((id) => readOnly.includes(id)));
+  const writers = roles.filter((role) => role.permission_profile === 'RW').map((role) => role.id);
+  const own = (id) => loadMatrix().agent_defaults[id];
+  for (const area of ['auth', 'security', 'payments', 'schema-migration']) {
+    for (const role of readOnly) {
+      for (const id of [role, `llm-orchestrator:${role}`]) {
+        const base = classify({ role: id }).pair;
+        assert.equal(classify({ role: id, area }).pair, maxPair(base, 'S T3'), `${area} ${id}: no phase`);
+        assert.equal(classify({ task_type: 'BUG_FIX', phase: 'fix', role: id, area }).pair, maxPair('S T2', 'S T3'), `${area} ${id}: fix`);
+      }
+    }
+    for (const role of writers) {
+      assert.equal(classify({ role, area }).pair, maxPair(own(role), 'X T3'), `${area} ${role}: a writer with no phase`);
+      assert.equal(classify({ task_type: 'BUG_FIX', phase: 'fix', role, area }).pair, 'X T3', `${area} ${role}: fix`);
+    }
+    assert.equal(classify({ role: 'code-reviewer', area }).pair, 'X T4', `${area}: reviewers are unchanged`);
+  }
+  assert.equal(classify({ task_type: 'BUG_FIX', phase: 'fix', role: 'explore', area: 'refund' }).pair, 'X T3', 'a row without non_writing is unchanged');
+});

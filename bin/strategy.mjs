@@ -153,7 +153,7 @@ if (args.length === 0 || args.includes('--help') || args.includes('-h')) {
           explored: await lastExploration({ ...base, signature }, config),
           budget: budgetStatus(records, config),
         }, config);
-        const near = await relatedStrategy({ ...base, signature }, config);
+        const near = await relatedStrategy({ ...base, signature, exclude: decision.action === 'inject' ? match.id : null }, config);
         const result = { related: near ? { id: near.id, title: near.title } : null, signature: taskClass, tags, note, seen_before: seenBefore, learning: decision, strategy: decision.action === 'inject' ? { id: match.id, title: match.title, body: match.body } : null };
         print(options, result, [`${decision.action}: ${decision.reason}`, `signature: ${taskClass}`, ...lines, ...(result.related ? [`related: ${result.related.id} "${result.related.title}" (another phase, not injected)`] : []), ...(result.strategy ? ['', cardBlock(result.strategy.id, result.strategy.body)] : [])].join('\n'));
         // `dispatch` records its own requirement, with the role, once the whole brief stands.

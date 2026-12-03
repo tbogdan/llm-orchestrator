@@ -219,7 +219,8 @@ class of task can come back. Then store the card with `strategy add`.
 
 **Enforced at close.** A typed run of any type (not light, not trivial) with a consult that happened
 and no later `strategy add` is refused at every `run close` and every `run start` over it. A consult
-happened when the `advisor` subagent or a frontier-tier subagent started, or when `strategy advisor
+happened when the `advisor` subagent or a frontier-tier subagent that is no reviewer or skeptic
+(a review floor seats those) started, or when `strategy advisor
 --run` returned an answer; a request, a failed call or a declined one asks for nothing. Only the user
 waives it: `tools skip strategy` after an answered question, or `LLM_ORCHESTRATOR_NO_ENFORCE=1`.
 
@@ -268,6 +269,13 @@ card.
 `strategy decide` and `strategy match` return **one card or none**.
 
 - Task type must be equal. Phase and area must be equal, or a wildcard on the card.
+- One exception, only when no card matches that way: an execution phase takes the card of the
+  decision phase that feeds it, with the same task type, the same area and two shared tags. FEATURE
+  `plan` feeds `tdd`, `implementation` and `mechanical`; BUG_FIX `hypothesis` feeds `fix` and
+  `regression_test`; REFACTOR `analysis` feeds `mechanical_steps`; INCIDENT `synthesis` feeds `fix`.
+  The answer names the phase the card comes from. It is a match like any other: injected, subject to
+  the delivery rule below, and no consult or exploration is opened beside it. Review, re-review,
+  verification and other independent phases are never fed, so they judge the work unbiased.
 - A match always rests on shared tags: the tags in common must be at least a third of all the tags
   of the card and the task together. A card that names no area needs two tags in common. There is
   no match without tags and no match on a wildcard alone.

@@ -17,6 +17,7 @@
     "default_routing",
     "task_flows",
     "risk_floors",
+    "writing_phases",
     "risk_to_review_floor",
     "agent_defaults",
     "escalation_ladder",
@@ -152,6 +153,7 @@
         }
       }
     },
+    "writing_phases": { "type": "array", "items": { "type": "string" } },
     "risk_floors": {
       "type": "object",
       "patternProperties": {
@@ -160,6 +162,7 @@
           "required": ["implementation", "review", "independent_review"],
           "properties": {
             "implementation": { "type": "string" },
+            "non_writing": { "type": "string" },
             "review": { "type": ["string", "null"] },
             "independent_review": { "type": "boolean" }
           },

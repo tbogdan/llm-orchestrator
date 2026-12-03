@@ -602,12 +602,12 @@ floors; it never renames an area.
 | `api-crud` | S T2 | S T3 | no | ordinary create/read/update/delete |
 | `business-logic` | S T3 | X T3 | yes | rules with invariants |
 | `sql` | S T2 | S T3 | no | queries, not schema |
-| `schema-migration` | S T3 | X T4 | yes | any schema change + provenance |
+| `schema-migration` | X T3 | X T4 | yes | any schema change + provenance |
 | `realtime` | S T3 | X T3 | yes | broadcasting, presence, sockets |
 | `client-compatibility` | X T3 | X T4 | yes | shipped or frozen clients |
-| `auth` | S T3 | X T4 | yes | sessions, tokens, nonces |
-| `security` | S T3 | X T4 | yes | signatures, secrets, permissions |
-| `payments` | S T3 | X T4 | yes | card and gateway paths |
+| `auth` | X T3 | X T4 | yes | sessions, tokens, nonces |
+| `security` | X T3 | X T4 | yes | signatures, secrets, permissions |
+| `payments` | X T3 | X T4 | yes | card and gateway paths |
 | `in-app-purchase` | X T3 | X T4 | yes | store purchase flows |
 | `store-billing` | X T3 | X T4 | yes | store catalogs, prices, receipts |
 | `refund` | X T3 | X T4 | yes | reversal and revocation |
@@ -621,6 +621,18 @@ Concrete models per pair come from the **Tier × thinking resolution table** abo
 `xhigh` on Claude and Sol `high` + an independent second Sol `high` reviewer on Codex, and so on for
 every row. Risk raises the **review** floor; it does not raise the implementation tier beyond the
 row's own implementation floor.
+
+**A review seat takes the review floor.** A review or challenge phase, a re-review, and any
+reviewer or skeptic role are seated at least on the area's review floor and the `--risk` floor; the
+area's implementation floor does not apply to them. A re-review keeps its cheap row (S T1) when no
+area or risk floor is named, and takes the floor when one is. A reviewer or skeptic seated on a
+frontier model this way is not a consult and owes no strategy card.
+
+`auth`, `security`, `payments` and `schema-migration` implement on X T3 in the phases that write
+the change (`implementation`, `fix`, `change`, `migration`; `writing_phases` in the registry) and
+when no phase is named. Their other non-review phases, mechanical ones included, keep S T3
+(`non_writing`), and so does a role whose permission profile is not RW, in any phase or none. The X T3 choice rests on this: in [the model comparison](../models/model-thinking-matrix.md), Opus 5.5 `high`
+scores 54 at $1.82 per task against 32 at $1.79 for Sonnet 5 `high`.
 
 **Project risk-floor rows in the consuming project's `## Orchestration bindings (project)` section
 override these upward, never downward.**
@@ -663,8 +675,8 @@ override these upward, never downward.**
 | DEPLOY | pre-checks, smoke | W T0 | Haiku | Luna low |
 | | soak / telemetry interpretation | S T2 | Sonnet medium | Terra medium |
 | CONFIG | standard config change | S T2 | Sonnet medium | Terra medium |
-| | DB migration (migration + provenance) | S T3 | Sonnet high | Terra high |
-| | migration on money tables | S T3 impl + X T4 review | Sonnet high → Opus xhigh | Terra high → Sol high + 2nd Sol high |
+| | DB migration (migration + provenance) | S T3; X T3 under the `schema-migration` floor | Sonnet high; Opus high | Terra high; Sol high |
+| | migration on money tables | X T3 impl + X T4 review | Opus high → Opus xhigh | Sol high → Sol high + 2nd Sol high |
 | REVIEW | default review | S T2–T3 | Sonnet medium/high | Terra medium/high |
 | | money/security diff review | X T4 | Opus xhigh | Sol high + 2nd Sol high |
 | RESEARCH | source collection | W T0–T1 | Haiku | Luna low |
