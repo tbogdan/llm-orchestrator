@@ -39,6 +39,8 @@ const MODELS_HELP = `llm-orchestrator models <discover|report> [options]
                                                       (OpenCode only today; other
                                                       harnesses expose no listing)
              --output <path>                          write there instead of stdout
+             --probe                                  Claude only: learn what each model alias
+                                                      runs (spends a few cents)
              With none of --input, --config and --native, it emits an explicitly "unknown"
              inventory rather than guessing what is available.
 

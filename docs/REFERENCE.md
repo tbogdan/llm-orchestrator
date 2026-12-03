@@ -634,6 +634,13 @@ is useful and in budget, and whether an independent reviewer is required. A fron
 the cap falls back one tier and says so. Add `--dry-run` to decide without writing the ledger. The
 three commands remain available on their own.
 
+On Claude Code the subagent is started by alias (`haiku`, `sonnet`, `opus`, `fable`). Run
+`llm-orchestrator models discover --harness claude --probe` once (it spends a few cents; nothing runs
+it automatically) and the brief says what the alias runs, says when the routed model is not that one,
+and `--json` carries it as `model_effective`. `ANTHROPIC_DEFAULT_<ALIAS>_MODEL` wins over the cache;
+a new Claude Code version or provider environment makes it stale, which `dispatch` and `doctor`
+report without blocking. Provider configuration that lives only in a settings file is not seen.
+
 ## Advisor, strategy cards and the frontier budget
 
 A frontier model (tier F: Fable, Astra and their equivalents) is consulted at a decision point, and what it decides is kept, so the normal model handles that kind of task next time. Three things make that work without raising consumption:

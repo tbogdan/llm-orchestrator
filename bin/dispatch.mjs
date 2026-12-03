@@ -22,6 +22,7 @@ import { promisify } from 'node:util';
 import { loadLearning } from '../lib/budget.mjs';
 import { cardBlock, requireCard } from '../lib/card-delivery.mjs';
 import { REVIEW_RUNS, SCRIPT_AFTER_REVIEW } from '../lib/flow-gate.mjs';
+import { aliasOf, ASK_TO_PROBE, resolveAlias, sameModel } from '../lib/model-aliases.mjs';
 import { resolveProjectRoot } from '../lib/project-root.mjs';
 import { cheapestFor } from '../lib/router.mjs';
 import { defaultStateRoot } from '../lib/strategy-store.mjs';
@@ -143,10 +144,18 @@ if (args.length === 0 || args.includes('--help') || args.includes('-h')) {
     if (learning.action === 'advisor') next.push('consult the advisor once before dispatching (decision packet of 50 lines or fewer): llm-orchestrator strategy advisor --packet PACKET.md --harness <harness> --run');
     if (learning.capture) next.push('after the answer, distil it into a strategy card (When / Steps / Traps / Verify): llm-orchestrator strategy add …');
     // Claude Code's Agent tool takes a model family, not a model id.
-    const family = harness === 'claude' && seat?.model ? /haiku|sonnet|opus|fable/.exec(seat.model)?.[0] ?? null : null;
+    const family = harness === 'claude' ? aliasOf(seat?.model) : null;
+    const alias = family ? await resolveAlias(family) : null;
+    const effective = alias?.model ?? null;
     next.push(family
-      ? `start the subagent with model "${family}" (Agent tool \`model\` parameter) and ask for ${routed.thinking_level} thinking in its prompt; a subagent does not inherit them`
+      ? `start the subagent with model "${family}"${effective ? ` (runs ${effective} here)` : ''} (Agent tool \`model\` parameter) and ask for ${routed.thinking_level} thinking in its prompt; a subagent does not inherit them`
       : 'pass the model and the thinking level in the dispatch itself; a subagent does not inherit them');
+    if (effective && !sameModel(seat.model, effective)) next.push(`routed model ${seat.model} is not selectable here, ${effective} runs; do not switch to a bigger tier because of this`);
+    if (alias && !effective) {
+      next.push(alias.status === 'ok'
+        ? `the last probe found no model for "${family}" here`
+        : `the model alias map is ${alias.status}, so what "${family}" runs here is unknown: ${ASK_TO_PROBE}`);
+    }
 
     if (/^(re_)?review$/.test(options.phase)) next.push(REVIEW_RUNS);
     if (options.phase === 'review') next.push(SCRIPT_AFTER_REVIEW);
@@ -159,7 +168,8 @@ if (args.length === 0 || args.includes('--help') || args.includes('-h')) {
         tier,
         thinking_level: routed.thinking_level,
         model: seat?.model ?? null,
-        agent_model: harness === 'claude' && seat?.model ? /haiku|sonnet|opus|fable/.exec(seat.model)?.[0] ?? null : null,
+        agent_model: family,
+        model_effective: effective,
         effort: seat?.effort ?? null,
         harness,
         routed_pair: routed.pair,

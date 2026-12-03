@@ -124,7 +124,8 @@ Plus every row of the project's `## Orchestration bindings (project)` section ma
 cheapest that clear the risk floor), whether a strategy card distilled from an earlier run exists
 (inject it, stay on the cheap tier), whether one advisor consult or an upgrade is useful and in
 budget, and it records the dispatch under the frontier cap. Pass that model and thinking level in
-the dispatch itself. Cost-effective routing is the default path, not an extra step.
+the dispatch itself. Cost-effective routing is the default path, not an extra step. On Claude Code,
+`models discover --harness claude --probe` (a few cents: the user's call) lets the brief name what each alias runs.
 
 **Reminders from the flow gate.** The gate watches which tools a run uses and reminds once per run
 when a mandatory or recommended one should have been used by now (`registries/tool-use.json`), and

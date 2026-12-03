@@ -9,6 +9,7 @@ import { join, resolve, sep } from 'node:path';
 import { promisify } from 'node:util';
 
 import { builtinAdvisorNote } from '../lib/advisor.mjs';
+import { aliasReport } from '../lib/model-aliases.mjs';
 import { normalizeHarness } from '../lib/harness.mjs';
 import { resolveCapabilities } from '../lib/capability-resolver.mjs';
 import { discoverProject } from '../lib/project-discovery.mjs';
@@ -203,6 +204,8 @@ async function flowReport(root, harness, home, env) {
   ];
   const advisorNote = harness === 'claude' ? await builtinAdvisorNote(root, { env: { ...env, CLAUDE_CODE_DISABLE_ADVISOR_TOOL: process.env.CLAUDE_CODE_DISABLE_ADVISOR_TOOL }, home }) : null;
   if (advisorNote) notes.push(advisorNote);
+  const { note: aliasNote, ...modelAliases } = harness === 'claude' ? await aliasReport() : {};
+  if (aliasNote) notes.push(aliasNote);
   if (stale.length > 0) notes.push(`the flow hooks in ${stale.join(' and ')} have no post-tool hook for the question tool, so \`tools skip review|delegation\` stays refused even after the user answers; run install again (with --global for the user-scope file) to add it`);
   if (engagement.mode === 'opted_out') notes.push(`this project opted out of orchestrate-core (${project.signal}); the hooks stay silent here and no ledger is written`);
   else if (project.state === 'not_a_project') notes.push('this directory does not look like a project (no .git, AGENTS.md, CLAUDE.md or ledger), so the hooks stay silent here until a run is started or a prompt opens with a package command such as /llm-orchestrator:task');
@@ -232,6 +235,7 @@ async function flowReport(root, harness, home, env) {
     hooks: { installed: hooksOn, double_firing: doubleFiring, source: installed ? target.path : viaPlugin ? 'claude plugin' : globalHooks ? `~/${globalTarget.hooks.path}` : null, ...(codexHooks ? { codex_untrusted: codexHooks.untrusted } : {}) },
     ...(codexInstructions ? { codex_instructions: codexInstructions } : {}),
     engagement,
+    ...(harness === 'claude' ? { model_aliases: modelAliases } : {}),
     adherence: { ...adherenceSummary(await readHistory(root)), open_runs: await countOpenRuns(root) },
     notes,
   };

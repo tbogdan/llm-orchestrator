@@ -63,7 +63,11 @@ try {
       flowHooks.note = `Codex runs new hooks only after they are trusted: ${CODEX_TRUST_NOTE}`;
       if (trust) flowHooks.codex_untrusted = trust.untrusted;
     }
-    process.stdout.write(`${JSON.stringify({...result, files: result.files?.map(({absolutePath, content, ...file}) => file), ...(claudeSymlink ? {claudeSymlink} : {}), ...(bindings ? {bindings} : {}), ...(engagement ? {engagement} : {}), flow_hooks: flowHooks}, null, 2)}\n`);
+    const {ASK_TO_PROBE} = await import('../lib/model-aliases.mjs');
+    const nextStep = options.global && options.apply && result.applied_harnesses?.includes('claude')
+      ? `so dispatch can say what each model alias runs, ${ASK_TO_PROBE}; install does not run it`
+      : undefined;
+    process.stdout.write(`${JSON.stringify({...result, files: result.files?.map(({absolutePath, content, ...file}) => file), ...(claudeSymlink ? {claudeSymlink} : {}), ...(bindings ? {bindings} : {}), ...(engagement ? {engagement} : {}), flow_hooks: flowHooks, ...(nextStep ? {next_step: nextStep} : {})}, null, 2)}\n`);
     // A harness in conflict is skipped and listed under `skipped` with its reason;
     // the exit status is non-zero only when nothing at all could be applied.
     if (result.applicable === false) process.exitCode = 2;

@@ -74,10 +74,18 @@ explicitly in "Risk floors" below, so registry and prose carry the same 21 areas
 On OpenCode and Kilo, resolve the actual `provider/model` identifier and variant from the runtime;
 the incumbents below are role mappings, not guarantees of availability.
 
+### Claude Code model aliases
+
+The Agent tool takes `haiku`, `sonnet`, `opus` or `fable`, not a model id. `llm-orchestrator models
+discover --harness claude --probe` learns what each runs (four short model calls, a few cents; only
+run when the user asks) and caches it per Claude Code version and provider environment; an `ANTHROPIC_DEFAULT_<ALIAS>_MODEL` override
+wins. `dispatch` names the model that runs. A routed model no alias runs is reported, never a reason
+to move to a bigger tier.
+
 ### What `models discover` can read
 
 `llm-orchestrator models discover --harness <h>` has three read-only sources. None of them calls a
-model.
+model (only the Claude `--probe` above does).
 
 | Source | Reads | Status it can give |
 | --- | --- | --- |

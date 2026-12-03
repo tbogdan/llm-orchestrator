@@ -9,6 +9,7 @@ import { homedir } from 'node:os';
 import { spawnSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { AVAILABILITY_RANK, HARNESSES } from '../lib/router.mjs';
+import { ALIASES, overrideKey, probeAliases } from '../lib/model-aliases.mjs';
 
 const STATUSES = new Set(['available', 'unknown', 'unavailable']);
 const AVAILABILITIES = new Set(['exposed', 'configured', 'verified']);
@@ -28,14 +29,17 @@ const MODEL_ID = /^[A-Za-z0-9][A-Za-z0-9._:/@[\]-]{0,119}$/;
 const KEY_PREFIX = /^(?:sk-|xai-|AKIA|ghp_|AIza|eyJ)/;
 const OPAQUE_RUN = /[A-Za-z0-9_]{32,}/g;
 const PROVIDER_ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
-const USAGE = 'Usage: llm-orchestrator models discover --harness <codex|claude|opencode|kilo> [--input <snapshot.json> | --native | --config [--home <dir>]] [--output <path>]\n'
+const USAGE = 'Usage: llm-orchestrator models discover --harness <codex|claude|opencode|kilo> [--input <snapshot.json> | --native | --config [--home <dir>] | --probe] [--output <path>]\n'
   + '  --input <snapshot.json>  validate an active-session snapshot\n'
   + '  --native                 ask the harness CLI directly (OpenCode only)\n'
   + '  --config                 read the model and provider ids named in the harness configuration; every id is reported\n'
   + '                           as "configured" with its source file — a configuration entry does not prove dispatch works\n'
   + '  --home <dir>             with --config: read configuration under this directory instead of the user home;\n'
   + '                           it overrides CLAUDE_CONFIG_DIR, CODEX_HOME and XDG_CONFIG_HOME, which are honoured otherwise\n'
-  + '  --output <path>          write there instead of stdout\n';
+  + '  --output <path>          write there instead of stdout\n'
+  + '  --probe                  claude only: ask what haiku, sonnet, opus and fable run, one short model call each\n'
+  + '                           (this spends a few cents), cache the map in the state root and print it. It runs CLAUDE_CODE_EXECPATH\n'
+  + '                           or `claude`; provider configuration that lives only in a settings file is not seen\n';
 const RFC3339_UTC = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?Z$/;
 
 function fail(message) {
@@ -43,11 +47,15 @@ function fail(message) {
 }
 
 function parseArguments(argv) {
-  const options = { harness: null, input: null, native: false, config: false, home: null, output: null };
+  const options = { harness: null, input: null, native: false, config: false, probe: false, home: null, output: null };
   for (let index = 0; index < argv.length; index += 1) {
     const argument = argv[index];
     if (argument === '--native') {
       options.native = true;
+      continue;
+    }
+    if (argument === '--probe') {
+      options.probe = true;
       continue;
     }
     if (argument === '--config') {
@@ -69,6 +77,7 @@ function parseArguments(argv) {
   }
   if (!HARNESSES.includes(options.harness)) fail('A supported --harness is required.');
   if ([Boolean(options.input), options.native, options.config].filter(Boolean).length > 1) fail('Use only one of --input, --native or --config.');
+  if (options.probe && (options.harness !== 'claude' || options.input || options.native || options.config || options.output)) fail('--probe works with --harness claude and no other source or --output.');
   if (options.home && !options.config) fail('--home requires --config.');
   return options;
 }
@@ -657,6 +666,15 @@ async function readBoundedSnapshot(path) {
 
 async function main() {
   const options = parseArguments(process.argv.slice(2));
+  if (options.probe) {
+    const map = await probeAliases();
+    process.stdout.write(`${JSON.stringify(map)}\n`);
+    for (const alias of ALIASES) {
+      if (!map.aliases[alias]) process.stderr.write(`${alias}: no answer (not available here, or the call failed)\n`);
+      if (process.env[overrideKey(alias)]) process.stderr.write(`${alias}: ${overrideKey(alias)} overrides the probed model\n`);
+    }
+    return;
+  }
   let inventory;
   if (options.input) {
     let raw;
