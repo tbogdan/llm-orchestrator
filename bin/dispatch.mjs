@@ -26,7 +26,9 @@ import { noteAdvisorEvent } from '../lib/advisor.mjs';
 import { AREA_TYPES, REVIEW_RUNS, SCRIPT_AFTER_REVIEW } from '../lib/flow-gate.mjs';
 import { aliasOf, ASK_TO_PROBE, resolveAlias, sameModel } from '../lib/model-aliases.mjs';
 import { resolveProjectRoot } from '../lib/project-root.mjs';
-import { complexityFor, complexityLine } from '../lib/complexity.mjs';
+import { complexityFor, complexityLine, decideRouting } from '../lib/complexity.mjs';
+import { announceProfileChange, readProfileInfo } from '../lib/profile.mjs';
+import { readSessionSignals } from '../lib/session-signals.mjs';
 import { currentRequestFile, requestStepFor } from '../lib/request-file.mjs';
 import { cheapestFor, isReviewerRole } from '../lib/router.mjs';
 import { defaultStateRoot } from '../lib/strategy-store.mjs';
@@ -107,13 +109,27 @@ if (args.length === 0 || args.includes('--help') || args.includes('-h')) {
       throw new Error(`a ${taskType} dispatch needs --area: the risk area the change touches (${areas()}), or --area none when it touches none of them. Nothing was routed or recorded`);
     }
     const harness = options.harness ?? harnessFromEnvironment();
-    // No --complexity: the request file says how hard the task reads; an explicit one is never replaced.
-    const complexity = await complexityFor({ declared: options.complexity, reason: options['complexity-reason'], project: await resolveProjectRoot(options.project ?? process.env.CLAUDE_PROJECT_DIR ?? process.cwd()) });
+    const project = await resolveProjectRoot(options.project ?? process.env.CLAUDE_PROJECT_DIR ?? process.cwd());
+    const stateRoot = defaultStateRoot();
+    // What the session observed of this topic (rounds, a reopened complaint, a failed review, files touched in risk
+    // areas) decides the complexity, a tier step and the area floor; the model sets no flag for any of them.
+    const observed = await readSessionSignals({ project, env: process.env, stateRoot });
+    // No --complexity: the request file says how hard the task reads; an explicit one is never replaced, but a signal
+    // makes a lower one void.
+    const complexity = await complexityFor({ declared: options.complexity, reason: options['complexity-reason'], project, signals: observed.signals });
+    const decision = decideRouting({ inferred: complexity.complexity, signals: observed.signals, area: options.area, riskFiles: observed.riskFiles });
+    const profile = await readProfileInfo(project, stateRoot);
+    // Said once, by the first brief after `profile set` changed it (a dry run counts: the user saw the line).
+    const profileChanged = await announceProfileChange(project, profile);
+    // A risk area the model did not name comes from the files this session touched there.
+    const derivedArea = !options.area && decision.area !== 'none';
+    if (derivedArea) options.area = decision.area;
     // Every later step gets the level that stands, in the one spelling; a declared one carries its reason along.
     options.complexity = complexity.complexity;
     if (complexity.source === 'declared' && complexity.reason) options['complexity-reason'] = complexity.reason;
     else delete options['complexity-reason'];
-    const routeArgs = ['--task', options['task-type'].toUpperCase(), ...pass(options, ['phase', 'role', 'area', 'complexity', 'risk', 'inventory']), ...(harness ? ['--harness', harness] : []), '--json'];
+    const routeArgs = ['--task', options['task-type'].toUpperCase(), ...pass(options, ['phase', 'role', 'area', 'complexity', 'risk', 'inventory']), ...(harness ? ['--harness', harness] : []),
+      ...(decision.stepUp ? ['--step-up'] : []), ...(profile.name === 'balanced' ? [] : ['--profile', profile.name]), '--cheap-read-only', '--json'];
     const routed = JSON.parse((await call('route.mjs', routeArgs)).stdout);
     const decided = JSON.parse((await call('strategy.mjs', ['decide', ...pass(options, ['task-type', 'phase', 'area', 'tags', 'complexity', 'complexity-reason', 'novel', 'verifier-failed', 'escalated', 'consults', 'task', 'project']), '--no-require', '--json'])).stdout);
     const learning = decided.learning;
@@ -122,8 +138,11 @@ if (args.length === 0 || args.includes('--help') || args.includes('-h')) {
     let tier = learning.action === 'explore' ? FRONTIER : routed.tier;
     let kind = learning.action === 'explore' ? 'exploration' : 'task';
     const notes = [];
+    // What was decided without a flag from the model, and why; the step, the cheap seat and the profile only when the route took them.
+    const automatic = [...(complexity.decided ?? []), ...decision.why.filter((line) => !/^one tier up/.test(line) && !(complexity.decided ?? []).includes(line)),
+      ...routed.reason.filter((line) => /^(step-up|read-only role|profile) /.test(line))];
     if (complexity.note) notes.push(complexity.note);
-    if (noArea) notes.push(`no risk floor applied: no --area was named. Areas: ${areas()}; name the one the change touches, or --area none`);
+    if (noArea && !derivedArea) notes.push(`no risk floor applied: no --area was named. Areas: ${areas()}; name the one the change touches, or --area none`);
     let budget = { recorded: false, reason: 'dry run: nothing written' };
     if (!options['dry-run']) {
       const spendArgs = (spendTier, spendKind) => ['spend', '--tier', spendTier, '--kind', spendKind,
@@ -218,11 +237,15 @@ if (args.length === 0 || args.includes('--help') || args.includes('-h')) {
         harness,
         complexity: { level: complexity.complexity, source: complexity.source, signals: complexity.signals, reason: complexity.reason ?? null, ...(complexity.declared ? { declared: complexity.declared } : {}) },
         routed_pair: routed.pair,
+        // Whether this seat took the step-up (writers only: an explore, tracer or reviewer dispatch never does).
+        step_up: routed.reason.some((line) => /^step-up: the round/.test(line)) ? 1 : 0,
         review_floor: routed.review_floor ?? null,
         independent_review: Boolean(routed.independent_review),
         est_usd_per_task: routed.ranked_models?.find((entry) => entry.model === seat?.model)?.est_usd_per_task ?? null,
         why: routed.reason ?? [],
       },
+      decided: automatic,
+      profile: { name: profile.name, source: profile.source, scope: profile.scope, changed: profileChanged },
       learning: { ...learning, signature: decided.signature, seen_before: decided.seen_before },
       budget,
       related: decided.related ?? null,
@@ -237,6 +260,9 @@ if (args.length === 0 || args.includes('--help') || args.includes('-h')) {
         `dispatch: ${d.tier} ${d.thinking_level} — ${d.model ?? 'no seated model'}${d.effort ? ` (effort ${d.effort})` : ''}${d.role ? `, role ${d.role}` : ''}${d.est_usd_per_task === null ? '' : `, about $${d.est_usd_per_task} per task`}`,
         complexityLine({ complexity: d.complexity.level, source: d.complexity.source, signals: d.complexity.signals, reason: d.complexity.reason }),
         `why: ${d.why.join('; ') || 'default routing'}`,
+        ...automatic.map((line) => `decided: ${line}`),
+        ...(profileChanged ? [profileChanged] : []),
+        `profile: ${profile.name} (${profile.source}${profile.scope === 'default' ? '' : `; ${profile.scope} profile`})`,
         `learning: ${learning.action} — ${learning.reason}${decided.seen_before ? ` (this class of task was seen ${decided.seen_before} time(s) before)` : ''}`,
         `budget: ${budget.recorded ? `recorded as ${budget.kind}; frontier ${budget.frontier?.count ?? 0} in window (${((budget.frontier?.share ?? 0) * 100).toFixed(1)}% of cap ${(budget.frontier?.share_max ?? 0) * 100}%)` : budget.reason}`,
         ...(brief.related ? [`related: ${brief.related.id} "${brief.related.title}" (another phase, not injected)`] : []),

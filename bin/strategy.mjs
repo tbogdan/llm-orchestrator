@@ -11,7 +11,9 @@ import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 
 import { noteAdvisorEvent } from '../lib/advisor.mjs';
-import { complexityFor, complexityLine } from '../lib/complexity.mjs';
+import { complexityFor, complexityLine, decideRouting } from '../lib/complexity.mjs';
+import { readProfileInfo } from '../lib/profile.mjs';
+import { readSessionSignals } from '../lib/session-signals.mjs';
 import { cardBlock, requireCard, undelivered } from '../lib/card-delivery.mjs';
 import { budgetStatus, loadLearning, readDispatches, readRunTask, repeatCount, spendDispatch, validateDispatch } from '../lib/budget.mjs';
 import { advisorBrief, advisorCommand, advisorPlan, AREAS, COMPLEXITIES, decideLearning, resolveComplexity, TASK_TYPES } from '../lib/learning.mjs';
@@ -133,8 +135,13 @@ if (args.length === 0 || args.includes('--help') || args.includes('-h')) {
       }
       case 'decide': {
         const signature = signatureOf(options);
-        const resolved = await complexityFor({ declared: options.complexity, reason: options.complexity_reason, project: options.project });
+        // The same signals `dispatch` reads: rounds, a reopened topic, a failed review raise the level and void a lower declaration.
+        const observed = await readSessionSignals({ project: options.project, env: process.env, stateRoot: options.stateRoot ?? defaultStateRoot() });
+        const resolved = await complexityFor({ declared: options.complexity, reason: options.complexity_reason, project: options.project, signals: observed.signals });
         const complexity = resolveComplexity(resolved.complexity);
+        // The inputs `dispatch` routes with: the step-up owed, the area the touched files imply and the cost profile.
+        const routing = decideRouting({ inferred: resolved.complexity, signals: observed.signals, area: options.area, riskFiles: observed.riskFiles });
+        const profile = await readProfileInfo(options.project, options.stateRoot);
         const consults = consultsOf(options);
         const { tags } = normalizeSignature(signature, config);
         const { note, lines } = tagLines(tags);
@@ -156,8 +163,8 @@ if (args.length === 0 || args.includes('--help') || args.includes('-h')) {
           budget: budgetStatus(records, config),
         }, config);
         const near = await relatedStrategy({ ...base, signature, exclude: decision.action === 'inject' ? match.id : null }, config);
-        const result = { complexity: { level: complexity, source: resolved.source, signals: resolved.signals, reason: resolved.reason ?? null }, related: near ? { id: near.id, title: near.title } : null, signature: taskClass, tags, note, seen_before: seenBefore, learning: decision, strategy: decision.action === 'inject' ? { id: match.id, title: match.title, body: match.body } : null };
-        print(options, result, [`${decision.action}: ${decision.reason}`, `signature: ${taskClass}`, ...(resolved.source === 'inferred' || resolved.reason ? [complexityLine({ complexity, source: resolved.source, signals: resolved.signals, reason: resolved.reason })] : []), ...(resolved.note ? [`note: ${resolved.note}`] : []), ...lines, ...(result.related ? [`related: ${result.related.id} "${result.related.title}" (another phase, not injected)`] : []), ...(result.strategy ? ['', cardBlock(result.strategy.id, result.strategy.body)] : [])].join('\n'));
+        const result = { complexity: { level: complexity, source: resolved.source, signals: resolved.signals, reason: resolved.reason ?? null }, decided: [...(resolved.decided ?? []), ...routing.why.filter((line) => !(resolved.decided ?? []).includes(line))], step_up: routing.stepUp, area: routing.area, profile: { name: profile.name, source: profile.source, scope: profile.scope }, related: near ? { id: near.id, title: near.title } : null, signature: taskClass, tags, note, seen_before: seenBefore, learning: decision, strategy: decision.action === 'inject' ? { id: match.id, title: match.title, body: match.body } : null };
+        print(options, result, [`${decision.action}: ${decision.reason}`, `signature: ${taskClass}`, ...(resolved.source === 'inferred' || resolved.source === 'signals' || resolved.reason ? [complexityLine({ complexity, source: resolved.source, signals: resolved.signals, reason: resolved.reason })] : []), ...(resolved.note ? [`note: ${resolved.note}`] : []), ...result.decided.map((line) => `decided: ${line}`), `step-up: ${routing.stepUp}`, `profile: ${profile.name} (${profile.source})`, ...lines, ...(result.related ? [`related: ${result.related.id} "${result.related.title}" (another phase, not injected)`] : []), ...(result.strategy ? ['', cardBlock(result.strategy.id, result.strategy.body)] : [])].join('\n'));
         // `dispatch` records its own requirement, with the role, once the whole brief stands.
         if (result.strategy && !options.no_require) await requireCard(options.project, { id: result.strategy.id, role: options.role, stateRoot: options.stateRoot });
         // Where the flow gate reads it: an advisor answer is followed by a consult before a subagent writes.

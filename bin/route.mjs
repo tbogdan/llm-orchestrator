@@ -15,10 +15,14 @@ const USAGE = `Usage: route.mjs --task <${TASK_TYPES.join('|')}> [--phase <phase
                  [--provider ${PROVIDERS.join('|')}]
                  [--explicit-fable-5-1]
                  [--include-candidates] [--trust-configured] [--cheapest-thinking] [--max-score-loss <n>]
+                 [--step-up] [--profile economy|balanced|quality] [--cheap-read-only]
                  [--flow] [--json]
 
   --flow                 estimate the whole task flow instead of one dispatch; exits 2 when a phase
                          is blocked (no ladder for the harness and no inventory, or nothing eligible)
+  --step-up              the round after a failed review or a reopened topic: one tier up for a writing seat (never to F)
+  --profile <name>       the cost profile; risk floors and the step-up still come first
+  --cheap-read-only      a read-only worker (explore, tracers, telemetry) takes the cheapest seat that clears its floor
   --json                 machine-readable output
   --explicit-fable-5-1   allow the capped exception model in the ranking
   --include-candidates   rank the measured candidates too (never for a critical review seat)
@@ -32,7 +36,7 @@ const USAGE = `Usage: route.mjs --task <${TASK_TYPES.join('|')}> [--phase <phase
                          A harness or provider with no hard-coded ladder takes its seats from it
   --list                 print the task types, phases, roles, areas, providers and every registry model`;
 
-const VALUED = new Set(['--task', '--phase', '--role', '--risk', '--complexity', '--complexity-reason', '--area', '--kind', '--context-tokens', '--harness', '--provider', '--inventory', '--max-score-loss']);
+const VALUED = new Set(['--task', '--phase', '--role', '--risk', '--complexity', '--complexity-reason', '--area', '--kind', '--context-tokens', '--harness', '--provider', '--inventory', '--max-score-loss', '--profile']);
 
 export function parseArgs(argv) {
   const values = {};
@@ -41,6 +45,8 @@ export function parseArgs(argv) {
     if (argument === '--json') values.json = true;
     else if (argument === '--flow') values.flow = true;
     else if (argument === '--list') values.list = true;
+    else if (argument === '--step-up') values.step_up = true;
+    else if (argument === '--cheap-read-only') values.cheap_read_only = true;
     else if (argument === '--explicit-fable-5-1') values.explicit_fable_5_1 = true;
     else if (argument === '--include-candidates') values.include_candidates = true;
     else if (argument === '--trust-configured') values.trust_configured = true;
@@ -58,6 +64,7 @@ export function parseArgs(argv) {
   if (!TASK_TYPES.includes(values.task)) throw new Error(`Unknown task type: ${values.task}`);
   if (values.complexity) values.complexity = values.complexity.trim().toUpperCase();
   if (values.complexity && !COMPLEXITIES.includes(values.complexity)) throw new Error(`Unknown complexity: ${values.complexity}`);
+  if (values.profile && !['economy', 'balanced', 'quality'].includes(values.profile)) throw new Error(`Unknown profile: ${values.profile}`);
   if (values.risk && !RISKS.includes(values.risk)) throw new Error(`Unknown risk: ${values.risk}`);
   if (values.harness && !HARNESSES.includes(values.harness)) throw new Error(`Unknown harness: ${values.harness}`);
   if (values.provider) {
@@ -137,6 +144,9 @@ function execute(argv) {
       context_tokens: values.context_tokens === undefined ? null : Number(values.context_tokens),
       harness,
       provider,
+      step_up: values.step_up === true ? 1 : 0,
+      profile: values.profile ?? null,
+      cheap_read_only: values.cheap_read_only === true,
     });
   } catch (error) {
     // `fix` is the BUG_FIX phase; a FEATURE builds in `implementation`.

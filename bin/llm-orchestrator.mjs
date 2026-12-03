@@ -21,6 +21,7 @@ const HELP = `llm-orchestrator <install|uninstall|doctor|render|route|models|run
   tools        Tool-use reminders and declined tools: "tools status" / "skip" / "unskip".
   signal       Classify the user's latest prompt after a fix round: "signal --prompt-kind new|followup|reopened [--topic <key>] [--reason <text>]".
   report       Rounds per topic and tokens per model from the ledger: "report [--project <dir>]".
+  profile      The cost profile: "profile set <economy|balanced|quality> [--global]" / "profile show [--global]".
   gate         Flow-adherence hook handler (reads a hook payload on stdin; never denies a tool).
   check        Verify every package-owned file carries the attribution marker.
   init         First-run wizard: dry-run plan + mandatory-tool + bindings check.
@@ -158,6 +159,9 @@ async function main() {
       return;
     case 'report':
       await forward('report.mjs', rest);
+      return;
+    case 'profile':
+      await forward('profile.mjs', rest);
       return;
     case 'gate':
       await forward('gate.mjs', rest);

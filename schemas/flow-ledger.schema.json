@@ -11,6 +11,7 @@
       "required": ["task_id", "task_type", "trivial", "reason", "opened_at", "planned_shards", "subagents_started", "started_outside_flow", "inline_reason", "main_work_calls", "dispatch_nudged", "edited_files", "touched_tests", "overreach_nudged", "subagent_ids", "role_dispatches", "generic_dispatches", "dispatch_nudges", "inline_after_nudge", "live_calls"],
       "properties": {
         "task_id": { "type": "string", "minLength": 1 },
+        "session": { "type": "string", "pattern": "^[0-9a-f]{12}$", "description": "HMAC (install signal key) of the session that closed this run: lets a later read of the same session skip rows its own state already counts." },
         "topic": { "$ref": "#/$defs/topicKey", "description": "The work this run is on, as hashes: stems of the request when the first fix round started, and the files subagents changed since." },
         "rounds": { "type": "integer", "minimum": 0, "description": "Implementation rounds started in this run." },
         "review_failed": { "type": "boolean", "description": "An implementation round followed a reviewer start on the topic." },
@@ -90,7 +91,9 @@
         "topics": { "type": "array", "items": { "type": "object", "additionalProperties": false, "required": ["id", "topic", "rounds", "complaints"], "properties": { "id": { "type": "string", "pattern": "^[0-9a-f]{12}$" }, "topic": { "$ref": "#/$defs/topicKey" }, "rounds": { "type": "integer", "minimum": 0 }, "reviewed": { "type": "boolean" }, "reviewed_after": { "type": "integer", "minimum": 0 }, "complaints": { "type": "integer", "minimum": 0 }, "last_at": { "type": ["integer", "null"] }, "delivered": { "type": "boolean" }, "released": { "type": "boolean" } } } },
         "pending": { "type": "object", "description": "A real user prompt after a fix round that the model has not classified yet: the topic it would attach to, when it arrived, and whether a safety-net phrase matched it.", "additionalProperties": false, "required": ["topic", "at"], "properties": { "topic": { "type": "string", "pattern": "^[0-9a-f]{12}$" }, "at": { "type": "integer" }, "safety_net": { "type": "boolean" } } },
         "complaints": { "type": "integer", "minimum": 0, "description": "Complaints recorded in this session." },
-        "booked": { "type": "integer", "minimum": 0, "description": "Complaints already written to a closed run's ledger row." }
+        "booked": { "type": "integer", "minimum": 0, "description": "Complaints already written to a closed run's ledger row." },
+        "risk_files": { "type": "array", "maxItems": 100, "items": { "type": "string" }, "description": "Project-relative paths touched in risk areas by allowed writes of the open run; session state only, cleared when the run closes, never in the ledger or a report." },
+        "stepped_for": { "type": "integer", "minimum": 0, "description": "Failures (failed reviews and complaints) already answered by a step-up: the writing round that started consumed them." }
       }
     },
     "session": {
@@ -108,6 +111,7 @@
         "subagents_without_run": { "type": "integer", "minimum": 0 },
         "entrypoint_loaded": { "type": "boolean", "description": "Per prompt: the entrypoint was loaded since the last prompt, so discovery reads before run start are not a deviation." },
         "requests": { "type": "array", "items": { "type": "string" }, "description": "The user's prompts since the last run closed, kept for the request file of a code run (capped at 200 KB in all)." },
+        "session_tag": { "type": "string", "pattern": "^[0-9a-f]{12}$", "description": "HMAC of the session id under the install's signal key: the name the session's closed runs carry in the ledger." },
         "entrypoint_announced": { "type": "boolean", "description": "Per session: the load-the-skill notice was sent. Absent in session files written before the notice existed." },
         "entrypoint_seen": { "type": "boolean", "description": "Per session: the entrypoint was loaded at least once, so the notice is never sent and the work nudge stops asking for the skill." },
         "tool_session": { "type": "array", "items": { "type": "string" }, "description": "Rules satisfied once for the whole session." },

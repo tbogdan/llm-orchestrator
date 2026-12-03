@@ -396,6 +396,16 @@
       "Where a model's long-context repricing is undocumented, assume it may apply — off the Claude ladder, at `long_context_cliff_tokens` — and prefer the known-flat-priced option."
     ]
   },
+  "profiles": {
+    "note": "The cost profile (lib/profile.mjs). Precedence everywhere: risk floor > failed-round step-up (one tier, once) > profile. economy: read-only workers go to the W tier, the test-engineer is capped at S, a reviewer with no risk area is capped at S. quality: a writing role thinks one notch deeper inside its tier. A profile never lowers a risk floor and never removes a step-up.",
+    "names": ["economy", "balanced", "quality"],
+    "default": "balanced",
+    "prompt_max_words": 30,
+    "prompt_phrases": {
+      "economy": ["pe economie", "economie", "economy", "cheaper"],
+      "quality": ["calitate", "quality first"]
+    }
+  },
   "dispatch_metadata_fields": [
     "harness",
     "provider",
