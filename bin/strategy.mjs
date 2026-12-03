@@ -12,7 +12,7 @@ import { resolve } from 'node:path';
 
 import { noteAdvisorEvent } from '../lib/advisor.mjs';
 import { cardBlock, requireCard, undelivered } from '../lib/card-delivery.mjs';
-import { budgetStatus, loadLearning, readDispatches, repeatCount, spendDispatch, validateDispatch } from '../lib/budget.mjs';
+import { budgetStatus, loadLearning, readDispatches, readRunTask, repeatCount, spendDispatch, validateDispatch } from '../lib/budget.mjs';
 import { advisorBrief, advisorCommand, advisorPlan, AREAS, COMPLEXITIES, decideLearning, resolveComplexity, TASK_TYPES } from '../lib/learning.mjs';
 import { resolveProjectRoot } from '../lib/project-root.mjs';
 import {
@@ -140,7 +140,7 @@ if (args.length === 0 || args.includes('--help') || args.includes('-h')) {
         const match = await matchStrategy({ ...base, signature }, config);
         // The class (no tags) is what `budget spend --signature` takes, so earlier tasks of the class are counted.
         const taskClass = classKey(signature, config);
-        const seenBefore = repeatCount(records, taskClass, options.task ?? null);
+        const seenBefore = repeatCount(records, taskClass, options.task ?? await readRunTask(options.project));
         const decision = decideLearning({
           seenBefore,
           phase: options.phase,

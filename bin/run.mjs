@@ -7,7 +7,11 @@
  * the project ledger; the command itself only validates and acknowledges, so it is
  * safe to call with or without the hooks installed.
  */
-import { INLINE_REASON, parseRunArgs, TASK_TYPES } from '../lib/flow-gate.mjs';
+import { homedir } from 'node:os';
+
+import { closeRunTask, openRunTask } from '../lib/budget.mjs';
+import { INLINE_REASON, parseRunArgs, projectEngagement, TASK_TYPES } from '../lib/flow-gate.mjs';
+import { samePath } from '../lib/project-root.mjs';
 
 const USAGE = `Usage: llm-orchestrator run start --type <${TASK_TYPES.join('|')}> [--shards N] [--inline "stateful:<what>"]
        llm-orchestrator run start --light --type <TYPE>   (single-part task, no risk area; not DEPLOY, INCIDENT or FEATURE)
@@ -16,6 +20,17 @@ const USAGE = `Usage: llm-orchestrator run start --type <${TASK_TYPES.join('|')}
 In a typed FEATURE, BUG_FIX or REFACTOR run the flow gate has subagents make the changes (Claude Code, Codex),
 refuses close until a reviewer started after the last change, refuses --trivial and --light over it,
 and refuses --inline for FEATURE.`;
+
+/** The run's task id for the dispatch ledger. Best effort: a read-only project still opens and closes runs. */
+async function markRun(action) {
+  try {
+    const { root, state } = await projectEngagement(process.env.CLAUDE_PROJECT_DIR ?? process.cwd());
+    if (action === 'close') await closeRunTask(root);
+    else if (state !== 'opted_out' && !(await samePath(root, homedir()))) await openRunTask(root);
+  } catch (error) {
+    process.stderr.write(`note: the run's task id was not ${action === 'close' ? 'removed' : 'written'}: ${error.message}\n`);
+  }
+}
 
 const args = process.argv.slice(2);
 if (args.length === 0 || args.includes('--help') || args.includes('-h')) {
@@ -34,6 +49,7 @@ if (args.length === 0 || args.includes('--help') || args.includes('-h')) {
     process.stderr.write(`${USAGE}\n`);
     process.exitCode = 1;
   } else {
+    await markRun(parsed.action);
     process.stdout.write(`${JSON.stringify({ run: parsed.action, ...(parsed.action === 'start' ? { type: parsed.type, trivial: parsed.trivial, shards: parsed.shards, reason: parsed.reason, inline: parsed.inline, ...(parsed.light ? { light: true } : {}) } : {}) })}\n`);
   }
 }

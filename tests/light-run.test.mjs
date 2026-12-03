@@ -63,8 +63,10 @@ test('run start --light needs a valid type, takes the loose spelling and no shar
   assert.equal('light' in parseRunCommand('llm-orchestrator run start --type FEATURE'), false);
 });
 
-test('the run command acknowledges a light start, refuses a bad one and documents it', () => {
-  const cli = (...args) => spawnSync(process.execPath, [join(root, 'bin', 'llm-orchestrator.mjs'), 'run', ...args], { encoding: 'utf8' });
+test('the run command acknowledges a light start, refuses a bad one and documents it', async () => {
+  // A start writes the run's task id into the project: a throwaway one, never this checkout.
+  const env = { ...process.env, CLAUDE_PROJECT_DIR: await mkdtemp(join(tmpdir(), 'light-cli-')) };
+  const cli = (...args) => spawnSync(process.execPath, [join(root, 'bin', 'llm-orchestrator.mjs'), 'run', ...args], { encoding: 'utf8', env });
   const ok = cli('start', '--light', '--type', 'bugfix');
   assert.equal(ok.status, 0, ok.stderr);
   assert.deepEqual(JSON.parse(ok.stdout), { run: 'start', type: 'BUG_FIX', trivial: false, shards: null, reason: null, inline: null, light: true });

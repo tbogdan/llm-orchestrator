@@ -25,7 +25,8 @@ exploratory upgrades at ${config.budget.exploration_share_max * 100}%, inside th
 exit 2 with the reason — and nothing written — when it may not. "record" writes down a dispatch that already
 happened, whatever the cap says, and warns when it was over. "check" only reads: exit 0 or 2.
 --kind review-floor is never refused and needs --area: a risk-floor area whose floor is tier ${config.budget.frontier_tier} (${frontierFloorAreas(config).join(', ')}).
---task is the task id, stored as a hash, so shards of one task are not counted as repeats of its class.
+--task is the task id, stored as a hash, so shards of one task are not counted as repeats of its class;
+without it, the id of the open run ("run start" until "run close") is used.
 The project is the repository root above --project (default: the current directory).`;
 
 const VALUED = ['--tier', '--kind', '--area', '--signature', '--task', '--project'];

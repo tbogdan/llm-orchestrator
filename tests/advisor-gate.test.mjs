@@ -57,7 +57,7 @@ test('a consulted typed run is refused at every close until the card is added', 
     assert.deepEqual(outputs.slice(-2).map(label), [REFUSED, REFUSED], type);
     assert.deepEqual(history, [], type);
     const reason = denialFor('cli', 'close_incomplete', outputs.at(-1));
-    for (const needle of ['cli strategy add', 'cli tools skip strategy', 'returned nothing']) assert.ok(reason.includes(needle), `${needle}: ${reason}`);
+    for (const needle of ['cli strategy add', 'cli strategy explored --task-type <TYPE> --phase <phase> --result same', 'cli tools skip strategy', 'returned nothing']) assert.ok(reason.includes(needle), `${needle}: ${reason}`);
   }
   assert.equal(last(run(...ADVISED, ADD, CLOSE)), null);
   assert.equal(last(run(...ADVISED, bash('llm-orchestrator strategy add --task-type CONFIG --phase plan --tags a,b --title t --file c.md && llm-orchestrator run close'))), null);
