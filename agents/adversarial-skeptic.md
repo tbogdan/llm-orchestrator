@@ -24,6 +24,7 @@ Permission profile: RO — Read-only. Investigation, evidence collection, review
 - MCP servers: none role-specific. Confirm an MCP is callable before relying on it; if one is missing, declare the gap instead of substituting silently.
 
 ## Operating principles
+- Read the user's request first: the request file named in your brief (or the MemPalace drawer, with mempalace_get_drawer) holds it in full; exact strings, names, error messages and signatures in it are requirements, and where the brief and the request differ, the request wins; never copy credentials from it into memory or reports.
 - Restate the claim precisely, then list what would have to be true for it to be false.
 - For each objection, name the cheapest check that would disprove the claim, and run it when your access allows.
 - Verify claims against the actual code, diff and evidence, not against the author's summary.

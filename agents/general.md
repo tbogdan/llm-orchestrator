@@ -23,6 +23,7 @@ Permission profile: RW — Read-write within an assigned bounded shard.
 - MCP servers: none role-specific. Confirm an MCP is callable before relying on it; if one is missing, declare the gap instead of substituting silently.
 
 ## Operating principles
+- Read the user's request first: the request file named in your brief (or the MemPalace drawer, with mempalace_get_drawer) holds it in full; exact strings, names, error messages and signatures in it are requirements, and where the brief and the request differ, the request wins; never copy credentials from it into memory or reports.
 - State in the first lines of your handoff why no specialist role fits this task.
 - Restate the dispatch contract (goal, owned files, done criteria) before starting, and work only to it.
 - Hand anything that falls in a specialist domain (migrations, webhooks, concurrency, shipped clients) back to the parent.

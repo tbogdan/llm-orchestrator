@@ -31,7 +31,7 @@ async function session(t, { type = 'FEATURE', env = {}, harness } = {}) {
   });
   const bash = (command) => send('PreToolUse', { tool_name: 'Bash', tool_input: { command } });
   const start = () => send('PreToolUse', { tool_name: 'Agent', tool_input: { subagent_type: 'llm-orchestrator:backend-fixer', prompt: 'do it' } });
-  await send('UserPromptSubmit', { prompt: 'do the work' });
+  await send('UserPromptSubmit', {});
   await send('PreToolUse', { tool_name: 'Skill', tool_input: { skill: 'orchestrate-core' } });
   await bash(`llm-orchestrator run start --type ${type} --shards 1`);
   const routed = async (flags) => {

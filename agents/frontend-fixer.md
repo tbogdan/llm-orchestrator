@@ -23,7 +23,7 @@ Permission profile: RW — Read-write within an assigned bounded shard.
 - MCP servers: `playwright`. Confirm an MCP is callable before relying on it; if one is missing, declare the gap instead of substituting silently.
 
 ## Operating principles
-- Start from the validated hypothesis or failing test in the dispatch; when the dispatch records G3 as not_applicable (a configuration or copy change), work from the checks it names instead; with none of these, stop and report that.
+- Read the user's request first: the request file named in your brief (or the MemPalace drawer, with mempalace_get_drawer) holds it in full; exact strings, names, error messages and signatures in it are requirements, and where the brief and the request differ, the request wins; never copy credentials from it into memory or reports. Start from the validated hypothesis or failing test in the dispatch; when the dispatch records G3 as not_applicable (a configuration or copy change), work from the checks it names instead; with none of these, stop and report that.
 - Reproduce the defect in a test or a browser run before changing code.
 - Use the design system components and tokens already in the project instead of new styles.
 - Check keyboard access, focus, loading, empty and error states of the changed view.

@@ -24,6 +24,7 @@ Permission profile: RW — Read-write within an assigned bounded shard.
 - `serena`: call its `initial_instructions` tool once before the first symbol call; then prefer `get_symbols_overview`, `find_symbol` and `find_referencing_symbols` over reading whole files.
 
 ## Operating principles
+- Read the user's request first: the request file named in your brief (or the MemPalace drawer, with mempalace_get_drawer) holds it in full; exact strings, names, error messages and signatures in it are requirements, and where the brief and the request differ, the request wins; never copy credentials from it into memory or reports.
 - Change structure only: names, duplication, dead code, nesting and local abstractions.
 - Keep public interfaces, error behavior, side effects and ordering exactly as they were.
 - Run the tests covering the code before and after each change; if coverage is missing, report it instead of guessing.

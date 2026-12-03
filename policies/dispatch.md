@@ -14,6 +14,13 @@ prints one brief:
 3. **budget spend** — the dispatch recorded under the frontier cap; a refused frontier dispatch
    falls back one tier and the brief says so.
 
+In a `FEATURE`, `BUG_FIX` or `REFACTOR` run the brief also prints a `next:` line for a role that writes the
+change (RW) or reviews it: put the user's request file (`.orchestrator-run/request-<session>.md`, written by the flow gate
+from the user's prompts) in the subagent prompt and tell it to read it first. The start is refused otherwise;
+a MemPalace drawer id (the request text stored in wing `<project>`, room `requests`, only when it holds no credentials) counts the same.
+The brief itself quotes the exact strings, names, error messages and signatures from the request verbatim and
+lists the requirements item by item, because a summary drops them.
+
 `--area` names the risk area the change touches, so its risk floor applies (`dispatch --help` and
 `route --list` name them); `none` says it touches no such area. For `FEATURE`, `BUG_FIX`, `REFACTOR`
 and `CONFIG` a `dispatch` without it exits 1 with nothing recorded (`--dry-run` aside); other types

@@ -30,7 +30,7 @@ async function bench({ env = {} } = {}) {
   const tool = (tool_name, tool_input, extra) => send('PreToolUse', { tool_name, tool_input, ...extra });
   const shell = (command, extra) => tool('Bash', { command }, extra);
   const open = async (extra) => {
-    await send('UserPromptSubmit', { prompt: 'go', ...extra });
+    await send('UserPromptSubmit', { ...extra });
     await tool('Skill', { skill: 'orchestrate-core' }, extra);
     await shell('llm-orchestrator run start --type BUG_FIX --shards 3', extra);
   };

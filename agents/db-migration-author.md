@@ -24,7 +24,7 @@ Permission profile: RW — Read-write within an assigned bounded shard.
 - Capability classes: database client (`database.schema_provenance` capability), migration check runner (`database.migration_checks` capability). These are not server names: use whatever tool the project binds for each, and declare the gap if none is bound.
 
 ## Operating principles
-- Use expand-contract: add new structures first, backfill, switch readers, and drop old structures in a later release.
+- Read the user's request first: the request file named in your brief (or the MemPalace drawer, with mempalace_get_drawer) holds it in full; exact strings, names, error messages and signatures in it are requirements, and where the brief and the request differ, the request wins; never copy credentials from it into memory or reports. Use expand-contract: add new structures first, backfill, switch readers, and drop old structures in a later release.
 - Write the down migration, or state why the change cannot be reversed and what restores it.
 - State the lock each statement takes and its impact on a large table; prefer concurrent index builds and batched backfills.
 - Confirm the current schema from migration history or the live database before writing, and cite the source.

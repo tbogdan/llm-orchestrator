@@ -46,7 +46,10 @@ Skipping the core does not make the work merely worse — it makes it invalid.
    use tier F, run `... strategy decide` and follow its action: inject the stored strategy card (paste its block into the subagent prompt),
    consult the `advisor` once, spend an exploratory upgrade, or dispatch as routed. It may be run
    for any other shard as well; that is how a card stored for an implementation phase is found and
-   how an exploratory upgrade is offered. Before every
+   how an exploratory upgrade is offered. In a FEATURE, BUG_FIX or REFACTOR run, a subagent that writes
+   or reviews the change gets the user's request itself: the path `dispatch` prints (the gate keeps it in
+   `.orchestrator-run/request-<session>.md`; a MemPalace drawer id works too) goes in its prompt, with the exact strings
+   quoted verbatim and the requirements listed item by item. Before every
    dispatch run `... budget spend` with the signature `strategy decide` printed and the task id: it
    checks the cap and writes the ledger line in one step, and exit 2 means the dispatch must not
    run on tier F. The frontier tier is capped at 10% of the dispatches the orchestrator declares

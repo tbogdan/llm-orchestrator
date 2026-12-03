@@ -25,7 +25,8 @@ import { cardBlock, requireCard } from '../lib/card-delivery.mjs';
 import { AREA_TYPES, REVIEW_RUNS, SCRIPT_AFTER_REVIEW } from '../lib/flow-gate.mjs';
 import { aliasOf, ASK_TO_PROBE, resolveAlias, sameModel } from '../lib/model-aliases.mjs';
 import { resolveProjectRoot } from '../lib/project-root.mjs';
-import { cheapestFor } from '../lib/router.mjs';
+import { currentRequestFile, requestStepFor } from '../lib/request-file.mjs';
+import { cheapestFor, isReviewerRole } from '../lib/router.mjs';
 import { defaultStateRoot } from '../lib/strategy-store.mjs';
 
 const run = promisify(execFile);
@@ -155,6 +156,16 @@ if (args.length === 0 || args.includes('--help') || args.includes('-h')) {
     }
     if (learning.action === 'advisor') next.push('consult the advisor once before dispatching (decision packet of 50 lines or fewer): llm-orchestrator strategy advisor --packet PACKET.md --harness <harness> --run');
     if (learning.capture) next.push('after the answer, distil it into a strategy card (When / Steps / Traps / Verify): llm-orchestrator strategy add …');
+    // A subagent that writes or reviews a code run's change reads the user's full request first.
+    if (options.role && ['FEATURE', 'BUG_FIX', 'REFACTOR'].includes(taskType)) {
+      const name = options.role.split(':').pop();
+      const roles = JSON.parse(readFileSync(join(here, '..', 'registries', 'agent-roles.json'), 'utf8')).roles;
+      if (isReviewerRole(options.role) || roles.some((role) => role.id === name && role.permission_profile === 'RW')) {
+        const project = await resolveProjectRoot(options.project ?? process.env.CLAUDE_PROJECT_DIR ?? process.cwd());
+        const request = await currentRequestFile(project);
+        if (request) next.push(requestStepFor(request));
+      }
+    }
     // Claude Code's Agent tool takes a model family, not a model id.
     const family = harness === 'claude' ? aliasOf(seat?.model) : null;
     const alias = family ? await resolveAlias(family) : null;

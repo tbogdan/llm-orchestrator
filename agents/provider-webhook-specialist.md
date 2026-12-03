@@ -24,7 +24,7 @@ Permission profile: RW — Read-write within an assigned bounded shard.
 - Capability classes: billing provider API (`billing.provider_evidence` capability), push provider API (`push.provider_evidence` capability). These are not server names: use whatever tool the project binds for each, and declare the gap if none is bound.
 
 ## Operating principles
-- Verify the provider signature on the raw request body before parsing, with a timestamp tolerance.
+- Read the user's request first: the request file named in your brief (or the MemPalace drawer, with mempalace_get_drawer) holds it in full; exact strings, names, error messages and signatures in it are requirements, and where the brief and the request differ, the request wins; never copy credentials from it into memory or reports. Verify the provider signature on the raw request body before parsing, with a timestamp tolerance.
 - Make every handler idempotent on the provider event id, persisted in the same transaction as the side effect.
 - Assume retries, duplicates and out-of-order delivery; decide state transitions from provider state, not arrival order.
 - Return a 2xx only after the event is durably recorded; move slow work out of the request path.

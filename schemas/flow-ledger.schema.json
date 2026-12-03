@@ -81,6 +81,7 @@
         "worked_without_run": { "type": "boolean" },
         "subagents_without_run": { "type": "integer", "minimum": 0 },
         "entrypoint_loaded": { "type": "boolean", "description": "Per prompt: the entrypoint was loaded since the last prompt, so discovery reads before run start are not a deviation." },
+        "requests": { "type": "array", "items": { "type": "string" }, "description": "The user's prompts since the last run closed, kept for the request file of a code run (capped at 200 KB in all)." },
         "entrypoint_announced": { "type": "boolean", "description": "Per session: the load-the-skill notice was sent. Absent in session files written before the notice existed." },
         "entrypoint_seen": { "type": "boolean", "description": "Per session: the entrypoint was loaded at least once, so the notice is never sent and the work nudge stops asking for the skill." },
         "tool_session": { "type": "array", "items": { "type": "string" }, "description": "Rules satisfied once for the whole session." },

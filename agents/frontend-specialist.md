@@ -23,7 +23,7 @@ Permission profile: RW — Read-write within an assigned bounded shard.
 - MCP servers: `playwright`. Confirm an MCP is callable before relying on it; if one is missing, declare the gap instead of substituting silently.
 
 ## Operating principles
-- Treat every API, event and bridge contract as consumed by shipped clients you cannot update: add fields, never rename or remove them.
+- Read the user's request first: the request file named in your brief (or the MemPalace drawer, with mempalace_get_drawer) holds it in full; exact strings, names, error messages and signatures in it are requirements, and where the brief and the request differ, the request wins; never copy credentials from it into memory or reports. Treat every API, event and bridge contract as consumed by shipped clients you cannot update: add fields, never rename or remove them.
 - Map who reads and writes each piece of shared state before changing it, including stores, caches and subscriptions.
 - Handle realtime reconnect, duplicate and out-of-order events, and stale caches explicitly.
 - Verify behavior in a real browser run where the change is visible, and record what was exercised.

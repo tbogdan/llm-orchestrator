@@ -630,7 +630,9 @@ next: pass the model and the thinking level in the dispatch itself; a subagent d
 It runs `route`, `strategy decide` and `budget spend` in order, so the cost-effective choice is the
 default path. The brief says which model and thinking level to pass, whether a strategy card from an
 earlier run should be injected (and the cheap tier kept), whether one advisor consult or an upgrade
-is useful and in budget, and whether an independent reviewer is required. A frontier dispatch over
+is useful and in budget, and whether an independent reviewer is required. In a `FEATURE`, `BUG_FIX` or
+`REFACTOR` run it also prints the user's request file for a role that writes or reviews the change (see
+*The user's request* below). A frontier dispatch over
 the cap falls back one tier and says so. Add `--dry-run` to decide without writing the ledger. The
 three commands remain available on their own.
 
@@ -640,6 +642,24 @@ it automatically) and the brief says what the alias runs, says when the routed m
 and `--json` carries it as `model_effective`. `ANTHROPIC_DEFAULT_<ALIAS>_MODEL` wins over the cache;
 a new Claude Code version or provider environment makes it stale, which `dispatch` and `doctor`
 report without blocking. Provider configuration that lives only in a settings file is not seen.
+
+## The user's request
+
+A brief written by the main thread is a summary, and a summary drops the exact strings a task requires.
+So the flow gate collects every real user prompt since the last run closed (generated prompts, a payload without
+a prompt and a bare slash command add nothing; the total is capped at 200 KB with the cut noted) and, at a typed
+`FEATURE`, `BUG_FIX` or `REFACTOR` run start, writes them in order to the session's own file,
+`.orchestrator-run/request-<hash of the session id>.md` (mode 0600, in the ledger's gitignored folder). A later
+prompt of the open run is added to it; closing the run or ending the session removes it. A subagent start for a role
+that writes the change (an `RW` role in `registries/agent-roles.json`) or reviews it (reviewer, skeptic) is refused
+unless its prompt contains that file's absolute path or a MemPalace drawer id (`drawer_<wing>_<room>_<hex>`; the
+hook cannot call MCP, so the file is always written, and the main thread may store the request as a drawer in wing
+`<project>`, room `requests`, as text only and only when it holds no credentials). Nothing is refused when the file
+does not exist, for a resumed task or a read-only role; `LLM_ORCHESTRATOR_NO_ENFORCE=1` waives it. The refusal joins
+the card and `--area` refusals in one message. `dispatch` cannot see the harness's session: it names the file of the
+session in `LLM_ORCHESTRATOR_SESSION` or `CLAUDE_SESSION_ID` when set, else the newest request file with a note, and
+the refusal always names the right one. The implementer, test-engineer and reviewer charters say to read the request
+first: exact strings in it are requirements.
 
 ## Advisor, strategy cards and the frontier budget
 
