@@ -262,6 +262,8 @@ test('init reports Serena as mandatory on a project with code, and the copywriti
 // ------------------------------------------------------------------ routed dispatches
 const agent = (subagent_type = 'llm-orchestrator:backend-fixer') => tool('Agent', { subagent_type, prompt: 'do the shard' });
 const dispatchStep = (extra = '') => bash(`llm-orchestrator dispatch --task-type FEATURE --area none --phase implementation --role backend-fixer${extra}`);
+// The failing test a FEATURE run owes before its implementer: the tdd dispatch and its test-engineer.
+const tddSteps = () => [bash('llm-orchestrator dispatch --task-type FEATURE --area none --phase tdd --role test-engineer'), agent('llm-orchestrator:test-engineer')];
 
 function playAll(events, extra = {}) {
   let session = { ...emptySession('s1'), entrypoint_seen: true };
@@ -285,10 +287,10 @@ test('routing steps are read at command position: dispatch is all three, a dry r
 });
 
 test('a subagent start nothing routed is denied — with no run, on a trivial run, and without a dispatch', () => {
-  const denied = playAll([start(), agent(), dispatchStep(), agent(), agent(), close()]);
-  assert.deepEqual(denied.outputs.slice(1, 5), ['deny', null, null, 'deny'], 'one dispatch pays for one subagent');
+  const denied = playAll([start(), agent(), ...tddSteps(), dispatchStep(), agent(), agent(), close()]);
+  assert.deepEqual(denied.outputs.slice(1, 7), ['deny', null, null, null, null, 'deny'], 'one dispatch pays for one subagent');
   assert.equal(denied.history[0].denied_dispatches, 2);
-  assert.equal(denied.history[0].dispatch_calls, 1, 'a denied start is not a dispatch');
+  assert.equal(denied.history[0].dispatch_calls, 2, 'a denied start is not a dispatch: the test-engineer and one implementer started');
   assert.deepEqual(playAll([agent()]).outputs, ['deny'], 'no run: nothing planned the shard');
   assert.equal(playAll([agent()]).session.worked_without_run, false);
   assert.deepEqual(playAll([bash('llm-orchestrator run start --trivial "typo"'), agent()]).outputs.at(-1), 'deny', 'a trivial run does not fan out');
@@ -310,6 +312,8 @@ test('the hook denies an unrouted subagent start in the format Claude Code and C
   assert.match(out.hookSpecificOutput.permissionDecisionReason, /cost-effective routing is enforced.*node \/x\/cli\.mjs run start/s);
   await send('Skill', { skill: 'orchestrate-core' });
   await send('Bash', { command: 'llm-orchestrator run start --type FEATURE --shards 2' });
+  await send('Bash', { command: 'llm-orchestrator dispatch --task-type FEATURE --area none --phase tdd --role test-engineer' });
+  assert.equal((await send('Agent', { subagent_type: 'llm-orchestrator:test-engineer', prompt: 'x' }))?.hookSpecificOutput?.permissionDecision, undefined);
   await send('Bash', { command: 'llm-orchestrator dispatch --task-type FEATURE --area none --phase implementation --role backend-fixer' });
   assert.equal((await send('Agent', { subagent_type: 'llm-orchestrator:backend-fixer', model: 'sonnet', prompt: 'x' }))?.hookSpecificOutput?.permissionDecision, undefined);
   const relaxed = await send('Agent', { subagent_type: 'general-purpose', prompt: 'y' }, { LLM_ORCHESTRATOR_NO_ENFORCE: '1' });

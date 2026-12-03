@@ -9,6 +9,16 @@
 - **Brainstorming before plan mode.** Explore intent, requirements and design before any
   implementation planning.
 - **The test-engineer writes the failing test first.** No builder is dispatched before G3 RED.
+  Enforced: the start of `backend-fixer`, `frontend-fixer`, `frontend-specialist` or `general` is
+  refused until `dispatch --phase tdd` ran and a `test-engineer` started. That nothing in the change
+  can be tested is the user's call only (question tool, then `tools skip tdd`). A SIMPLE feature
+  (declared on a routing call, or read from the request) owes none.
+- **An advisor answer is followed.** When the plan's `dispatch` answers `advisor`, no subagent that
+  writes starts before the consult; a consult that fails releases the hold.
+- **A fix round reproduces first.** An implementer sent over work already done is refused until the
+  main thread loaded `systematic-debugging`; its prompt states the reproduction on real objects
+  built the way the library builds them (a factory, a fixture from the repo's own tests, a real
+  call). A hand-built stand-in that fails proves nothing about the code.
 - Discover project conventions and acceptance criteria before designing against them.
 - Independent review wherever a risk floor applies.
 - **`impeccable` on any UI** (domain `FRONTEND`, or the feature creates or changes UI or visual

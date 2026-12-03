@@ -160,6 +160,8 @@ if (args.length === 0 || args.includes('--help') || args.includes('-h')) {
         print(options, result, [`${decision.action}: ${decision.reason}`, `signature: ${taskClass}`, ...(resolved.source === 'inferred' ? [complexityLine({ complexity, source: resolved.source, signals: resolved.signals })] : []), ...lines, ...(result.related ? [`related: ${result.related.id} "${result.related.title}" (another phase, not injected)`] : []), ...(result.strategy ? ['', cardBlock(result.strategy.id, result.strategy.body)] : [])].join('\n'));
         // `dispatch` records its own requirement, with the role, once the whole brief stands.
         if (result.strategy && !options.no_require) await requireCard(options.project, { id: result.strategy.id, role: options.role, stateRoot: options.stateRoot });
+        // Where the flow gate reads it: an advisor answer is followed by a consult before a subagent writes.
+        if (decision.action === 'advisor' && !options.no_require) await noteAdvisorEvent(options.project, 'advisor_due');
         break;
       }
       case 'advisor': {
@@ -172,7 +174,20 @@ if (args.length === 0 || args.includes('--help') || args.includes('-h')) {
         if (plan.modes.length === 0) throw new Error(plan.reason);
         if (options.run) {
           // Everything that can be wrong is found before the budget is touched.
-          const { command, args: commandArgs, input, verified } = advisorCommand({ harness: options.harness, model: options.model, brief: brief.text }, config);
+          // A consult that cannot answer is recorded, so the gate stops holding subagents for it.
+          const released = '. The hold on subagents that write is released: continue on the routed tier, or consult through the advisor subagent';
+          const failedConsult = async (message) => {
+            await noteAdvisorEvent(options.project, 'consult_failed');
+            return new Error(`${message}${released}`);
+          };
+          // No model, or no headless CLI for this harness: the consult cannot run here at all.
+          let headless;
+          try {
+            headless = advisorCommand({ harness: options.harness, model: options.model, brief: brief.text }, config);
+          } catch (error) {
+            throw await failedConsult(error.message);
+          }
+          const { command, args: commandArgs, input, verified } = headless;
           const dispatch = { tier: (options.tier ?? config.budget.frontier_tier).toUpperCase(), kind: options.exploration ? 'exploration' : 'advisor' };
           const invalid = validateDispatch(dispatch, config);
           if (invalid) throw new Error(invalid);
@@ -180,7 +195,7 @@ if (args.length === 0 || args.includes('--help') || args.includes('-h')) {
           // Spend first, under the ledger lock; the lock is released before the model is called.
           const spend = await spendDispatch({ project: options.project, ...dispatch, signature, task: options.task ?? null }, config);
           if (!spend.recorded) {
-            const refusal = new Error(`refused: ${spend.reason}; the advisor was not run and nothing was recorded — continue on the routed tier`);
+            const refusal = await failedConsult(`refused: ${spend.reason}; the advisor was not run and nothing was recorded — continue on the routed tier`);
             refusal.exitCode = 2;
             throw refusal;
           }
@@ -189,10 +204,14 @@ if (args.length === 0 || args.includes('--help') || args.includes('-h')) {
           // The consult is one question to a larger model, not a task: the flow hooks stay out of
           // the child session, so it is neither told to open a run nor written to the ledger.
           const result = spawnSync(command, commandArgs, { input: input ?? '', encoding: 'utf8', timeout: config.advisor.cli_timeout_seconds * 1000, maxBuffer: 16 * 1024 * 1024, env: { ...process.env, LLM_ORCHESTRATOR_OFF: '1' } });
-          if (result.error) throw new Error(`could not run ${command}: ${result.error.message}; ${recorded}`);
-          if (result.status !== 0) throw new Error(`${command} exited ${result.status}: ${(result.stderr || '').trim().slice(0, 400)}; ${recorded}`);
-          // The gate asks for a card only after an answer: a failed or empty call leaves no record.
+          if (result.error) throw await failedConsult(`could not run ${command}: ${result.error.message}; ${recorded}`);
+          if (result.status !== 0) throw await failedConsult(`${command} exited ${result.status}: ${(result.stderr || '').trim().slice(0, 400)}; ${recorded}`);
+          // The gate asks for a card only after an answer: a failed or empty call leaves no consult record.
           if (result.stdout.trim()) await noteAdvisorEvent(options.project, 'consult');
+          else {
+            await noteAdvisorEvent(options.project, 'consult_failed');
+            process.stderr.write(`note: the advisor answered nothing${released}\n`);
+          }
           process.stdout.write(result.stdout.endsWith('\n') ? result.stdout : `${result.stdout}\n`);
           break;
         }

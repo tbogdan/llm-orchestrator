@@ -34,6 +34,24 @@ dispatch pays for one subagent — and `doctor` reports `denied_dispatches`.
 `LLM_ORCHESTRATOR_NO_ENFORCE=1` turns the refusal into a reminder. Running `route`, `strategy decide` and `budget spend` separately is the same
 thing in three steps.
 
+**Order, enforced when a subagent starts (`FEATURE`, `BUG_FIX`, `REFACTOR` runs).** Three starts are
+refused until the step before them happened. (1) After a `dispatch` or `strategy decide` of the run
+answered `advisor`, a subagent that writes waits for the consult: the `advisor` subagent started, or
+`strategy advisor --run` answered. A consult that fails, answers nothing or is refused by the
+frontier budget is recorded and releases the hold with a note, so no run waits on a model that
+cannot answer. (2) In a `FEATURE`, the implementer (`backend-fixer`, `frontend-fixer`,
+`frontend-specialist`, `general`) waits for `dispatch --phase tdd` and a started `test-engineer`;
+a generic writer (Claude Code's `general-purpose`, a Codex `worker` or `default` child) is held like
+`general`, and a SIMPLE feature (declared on a routing call, or read from the request) owes none.
+(3) An implementer started once an earlier one's work exists (a subagent changed or ran something
+since, or a reviewer started) waits for the `systematic-debugging` skill, loaded by the main
+thread; its prompt states the reproduction on real objects built the way the library builds them
+(a factory, a fixture from the repo's own tests, a real call). A hand-built stand-in that fails
+proves nothing about the code. Only the user waives them, after an answered question:
+`tools skip advisor`, `tools skip tdd`, and for (3) `tools skip workflow.systematic_debugging`.
+`LLM_ORCHESTRATOR_NO_ENFORCE=1` waives all three. The CLI's advisor records carry the session that
+wrote them, so one session's consult neither holds nor settles another's.
+
 **Enforced in a typed `FEATURE`, `BUG_FIX` or `REFACTOR` run.** Subagents make the changes: the
 main thread's edits, shell writes and writing interpreter runs on project files are refused (Claude
 Code and Codex; OpenCode and Kilo are review-only). The run is closed only after a reviewer started

@@ -34,6 +34,11 @@ async function session(t, { type = 'FEATURE', env = {}, harness } = {}) {
   await send('UserPromptSubmit', {});
   await send('PreToolUse', { tool_name: 'Skill', tool_input: { skill: 'orchestrate-core' } });
   await bash(`llm-orchestrator run start --type ${type} --shards 1`);
+  // A FEATURE's failing test comes first; its dispatch pays for its own test-engineer and leaves no credit.
+  if (type === 'FEATURE') {
+    await bash('llm-orchestrator dispatch --task-type FEATURE --phase tdd --role test-engineer --area none');
+    await send('PreToolUse', { tool_name: 'Agent', tool_input: { subagent_type: 'llm-orchestrator:test-engineer', prompt: 'write the failing test' } });
+  }
   const routed = async (flags) => {
     await bash(`llm-orchestrator dispatch --task-type ${type} --phase implementation --role backend-fixer${flags}`);
     const output = (await start())?.hookSpecificOutput;

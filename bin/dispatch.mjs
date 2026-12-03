@@ -22,6 +22,7 @@ import { promisify } from 'node:util';
 
 import { loadLearning } from '../lib/budget.mjs';
 import { cardBlock, requireCard } from '../lib/card-delivery.mjs';
+import { noteAdvisorEvent } from '../lib/advisor.mjs';
 import { AREA_TYPES, REVIEW_RUNS, SCRIPT_AFTER_REVIEW } from '../lib/flow-gate.mjs';
 import { aliasOf, ASK_TO_PROBE, resolveAlias, sameModel } from '../lib/model-aliases.mjs';
 import { resolveProjectRoot } from '../lib/project-root.mjs';
@@ -158,7 +159,18 @@ if (args.length === 0 || args.includes('--help') || args.includes('-h')) {
       next.push(`paste the strategy card block below, whole, into this subagent's prompt (the start is refused without it); print it again with: llm-orchestrator strategy show --id ${learning.strategy_id} --block`);
       next.push(`after the shard is verified: llm-orchestrator strategy outcome --id ${learning.strategy_id} --result <pass|fail>`);
     }
-    if (learning.action === 'advisor') next.push('consult the advisor once before dispatching (decision packet of 50 lines or fewer): llm-orchestrator strategy advisor --packet PACKET.md --harness <harness> --run');
+    if (learning.action === 'advisor') {
+      next.push('consult the advisor once before dispatching (decision packet of 50 lines or fewer): start the llm-orchestrator:advisor role with it, or run llm-orchestrator strategy advisor --packet PACKET.md --harness <harness> --model <frontier model id> --run; '
+        + 'the first subagent that writes waits for it: its start is refused until the consult ran or failed, or the user waived it (question tool, then llm-orchestrator tools skip advisor)');
+      // Where the flow gate reads it: the answer is followed, not only printed.
+      if (!options['dry-run']) await noteAdvisorEvent(await resolveProjectRoot(options.project ?? process.env.CLAUDE_PROJECT_DIR ?? process.cwd()), 'advisor_due');
+    }
+    // The order a FEATURE is held to: the failing test, then the build.
+    if (taskType === 'FEATURE' && options.phase === 'implementation') {
+      next.push('order: the failing test first, then the implementation. This start is refused until `llm-orchestrator dispatch --task-type FEATURE --phase tdd --role llm-orchestrator:test-engineer --area <area|none>` ran and a test-engineer started; '
+        + 'name its test in this subagent\'s prompt. A later implementer over work already done waits for the systematic-debugging skill and a reproduction on real objects');
+    }
+    if (taskType === 'FEATURE' && options.phase === 'tdd') next.push('order: this failing test comes before the implementation; dispatch the implementer once the test was seen to fail (RED)');
     if (learning.capture) next.push('after the answer, distil it into a strategy card (When / Steps / Traps / Verify): llm-orchestrator strategy add …');
     // A subagent that writes or reviews a code run's change reads the user's full request first.
     if (options.role && ['FEATURE', 'BUG_FIX', 'REFACTOR'].includes(taskType)) {

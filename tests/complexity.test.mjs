@@ -115,7 +115,12 @@ async function bench({ type = 'FEATURE', env = {}, text = BIG } = {}) {
     await shell('llm-orchestrator budget spend --tier S --area none');
     return tool('Agent', { subagent_type: role, prompt: `Read ${file} first, then do the work.` });
   };
-  return { shell, agent };
+  // The failing test a FEATURE run owes before its implementer.
+  const tdd = async () => {
+    await shell('llm-orchestrator dispatch --task-type FEATURE --phase tdd --role llm-orchestrator:test-engineer --area none');
+    return agent('llm-orchestrator:test-engineer');
+  };
+  return { shell, agent, tdd };
 }
 const denied = (output) => (output?.hookSpecificOutput?.permissionDecision === 'deny' ? output.hookSpecificOutput.permissionDecisionReason : null);
 
@@ -128,6 +133,7 @@ test('a COMPLEX run refuses the first writing subagent until its decision phase 
     assert.match(reason, /COMPLEX/, type);
     // The decision phase dispatched (even when strategy decide would answer `normal`) satisfies it.
     await b.shell(`llm-orchestrator dispatch --task-type ${type} --phase ${phase} --role llm-orchestrator:orchestrator --area none`);
+    if (type === 'FEATURE') assert.equal(denied(await b.tdd()), null, 'the test-engineer writes too: it waited for the plan as well');
     assert.equal(denied(await b.agent()), null, type);
   }
 });
@@ -137,9 +143,12 @@ test('the gate does not bind a dry run, a read-only role, a small request, a dec
   await dry.shell('llm-orchestrator dispatch --task-type FEATURE --phase plan --area none --dry-run');
   assert.ok(denied(await dry.agent()));
   assert.equal(denied(await dry.agent('llm-orchestrator:explore')), null);
-  assert.equal(denied(await (await bench({ text: SMALL })).agent()), null);
+  const small = await bench({ text: SMALL });
+  assert.equal(denied(await small.tdd()), null);
+  assert.equal(denied(await small.agent()), null);
   const declared = await bench();
   await declared.shell('llm-orchestrator route --task FEATURE --phase implementation --complexity MODERATE');
+  assert.equal(denied(await declared.tdd()), null);
   assert.equal(denied(await declared.agent()), null);
   assert.equal(denied(await (await bench({ env: { LLM_ORCHESTRATOR_NO_ENFORCE: '1' } })).agent()), null);
 });

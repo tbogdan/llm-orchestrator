@@ -138,15 +138,15 @@ test('strategy.mjs records a consult only when it answered, and each card add', 
   assert.notEqual(consult().status, 0);
   await fake('exit 0');
   assert.equal(consult().status, 0);
-  assert.deepEqual(await kinds(), [], 'a failed or empty answer is no consult');
+  assert.deepEqual(await kinds(), ['consult_failed', 'consult_failed'], 'a failed or empty answer is no consult: it is recorded as a failure, which lifts the hold on subagents that write');
   await fake('echo "## When"');
   assert.equal(consult().status, 0);
-  assert.deepEqual(await kinds(), ['consult']);
+  assert.deepEqual(await kinds(), ['consult_failed', 'consult_failed', 'consult']);
   const add = (body) => { return writeFile(join(project, 'card.md'), body).then(() => strategy('add', '--task-type', 'CONFIG', '--phase', 'plan', '--tags', 'node,hooks', '--title', 't', '--file', join(project, 'card.md'))); };
   assert.notEqual((await add('nothing\n')).status, 0);
   const good = await add('## When\n- cue\n## Steps\n- do\n## Traps\n- trap\n## Verify\n- check\n');
   assert.equal(good.status, 0, good.stderr);
-  assert.deepEqual(await kinds(), ['consult', 'card_failed', 'card']);
+  assert.deepEqual(await kinds(), ['consult_failed', 'consult_failed', 'consult', 'card_failed', 'card']);
 });
 
 test('the gate reads the consult record of the project', async () => {

@@ -229,6 +229,9 @@ test('a prompt received outside any project reaches the request file once the se
   await b.shell(`cd ${b.project} && llm-orchestrator run start --type FEATURE --shards 2`);
   assert.equal(await readFile(b.file, 'utf8'), REQUEST);
   assert.deepEqual(await b.held(), [], 'carried over, not kept twice');
+  // A FEATURE's failing test comes first: the tdd dispatch and its test-engineer.
+  await b.shell(`cd ${b.project} && llm-orchestrator dispatch --task-type FEATURE --phase tdd --role llm-orchestrator:test-engineer --area none`);
+  assert.equal(denied(await b.agent(`Read ${b.file} first, then write the failing test.`, 'llm-orchestrator:test-engineer')), null);
   const reason = denied(await b.agent('Implement the plan.'));
   assert.ok(reason?.includes(b.file), reason);
   assert.equal(denied(await b.agent(`Read ${b.file} first, then implement the plan.`)), null);

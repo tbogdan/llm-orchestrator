@@ -133,6 +133,16 @@ function refused(answer, what, pattern) {
 const delegationRefused = (answer, what, phase = 'implementation') => refused(answer, what, new RegExp(`--phase ${phase}\\b`));
 const closeRefused = (answer, what) => refused(answer, what, /--phase review/);
 
+/**
+ * The failing test a FEATURE run owes before its implementer: the tdd dispatch and a test-engineer start.
+ * `child` — where the harness reports a child by id alone, its start, so the next call is bound to its own child.
+ */
+const tddFirst = async (s, { tool = 'Agent', child = null } = {}) => {
+  allowed(await s.bash('llm-orchestrator dispatch --task-type FEATURE --area none --phase tdd --role test-engineer'), 'the tdd dispatch');
+  allowed(await s.pre(tool, { subagent_type: 'llm-orchestrator:test-engineer', prompt: 'x' }), 'the test-engineer start');
+  if (child) await s.send('SubagentStart', { agent_id: child });
+};
+
 // ------------------------------------------------------------------ delegation: refused on the main thread
 test('delegation: the main thread cannot change a project file with an edit tool in a typed code run', async (t) => {
   for (const type of Object.keys(REVIEWED)) {
@@ -538,6 +548,7 @@ for (const [name, message] of Object.entries({
 })) {
   test(`headless: an open unreviewed run is nudged once at Stop and never looped: ${name}`, async (t) => {
     const s = await session(t);
+    await tddFirst(s);
     allowed(await s.bash('llm-orchestrator dispatch --task-type FEATURE --area none --phase implementation --role backend-fixer'), 'dispatch');
     allowed(await s.pre('Agent', { subagent_type: 'llm-orchestrator:backend-fixer', prompt: 'x' }), 'the implementer start');
     await s.send('SubagentStart', s.implementer);
@@ -828,6 +839,7 @@ test('review: on OpenCode and Kilo each child is bound to the task call that sta
   for (const harness of ['opencode', 'kilo']) {
     const s = await session(t, { harness });
     await s.implement();
+    await tddFirst(s, { tool: 'task', child: 'child-test' });
     for (const role of ['backend-fixer', 'code-reviewer']) {
       allowed(await s.bash(`llm-orchestrator dispatch --task-type FEATURE --area none --phase review --role ${role}`), 'dispatch');
       allowed(await s.pre('task', { subagent_type: `llm-orchestrator:${role}`, prompt: 'x' }), role);
@@ -1297,6 +1309,7 @@ test('review: on OpenCode and Kilo a resumed task call waits for no child', asyn
   for (const harness of ['opencode', 'kilo']) {
     const s = await session(t, { harness });
     await s.implement();
+    await tddFirst(s, { tool: 'task', child: 'child-test' });
     await call(s, 'code-reviewer', { task_id: 'ses_old' });
     await call(s, 'backend-fixer');
     await s.send('SubagentStart', { agent_id: 'child' });
@@ -1308,6 +1321,7 @@ test('review: on OpenCode and Kilo a call that started no child is dropped at th
   for (const harness of ['opencode', 'kilo']) {
     const s = await session(t, { harness });
     await s.implement();
+    await tddFirst(s, { tool: 'task', child: 'child-test' });
     await call(s, 'code-reviewer');
     await s.send('UserPromptSubmit', { prompt: 'go on' });
     await call(s, 'backend-fixer');
@@ -1374,7 +1388,13 @@ async function codex(t) {
     await started(agent_id);
     allowed(await s.pre('apply_patch', { command: PATCH }, child(agent_id)), "the child's patch");
   };
-  return { s, turn, child, dispatch, spawn, started, implement, close: () => s.bash('llm-orchestrator run close', turn) };
+  // A FEATURE's failing test comes first: a built-in child that writes is held like `general` without it.
+  await dispatch('tdd', 'test-engineer');
+  await spawn('test-engineer');
+  await started('test', 'test-engineer');
+  // A second writer over the first one's patch is a fix round: the main thread loads the skill for it.
+  const debug = async () => allowed(await s.pre('Skill', { skill: 'superpowers:systematic-debugging' }, turn), 'the debugging skill');
+  return { s, turn, child, dispatch, spawn, started, implement, debug, close: () => s.bash('llm-orchestrator run close', turn) };
 }
 
 test('Codex: a built-in child started by a review dispatch is the reviewer', async (t) => {
@@ -1400,6 +1420,7 @@ test('Codex: a built-in child of a dispatch that is no review does not count', a
   ]) {
     const c = await codex(t);
     await c.implement();
+    await c.debug();
     await c.dispatch(phase, role);
     await c.spawn(spawned);
     await c.started('second');
@@ -1410,6 +1431,7 @@ test('Codex: a built-in child of a dispatch that is no review does not count', a
 test('Codex: a review dispatch left unused does not make the next implementer a reviewer', async (t) => {
   const c = await codex(t);
   await c.implement();
+  await c.debug();
   await c.dispatch('review', 'code-reviewer');
   await c.dispatch('implementation', 'backend-fixer');
   await c.spawn();
@@ -1426,6 +1448,7 @@ test('Codex: a review dispatch left unused does not make the next implementer a 
   allowed(await c.close(), 'close after a later review');
   const prompted = await codex(t);
   await prompted.implement();
+  await prompted.debug();
   await prompted.dispatch('review', 'code-reviewer');
   await prompted.s.send('UserPromptSubmit', { prompt: 'go on', turn_id: 'turn-2' });
   allowed(await prompted.s.bash('llm-orchestrator budget spend --tier S --area none', prompted.turn), 'spend');
@@ -1437,6 +1460,7 @@ test('Codex: a review dispatch left unused does not make the next implementer a 
 test('Codex: two children asked for together are matched in order', async (t) => {
   const c = await codex(t);
   await c.implement();
+  await c.debug();
   await c.dispatch('implementation', 'backend-fixer');
   await c.dispatch('review', 'code-reviewer');
   await c.spawn();

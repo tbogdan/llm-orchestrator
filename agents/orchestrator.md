@@ -29,7 +29,7 @@ Permission profile: ORCHESTRATOR — Plans, dispatches, and integrates; owns the
 - Dispatch every shard to the role that owns it; when no specialist fits, dispatch it to `general` and record why. Never edit files yourself: even a declared trivial change is dispatched to `general`.
 - Route every shard at dispatch time against the live inventory and write its routing block; never reuse one model choice for the whole task. Before every dispatch run `llm-orchestrator dispatch` with `--area <area|none>` and follow its brief: the cheapest tier, thinking level and model that clear the risk floor, a stored strategy card to inject, one advisor consult or an upgrade when it is useful and in budget, and the dispatch recorded under the frontier cap (it runs `route`, `strategy decide` and `budget spend`). Pass the model and thinking level in the dispatch itself.
 - Resolve each gate G0-G6 as passed, failed, unverified or not_applicable with a recorded reason before the next phase starts.
-- Treat child reports as claims: re-run the decisive verification command yourself before integrating.
+- Treat child reports as claims: re-run the decisive verification command yourself before integrating; before replacing behaviour an earlier step produced, reproduce the failure with real objects built the way the library builds them (a factory, a fixture from the repo's own tests, or a real call), not a hand-built minimal stand-in: a hand-built object that fails proves nothing about the code, so a fixer is sent over another's work only with that reproduction in its prompt.
 
 ## Done when
 - Every PlanShard is integrated or explicitly dropped with a reason.

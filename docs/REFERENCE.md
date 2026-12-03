@@ -561,6 +561,24 @@ node bin/llm-orchestrator.mjs route --task FEATURE --phase implementation --harn
 
 **Inferred complexity.** With no `--complexity`, `dispatch` and `strategy decide` read the session's request file and count its size, distinct interfaces, code blocks and exception/edge-case lines (`registries/learning.json#complexity_inference`); the brief prints `complexity COMPLEX (inferred: <signals>)`. SIMPLE, MODERATE or COMPLEX only, never CRITICAL; an explicit `--complexity` wins. In a COMPLEX FEATURE, BUG_FIX or REFACTOR run the flow gate refuses the first writing subagent until the decision phase (plan, hypothesis, analysis) was dispatched; `LLM_ORCHESTRATOR_NO_ENFORCE` waives it.
 
+**Order, enforced when a subagent starts (`FEATURE`, `BUG_FIX`, `REFACTOR` runs).** Three starts are
+refused until the step before them happened. (1) After a `dispatch` or `strategy decide` of the run
+answered `advisor`, a subagent that writes waits for the consult: the `advisor` subagent started, or
+`strategy advisor --run` answered. A consult that fails, answers nothing or is refused by the
+frontier budget is recorded and releases the hold with a note, so no run waits on a model that
+cannot answer. (2) In a `FEATURE`, the implementer (`backend-fixer`, `frontend-fixer`,
+`frontend-specialist`, `general`) waits for `dispatch --phase tdd` and a started `test-engineer`;
+a generic writer (Claude Code's `general-purpose`, a Codex `worker` or `default` child) is held like
+`general`, and a SIMPLE feature (declared on a routing call, or read from the request) owes none.
+(3) An implementer started once an earlier one's work exists (a subagent changed or ran something
+since, or a reviewer started) waits for the `systematic-debugging` skill, loaded by the main
+thread; its prompt states the reproduction on real objects built the way the library builds them
+(a factory, a fixture from the repo's own tests, a real call). A hand-built stand-in that fails
+proves nothing about the code. Only the user waives them, after an answered question:
+`tools skip advisor`, `tools skip tdd`, and for (3) `tools skip workflow.systematic_debugging`.
+`LLM_ORCHESTRATOR_NO_ENFORCE=1` waives all three. The CLI's advisor records carry the session that
+wrote them, so one session's consult neither holds nor settles another's.
+
 Resolution order: default routing → agent default → task-flow phase → complexity → risk floor (upward only) → context rules (the 150K W working-set cap, each seated model's own window and repricing threshold from the registry) → caps (Terra/Sol never above `high`, Fable 5.1 only with `--explicit-fable-5-1`). A runtime inventory (`--inventory`) filters the ranking to models actually exposed in the session.
 
 **Routing adapts to what the harness exposes.** Only Claude Code and Codex have a hard-coded ladder. Any other harness or provider — OpenCode, Kilo, `--provider google` — takes each tier's seat from the inventory: the exposed registry models of that tier, cheapest measured `$/task` first, then token price index, under every admission rule. Inventory ids are matched to registry models by rule, never by resemblance: gateway and vendor prefixes (`openrouter/anthropic/claude-opus-5-5`), Bedrock and Vertex forms (`us.anthropic.claude-sonnet-5-v1:0`, `claude-sonnet-5@20260101`), free-tier suffixes (`opencode/muse-spark-1.3-contributor-free`) and dot-versus-dash spellings all resolve, and the row carries the inventory's own id as the one to dispatch. An id that does not reduce to exactly one registry model is listed as **unrated** and never seated. With nothing eligible — or with no ladder and no inventory at all — the result is `blocked: "no eligible model"`, never a quieter tier and never a default to Claude. `--flow` reports that per phase: on a harness with no ladder and no `--inventory`, every phase is `blocked: "no ladder for this harness: pass --inventory (see models discover)"` and the command exits 2; `--provider openai` or `--provider anthropic` selects a ladder explicitly. A flow total is the sum over the dispatches that have a measured `$/task`, and the mean divides by those alone; when any dispatch is unmeasured the total is marked partial (`est_total_partial`) and the cost band is not judged — `cost band not evaluated: N of M dispatches have no measured $/task`.

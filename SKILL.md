@@ -155,6 +155,13 @@ the user's next prompt no weaker run follows it unless its review passed. Only t
 `LLM_ORCHESTRATOR_NO_ENFORCE=1`, or `tools skip review|delegation` once they answered a question in
 the run (asking is not enough). With nobody to answer, leave the run open.
 
+**Order, enforced when a subagent starts (same runs).** After a `dispatch` or `strategy decide`
+answered `advisor`, a subagent that writes waits for the consult (a failed one releases it). In a
+`FEATURE` above SIMPLE the implementer waits for `dispatch --phase tdd` and a started `test-engineer`. An
+implementer over work already done waits for `systematic-debugging`, loaded by the main thread,
+with the reproduction on real objects in its prompt. The user waives the first two:
+`tools skip advisor|tdd`. Details: [dispatch](policies/dispatch.md).
+
 ### When a mandatory item is not installed (portability rule)
 
 1. **State the gap FIRST**, before any work: name the missing mandatory item and the phase it
