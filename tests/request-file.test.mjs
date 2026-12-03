@@ -4,7 +4,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdir, mkdtemp, readFile, stat, utimes } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, readFile, stat, utimes } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -188,4 +188,85 @@ test('the request file is private, and goes when the run closes or the session e
   assert.equal(await exists(b.file), false);
   const registry = JSON.parse(await readFile(new URL('../registries/agent-roles.json', import.meta.url), 'utf8'));
   assert.match(JSON.stringify(registry.roles.find((role) => role.id === 'code-reviewer').charter), /credentials/);
+});
+
+// Harbor starts `claude -p "<task>"` from `/`: the prompt arrives before the session is steered into the project.
+async function outsideBench({ type = 'FEATURE', codex = false } = {}) {
+  const base = await mkdtemp(join(tmpdir(), 'request-outside-'));
+  const [cwd, project, home, state] = ['cwd', 'proj', 'home', 'state'].map((name) => join(base, name));
+  for (const directory of [cwd, join(project, '.git'), home]) await mkdir(directory, { recursive: true });
+  const env = { LLM_ORCHESTRATOR_STATE: state };
+  let now = Date.now();
+  let calls = 0;
+  const send = (hook_event_name, extra = {}) => handleHook({
+    payload: { hook_event_name, session_id: 'o1', cwd, ...(codex ? { turn_id: `u${++calls}` } : { tool_use_id: `t${++calls}`, prompt_id: `p${++calls}` }), ...extra }, project: cwd, env, home, now: (now += 1000),
+  });
+  const shell = (command) => send('PreToolUse', { tool_name: 'Bash', tool_input: { command } });
+  const held = () => readdir(join(state, 'gate-sessions')).then((names) => names.filter((name) => name.endsWith('.requests')), () => []);
+  const agent = async (text, role = 'llm-orchestrator:backend-fixer') => {
+    await shell('llm-orchestrator budget spend --tier S --area none');
+    return send('PreToolUse', { tool_name: 'Agent', tool_input: { subagent_type: role, prompt: text } });
+  };
+  const start = async (prompt = REQUEST) => {
+    await send('SessionStart', { source: 'startup' });
+    await send('UserPromptSubmit', { prompt });
+    await send('PreToolUse', { tool_name: 'Skill', tool_input: { skill: 'orchestrate-core' } });
+    return shell(`cd ${project} && llm-orchestrator run start --type ${type} --shards 2`);
+  };
+  return { cwd, project, state, send, shell, held, agent, start, file: FILE(project, 'o1') };
+}
+
+test('a prompt received outside any project reaches the request file once the session is steered', async () => {
+  const b = await outsideBench();
+  await b.send('SessionStart', { source: 'startup' });
+  await b.send('UserPromptSubmit', { prompt: REQUEST });
+  const [name] = await b.held();
+  assert.ok(name, 'the prompt is kept while no project is known');
+  assert.equal((await stat(join(b.state, 'gate-sessions', name))).mode & 0o777, 0o600);
+  assert.deepEqual(await readdir(b.cwd), [], 'nothing is written where the session stands');
+  await b.send('PreToolUse', { tool_name: 'Skill', tool_input: { skill: 'orchestrate-core' } });
+  await b.shell(`cd ${b.project} && llm-orchestrator run start --type FEATURE --shards 2`);
+  assert.equal(await readFile(b.file, 'utf8'), REQUEST);
+  assert.deepEqual(await b.held(), [], 'carried over, not kept twice');
+  const reason = denied(await b.agent('Implement the plan.'));
+  assert.ok(reason?.includes(b.file), reason);
+  assert.equal(denied(await b.agent(`Read ${b.file} first, then implement the plan.`)), null);
+  await b.send('UserPromptSubmit', { prompt: 'Also handle the empty case.' });
+  assert.equal(await readFile(b.file, 'utf8'), `${REQUEST}\n\n---\n\nAlso handle the empty case.`);
+});
+
+test('a prompt held outside a project follows the same rules as one inside: order, cap, generated and slash prompts', async () => {
+  const b = await outsideBench();
+  await b.send('UserPromptSubmit', { prompt: REQUEST });
+  await b.send('UserPromptSubmit', { prompt: '/compact' });
+  await b.send('UserPromptSubmit', { prompt: '<task-notification>a subagent reported</task-notification>' });
+  await b.send('UserPromptSubmit', { prompt: 'yes go ahead' });
+  await b.send('PreToolUse', { tool_name: 'Skill', tool_input: { skill: 'orchestrate-core' } });
+  await b.shell(`cd ${b.project} && llm-orchestrator run start --type FEATURE --shards 2`);
+  assert.equal(await readFile(b.file, 'utf8'), [REQUEST, 'yes go ahead'].join('\n\n---\n\n'));
+  const big = await outsideBench();
+  await big.start('x'.repeat(300 * 1024));
+  const written = await readFile(big.file, 'utf8');
+  assert.ok(written.length < 205 * 1024 && /truncated/.test(written), written.length);
+});
+
+test('a prompt held outside a project goes with the session, and a session that is never steered leaves nothing', async () => {
+  const b = await outsideBench();
+  await b.send('UserPromptSubmit', { prompt: REQUEST });
+  assert.equal((await b.held()).length, 1);
+  await b.send('SessionEnd');
+  assert.deepEqual(await b.held(), []);
+  const steered = await outsideBench();
+  await steered.start();
+  assert.equal(await exists(steered.file), true);
+  await steered.shell('llm-orchestrator run close');
+  assert.equal(await exists(steered.file), false);
+  assert.deepEqual(await steered.held(), []);
+});
+
+test('a Codex-style prompt received outside a project is carried into the steered project too', async () => {
+  const b = await outsideBench({ codex: true });
+  await b.start();
+  assert.equal(await readFile(b.file, 'utf8'), REQUEST);
+  assert.ok(denied(await b.agent('Implement the plan.'))?.includes(b.file));
 });
