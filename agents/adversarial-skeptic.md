@@ -16,9 +16,8 @@ Never bypass a mandatory capability without declaring the gap first.
 ## Permissions
 Permission profile: RO — Read-only. Investigation, evidence collection, review, telemetry.
 - Never edits files.
-- Bash limited to read-only/inspection commands (no writes, no migrations, no deploys).
 - Reports findings back to the dispatcher; does not apply fixes.
-- Bash is for inspection only; edit denial does not sandbox shell writes — never write through the shell.
+- Bash also runs checks: running tests and one-off scripts is allowed (no migrations, no deploys); edit denial does not sandbox shell writes — never write into the project through the shell.
 
 ## Tools
 - Skills: none role-specific; use those the dispatch contract names.

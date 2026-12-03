@@ -358,11 +358,15 @@ more instructions:
     reviewer when the spawn call names a reviewer role or, naming none, was routed with
     `dispatch --phase review --role code-reviewer`.
   - `run close` is refused every time until a reviewer subagent (`code-reviewer`,
-    `adversarial-skeptic` or a name containing `review`) started after the last change; asking for one
-    is not enough. A script run counts as a change. A reviewer's own writing code does not when every
+    `adversarial-skeptic` or a name containing `review`) started after the last change and then
+    executed a test runner or a script (reads and searches do not count); asking for one is not enough.
+    After a close was refused because the reviewer ran nothing, a newly started reviewer is accepted even
+    if it runs nothing too, and `review.executed` is recorded in `closed_without`; reviewers started
+    together do not count for this, and a later change resets it. A script run counts as a change. A reviewer's own writing code does not when every
     path is a literal outside the project or comes from a temp-dir API, and nothing else in it can
     change a file. Any later change clears that. A `run start` over a run with unreviewed changes is
     judged the same way.
+    Remaining hole: the gate cannot tell that a reviewer finished, so a reviewer started after that refusal is accepted at once, even while it or an earlier one is still running.
   - `--trivial` and `--light` do not replace the run, and creating `.orchestrator-off` from the main
     thread is refused.
   - Once such a run was opened, until the user's next prompt (a task or subagent notification is not

@@ -36,6 +36,9 @@ function mcpAliases() {
 const ORCHESTRATE_LINE = 'Mandatory — before acting, load and follow the `orchestrate-core` skill (or, in a project install, the bridge `.agents/skills/orchestrate/SKILL.md`).';
 // Edit denial removes the edit tools only; Bash can still write, so RO roles say so.
 const RO_SHELL_LINE = 'Bash is for inspection only; edit denial does not sandbox shell writes — never write through the shell.';
+// A review counts only when it executes a check, so these roles' shell is not held to inspection.
+const REVIEWER_ROLES = new Set(['code-reviewer', 'adversarial-skeptic']);
+const REVIEW_SHELL_LINE = 'Bash also runs checks: running tests and one-off scripts is allowed (no migrations, no deploys); edit denial does not sandbox shell writes — never write into the project through the shell.';
 
 const bullets = (items) => items.map((item) => `- ${item}`).join('\n');
 const codeList = (items) => items.map((item) => `\`${item}\``).join(', ');
@@ -114,7 +117,9 @@ function renderRole(role, profile, harness, model = null) {
   const orchestrator = role.permission_profile === 'ORCHESTRATOR';
   const {charter} = role;
   if (!charter) throw new Error(`registries/agent-roles.json: role ${role.id} has no charter; every role needs mission, principles, done_when, never and handoff`);
-  const permissionRules = [...(profile?.rules ?? []), ...(role.permission_profile === 'RO' ? [RO_SHELL_LINE] : [])];
+  const permissionRules = REVIEWER_ROLES.has(role.id)
+    ? [...(profile?.rules ?? []).filter((rule) => !rule.startsWith('Bash ')), REVIEW_SHELL_LINE]
+    : [...(profile?.rules ?? []), ...(role.permission_profile === 'RO' ? [RO_SHELL_LINE] : [])];
   const profileLine = profile
     ? `Permission profile: ${role.permission_profile} — ${profile.description}`
     : `Permission profile: ${role.permission_profile}`;

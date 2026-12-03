@@ -142,7 +142,7 @@ Never skip a tool on your own judgment. Details: [capabilities](policies/capabil
 **Enforced in a typed `FEATURE`, `BUG_FIX` or `REFACTOR` run.** The main thread changes no project
 file (Claude Code, Codex): `dispatch --phase <implementation|fix|mechanical_steps>`, then the named
 role makes the change. `run close`, or a new `run start` over the run, is refused every time until a
-reviewer started after the last change. `--trivial` and `--light` do not replace the run, and until
+reviewer started after the last change ran a test or script. `--trivial` and `--light` do not replace the run, and until
 the user's next prompt no weaker run follows it unless its review passed. Only the user waives:
 `LLM_ORCHESTRATOR_NO_ENFORCE=1`, or `tools skip review|delegation` once they answered a question in
 the run (asking is not enough). With nobody to answer, leave the run open.

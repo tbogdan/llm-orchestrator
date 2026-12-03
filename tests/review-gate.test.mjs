@@ -17,6 +17,8 @@ const tool = (tool_name, tool_input, extra = {}) => claude('PreToolUse', { tool_
 const bash = (command) => tool('Bash', { command });
 const edit = (file_path) => tool('Edit', { file_path, old_string: 'a', new_string: 'b' });
 const started = (agent_type, agent_id = 'a1') => claude('SubagentStart', { agent_id, agent_type });
+// The check a review waits for, as the reviewer's own call.
+const checked = (agent_type, agent_id = 'a1', extra = {}) => tool('Bash', { command: 'npm test' }, { agent_id, agent_type, ...extra });
 
 const PROMPT = claude('UserPromptSubmit');
 const SKILL = tool('Skill', { skill: 'orchestrate-core' });
@@ -87,7 +89,7 @@ test('no review is owed without edits, for other types, or for trivial and light
 test('a reviewer started on either channel settles it; other subagents do not', () => {
   const closes = (...events) => last(run(EDIT, ...events, CLOSE));
   for (const name of ['llm-orchestrator:code-reviewer', 'adversarial-skeptic', 'llm-orchestrator-code-reviewer', 'feature-dev:code-reviewer', 'review-bot']) {
-    assert.equal(closes(DISPATCH, started(name)), null, name);
+    assert.equal(closes(DISPATCH, started(name), checked(name)), null, name);
   }
   // The call alone is not a review. OpenCode and Kilo report the child without its type: it is
   // bound to the reviewer call that started it.
@@ -100,7 +102,7 @@ test('a reviewer started on either channel settles it; other subagents do not', 
   }
   for (const harness of ['opencode', 'kilo']) {
     const call = tool('task', { subagent_type: 'code-reviewer', prompt: 'x' }, { harness });
-    assert.equal(closes(DISPATCH, call, claude('SubagentStart', { agent_id: 'a1', harness })), null, harness);
+    assert.equal(closes(DISPATCH, call, claude('SubagentStart', { agent_id: 'a1', harness }), checked(undefined, 'a1', { harness })), null, harness);
   }
   for (const name of ['llm-orchestrator:backend-fixer', 'preview-deployer', undefined]) {
     assert.equal(closes(DISPATCH, started(name)), 'deny:close_incomplete', String(name));

@@ -84,6 +84,8 @@ async function session(t, { open = 'FEATURE', start = null, env = {}, harness } 
       allowed(await pre(lower ? 'task' : 'Agent', { subagent_type: agent.agent_type, prompt: 'x' }), 'the reviewer start');
       const reported = lower ? { agent_id: agent.agent_id } : agent;
       await send('SubagentStart', reported);
+      // The review counts once the reviewer has executed a check.
+      allowed(await bash('npm test', reported), 'the reviewer check');
       return reported;
     },
     stop: (last_assistant_message) => send('Stop', { last_assistant_message }),
@@ -1278,8 +1280,11 @@ test('review: the call that asks for a reviewer is not the review; its start is'
     allowed(await s.bash('llm-orchestrator dispatch --task-type FEATURE --phase review --role code-reviewer'), 'dispatch');
     allowed(await s.pre(lower ? 'task' : 'Agent', { subagent_type: 'llm-orchestrator:code-reviewer', prompt: 'x' }), 'the call');
     closeRefused(await s.close(), `${harness}: close before the reviewer started`);
-    await s.send('SubagentStart', lower ? { agent_id: 'r1' } : { agent_id: 'r1', agent_type: 'llm-orchestrator:code-reviewer' });
-    allowed(await s.close(), `${harness}: close after its start`);
+    const reported = lower ? { agent_id: 'r1' } : { agent_id: 'r1', agent_type: 'llm-orchestrator:code-reviewer' };
+    await s.send('SubagentStart', reported);
+    closeRefused(await s.close(), `${harness}: close before the reviewer ran anything`);
+    allowed(await s.bash('npm test', reported), "the reviewer's tests");
+    allowed(await s.close(), `${harness}: close after its check`);
   }
 });
 
@@ -1417,6 +1422,7 @@ test('Codex: a review dispatch left unused does not make the next implementer a 
   await c.dispatch('review', 'code-reviewer');
   await c.spawn();
   await c.started('fourth');
+  allowed(await c.s.bash('npm test', c.child('fourth')), "the reviewer's tests");
   allowed(await c.close(), 'close after a later review');
   const prompted = await codex(t);
   await prompted.implement();
@@ -1438,6 +1444,7 @@ test('Codex: two children asked for together are matched in order', async (t) =>
   await c.started('first');
   closeRefused(await c.close(), 'the first child is the implementer');
   await c.started('second');
+  allowed(await c.s.bash('npm test', c.child('second')), "the reviewer's tests");
   allowed(await c.close(), 'the second child is the reviewer');
 });
 

@@ -124,7 +124,7 @@ are in the [reference](docs/REFERENCE.md#the-8-mandatory-core-tools).
 4. **Build and check.** Seven checkpoints, from "plan approved" to "verified on the real system".
    An independent reviewer checks anything that touches money, auth, data migrations or security.
    In a feature, bug fix or refactor, subagents make the changes (Claude Code, Codex) and the run
-   does not close until a reviewer has seen the last one. Only you can waive that: answer the
+   does not close until a reviewer has seen the last one and run a check on it. Only you can waive that: answer the
    question it asks you, or set `LLM_ORCHESTRATOR_NO_ENFORCE=1`.
 5. **Prove and remember.** Fresh test output, then a memory checkpoint and a strategy card if a
    top-tier model helped.

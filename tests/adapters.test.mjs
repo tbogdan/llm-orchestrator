@@ -5,6 +5,9 @@ import { readFileSync as readRegistryFile } from 'node:fs';
 import { renderAdapter } from '../lib/adapter-renderer.mjs';
 import { agentFiles } from '../adapters/agents.mjs';
 
+// The roles the gate counts as a review: they must execute checks.
+const REVIEWERS = ['code-reviewer', 'adversarial-skeptic'];
+
 test('renders the Codex bridge without machine paths or permission changes', () => {
   const result = renderAdapter({harness: 'codex', capabilities: [], installMode: 'external', existingFiles: {}});
 
@@ -276,7 +279,9 @@ test('every registry role carries a charter and its rendered body is a role-spec
     }
     const {body} = splitFrontmatter(rendered.find(({path}) => path === `agents/${role.id}.md`).content);
     const profile = agentRegistry.permission_profiles[role.permission_profile];
-    for (const text of [charter.mission, charter.handoff, ...charter.principles, ...charter.done_when, ...charter.never, ...profile.rules]) {
+    for (const text of [charter.mission, charter.handoff, ...charter.principles, ...charter.done_when, ...charter.never,
+      // A reviewer runs checks, so its shell rule replaces the profile's inspection-only one.
+      ...profile.rules.filter((rule) => !REVIEWERS.includes(role.id) || !rule.startsWith('Bash '))]) {
       assert.ok(body.includes(text), `${role.id}: body is missing "${text}"`);
     }
     for (const item of [...role.skills, ...role.mcps]) assert.ok(body.includes(`\`${item}\``), `${role.id}: body does not name ${item}`);
@@ -403,7 +408,9 @@ test('read-only roles state that edit denial does not sandbox shell writes', () 
   for (const role of agentRegistry.roles) {
     const {body} = splitFrontmatter(agentFiles('agents').find(({path}) => path === `agents/${role.id}.md`).content);
     const permissions = /## Permissions\n[^#]*/.exec(body)[0];
-    assert.equal(permissions.includes(line), role.permission_profile === 'RO', `${role.id}: shell-write caveat ${role.permission_profile === 'RO' ? 'missing from' : 'must not appear in'} its Permissions section`);
+    const inspects = role.permission_profile === 'RO' && !REVIEWERS.includes(role.id);
+    assert.equal(permissions.includes(line), inspects, `${role.id}: shell-write caveat ${inspects ? 'missing from' : 'must not appear in'} its Permissions section`);
+    if (REVIEWERS.includes(role.id)) assert.match(permissions, /edit denial does not sandbox shell writes — never write into the project through the shell/);
   }
 });
 

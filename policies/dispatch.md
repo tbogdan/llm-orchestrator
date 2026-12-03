@@ -24,7 +24,9 @@ thing in three steps.
 **Enforced in a typed `FEATURE`, `BUG_FIX` or `REFACTOR` run.** Subagents make the changes: the
 main thread's edits, shell writes and writing interpreter runs on project files are refused (Claude
 Code and Codex; OpenCode and Kilo are review-only). The run is closed only after a reviewer started
-following the last change: `dispatch --phase review --role code-reviewer`.
+following the last change has also executed a check (a test runner or a script; reading is not one):
+`dispatch --phase review --role code-reviewer`. After a close refused because the reviewer ran nothing, a newly started reviewer is
+accepted even if it runs nothing too, and recorded as `review.executed`.
 
 ## Clean Session Protocol
 
