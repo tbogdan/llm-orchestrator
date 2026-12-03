@@ -438,8 +438,17 @@ more instructions:
   - Edits are edit tools, MCP file writes and shell writes (`sed -i`, `perl -i`, `tee`, `mv`, `cp`,
     `rm`, redirects; not the recursive removal of build and cache directories). This reads command
     words only, in the first 20000 characters: files written by a script, formatter or generator are
-    not seen, and a check is not known to have passed.
+    not seen, and a check is not known to have passed. A test file is spared the security words
+    (csrf, hmac, sanitize and the like), but Django settings modules (`test_settings.py`,
+    `settings_test.py`) are not test files. A line that changes directory more than 2000 times loses
+    track of where it stands, and whatever it writes after that counts as a change in a risk area.
   - The turn-end rules of typed runs apply. The history line carries `light: true`.
+- **OPS run.** The run type for ssh, server and deploy work:
+  `llm-orchestrator run start --type OPS --shards <n> --pre "<the state before>" --rollback "<how to undo it>"`.
+  An OPS run needs both `--pre` and `--rollback`. It changes no project source file and no risk-area
+  file (those changes belong to a reviewed FEATURE or BUG_FIX run), a command that changes server
+  state is treated like a file change, and the run closes only after a check command ran since the
+  last change.
 - **A tool you do not want.** `llm-orchestrator tools skip <tool> --reason "<why>"` stops its
   reminder in this project (`--global`: everywhere); `tools unskip <tool>` undoes it and
   `tools status` lists rules and skips. A line `orchestrate-core: skip <tool>` in `AGENTS.md` or
@@ -515,10 +524,14 @@ more instructions:
   a message with neither in between is mid-work and is not. A resumed reviewer is told it is no review, and its
   re-fired start after a change records none: a new reviewer starts. On `security` and `auth` work the decision
   phase freezes an acceptance matrix (must refuse, must allow, known gaps) and `tdd` writes one test per row; the
-  reviewer charter blocks on regressions and failing rows, a new heuristic bypass goes to the known gaps except a
-  security escape; after an APPROVE, nits go to the next run as follow-ups. A request file holding only a
-  confirmation ("Da continua") is read as MODERATE by dispatch and the gate alike (so a FEATURE owes `tdd`), and
-  a fix round over delivered work never takes the exploratory upgrade to a larger model.
+  reviewer charter, printed for every review and re-review on `security` or `auth`, blocks on regressions and
+  failing rows, a new heuristic bypass goes to the known gaps except a security escape; after an APPROVE, nits go
+  to the next run as follow-ups. A re-review on `security` or `auth` is routed one tier below the first review
+  (X T4 becomes X T3), never below the area's implementation floor, and stays an independent review; payments and
+  the other areas keep their review floor. A request file holding only a confirmation ("Da continua"), or a
+  confirmation with a short reference ("Da, continuă cu grupul 6", "ok, go ahead with the plan"), is read as
+  MODERATE by dispatch and the gate alike (so a FEATURE owes `tdd`); one that adds work ("yes, and also add X to
+  Y") is an instruction. A fix round over delivered work never takes the exploratory upgrade to a larger model.
 - Subagents are counted once each: resuming one (SendMessage) is not a new dispatch. Each is also
   classified by its agent type — one of the orchestrator's roles, or a generic agent such as
   `general-purpose` — and the dispatch reminder names the roles of the task's flow. The audit
@@ -727,6 +740,18 @@ it automatically) and the brief says what the alias runs, says when the routed m
 and `--json` carries it as `model_effective`. `ANTHROPIC_DEFAULT_<ALIAS>_MODEL` wins over the cache;
 a new Claude Code version or provider environment makes it stale, which `dispatch` and `doctor`
 report without blocking. Provider configuration that lives only in a settings file is not seen.
+
+**Declared deviations, evidence and verdicts.** Every brief ends with up to six short evidence lines (earlier tasks of
+the class, the cost against the tier below, for an exploration what it measures and how `strategy explored --result
+same|different` settles it) and one `to deviate:` line naming the flag for a different choice. A deviation is declared,
+never silent: `--decline-upgrade "<reason>"` stays below a step-up or exploration (recorded as `declined`, listed by
+`report`), `--area-reason` / `--complexity-reason` keep a lower area or level, `--reopen "<reason>"` reopens approved
+work. On Claude Code the gate refuses a subagent start whose `model` is not the family the role's last dispatch
+printed. `--brief-file <path>` routes on the brief too (the larger complexity of request and brief) and prints a marker
+line; the start must carry the brief's first line or that marker. A review dispatch routes at the floor of the files
+the implementers changed when the implementation declared a lower area, and records `under_declared`.
+`llm-orchestrator review record --verdict APPROVE|BLOCK [--findings N]` records the reviewer's verdict; after an
+APPROVE a new implementer start is refused (nits go to the next run) unless its dispatch says `--reopen "<reason>"`.
 
 ## The user's request
 

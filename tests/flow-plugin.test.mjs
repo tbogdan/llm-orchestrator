@@ -291,4 +291,26 @@ for (const harness of ['opencode', 'kilo']) {
     assert.deepEqual((await posts(calls)).map(({ tool_use_id, tool_response }) => [tool_use_id, tool_response]), [['c3', { answers: [['Yes']] }], ['c4', { answers: [], dismissed: true }]]);
     assert.equal(result.content, 'User has answered');
   });
+
+  // G7-8: a DEPLOY run's push waits for a test run that passed; the bash tool reports its exit code in `metadata.exit`.
+  test(`${harness}: G7-8 — a shell call that ran tests is sent after it ran, passed or failed by its exit code; other shell calls are not`, async () => {
+    const results = async (calls) => (await calls()).map(({ payload }) => payload).filter((payload) => /^PostToolUse/.test(payload.hook_event_name))
+      .map(({ hook_event_name, tool_use_id, tool_response, error }) => [hook_event_name, tool_use_id, tool_response ?? error]);
+    const v1 = await load(harness);
+    const plugin = await v1.module.default.server({ directory: v1.project });
+    await plugin['tool.execute.after']({ tool: 'bash', sessionID: 's1', callID: 'c0', args: { command: 'ls -la' } }, { output: 'x', metadata: { exit: 0 } });
+    await plugin['tool.execute.after']({ tool: 'bash', sessionID: 's1', callID: 'c1', args: { command: 'npm test' } }, { output: 'x', metadata: { exit: 1 } });
+    await plugin['tool.execute.after']({ tool: 'bash', sessionID: 's1', callID: 'c2', args: { command: 'npm test' } }, { output: 'x', metadata: { exit: 0 } });
+    await plugin['tool.execute.after']({ tool: 'bash', sessionID: 's1', callID: 'c3', args: { command: 'npm test' } }, { output: 'x', metadata: {} });
+    assert.deepEqual(await results(v1.calls), [['PostToolUseFailure', 'c1', 'Exit code 1'], ['PostToolUse', 'c2', { exit_code: 0 }]], 'V1: no exit code reported, nothing sent');
+
+    const v2 = await load(harness);
+    const { ctx, hooks } = fakeContext(v2.project);
+    const cleanup = await v2.module.default.setup(ctx);
+    await hooks['tool.execute.after']({ tool: 'bash', sessionID: 's1', id: 'd1', input: { command: 'pytest -q' }, status: 'error', error: { message: 'failed' } });
+    await hooks['tool.execute.after']({ tool: 'bash', sessionID: 's1', id: 'd2', input: { command: 'pytest -q' }, status: 'completed', result: { content: 'ok', metadata: { exit: 0 } } });
+    await hooks['tool.execute.after']({ tool: 'bash', sessionID: 's1', id: 'd3', input: { command: 'git status' }, status: 'completed', result: { content: 'ok', metadata: { exit: 0 } } });
+    cleanup();
+    assert.deepEqual(await results(v2.calls), [['PostToolUseFailure', 'd1', 'Exit code 1'], ['PostToolUse', 'd2', { exit_code: 0 }]], 'V2');
+  });
 }

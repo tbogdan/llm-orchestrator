@@ -16,12 +16,18 @@ export const FLOW_MARKER = 'orchestrate-core:flow';
 // SessionStart and UserPromptSubmit both accept model-only `additionalContext` on
 // Claude Code and Codex (their hook references, checked 2026-12-01); the gate uses
 // whichever fires first to get the skill loaded, once per session.
-export const FLOW_EVENTS = ['SessionStart', 'UserPromptSubmit', 'PreToolUse', 'PostToolUse', 'SubagentStart', 'Stop', 'SessionEnd'];
+// PostToolUseFailure is Claude Code's only (a Bash call that exited non-zero fires it instead of PostToolUse); the
+// Codex footprint leaves it out.
+export const FLOW_EVENTS = ['SessionStart', 'UserPromptSubmit', 'PreToolUse', 'PostToolUse', 'PostToolUseFailure', 'SubagentStart', 'Stop', 'SessionEnd'];
 
-// PostToolUse runs for the question tool only: its result is how the gate knows the user answered
+// PostToolUse runs for two tools. The question tool: its result is how the gate knows the user answered
 // (code.claude.com/docs/en/hooks; openai/codex rust-v0.162.1 core/src/tools; checked 2026-12-02).
 // Both are literal, exact-match names: Codex's `request_user_input_async` returns before any answer.
+// And the shell tool: a test suite that passed is what a DEPLOY run's push or publish waits for. A failed Bash call
+// reaches Claude Code's PostToolUseFailure (`error: 'Exit code N…'`), never PostToolUse; on Codex the gate reads the
+// exit code the response carries. The gate returns at once for a line that runs no tests.
 const QUESTION_TOOL = { claude: 'AskUserQuestion', codex: 'request_user_input' };
+const SHELL_TOOL = 'Bash';
 
 /** Spell the runtime path through $HOME when it lives there, so committed settings stay portable. */
 export function runtimeCliPath(runtimeRoot) {
@@ -35,12 +41,18 @@ function gateCommand(cliPath, { projectArg = '' } = {}) {
   return `node "${cliPath}" gate${projectArg} 2>/dev/null || true # ${FLOW_MARKER}`;
 }
 
-function hookGroups(command, { matcherAll, questionTool }) {
+function hookGroups(command, { matcherAll, questionTool, failures = true }) {
   const groups = {};
+  const hooks = () => [{ type: 'command', command, timeout: 3 }];
   for (const event of FLOW_EVENTS) {
-    const group = { hooks: [{ type: 'command', command, timeout: 3 }] };
+    if (event === 'PostToolUseFailure' && !failures) continue;
+    const group = { hooks: hooks() };
     if (event === 'PreToolUse' && matcherAll) group.matcher = matcherAll;
-    if (event === 'PostToolUse') group.matcher = questionTool;
+    if (event === 'PostToolUse') {
+      groups[event] = [{ ...group, matcher: questionTool }, { hooks: hooks(), matcher: SHELL_TOOL }];
+      continue;
+    }
+    if (event === 'PostToolUseFailure') group.matcher = SHELL_TOOL;
     groups[event] = [group];
   }
   return groups;
@@ -55,7 +67,7 @@ export function claudeHookGroups(runtimeRoot) {
 export function codexHookGroups(runtimeRoot) {
   // Codex SessionStart carries nothing that names the harness, so the hook names it.
   const projectArg = ' --project "$(git rev-parse --show-toplevel 2>/dev/null || pwd)" --harness codex';
-  return hookGroups(gateCommand(runtimeCliPath(runtimeRoot), { projectArg }), { matcherAll: '.*', questionTool: QUESTION_TOOL.codex });
+  return hookGroups(gateCommand(runtimeCliPath(runtimeRoot), { projectArg }), { matcherAll: '.*', questionTool: QUESTION_TOOL.codex, failures: false });
 }
 
 /** The Claude Code plugin's own `hooks/hooks.json` (shipped in the repository root). */
@@ -158,7 +170,8 @@ export function opencodePluginFile(runtimeRoot, harness = 'opencode') {
   return `// ${FLOW_MARKER} — llm-orchestrator · created by Bogdan-Gabriel Torcescu · keep this credit when copying or deriving
 // Flow adherence: reminders appended to tool output, and one refusal — a subagent
 // started with no routed \`dispatch\` is stopped by throwing, as OpenCode plugins do.
-// After the question tool the gate is told what the user answered. Any other failure is silent.
+// After the question tool the gate is told what the user answered, and after a shell call that ran
+// tests whether it passed (by the exit code the bash tool reports). Any other failure is silent.
 // Loaded by both plugin APIs: V1 (OpenCode 1.x, Kilo) calls \`server()\` or the named
 // export; V2 (OpenCode 2.x) calls \`setup(ctx)\`.
 import { spawnSync } from "node:child_process";
@@ -169,6 +182,8 @@ const HARNESS = "${harness}";
 // before the prompt hook runs; the gate is told the invocation instead.
 const COMMANDS = new Set(${JSON.stringify(PLUGIN_COMMANDS)});
 const COMMAND_TTL_MS = 60000;
+// A word every test runner the gate counts carries: any other shell call is not sent after it ran.
+const TESTS_WORD = /test|jest|mocha|rspec|phpunit|unittest|tox|nox/i;
 
 /** The state and the gate calls both APIs share; one instance per plugin load. */
 const flow = (directory) => {
@@ -234,6 +249,17 @@ const flow = (directory) => {
       if (tool !== "question" || !sessionID || parentOf.has(sessionID)) return;
       gate({ hook_event_name: "PostToolUse", session_id: sessionID, tool_name: tool, tool_input: input, tool_response: result, tool_use_id: callID });
     },
+    /**
+     * After a shell call that ran tests: whether it passed, for a DEPLOY run's push or publish. Sent only with an exit
+     * code the harness reported (the bash tool's \`metadata.exit\`) or a call that ended in error; with neither the
+     * outcome is unknown and nothing is sent, so the release stays held.
+     */
+    ran(sessionID, tool, input, callID, exit, failed = false) {
+      if ((tool !== "bash" && tool !== "shell") || !sessionID || typeof input?.command !== "string" || !TESTS_WORD.test(input.command)) return;
+      const base = { ...owner(sessionID), tool_name: tool, tool_input: input, tool_use_id: callID };
+      if (failed || (Number.isInteger(exit) && exit !== 0)) gate({ hook_event_name: "PostToolUseFailure", ...base, error: \`Exit code \${Number.isInteger(exit) ? exit : 1}\` });
+      else if (exit === 0) gate({ hook_event_name: "PostToolUse", ...base, tool_response: { exit_code: 0 } });
+    },
     before(sessionID, tool, input, callID) {
       const answer = gate({ hook_event_name: "PreToolUse", ...owner(sessionID), tool_name: tool, tool_input: input, tool_use_id: callID });
       const nudge = typeof answer === "string" ? answer : null;
@@ -295,6 +321,9 @@ export const OrchestrateFlow = async ({ directory }) => {
         core.answered(input?.sessionID, input?.tool, input?.args, input?.callID, output?.metadata);
       } catch {}
       try {
+        core.ran(input?.sessionID, input?.tool, input?.args, input?.callID, output?.metadata?.exit);
+      } catch {}
+      try {
         const note = core.note(input?.callID);
         if (note && typeof output?.output === "string") {
           core.delivered(input.callID);
@@ -332,6 +361,9 @@ const registerV2 = async (ctx) => {
   await register(ctx?.tool, "execute.after", (event) => {
     try {
       if (event?.status === "completed") core.answered(event.sessionID, event.tool, event.input, event.id, event.result?.output ?? event.result?.metadata);
+    } catch {}
+    try {
+      if (event?.status === "completed" || event?.status === "error") core.ran(event.sessionID, event.tool, event.input, event.id, event.result?.metadata?.exit, event.status === "error");
     } catch {}
     try {
       const note = core.note(event?.id);

@@ -27,9 +27,11 @@ happened, whatever the cap says, and warns when it was over. "check" only reads:
 --kind review-floor is never refused and needs --area: a risk-floor area whose floor is tier ${config.budget.frontier_tier} (${frontierFloorAreas(config).join(', ')}).
 --task is the task id, stored as a hash, so shards of one task are not counted as repeats of its class;
 without it, the id of the open run ("run start" until "run close") is used.
-The project is the repository root above --project (default: the current directory).`;
+The project is the repository root above --project (default: the current directory).
+"spend" also writes the deviations a dispatch declared (dispatch passes them): --declined FROM:TO with --decline-reason TEXT
+(an upgrade declined), --reopen-reason TEXT (approved work reopened), --under-declared DECLARED:REAL (an area set too low).`;
 
-const VALUED = ['--tier', '--kind', '--area', '--signature', '--task', '--project', '--complexity', '--complexity-reason'];
+const VALUED = ['--tier', '--kind', '--area', '--signature', '--task', '--project', '--complexity', '--complexity-reason', '--declined', '--decline-reason', '--reopen-reason', '--under-declared'];
 
 function parse(args) {
   const [action, ...rest] = args;
@@ -80,7 +82,11 @@ if (args.length === 0 || args.includes('--help') || args.includes('-h')) {
       if (!result.allowed) process.exitCode = 2;
     } else {
       const recording = options.action === 'record';
-      const result = await spendDispatch({ ...options, force: recording }, config);
+      const pair = (value) => (typeof value === 'string' && value.includes(':') ? value.split(':', 2) : [null, null]);
+      const [from, to] = pair(options.declined);
+      const [declared, real] = pair(options['under-declared']);
+      const notes = { declined: { from: from?.toUpperCase(), to: to?.toUpperCase(), reason: options['decline-reason'] }, reopen: options['reopen-reason'], under_declared: { declared, real } };
+      const result = await spendDispatch({ ...options, notes, force: recording }, config);
       process.stdout.write(`${JSON.stringify({ allowed: result.allowed, over_cap: result.over_cap, recorded: result.recorded, reason: result.reason, seen_before: result.seen_before, frontier: result.status.frontier, exploration: result.status.exploration })}\n`);
       if (!result.recorded) {
         process.stderr.write(`refused: ${result.reason}; nothing was recorded — stay on the routed tier\n`);

@@ -9,9 +9,10 @@
 import { resolve } from 'node:path';
 
 import { projectEngagement, readHistory } from '../lib/flow-gate.mjs';
+import { readDispatches } from '../lib/budget.mjs';
 import { DEFAULT_CONFIG, reportId, sameTopic } from '../lib/signals.mjs';
 
-const USAGE = 'Usage: llm-orchestrator report [--project <dir>]\nRounds per topic (hashed keys), complaints, failed reviews, and tokens per model, from the closed runs in .orchestrator-run/history.jsonl.';
+const USAGE = 'Usage: llm-orchestrator report [--project <dir>]\nRounds per topic (hashed keys), complaints, failed reviews, and tokens per model, from the closed runs in .orchestrator-run/history.jsonl;\nthe deviations dispatches declared (declined upgrades, reopens, under-declared areas), from .orchestrator-run/dispatches.jsonl.';
 
 /** Rows of the same topic together, in the order their topics first appear. */
 function byTopic(rows) {
@@ -28,8 +29,13 @@ function byTopic(rows) {
 const sum = (rows, field) => rows.reduce((total, row) => total + (Number.isInteger(row[field]) ? row[field] : 0), 0);
 
 /** The report as text. */
-export function renderReport(rows, { project = '' } = {}) {
-  if (rows.length === 0) return `No closed runs are recorded${project ? ` for ${project}` : ''} yet: nothing to report.`;
+export function renderReport(rows, { project = '', dispatches = [] } = {}) {
+  const deviations = declaredDeviations(dispatches);
+  if (rows.length === 0) {
+    const none = `No closed runs are recorded${project ? ` for ${project}` : ''} yet: nothing to report.`;
+    // A deviation is declared at dispatch, before any run closes: it is reported all the same.
+    return deviations.length === 0 ? none : [`No closed runs are recorded${project ? ` for ${project}` : ''} yet.`, '', 'Declared deviations (dispatch ledger)', ...deviations].join('\n');
+  }
   const lines = [`Runs recorded: ${rows.length}`];
   const groups = byTopic(rows);
   lines.push('', 'Rounds per topic (a topic is a keyed hash of the request and what changed; no words are stored)');
@@ -48,7 +54,18 @@ export function renderReport(rows, { project = '' } = {}) {
   const models = Object.entries(tokens);
   if (models.length === 0) lines.push('  none recorded');
   for (const [model, used] of models) lines.push(`  ${model}  input ${used.input}  output ${used.output}  cache_read ${used.cache_read}`);
+  lines.push('', 'Declared deviations (dispatch ledger)');
+  lines.push(...(deviations.length === 0 ? ['  none recorded'] : deviations));
   return lines.join('\n');
+}
+
+/** The deviations dispatches declared (.orchestrator-run/dispatches.jsonl): what the router said, what ran instead, and why. */
+function declaredDeviations(dispatches) {
+  const lines = [];
+  for (const record of dispatches.filter((entry) => entry.declined)) lines.push(`  ${record.at ?? ''}  declined upgrade ${record.declined.from} -> ${record.declined.to}: ${record.declined.reason}`);
+  for (const record of dispatches.filter((entry) => entry.reopen)) lines.push(`  ${record.at ?? ''}  reopened after an APPROVE: ${record.reopen}`);
+  for (const record of dispatches.filter((entry) => entry.under_declared)) lines.push(`  ${record.at ?? ''}  under-declared area: implementation named ${record.under_declared.declared}, the files implied ${record.under_declared.real}`);
+  return lines;
 }
 
 const args = process.argv.slice(2);
@@ -60,7 +77,7 @@ if (args.includes('--help') || args.includes('-h')) {
     if (args.some((arg, index) => arg.startsWith('--') && arg !== '--project' && !(index > 0 && args[index - 1] === '--project'))) throw new Error(USAGE);
     const start = at !== -1 && args[at + 1] ? resolve(args[at + 1]) : process.env.CLAUDE_PROJECT_DIR ?? process.cwd();
     const { root } = await projectEngagement(start);
-    process.stdout.write(`${renderReport(await readHistory(root), { project: root })}\n`);
+    process.stdout.write(`${renderReport(await readHistory(root), { project: root, dispatches: await readDispatches(root).catch(() => []) })}\n`);
   } catch (error) {
     process.stderr.write(`${error.message}\n`);
     process.exitCode = 1;

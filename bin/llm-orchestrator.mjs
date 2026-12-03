@@ -16,6 +16,7 @@ const HELP = `llm-orchestrator <install|uninstall|doctor|render|route|models|run
   models       Model availability evidence: "models discover" / "models report".
   run          Open or close an orchestrate-core run: "run start" / "run close".
   dispatch     The one step before a subagent starts: tier, thinking level and model, strategy card or advisor, budget.
+  review       The reviewer's verdict for the open run: "review record --verdict APPROVE|BLOCK [--findings N]".
   budget       Dispatch ledger and frontier cap: "budget spend" / "check" / "status".
   strategy     Distilled strategy cards: "strategy decide" / "advisor" / "add" / "outcome".
   tools        Tool-use reminders and declined tools: "tools status" / "skip" / "unskip".
@@ -144,6 +145,9 @@ async function main() {
       return;
     case 'dispatch':
       await forward('dispatch.mjs', rest);
+      return;
+    case 'review':
+      await forward('review.mjs', rest);
       return;
     case 'budget':
       await forward('budget.mjs', rest);

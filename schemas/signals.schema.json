@@ -63,6 +63,20 @@
         "minLength": 1
       }
     },
+    "confirmation_reference_words": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "confirmation_instruction_words": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
     "confirmation_max_words": {
       "type": "integer",
       "minimum": 1

@@ -27,12 +27,15 @@ import { noteAdvisorEvent } from '../lib/advisor.mjs';
 import { AREA_TYPES, REVIEW_RUNS, SCRIPT_AFTER_REVIEW } from '../lib/flow-gate.mjs';
 import { aliasOf, ASK_TO_PROBE, resolveAlias, sameModel } from '../lib/model-aliases.mjs';
 import { resolveProjectRoot } from '../lib/project-root.mjs';
-import { complexityFor, complexityLine, decideRouting } from '../lib/complexity.mjs';
+import { areaBelow, complexityFor, complexityLine, decideRouting } from '../lib/complexity.mjs';
 import { announceProfileChange, readProfileInfo } from '../lib/profile.mjs';
 import { readSessionSignals } from '../lib/session-signals.mjs';
 import { currentRequestFile, requestStepFor } from '../lib/request-file.mjs';
 import { cheapestFor, isReviewerRole } from '../lib/router.mjs';
 import { defaultStateRoot } from '../lib/strategy-store.mjs';
+import { readDispatches, signatureHash } from '../lib/budget.mjs';
+import { approvedClosed, noteDecision, runDecisions, sessionOfEnv } from '../lib/decisions.mjs';
+import { evidenceLines, readBrief, underDeclaration, withBrief } from '../lib/dispatch-evidence.mjs';
 
 const run = promisify(execFile);
 const here = dirname(fileURLToPath(import.meta.url));
@@ -43,6 +46,7 @@ const USAGE = `Usage: llm-orchestrator dispatch --task-type TYPE --phase PHASE [
                 [--complexity <SIMPLE|MODERATE|COMPLEX|CRITICAL>] [--complexity-reason TEXT] [--risk <low|medium|high|critical>]
                 [--harness <claude|codex|opencode|kilo>] [--inventory FILE] [--novel] [--verifier-failed] [--escalated]
                 [--consults N] [--task ID] [--project ROOT] [--dry-run] [--json]
+                [--brief-file PATH] [--decline-upgrade TEXT] [--reopen TEXT]
 
 Run it before every subagent dispatch. One brief comes back:
   model      the tier, the thinking level and the model to pass in the dispatch — the cheapest that clear the risk floor
@@ -54,9 +58,13 @@ Run it before every subagent dispatch. One brief comes back:
 --files names the paths the shard changes; an area they imply (security code: gates, guards, sanitizers, permissions, crypto)
 replaces a lower --area unless --area-reason "<why>" says why the named one stands.
 FEATURE, BUG_FIX, REFACTOR and CONFIG need it unless --dry-run (exit 1).
+--brief-file names the brief the subagent will get: the complexity is the larger of what the request and the brief imply,
+and the brief prints a marker line; the start is refused unless its prompt carries the brief's first line or that marker.
+--decline-upgrade "<reason>" stays on the tier below a step-up or an exploration; the decline and its reason are recorded.
+--reopen "<reason>" lets an implementer start after the run's reviewer APPROVEd (llm-orchestrator review record); recorded.
 --dry-run decides and prints without writing the ledger. Exit 0: dispatch as the brief says. Exit 1: bad arguments.`;
 
-const VALUED = ['--task-type', '--phase', '--role', '--area', '--files', '--area-reason', '--tags', '--complexity', '--complexity-reason', '--risk', '--harness', '--inventory', '--consults', '--task', '--project'];
+const VALUED = ['--task-type', '--phase', '--role', '--area', '--files', '--area-reason', '--tags', '--complexity', '--complexity-reason', '--risk', '--harness', '--inventory', '--consults', '--task', '--project', '--brief-file', '--decline-upgrade', '--reopen'];
 const BOOLEAN = ['--novel', '--verifier-failed', '--escalated', '--dry-run', '--json'];
 
 function parse(args) {
@@ -105,6 +113,8 @@ if (args.length === 0 || args.includes('--help') || args.includes('-h')) {
     const options = parse(args);
     const noArea = options.area === undefined;
     if (options.area === 'none') delete options.area;
+    // The area as the model named it, before the files or the signals raised it.
+    const declaredArea = options.area ?? 'none';
     const areas = () => Object.keys(JSON.parse(readFileSync(join(here, '..', 'registries', 'routing-matrix.json'), 'utf8')).risk_floors).join(', ');
     const taskType = options['task-type'].toUpperCase();
     // The flow gate pays no subagent for such a call here, so nothing is routed or spent for it.
@@ -119,8 +129,16 @@ if (args.length === 0 || args.includes('--help') || args.includes('-h')) {
     const observed = await readSessionSignals({ project, env: process.env, stateRoot });
     // No --complexity: the request file says how hard the task reads; an explicit one is never replaced, but a signal
     // makes a lower one void.
-    const complexity = await complexityFor({ declared: options.complexity, reason: options['complexity-reason'], project, signals: observed.signals });
+    // The brief the subagent gets is the router's input too: the larger of what it and the request imply stands.
+    const briefInput = options['brief-file'] ? await readBrief(options['brief-file']) : null;
+    const complexity = withBrief(await complexityFor({ declared: options.complexity, reason: options['complexity-reason'], project, signals: observed.signals }), briefInput);
     const files = String(options.files ?? '').split(',').map((path) => path.trim()).filter(Boolean);
+    // What this run's dispatches decided (the CLI's own records): the area its implementation declared, a verdict.
+    const runEntries = await runDecisions(project, { key: sessionOfEnv() }).catch(() => []);
+    // A review compares the area the implementation declared with the one the files it changed imply.
+    const under = /^(re_)?review$/.test(options.phase) ? underDeclaration(runEntries, observed.riskFiles) : null;
+    const underLine = under ? `implementation dispatch declared area ${under.declared}, but the files it changed imply ${under.real}: under-declared; this review routes at the ${under.real} floor` : null;
+    if (under && !options['area-reason'] && (!options.area || areaBelow(options.area, under.real))) options.area = under.real;
     const decision = decideRouting({ inferred: complexity.complexity, signals: observed.signals, area: options.area, riskFiles: observed.riskFiles, files, areaReason: options['area-reason'] });
     const profile = await readProfileInfo(project, stateRoot);
     // Said once, by the first brief after `profile set` changed it (a dry run counts: the user saw the line).
@@ -132,34 +150,52 @@ if (args.length === 0 || args.includes('--help') || args.includes('-h')) {
     options.complexity = complexity.complexity;
     if (complexity.source === 'declared' && complexity.reason) options['complexity-reason'] = complexity.reason;
     else delete options['complexity-reason'];
-    const routeArgs = ['--task', options['task-type'].toUpperCase(), ...pass(options, ['phase', 'role', 'area', 'complexity', 'risk', 'inventory']), ...(harness ? ['--harness', harness] : []),
-      ...(decision.stepUp ? ['--step-up'] : []), ...(profile.name === 'balanced' ? [] : ['--profile', profile.name]), '--cheap-read-only', '--json'];
-    const routed = JSON.parse((await call('route.mjs', routeArgs)).stdout);
+    const routeArgs = (stepUp) => ['--task', options['task-type'].toUpperCase(), ...pass(options, ['phase', 'role', 'area', 'complexity', 'risk', 'inventory']), ...(harness ? ['--harness', harness] : []),
+      ...(stepUp ? ['--step-up'] : []), ...(profile.name === 'balanced' ? [] : ['--profile', profile.name]), '--cheap-read-only', '--json'];
+    // A declined upgrade routes without the step; the stepped tier is kept for the record.
+    const declineReason = typeof options['decline-upgrade'] === 'string' && options['decline-upgrade'].trim() ? options['decline-upgrade'].trim() : null;
+    const stepped = decision.stepUp && declineReason ? JSON.parse((await call('route.mjs', routeArgs(true))).stdout) : null;
+    const routed = JSON.parse((await call('route.mjs', routeArgs(Boolean(decision.stepUp) && !declineReason))).stdout);
     const decided = JSON.parse((await call('strategy.mjs', ['decide', ...pass(options, ['task-type', 'phase', 'area', 'tags', 'complexity', 'complexity-reason', 'novel', 'verifier-failed', 'escalated', 'consults', 'task', 'project']), '--no-require', '--json'])).stdout);
     const learning = decided.learning;
+    const notes = [];
+    // What was declined: the stepped tier, or the frontier tier of an exploration, for the routed one.
+    let declined = null;
+    if (declineReason) {
+      const from = learning.action === 'explore' ? FRONTIER : stepped && stepped.tier !== routed.tier ? stepped.tier : null;
+      if (from) declined = { from, to: routed.tier, reason: declineReason };
+      else notes.push('--decline-upgrade: this dispatch has no upgrade to decline (no step-up, no exploration); routed as is and nothing was recorded');
+    }
 
     // An exploratory upgrade runs on the frontier tier; everything else runs as routed.
-    let tier = learning.action === 'explore' ? FRONTIER : routed.tier;
-    let kind = learning.action === 'explore' ? 'exploration' : 'task';
-    const notes = [];
+    const exploring = learning.action === 'explore' && !declined;
+    let tier = exploring ? FRONTIER : routed.tier;
+    let kind = exploring ? 'exploration' : 'task';
     // What was decided without a flag from the model, and why; the step, the cheap seat and the profile only when the route took them.
     const automatic = [...(complexity.decided ?? []), ...decision.why.filter((line) => !/^one tier up/.test(line) && !(complexity.decided ?? []).includes(line)),
       ...routed.reason.filter((line) => /^(step-up|read-only role|profile) /.test(line))];
+    if (underLine) automatic.push(underLine);
+    if (declined) automatic.push(`upgrade declined: tier ${declined.to}, not ${declined.from} (--decline-upgrade: ${declined.reason.slice(0, 120)})`);
+    const reopenReason = typeof options.reopen === 'string' && options.reopen.trim() ? options.reopen.trim() : null;
     if (complexity.note) notes.push(complexity.note);
     if (noArea && !derivedArea) notes.push(`no risk floor applied: no --area was named. Areas: ${areas()}; name the one the change touches, or --area none`);
     let budget = { recorded: false, reason: 'dry run: nothing written' };
     if (!options['dry-run']) {
+      // The deviations this dispatch declared, written on its ledger line: a declined upgrade, a reopen, an under-declared area (once a run).
+      const deviations = [...(declined ? ['--declined', `${declined.from}:${declined.to}`, '--decline-reason', declined.reason] : []),
+        ...(reopenReason ? ['--reopen-reason', reopenReason] : []),
+        ...(under && !runEntries.some((entry) => entry.under_declared) ? ['--under-declared', `${under.declared}:${under.real}`] : [])];
       const spendArgs = (spendTier, spendKind) => ['spend', '--tier', spendTier, '--kind', spendKind,
-        '--signature', decided.signature, ...pass(options, ['task', 'project', 'complexity', 'complexity-reason'])];
+        '--signature', decided.signature, ...pass(options, ['task', 'project', 'complexity', 'complexity-reason']), ...deviations];
       let spent = await call('budget.mjs', spendArgs(tier, kind));
       // A frontier seat that a risk floor demands is never refused: it is a review-floor dispatch.
       if (spent.code === 2 && tier === FRONTIER && kind === 'task' && options.area && routed.review_floor) {
-        const floor = await call('budget.mjs', ['spend', '--tier', tier, '--kind', 'review-floor', '--area', options.area, '--signature', decided.signature, ...pass(options, ['task', 'project'])]).catch(() => null);
+        const floor = await call('budget.mjs', ['spend', '--tier', tier, '--kind', 'review-floor', '--area', options.area, '--signature', decided.signature, ...pass(options, ['task', 'project']), ...deviations]).catch(() => null);
         if (floor?.code === 0) { spent = floor; kind = 'review-floor'; }
       }
       if (spent.code === 2) {
         const refused = JSON.parse(spent.stdout);
-        const fallback = learning.action === 'explore' ? routed.tier : TIER_BELOW[tier];
+        const fallback = exploring ? routed.tier : TIER_BELOW[tier];
         notes.push(`frontier budget refused tier ${tier} (${refused.reason}); running on tier ${fallback}`);
         tier = fallback;
         kind = 'task';
@@ -233,10 +269,28 @@ if (args.length === 0 || args.includes('--help') || args.includes('-h')) {
     if (reviewing) next.push(REVIEW_RUNS);
     if (options.phase === 'review') next.push(SCRIPT_AFTER_REVIEW);
     // The charter of a review round on enforcement work, or after a failed review: what blocks and what does not.
-    if (reviewing && (options.area === 'security' || observed.signals?.review_failed)) {
+    if (reviewing && (enforcement || observed.signals?.review_failed)) {
       next.push('reviewer charter: block on regressions and on rows of the acceptance matrix that fail; a new heuristic bypass is a known-gap candidate, not a block, except a security escape, which blocks');
     }
     if (reviewing) next.push('after an APPROVE, minor findings (nits) go to the next run as follow-ups, not into another fix round');
+    // The verdict goes where the gate reads it: after an APPROVE no implementer starts in this run without --reopen.
+    if (reviewing) next.push('record the verdict once the review answers: `llm-orchestrator review record --verdict APPROVE|BLOCK --findings <n>` (the reviewer, or the main thread with its answer)');
+
+    // The evidence behind the decision, and the one flag that declares a different choice.
+    const records = await readDispatches(project, config).catch(() => []);
+    const classHash = signatureHash(decided.signature);
+    const verdicts = runEntries.filter((entry) => entry.kind === 'verdict').reduce((counts, entry) => ({ ...counts, [entry.verdict]: (counts[entry.verdict] ?? 0) + 1 }), {});
+    const belowTier = exploring ? routed.tier : tier === 'W' ? null : TIER_BELOW[tier];
+    const priced = (pair) => cheapestFor(pair, { harness })?.est_usd_per_task ?? null;
+    const chosenCost = routed.ranked_models?.find((entry) => entry.model === seat?.model)?.est_usd_per_task ?? priced(`${tier} ${routed.thinking_level}`);
+    const evidence = evidenceLines({
+      signature: decided.signature, seenBefore: decided.seen_before ?? 0, classRecords: records.filter((record) => record.signature === classHash), verdicts,
+      tier, pair: `${tier} ${routed.thinking_level}`, thinking: routed.thinking_level, cost: chosenCost, belowTier, belowCost: belowTier ? priced(`${belowTier} ${routed.thinking_level}`) : null,
+      learning: exploring ? learning : { ...learning, action: learning.action === 'explore' ? 'normal' : learning.action }, stepUp: Boolean(decision.stepUp), declined: Boolean(declined), area: options.area ?? 'none',
+      areaChanged: derivedArea || Boolean(under), approved: approvedClosed(runEntries), building: ['implementation', 'fix', 'mechanical_steps'].includes(options.phase),
+      classFlags: ['--task-type', taskType, '--phase', options.phase, ...(options.area ? ['--area', options.area] : [])].join(' '),
+    });
+    const marker = briefInput ? `brief marker (paste this line, or the brief's first line, into the subagent's prompt): [${briefInput.marker}]` : null;
 
     const brief = {
       dispatch: {
@@ -266,8 +320,18 @@ if (args.length === 0 || args.includes('--help') || args.includes('-h')) {
       related: decided.related ?? null,
       notes,
       next,
+      evidence,
+      ...(briefInput ? { brief: { file: options['brief-file'], first_line: briefInput.first, marker: briefInput.marker, marker_line: marker } } : {}),
       card_block: block,
     };
+    // What the gate holds the start of this role to: the model family printed, the brief, a reopen. Never on a dry run.
+    if (!options['dry-run']) {
+      await noteDecision(project, {
+        kind: 'dispatch', role: options.role ? options.role.split(':').pop().toLowerCase() : null, phase: String(options.phase).toLowerCase(), family, tier,
+        declared_area: declaredArea, area: options.area ?? 'none', ...(declined ? { declined: true } : {}), ...(reopenReason ? { reopen: true } : {}),
+        ...(under ? { under_declared: true } : {}), ...(briefInput ? { brief: { first: briefInput.first, marker: briefInput.marker } } : {}),
+      }).catch(() => {});
+    }
     if (options.json) process.stdout.write(`${JSON.stringify(brief)}\n`);
     else {
       const d = brief.dispatch;
@@ -283,6 +347,8 @@ if (args.length === 0 || args.includes('--help') || args.includes('-h')) {
         ...(brief.related ? [`related: ${brief.related.id} "${brief.related.title}" (another phase, not injected)`] : []),
         ...notes.map((note) => `note: ${note}`),
         ...next.map((step) => `next: ${step}`),
+        ...evidence,
+        ...(marker ? [marker] : []),
         ...(block ? ['', block] : []),
       ];
       process.stdout.write(`${lines.join('\n')}\n`);

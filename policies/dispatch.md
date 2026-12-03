@@ -26,12 +26,15 @@ lists the requirements item by item, because a summary drops them.
 and `CONFIG` a `dispatch` without it exits 1 with nothing recorded (`--dry-run` aside); other types
 get a note that no floor was applied. In a typed run of those four, `budget spend` or `record` pays
 for a subagent only with `--area <area|none>`, and an invalid value never pays.
-`--files a,b` names the paths the shard changes; an area they imply (security code: gates, guards, sanitizers, permissions, ACLs, sandboxes, CSRF/XSS, crypto, HMAC) replaces a `none` or lower `--area` unless `--area-reason "<why>"` keeps the named one, and a `decided:` line names the files.
+`--files a,b` names the paths the shard changes; an area they imply (security code: gates, guards, sanitizers, permissions, ACLs, RBAC, CORS, CSP, sandboxes, CSRF/XSS, crypto, ciphers, HMAC) replaces a `none` or lower `--area` unless `--area-reason "<why>"` keeps the named one, and a `decided:` line names the files.
 
 **Enforcement tasks (area `security` or `auth`).** The decision phase freezes an acceptance matrix (must refuse, must allow, known gaps), and the `tdd` brief has the tests written from it, one test per row.
-**Reviewer charter** (a review on area `security`, or any review after a failed one): block on regressions and failing matrix rows; a new heuristic bypass is a known-gap candidate, not a block, except a security escape.
+**Reviewer charter** (a review or re-review on area `security` or `auth`, or any review after a failed one): block on regressions and failing matrix rows; a new heuristic bypass is a known-gap candidate, not a block, except a security escape.
+**A re-review on `security` or `auth`** (`--phase re_review`) checks the fixes of a round the first review already read in full, so it is routed one tier below the first review (X T4 becomes X T3), never below the area's implementation floor, and the reviewer stays independent. The brief's `why` lines say so. Other areas, payments included, keep their review floor.
 **After an APPROVE** every review brief says minor findings (nits) go to the next run as follow-ups, not into another fix round.
-**A `SendMessage` that resumes an implementer** is a round like its restart (fix-loop breaker, decision phase, advisor, `systematic-debugging`; it counts), and one to a reviewer is told it is no review; a fix round over delivered work never takes an exploratory upgrade; a request file holding only a confirmation ("Da continua") is no evidence of complexity (MODERATE default), and the brief asks for the agreed scope in the subagent's brief.
+**A `SendMessage` that resumes an implementer** after a review or a user complaint is a fix round, held like a restart (fix-loop breaker, decision phase, advisor, `systematic-debugging`) and counted. A resume with no review or complaint since the implementer last started is mid-work: it is no fix round and is not counted. A `SendMessage` resumes a subagent by its id or by the name it was started with. One sent to a reviewer is told it is no review. A fix round over delivered work never takes an exploratory upgrade.
+**A confirmation is not a task.** A request file holding only a confirmation ("Da continua"), or a confirmation with a short reference to what it confirms ("Da, continuă cu grupul 6", "ok, go ahead with the plan"), is no evidence of complexity (MODERATE default), and the brief asks for the agreed scope in the subagent's brief. A confirmation that adds work ("yes, and also add X to Y") is an instruction and is read as one.
+**An OPS run** (`run start --type OPS --pre "<state before>" --rollback "<how to undo>"`) is the type for ssh, server and deploy work. It is opened with the state it starts from (`--pre`) and the way back (`--rollback`), changes no project source file and no risk-area file (that is a reviewed FEATURE or BUG_FIX run), and closes only after a check command ran after the last change.
 
 Pass the model and thinking level from the brief in the dispatch itself: a subagent does not inherit
 them. `--dry-run` decides without writing the ledger. **Enforced:** the flow gate refuses a
@@ -64,6 +67,38 @@ Code and Codex; OpenCode and Kilo are review-only). The run is closed only after
 following the last change has also executed a check (a test runner or a script; reading is not one):
 `dispatch --phase review --role code-reviewer`. After a close refused because the reviewer ran nothing, a newly started reviewer is
 accepted even if it runs nothing too, and recorded as `review.executed`.
+
+### Follow the router, or declare the deviation
+
+The brief is the router's answer and its reasons. Up to six short lines carry the evidence: how many earlier tasks of
+this class the ledger holds (and what they explored or declined), the cost of the chosen tier against the tier below,
+for an exploration what it measures and the command that settles it (`strategy explored ... --result same|different`),
+and one `to deviate:` line naming the flag for a different choice. Follow the brief; when you disagree, say so on the
+dispatch, with a reason, never by starting another model:
+
+- `--decline-upgrade "<reason>"` stays on the tier below a step-up or an exploration. The ledger line records
+  `declined` with the reason, and `llm-orchestrator report` lists every decline.
+- `--area-reason "<why>"` and `--complexity-reason "<why>"` keep a lower area or level than the one read from the
+  files or the request.
+- `--reopen "<reason>"` lets an implementer start after the run's reviewer recorded an APPROVE (below); recorded.
+
+**Enforced (Claude Code):** a subagent start whose Agent `model` is not the family the role's last `dispatch` printed
+is refused. A call with no `model` runs the agent definition's model, else the main thread's (from SessionStart); when
+neither is known, only a printed `haiku` is held. A role-less dispatch, or a run the CLI did not open (`run start`),
+sets no expectation.
+
+**The brief is the router's input.** `dispatch --brief-file <path>` reads the brief the subagent will get: the
+complexity is the larger of what the request and the brief imply, and the `complexity` line names the brief when it
+decided. The dispatch prints one marker line; the start is refused unless its prompt carries the brief's first line or
+that marker.
+
+**Declared area against the files changed.** A review dispatch compares the area the run's implementation dispatch
+declared with the area of the files the implementers changed. When the declared one was lower, the review routes at
+the real floor, a `decided:` line says so, and the ledger line records `under_declared` (area names only) once a run.
+
+**The reviewer's verdict.** `llm-orchestrator review record --verdict APPROVE|BLOCK [--findings N]` records it (every
+review brief says so). After an APPROVE, a new implementer start in the run is refused: nits after an APPROVE go to
+the next run. After a BLOCK the next round starts as usual.
 
 ## Clean Session Protocol
 

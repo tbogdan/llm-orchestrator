@@ -1107,9 +1107,14 @@ test('no review phase or reviewer role is seated below the area or risk review f
       for (const harness of ['claude', 'codex']) {
         const result = classify({ ...entry, area, harness });
         const label = `${area} ${entry.task_type}/${entry.phase} ${harness}: ${result.pair}`;
-        if (row.review) assert.ok(atLeast(result.pair, row.review), `${label} is below ${row.review}`);
+        // Group 7 R7-5: a re-review on security or auth sits one level below the review floor, never below the
+        // implementation floor (X T4 to X T3); every other review seat keeps the full review floor.
+        const stepsDown = entry.phase === 're_review' && ['security', 'auth'].includes(area);
+        const seatFloor = stepsDown ? `${parsePair(row.review).tier} T${Number(parsePair(row.review).level.slice(1)) - 1}` : row.review;
+        if (stepsDown) assert.ok(atLeast(result.pair, row.implementation), `${label} is below the ${row.implementation} implementation floor`);
+        if (row.review) assert.ok(atLeast(result.pair, seatFloor), `${label} is below ${seatFloor}`);
         assert.doesNotMatch(result.reason.join('\n'), /risk floor \S+ implementation/, `${label}: the implementation floor seats no review`);
-        if (row.review) assert.ok(atLeast(classify({ task_type: entry.task_type, phase: entry.phase, area, harness }).pair, row.review), `${label}: no role named`);
+        if (row.review) assert.ok(atLeast(classify({ task_type: entry.task_type, phase: entry.phase, area, harness }).pair, seatFloor), `${label}: no role named`);
       }
     }
     if (row.review) assert.ok(atLeast(classify({ role: 'adversarial-skeptic', area }).pair, row.review), `${area}: a reviewer role with no phase`);

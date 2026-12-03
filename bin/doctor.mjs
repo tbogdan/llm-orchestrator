@@ -202,11 +202,30 @@ async function flowReport(root, harness, home, env) {
     ...(await noAnswerHook(root, target?.path) ? [target.path] : []),
     ...(await noAnswerHook(home, globalTarget?.hooks?.path) ? [`~/${globalTarget.hooks.path}`] : []),
   ];
+  // Hooks written before the shell result was read: a DEPLOY run's push or publish never sees a test run pass.
+  const noTestHook = async (base, path) => {
+    if (!await carries(base, path, FLOW_MARKER)) return false;
+    const text = await readFile(join(base, path), 'utf8');
+    if (!path.endsWith('.json')) return !text.includes('PostToolUseFailure');
+    try {
+      const groups = extractFlowGroups(JSON.parse(text));
+      if (Object.keys(groups).length === 0) return false;
+      const shell = (event) => (groups[event] ?? []).some((group) => group.matcher === 'Bash');
+      return !shell('PostToolUse') || (harness === 'claude' && !shell('PostToolUseFailure'));
+    } catch {
+      return false;
+    }
+  };
+  const untested = [
+    ...(await noTestHook(root, target?.path) ? [target.path] : []),
+    ...(await noTestHook(home, globalTarget?.hooks?.path) ? [`~/${globalTarget.hooks.path}`] : []),
+  ];
   const advisorNote = harness === 'claude' ? await builtinAdvisorNote(root, { env: { ...env, CLAUDE_CODE_DISABLE_ADVISOR_TOOL: process.env.CLAUDE_CODE_DISABLE_ADVISOR_TOOL }, home }) : null;
   if (advisorNote) notes.push(advisorNote);
   const { note: aliasNote, ...modelAliases } = harness === 'claude' ? await aliasReport() : {};
   if (aliasNote) notes.push(aliasNote);
   if (stale.length > 0) notes.push(`the flow hooks in ${stale.join(' and ')} have no post-tool hook for the question tool, so \`tools skip review|delegation\` stays refused even after the user answers; run install again (with --global for the user-scope file) to add it`);
+  if (untested.length > 0) notes.push(`the flow hooks in ${untested.join(' and ')} do not report a shell call's result, so a DEPLOY run's \`git push\` and \`npm publish\` stay refused even after the tests pass; run install again (with --global for the user-scope file) to add it`);
   if (engagement.mode === 'opted_out') notes.push(`this project opted out of orchestrate-core (${project.signal}); the hooks stay silent here and no ledger is written`);
   else if (project.state === 'not_a_project') notes.push('this directory does not look like a project (no .git, AGENTS.md, CLAUDE.md or ledger), so the hooks stay silent here until a run is started or a prompt opens with a package command such as /llm-orchestrator:task');
   if (!hooksOn) notes.push('flow hooks not installed for this harness; run install (without --no-flow-hooks) to add them, or install --global to steer every project');
