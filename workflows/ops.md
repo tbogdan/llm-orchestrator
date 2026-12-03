@@ -20,9 +20,11 @@ Open it with `llm-orchestrator run start --type OPS --shards <n> --pre "<state b
   count. A command that changes a server's state (`ssh host "<change>"`, `systemctl restart`, `kubectl apply`,
   `docker compose up`, `helm upgrade`, `terraform apply`: `ops_state_commands` in `registries/signals.json`)
   is a change too and owes a check; a read (`curl`, `kubectl get`, `systemctl status`) is the check.
-- **No risk-area file.** A file in a risk area (secrets, `.env`, auth, payments, migrations, CI, Terraform) is
-  changed in a reviewed run (`BUG_FIX`, `FEATURE`, `REFACTOR`), not here; the deploy configuration stays an
-  operation's. Code written on the command line (`node -e`, `python -c`) and patches (`git apply`, `patch`,
+- **No risk-area file.** A file in a risk area (secrets, `.env`, auth, payments, migrations, CI, Terraform,
+  sanitizers, CSRF/XSS, HMAC, ACLs, encryption) is changed in a reviewed run (`BUG_FIX`, `FEATURE`, `REFACTOR`),
+  not here; the deploy configuration stays an operation's. A gate, guard, sandbox, crypto or permissions path is
+  not on that list (it still routes as area `security` in a reviewed run), and a test file (a test name, or a root `test/`, `tests/`, `__tests__/`, `spec/` directory) is spared only the
+  sanitizer, CSRF/XSS, HMAC, ACL and encryption words: `tests/auth.test.js` is still a risk-area file. Code written on the command line (`node -e`, `python -c`) and patches (`git apply`, `patch`,
   `git checkout -- <path>`, `git restore <path>`) are judged like edits; a patch's files are unknown, so it is
   refused here.
 

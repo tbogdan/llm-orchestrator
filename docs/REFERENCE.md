@@ -510,6 +510,15 @@ more instructions:
   a typed run, and counts as `trivial_overreach` in the audit. Trivial runs close at the end of the
   turn (`Stop` hook), so single-prompt sessions still reach the history. Typed runs stay open across
   turns and close when the session ends (`SessionEnd`), so an unclosed run is never lost.
+- A `SendMessage` resumes a subagent by its id or the name it was started with (a trailing ` [ref]` is ignored).
+  Resuming an implementer after a review or a complaint since its last start or resume is a fix round, held like a restart (fix-loop breaker, decision phase, advisor, `systematic-debugging`) and counted;
+  a message with neither in between is mid-work and is not. A resumed reviewer is told it is no review, and its
+  re-fired start after a change records none: a new reviewer starts. On `security` and `auth` work the decision
+  phase freezes an acceptance matrix (must refuse, must allow, known gaps) and `tdd` writes one test per row; the
+  reviewer charter blocks on regressions and failing rows, a new heuristic bypass goes to the known gaps except a
+  security escape; after an APPROVE, nits go to the next run as follow-ups. A request file holding only a
+  confirmation ("Da continua") is read as MODERATE by dispatch and the gate alike (so a FEATURE owes `tdd`), and
+  a fix round over delivered work never takes the exploratory upgrade to a larger model.
 - Subagents are counted once each: resuming one (SendMessage) is not a new dispatch. Each is also
   classified by its agent type — one of the orchestrator's roles, or a generic agent such as
   `general-purpose` — and the dispatch reminder names the roles of the task's flow. The audit
@@ -708,7 +717,9 @@ is useful and in budget, and whether an independent reviewer is required. In a `
 `REFACTOR` run it also prints the user's request file for a role that writes or reviews the change (see
 *The user's request* below). A frontier dispatch over
 the cap falls back one tier and says so. Add `--dry-run` to decide without writing the ledger. The
-three commands remain available on their own.
+three commands remain available on their own. `--files a,b` names the paths the shard changes: an area
+they imply (security code such as `lib/flow-gate.mjs`, a guard, a sanitizer) replaces `--area none` or a lower area, unless
+`--area-reason "<why>"` says why the named area stands.
 
 On Claude Code the subagent is started by alias (`haiku`, `sonnet`, `opus`, `fable`). Run
 `llm-orchestrator models discover --harness claude --probe` once (it spends a few cents; nothing runs

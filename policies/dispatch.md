@@ -26,6 +26,12 @@ lists the requirements item by item, because a summary drops them.
 and `CONFIG` a `dispatch` without it exits 1 with nothing recorded (`--dry-run` aside); other types
 get a note that no floor was applied. In a typed run of those four, `budget spend` or `record` pays
 for a subagent only with `--area <area|none>`, and an invalid value never pays.
+`--files a,b` names the paths the shard changes; an area they imply (security code: gates, guards, sanitizers, permissions, ACLs, sandboxes, CSRF/XSS, crypto, HMAC) replaces a `none` or lower `--area` unless `--area-reason "<why>"` keeps the named one, and a `decided:` line names the files.
+
+**Enforcement tasks (area `security` or `auth`).** The decision phase freezes an acceptance matrix (must refuse, must allow, known gaps), and the `tdd` brief has the tests written from it, one test per row.
+**Reviewer charter** (a review on area `security`, or any review after a failed one): block on regressions and failing matrix rows; a new heuristic bypass is a known-gap candidate, not a block, except a security escape.
+**After an APPROVE** every review brief says minor findings (nits) go to the next run as follow-ups, not into another fix round.
+**A `SendMessage` that resumes an implementer** is a round like its restart (fix-loop breaker, decision phase, advisor, `systematic-debugging`; it counts), and one to a reviewer is told it is no review; a fix round over delivered work never takes an exploratory upgrade; a request file holding only a confirmation ("Da continua") is no evidence of complexity (MODERATE default), and the brief asks for the agreed scope in the subagent's brief.
 
 Pass the model and thinking level from the brief in the dispatch itself: a subagent does not inherit
 them. `--dry-run` decides without writing the ledger. **Enforced:** the flow gate refuses a

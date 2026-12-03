@@ -160,6 +160,7 @@ if (args.length === 0 || args.includes('--help') || args.includes('-h')) {
           consults,
           match,
           explored: await lastExploration({ ...base, signature }, config),
+          fixRound: routing.stepUp > 0,
           budget: budgetStatus(records, config),
         }, config);
         const near = await relatedStrategy({ ...base, signature, exclude: decision.action === 'inject' ? match.id : null }, config);

@@ -21,6 +21,7 @@ import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 
 import { loadLearning } from '../lib/budget.mjs';
+import { isDecisionPhase } from '../lib/learning.mjs';
 import { cardBlock, requireCard } from '../lib/card-delivery.mjs';
 import { noteAdvisorEvent } from '../lib/advisor.mjs';
 import { AREA_TYPES, REVIEW_RUNS, SCRIPT_AFTER_REVIEW } from '../lib/flow-gate.mjs';
@@ -38,7 +39,7 @@ const here = dirname(fileURLToPath(import.meta.url));
 const config = loadLearning();
 const FRONTIER = config.budget.frontier_tier;
 
-const USAGE = `Usage: llm-orchestrator dispatch --task-type TYPE --phase PHASE [--role ROLE] [--area AREA|none] [--tags a,b]
+const USAGE = `Usage: llm-orchestrator dispatch --task-type TYPE --phase PHASE [--role ROLE] [--area AREA|none] [--files a,b] [--area-reason TEXT] [--tags a,b]
                 [--complexity <SIMPLE|MODERATE|COMPLEX|CRITICAL>] [--complexity-reason TEXT] [--risk <low|medium|high|critical>]
                 [--harness <claude|codex|opencode|kilo>] [--inventory FILE] [--novel] [--verifier-failed] [--escalated]
                 [--consults N] [--task ID] [--project ROOT] [--dry-run] [--json]
@@ -50,10 +51,12 @@ Run it before every subagent dispatch. One brief comes back:
              falls back to the tier below
 --complexity may be given in any case; a level lower than the one the request reads as is not taken without --complexity-reason "<why>" (the inferred level stands).
 --area names the risk area the change touches, whose floor then applies; "none" says it touches no such area.
+--files names the paths the shard changes; an area they imply (security code: gates, guards, sanitizers, permissions, crypto)
+replaces a lower --area unless --area-reason "<why>" says why the named one stands.
 FEATURE, BUG_FIX, REFACTOR and CONFIG need it unless --dry-run (exit 1).
 --dry-run decides and prints without writing the ledger. Exit 0: dispatch as the brief says. Exit 1: bad arguments.`;
 
-const VALUED = ['--task-type', '--phase', '--role', '--area', '--tags', '--complexity', '--complexity-reason', '--risk', '--harness', '--inventory', '--consults', '--task', '--project'];
+const VALUED = ['--task-type', '--phase', '--role', '--area', '--files', '--area-reason', '--tags', '--complexity', '--complexity-reason', '--risk', '--harness', '--inventory', '--consults', '--task', '--project'];
 const BOOLEAN = ['--novel', '--verifier-failed', '--escalated', '--dry-run', '--json'];
 
 function parse(args) {
@@ -117,12 +120,13 @@ if (args.length === 0 || args.includes('--help') || args.includes('-h')) {
     // No --complexity: the request file says how hard the task reads; an explicit one is never replaced, but a signal
     // makes a lower one void.
     const complexity = await complexityFor({ declared: options.complexity, reason: options['complexity-reason'], project, signals: observed.signals });
-    const decision = decideRouting({ inferred: complexity.complexity, signals: observed.signals, area: options.area, riskFiles: observed.riskFiles });
+    const files = String(options.files ?? '').split(',').map((path) => path.trim()).filter(Boolean);
+    const decision = decideRouting({ inferred: complexity.complexity, signals: observed.signals, area: options.area, riskFiles: observed.riskFiles, files, areaReason: options['area-reason'] });
     const profile = await readProfileInfo(project, stateRoot);
     // Said once, by the first brief after `profile set` changed it (a dry run counts: the user saw the line).
     const profileChanged = await announceProfileChange(project, profile);
-    // A risk area the model did not name comes from the files this session touched there.
-    const derivedArea = !options.area && decision.area !== 'none';
+    // A risk area the model did not name, or named lower than its files read, comes from the files.
+    const derivedArea = decision.area !== 'none' && decision.area !== options.area;
     if (derivedArea) options.area = decision.area;
     // Every later step gets the level that stands, in the one spelling; a declared one carries its reason along.
     options.complexity = complexity.complexity;
@@ -206,6 +210,7 @@ if (args.length === 0 || args.includes('--help') || args.includes('-h')) {
         if (request) next.push(requestStepFor(request));
       }
     }
+    if (complexity.confirmation) next.push('the request file holds only a confirmation, so it says nothing of the task: write the agreed scope into the brief, quoted from the conversation, item by item');
     // Claude Code's Agent tool takes a model family, not a model id.
     const family = harness === 'claude' ? aliasOf(seat?.model) : null;
     const alias = family ? await resolveAlias(family) : null;
@@ -220,8 +225,18 @@ if (args.length === 0 || args.includes('--help') || args.includes('-h')) {
         : `the model alias map is ${alias.status}, so what "${family}" runs here is unknown: ${ASK_TO_PROBE}`);
     }
 
-    if (/^(re_)?review$/.test(options.phase)) next.push(REVIEW_RUNS);
+    // An enforcement task (security or auth) is held to a fixed acceptance matrix, frozen by its decision phase.
+    const enforcement = ['security', 'auth'].includes(options.area);
+    const reviewing = /^(re_)?review$/.test(options.phase);
+    if (enforcement && isDecisionPhase(options.phase, config)) next.push('acceptance matrix: freeze it here, before any test: must refuse, must allow, known gaps; later rounds do not add rows');
+    if (enforcement && options.phase === 'tdd') next.push('acceptance matrix: write the tests from the frozen matrix (must refuse, must allow, known gaps), one test per row; a known gap is a test that records it, not a fix');
+    if (reviewing) next.push(REVIEW_RUNS);
     if (options.phase === 'review') next.push(SCRIPT_AFTER_REVIEW);
+    // The charter of a review round on enforcement work, or after a failed review: what blocks and what does not.
+    if (reviewing && (options.area === 'security' || observed.signals?.review_failed)) {
+      next.push('reviewer charter: block on regressions and on rows of the acceptance matrix that fail; a new heuristic bypass is a known-gap candidate, not a block, except a security escape, which blocks');
+    }
+    if (reviewing) next.push('after an APPROVE, minor findings (nits) go to the next run as follow-ups, not into another fix round');
 
     const brief = {
       dispatch: {
