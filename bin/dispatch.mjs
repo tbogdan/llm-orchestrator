@@ -15,13 +15,14 @@
  * informed choice is the default path and not three things to remember.
  */
 import { execFile } from 'node:child_process';
+import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 
 import { loadLearning } from '../lib/budget.mjs';
 import { cardBlock, requireCard } from '../lib/card-delivery.mjs';
-import { REVIEW_RUNS, SCRIPT_AFTER_REVIEW } from '../lib/flow-gate.mjs';
+import { AREA_TYPES, REVIEW_RUNS, SCRIPT_AFTER_REVIEW } from '../lib/flow-gate.mjs';
 import { aliasOf, ASK_TO_PROBE, resolveAlias, sameModel } from '../lib/model-aliases.mjs';
 import { resolveProjectRoot } from '../lib/project-root.mjs';
 import { cheapestFor } from '../lib/router.mjs';
@@ -32,7 +33,7 @@ const here = dirname(fileURLToPath(import.meta.url));
 const config = loadLearning();
 const FRONTIER = config.budget.frontier_tier;
 
-const USAGE = `Usage: llm-orchestrator dispatch --task-type TYPE --phase PHASE [--role ROLE] [--area AREA] [--tags a,b]
+const USAGE = `Usage: llm-orchestrator dispatch --task-type TYPE --phase PHASE [--role ROLE] [--area AREA|none] [--tags a,b]
                 [--complexity <SIMPLE|MODERATE|COMPLEX|CRITICAL>] [--risk <low|medium|high|critical>]
                 [--harness <claude|codex|opencode|kilo>] [--inventory FILE] [--novel] [--verifier-failed] [--escalated]
                 [--consults N] [--task ID] [--project ROOT] [--dry-run] [--json]
@@ -42,6 +43,8 @@ Run it before every subagent dispatch. One brief comes back:
   learning   inject a stored strategy card and stay on that tier, consult the advisor once, explore an upgrade, or run as routed
   budget     the dispatch recorded in the ledger; a frontier dispatch over the ${config.budget.frontier_share_max * 100}% cap is refused and the brief
              falls back to the tier below
+--area names the risk area the change touches, whose floor then applies; "none" says it touches no such area.
+FEATURE, BUG_FIX, REFACTOR and CONFIG need it unless --dry-run (exit 1).
 --dry-run decides and prints without writing the ledger. Exit 0: dispatch as the brief says. Exit 1: bad arguments.`;
 
 const VALUED = ['--task-type', '--phase', '--role', '--area', '--tags', '--complexity', '--risk', '--harness', '--inventory', '--consults', '--task', '--project'];
@@ -91,6 +94,14 @@ if (args.length === 0 || args.includes('--help') || args.includes('-h')) {
 } else {
   try {
     const options = parse(args);
+    const noArea = options.area === undefined;
+    if (options.area === 'none') delete options.area;
+    const areas = () => Object.keys(JSON.parse(readFileSync(join(here, '..', 'registries', 'routing-matrix.json'), 'utf8')).risk_floors).join(', ');
+    const taskType = options['task-type'].toUpperCase();
+    // The flow gate pays no subagent for such a call here, so nothing is routed or spent for it.
+    if (noArea && !options['dry-run'] && AREA_TYPES.has(taskType)) {
+      throw new Error(`a ${taskType} dispatch needs --area: the risk area the change touches (${areas()}), or --area none when it touches none of them. Nothing was routed or recorded`);
+    }
     const harness = options.harness ?? harnessFromEnvironment();
     const routeArgs = ['--task', options['task-type'].toUpperCase(), ...pass(options, ['phase', 'role', 'area', 'complexity', 'risk', 'inventory']), ...(harness ? ['--harness', harness] : []), '--json'];
     const routed = JSON.parse((await call('route.mjs', routeArgs)).stdout);
@@ -101,6 +112,7 @@ if (args.length === 0 || args.includes('--help') || args.includes('-h')) {
     let tier = learning.action === 'explore' ? FRONTIER : routed.tier;
     let kind = learning.action === 'explore' ? 'exploration' : 'task';
     const notes = [];
+    if (noArea) notes.push(`no risk floor applied: no --area was named. Areas: ${areas()}; name the one the change touches, or --area none`);
     let budget = { recorded: false, reason: 'dry run: nothing written' };
     if (!options['dry-run']) {
       const spendArgs = (spendTier, spendKind) => ['spend', '--tier', spendTier, '--kind', spendKind,

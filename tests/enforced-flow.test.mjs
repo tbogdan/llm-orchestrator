@@ -80,7 +80,7 @@ async function session(t, { open = 'FEATURE', start = null, env = {}, harness } 
     /** A routed reviewer subagent, as a harness reports it. Returns the fields its own calls carry. */
     async review(type = open ?? 'FEATURE') {
       const agent = reviewerAgent();
-      allowed(await bash(`llm-orchestrator dispatch --task-type ${type} --phase review --role code-reviewer`), 'dispatch');
+      allowed(await bash(`llm-orchestrator dispatch --task-type ${type} --area none --phase review --role code-reviewer`), 'dispatch');
       allowed(await pre(lower ? 'task' : 'Agent', { subagent_type: agent.agent_type, prompt: 'x' }), 'the reviewer start');
       const reported = lower ? { agent_id: agent.agent_id } : agent;
       await send('SubagentStart', reported);
@@ -290,9 +290,9 @@ test('delegation: git reads, add, commit and tag stay allowed, whatever the mess
 test('delegation: the orchestrator CLI stays allowed on the main thread', async (t) => {
   const s = await session(t);
   for (const command of [
-    'llm-orchestrator dispatch --task-type FEATURE --phase implementation --role backend-fixer',
+    'llm-orchestrator dispatch --task-type FEATURE --area none --phase implementation --role backend-fixer',
     `${CLI} strategy decide --task-type FEATURE --phase plan`,
-    'llm-orchestrator budget spend --tier S',
+    'llm-orchestrator budget spend --tier S --area none',
     'llm-orchestrator tools status',
     'npx llm-orchestrator route --task FEATURE',
   ]) {
@@ -538,7 +538,7 @@ for (const [name, message] of Object.entries({
 })) {
   test(`headless: an open unreviewed run is nudged once at Stop and never looped: ${name}`, async (t) => {
     const s = await session(t);
-    allowed(await s.bash('llm-orchestrator dispatch --task-type FEATURE --phase implementation --role backend-fixer'), 'dispatch');
+    allowed(await s.bash('llm-orchestrator dispatch --task-type FEATURE --area none --phase implementation --role backend-fixer'), 'dispatch');
     allowed(await s.pre('Agent', { subagent_type: 'llm-orchestrator:backend-fixer', prompt: 'x' }), 'the implementer start');
     await s.send('SubagentStart', s.implementer);
     await s.implement();
@@ -829,7 +829,7 @@ test('review: on OpenCode and Kilo each child is bound to the task call that sta
     const s = await session(t, { harness });
     await s.implement();
     for (const role of ['backend-fixer', 'code-reviewer']) {
-      allowed(await s.bash(`llm-orchestrator dispatch --task-type FEATURE --phase review --role ${role}`), 'dispatch');
+      allowed(await s.bash(`llm-orchestrator dispatch --task-type FEATURE --area none --phase review --role ${role}`), 'dispatch');
       allowed(await s.pre('task', { subagent_type: `llm-orchestrator:${role}`, prompt: 'x' }), role);
     }
     await s.send('SubagentStart', { agent_id: 'child-impl' });
@@ -1242,7 +1242,7 @@ test('the session file of an enforced run validates against the flow-ledger sche
   await check('a cleared review');
   await s.ask();
   allowed(await s.bash('llm-orchestrator tools skip delegation --reason x'), 'the waiver');
-  await s.bash('llm-orchestrator dispatch --task-type FEATURE --phase review --role code-reviewer');
+  await s.bash('llm-orchestrator dispatch --task-type FEATURE --area none --phase review --role code-reviewer');
   await s.pre('task', { subagent_type: 'code-reviewer', prompt: 'x' });
   await check('a waiver and a call waiting for its child');
 });
@@ -1277,7 +1277,7 @@ test('review: the call that asks for a reviewer is not the review; its start is'
     const s = await session(t, { harness });
     await s.implement();
     const lower = harness === 'opencode' || harness === 'kilo';
-    allowed(await s.bash('llm-orchestrator dispatch --task-type FEATURE --phase review --role code-reviewer'), 'dispatch');
+    allowed(await s.bash('llm-orchestrator dispatch --task-type FEATURE --area none --phase review --role code-reviewer'), 'dispatch');
     allowed(await s.pre(lower ? 'task' : 'Agent', { subagent_type: 'llm-orchestrator:code-reviewer', prompt: 'x' }), 'the call');
     closeRefused(await s.close(), `${harness}: close before the reviewer started`);
     const reported = lower ? { agent_id: 'r1' } : { agent_id: 'r1', agent_type: 'llm-orchestrator:code-reviewer' };
@@ -1289,7 +1289,7 @@ test('review: the call that asks for a reviewer is not the review; its start is'
 });
 
 const call = async (s, role, extra = {}) => {
-  allowed(await s.bash(`llm-orchestrator dispatch --task-type FEATURE --phase review --role ${role}`), 'dispatch');
+  allowed(await s.bash(`llm-orchestrator dispatch --task-type FEATURE --area none --phase review --role ${role}`), 'dispatch');
   allowed(await s.pre('task', { subagent_type: `llm-orchestrator:${role}`, prompt: 'x', ...extra }), role);
 };
 
@@ -1365,7 +1365,7 @@ async function codex(t) {
   const child = (agent_id, agent_type = 'default') => ({ ...turn, agent_id, agent_type });
   allowed(await s.pre('Skill', { skill: 'orchestrate-core' }, turn), 'skill load');
   allowed(await s.bash('llm-orchestrator run start --type FEATURE --shards 1', turn), 'run start');
-  const dispatch = async (phase, role) => allowed(await s.bash(`llm-orchestrator dispatch --task-type FEATURE --phase ${phase} --role ${role}`, turn), 'dispatch');
+  const dispatch = async (phase, role) => allowed(await s.bash(`llm-orchestrator dispatch --task-type FEATURE --area none --phase ${phase} --role ${role}`, turn), 'dispatch');
   const spawn = async (agent_type, tool = 'spawn_agent') => allowed(await s.pre(tool, { message: 'x', ...(agent_type ? { agent_type } : {}) }, turn), 'spawn_agent');
   const started = (agent_id, agent_type = 'default') => s.send('SubagentStart', child(agent_id, agent_type));
   const implement = async (agent_id = 'impl') => {
@@ -1428,7 +1428,7 @@ test('Codex: a review dispatch left unused does not make the next implementer a 
   await prompted.implement();
   await prompted.dispatch('review', 'code-reviewer');
   await prompted.s.send('UserPromptSubmit', { prompt: 'go on', turn_id: 'turn-2' });
-  allowed(await prompted.s.bash('llm-orchestrator budget spend --tier S', prompted.turn), 'spend');
+  allowed(await prompted.s.bash('llm-orchestrator budget spend --tier S --area none', prompted.turn), 'spend');
   await prompted.spawn();
   await prompted.started('later');
   closeRefused(await prompted.close(), 'the dropped review dispatch does not count');

@@ -14,7 +14,7 @@ const bash = (command, extra) => tool('Bash', { command }, extra);
 const OPEN = [claude('UserPromptSubmit'), tool('Skill', { skill: 'orchestrate-core' }), bash('llm-orchestrator run start --type FEATURE --shards 1')];
 const EDIT = tool('Edit', { file_path: '/p/src/a.mjs', old_string: 'a', new_string: 'b' }, { agent_id: 'impl', agent_type: 'llm-orchestrator:backend-fixer' });
 const CLOSE = bash('llm-orchestrator run close');
-const DISPATCH = bash('llm-orchestrator dispatch --task-type FEATURE --phase review --role code-reviewer');
+const DISPATCH = bash('llm-orchestrator dispatch --task-type FEATURE --area none --phase review --role code-reviewer');
 const reviewer = (agent_id = 'r1') => ({ agent_id, agent_type: 'llm-orchestrator:code-reviewer' });
 const started = (id) => claude('SubagentStart', reviewer(id));
 const ran = (command, id) => bash(command, reviewer(id));

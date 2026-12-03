@@ -12,7 +12,7 @@ import { resolveProjectRoot } from '../lib/project-root.mjs';
 
 const config = loadLearning();
 const TIER = `--tier <${TIERS.join('|')}>`;
-const KIND = `[--kind <${config.budget.kinds.join('|')}>] [--area AREA]`;
+const KIND = `[--kind <${config.budget.kinds.join('|')}>] [--area AREA|none]`;
 
 const USAGE = `Usage: llm-orchestrator budget spend ${TIER} ${KIND} [--signature TEXT] [--task ID] [--project ROOT]
        llm-orchestrator budget record ${TIER} ${KIND} [--signature TEXT] [--task ID] [--project ROOT]
@@ -46,6 +46,7 @@ function parse(args) {
   }
   if (options.tier) options.tier = options.tier.toUpperCase();
   if (options.area) options.area = options.area.trim().toLowerCase();
+  if (options.area === 'none') delete options.area;
   return options;
 }
 

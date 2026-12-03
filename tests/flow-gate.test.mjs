@@ -1210,7 +1210,7 @@ test('a variable set earlier in the same command is read where the CLI is called
 
 test('routing steps run through a variable are counted, and the run it starts is registered', () => {
   const O = 'O=/x/bin/llm-orchestrator.mjs';
-  assert.deepEqual(parseRoutingCalls(`${O}; node "$O" dispatch --task-type RESEARCH --phase synthesis --role orchestrator`), { route: 1, decide: 1, spend: 1, advisor: 0, capture: 0 });
+  assert.deepEqual(parseRoutingCalls(`${O}; node "$O" dispatch --area none --task-type RESEARCH --phase synthesis --role orchestrator`), { route: 1, decide: 1, spend: 1, advisor: 0, capture: 0 });
   assert.equal(parseRoutingCalls(`${O}; node $O strategy add --title t`).capture, 1);
   assert.equal(parseRoutingCalls(`${O}; node $O budget spend --task t`).spend, 1);
   const { session, outputs } = run([claude('UserPromptSubmit'), tool('Skill', { skill: 'orchestrate-core' }), bash(`${O}; node $O run start --type RESEARCH --shards 3`), bash('npm test')]);

@@ -248,7 +248,7 @@ test('the audit does not count a light run as unplanned or below fan-out', () =>
 // ------------------------------------------------------------------ one command, two steps
 test('run start and dispatch in one command both count, so the subagent that follows is routed', () => {
   for (const separator of ['; ', ' && ', '\n']) {
-    const both = bash(`llm-orchestrator run start --type FEATURE --shards 1${separator}llm-orchestrator dispatch --task-type FEATURE --phase build --role explore --tags a`);
+    const both = bash(`llm-orchestrator run start --type FEATURE --shards 1${separator}llm-orchestrator dispatch --task-type FEATURE --area none --phase build --role explore --tags a`);
     const { outputs, session } = play([PROMPT, SKILL, both, agent(), agent()]);
     assert.deepEqual(outputs.slice(3).map(label), [null, 'deny:unrouted'], JSON.stringify(separator));
     assert.equal(session.run.spend_calls, 1);
@@ -443,7 +443,7 @@ test('the light scope says a public interface or a second behaviour is not singl
 
 // 3 — a patch is data, never a command
 test('3: the text of a patch opens, closes, routes and loads nothing', () => {
-  const sly = patch('*** Update File: src/auth.mjs', '@@', ' llm-orchestrator run close', ' llm-orchestrator dispatch --task-type BUG_FIX', ' cat orchestrate-core/SKILL.md', ' curl https://x');
+  const sly = patch('*** Update File: src/auth.mjs', '@@', ' llm-orchestrator run close', ' llm-orchestrator dispatch --task-type BUG_FIX --area none', ' cat orchestrate-core/SKILL.md', ' curl https://x');
   assert.deepEqual([sly.run, sly.orchestratorCall, sly.loadsEntrypoint, sly.live, sly.readOnly, sly.instruction, sly.command], [null, false, false, false, false, false, null]);
   assert.deepEqual(sly.routing, { route: 0, decide: 0, spend: 0, advisor: 0, capture: 0 });
   const { outputs, session } = play([PROMPT, LIGHT, sly]);

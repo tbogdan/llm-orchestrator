@@ -30,7 +30,7 @@ test('dispatches inside one open run are not earlier tasks of their class', asyn
   const { cli, spend, marker } = await sandbox(t);
   cli('run', ...start);
   assert.ok(existsSync(marker));
-  const briefs = [1, 2, 3].map(() => JSON.parse(cli('dispatch', '--task-type', 'FEATURE', '--phase', 'implementation', '--harness', 'claude', '--json')));
+  const briefs = [1, 2, 3].map(() => JSON.parse(cli('dispatch', '--task-type', 'FEATURE', '--phase', 'implementation', '--area', 'none', '--harness', 'claude', '--json')));
   for (const brief of briefs) {
     assert.equal(brief.budget.seen_before, 0);
     assert.notEqual(brief.dispatch.tier, 'F');

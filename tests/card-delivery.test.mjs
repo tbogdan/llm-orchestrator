@@ -36,7 +36,7 @@ async function bench({ env = {} } = {}) {
   };
   // The hook sees the command first, then the CLI runs it.
   const dispatch = async ({ role = 'llm-orchestrator:backend-fixer', extra } = {}) => {
-    const args = [...CLASS, '--tags', 'cache,locking', ...(role ? ['--role', role] : [])];
+    const args = [...CLASS, '--area', 'none', '--tags', 'cache,locking', ...(role ? ['--role', role] : [])];
     await shell(`llm-orchestrator dispatch ${args.join(' ')}`, extra);
     const result = cli('dispatch.mjs', args);
     assert.equal(result.status, 0, result.stderr);
@@ -78,7 +78,7 @@ test('an unrelated subagent is not blocked, and fail is always accepted', async 
   const b = await bench();
   await b.open();
   await b.dispatch();
-  await b.shell('llm-orchestrator budget spend --tier S');
+  await b.shell('llm-orchestrator budget spend --tier S --area none');
   assert.equal(denied(await b.agent('look around', 'llm-orchestrator:explore')), null);
   assert.equal((await b.outcome()).status, 1);
   assert.equal((await b.outcome('fail')).status, 0);
@@ -93,7 +93,7 @@ test('delivered once is cleared; strategy decide requires delivery too', async (
   await b.dispatch();
   assert.ok(denied(await b.agent('x')));
   assert.equal(denied(await b.agent(b.block())), null);
-  await b.shell('llm-orchestrator budget spend --tier S');
+  await b.shell('llm-orchestrator budget spend --tier S --area none');
   assert.equal(denied(await b.agent('next shard')), null);
 });
 
@@ -103,7 +103,7 @@ test('a new prompt or run stops the start refusal; only a new run retires the ou
     await b.open();
     await b.dispatch();
     await drop(b);
-    await b.shell('llm-orchestrator budget spend --tier S');
+    await b.shell('llm-orchestrator budget spend --tier S --area none');
     assert.equal(denied(await b.agent('x')), null);
     assert.equal((await b.outcome()).status, status);
   }
@@ -153,7 +153,7 @@ test('NO_ENFORCE starts the subagent, and the unseen card still gets no pass', a
 
 test('without a gate, or on a dry run, outcome behaves as before', async () => {
   const b = await bench();
-  const args = [...CLASS, '--tags', 'cache,locking'];
+  const args = [...CLASS, '--area', 'none', '--tags', 'cache,locking'];
   assert.equal(b.cli('dispatch.mjs', args).status, 0);
   assert.equal(b.cli('strategy.mjs', ['outcome', '--id', b.id, '--result', 'pass']).status, 0);
   await b.open();
@@ -192,7 +192,7 @@ test('a requirement of earlier work does not refuse a later outcome', async () =
   await newer.open();
   await newer.dispatch();
   await age(newer, 2);
-  assert.equal(newer.cli('dispatch.mjs', [...CLASS, '--tags', 'cache,locking']).status, 0);
+  assert.equal(newer.cli('dispatch.mjs', [...CLASS, '--area', 'none', '--tags', 'cache,locking']).status, 0);
   assert.equal((await newer.outcome()).status, 0);
   // Hours later.
   const old = await bench();
@@ -210,7 +210,7 @@ test('a resumed task is never refused, and the block it carries is delivered', a
   await b.dispatch({ extra });
   assert.equal(denied(await resume('go on')), null);
   assert.equal((await b.outcome()).status, 1);
-  await b.shell('llm-orchestrator budget spend --tier S', extra);
+  await b.shell('llm-orchestrator budget spend --tier S --area none', extra);
   assert.equal(denied(await resume(b.block())), null);
   assert.equal((await b.outcome()).status, 0);
 });
@@ -220,10 +220,10 @@ test('a requirement without a role refuses no start, and still needs a delivery'
   await b.open();
   await b.shell(`llm-orchestrator strategy decide ${CLASS.join(' ')} --tags cache,locking`);
   assert.equal(b.cli('strategy.mjs', ['decide', ...CLASS, '--tags', 'cache,locking']).status, 0);
-  await b.shell('llm-orchestrator budget spend --tier S');
+  await b.shell('llm-orchestrator budget spend --tier S --area none');
   assert.equal(denied(await b.agent('unrelated work')), null);
   assert.equal((await b.outcome()).status, 1);
-  await b.shell('llm-orchestrator budget spend --tier S');
+  await b.shell('llm-orchestrator budget spend --tier S --area none');
   assert.equal(denied(await b.agent(b.block())), null);
   assert.equal((await b.outcome()).status, 0);
 });

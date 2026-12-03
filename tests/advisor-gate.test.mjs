@@ -27,7 +27,7 @@ const PROMPT = hook('UserPromptSubmit');
 const SKILL = tool('Skill', { skill: 'orchestrate-core' });
 const typed = (type = 'CONFIG') => bash(`llm-orchestrator run start --type ${type} --shards 1`);
 const CLOSE = bash('llm-orchestrator run close');
-const DISPATCH = bash('llm-orchestrator dispatch --task-type CONFIG --phase plan --role advisor');
+const DISPATCH = bash('llm-orchestrator dispatch --task-type CONFIG --area none --phase plan --role advisor');
 const ADD = bash('llm-orchestrator strategy add --task-type CONFIG --phase plan --tags a,b --title t --file c.md');
 const RUN_ADVISOR = bash('llm-orchestrator strategy advisor --packet p.md --harness claude --model m --run');
 const ADVISED = [DISPATCH, call('llm-orchestrator:advisor'), started('llm-orchestrator:advisor')];
@@ -280,7 +280,7 @@ test('a light run that sounds finished at Stop is still asked to close', () => {
   assert.deepEqual([output.kind, output.light], ['close', true]);
 });
 
-const EXPLORE = [bash('llm-orchestrator dispatch --task-type CONFIG --phase plan'), call('llm-orchestrator:explore', { model: 'fable' }), started('llm-orchestrator:explore', 'e1')];
+const EXPLORE = [bash('llm-orchestrator dispatch --task-type CONFIG --area none --phase plan'), call('llm-orchestrator:explore', { model: 'fable' }), started('llm-orchestrator:explore', 'e1')];
 const explored = (result) => bash(`llm-orchestrator strategy explored --task-type CONFIG --phase plan --area api-crud --result ${result}`);
 
 test('explored same settles an exploratory consult, never an advisor consult', () => {
@@ -316,7 +316,7 @@ test('the gate reads what strategy explored recorded in the project', async () =
   await send('UserPromptSubmit', {});
   await pre('Skill', { skill: 'orchestrate-core' });
   await sh('llm-orchestrator run start --type CONFIG --shards 1');
-  await sh('llm-orchestrator dispatch --task-type CONFIG --phase plan');
+  await sh('llm-orchestrator dispatch --task-type CONFIG --area none --phase plan');
   await pre('Agent', { subagent_type: 'llm-orchestrator:explore', model: 'fable', prompt: 'x' });
   await send('SubagentStart', { agent_id: 'e1', agent_type: 'llm-orchestrator:explore' });
   await sh(command);

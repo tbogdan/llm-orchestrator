@@ -156,7 +156,7 @@ test('a mandatory tool still unused after its reminder holds changes back until 
 test('after a frontier answer every close is refused until it is distilled into a strategy card', () => {
   const recall = tool('mcp__mempalace__mempalace_search');
   const advisor = tool('Agent', { subagent_type: 'llm-orchestrator:advisor', model: 'fable', prompt: 'decide' });
-  const routed = bash('llm-orchestrator dispatch --task-type FEATURE --phase plan --role advisor');
+  const routed = bash('llm-orchestrator dispatch --task-type FEATURE --area none --phase plan --role advisor');
   const started = normalizePayload({ hook_event_name: 'SubagentStart', session_id: 's1', agent_id: 'adv', agent_type: 'llm-orchestrator:advisor' });
   const { denials, history, session } = play([start(), recall, routed, advisor, started, close(), close()], new Set(['verification-before-completion', 'mempalace']));
   assert.deepEqual(denials.slice(-2), ['close_incomplete', 'close_incomplete']);
@@ -261,7 +261,7 @@ test('init reports Serena as mandatory on a project with code, and the copywriti
 
 // ------------------------------------------------------------------ routed dispatches
 const agent = (subagent_type = 'llm-orchestrator:backend-fixer') => tool('Agent', { subagent_type, prompt: 'do the shard' });
-const dispatchStep = (extra = '') => bash(`llm-orchestrator dispatch --task-type FEATURE --phase implementation --role backend-fixer${extra}`);
+const dispatchStep = (extra = '') => bash(`llm-orchestrator dispatch --task-type FEATURE --area none --phase implementation --role backend-fixer${extra}`);
 
 function playAll(events, extra = {}) {
   let session = { ...emptySession('s1'), entrypoint_seen: true };
@@ -278,9 +278,9 @@ function playAll(events, extra = {}) {
 }
 
 test('routing steps are read at command position: dispatch is all three, a dry run records nothing', () => {
-  assert.deepEqual(parseRoutingCalls('llm-orchestrator dispatch --task-type FEATURE --phase plan'), { route: 1, decide: 1, spend: 1, advisor: 0, capture: 0 });
+  assert.deepEqual(parseRoutingCalls('llm-orchestrator dispatch --task-type FEATURE --area none --phase plan'), { route: 1, decide: 1, spend: 1, advisor: 0, capture: 0 });
   assert.deepEqual(parseRoutingCalls('node /x/llm-orchestrator.mjs dispatch --task-type FEATURE --phase plan --dry-run'), { route: 1, decide: 1, spend: 0, advisor: 0, capture: 0 });
-  assert.deepEqual(parseRoutingCalls('llm-orchestrator route --task FEATURE && llm-orchestrator strategy decide --task-type FEATURE --phase plan; llm-orchestrator budget spend --tier S'), { route: 1, decide: 1, spend: 1, advisor: 0, capture: 0 });
+  assert.deepEqual(parseRoutingCalls('llm-orchestrator route --task FEATURE && llm-orchestrator strategy decide --task-type FEATURE --phase plan; llm-orchestrator budget spend --area none --tier S'), { route: 1, decide: 1, spend: 1, advisor: 0, capture: 0 });
   assert.deepEqual(parseRoutingCalls('echo "llm-orchestrator budget spend --tier F"'), { route: 0, decide: 0, spend: 0, advisor: 0, capture: 0 });
 });
 
@@ -293,7 +293,7 @@ test('a subagent start nothing routed is denied — with no run, on a trivial ru
   assert.equal(playAll([agent()]).session.worked_without_run, false);
   assert.deepEqual(playAll([bash('llm-orchestrator run start --trivial "typo"'), agent()]).outputs.at(-1), 'deny', 'a trivial run does not fan out');
   assert.deepEqual(playAll([start(), dispatchStep(' --dry-run'), agent()]).outputs.at(-1), 'deny', 'a dry run pays for nothing');
-  assert.deepEqual(playAll([start(), bash('llm-orchestrator budget spend --tier S'), tool('spawn_agent', { agent_type: 'worker' })]).outputs.at(-1), null, 'budget spend pays too, on Codex as well');
+  assert.deepEqual(playAll([start(), bash('llm-orchestrator budget spend --tier S --area none'), tool('spawn_agent', { agent_type: 'worker' })]).outputs.at(-1), null, 'budget spend pays too, on Codex as well');
   const child = { ...agent(), isSubagent: true };
   assert.deepEqual(playAll([start(), child]).outputs.at(-1), null, 'a subagent starting its own helper is not the orchestrator dispatching');
   assert.match(routingDenialFor('node /x/cli.mjs', { noRun: true }), /run start --type <TYPE>.*node \/x\/cli\.mjs dispatch --task-type/s);
@@ -310,7 +310,7 @@ test('the hook denies an unrouted subagent start in the format Claude Code and C
   assert.match(out.hookSpecificOutput.permissionDecisionReason, /cost-effective routing is enforced.*node \/x\/cli\.mjs run start/s);
   await send('Skill', { skill: 'orchestrate-core' });
   await send('Bash', { command: 'llm-orchestrator run start --type FEATURE --shards 2' });
-  await send('Bash', { command: 'llm-orchestrator dispatch --task-type FEATURE --phase implementation --role backend-fixer' });
+  await send('Bash', { command: 'llm-orchestrator dispatch --task-type FEATURE --area none --phase implementation --role backend-fixer' });
   assert.equal((await send('Agent', { subagent_type: 'llm-orchestrator:backend-fixer', model: 'sonnet', prompt: 'x' }))?.hookSpecificOutput?.permissionDecision, undefined);
   const relaxed = await send('Agent', { subagent_type: 'general-purpose', prompt: 'y' }, { LLM_ORCHESTRATOR_NO_ENFORCE: '1' });
   assert.match(relaxed.hookSpecificOutput.additionalContext, /This dispatch was not routed/, 'LLM_ORCHESTRATOR_NO_ENFORCE turns the denial back into a reminder');
@@ -335,7 +335,7 @@ test('dispatch answers in one brief: the routed model, the learning decision and
   const root = await project();
   const env = { ...process.env, LLM_ORCHESTRATOR_STATE: await mkdtemp(join(tmpdir(), 'tool-use-state-')) };
   const cli = (...args) => run('node', [CLI, 'dispatch', ...args, '--harness', 'claude', '--project', root, '--json'], { env });
-  const brief = JSON.parse((await cli('--task-type', 'FEATURE', '--phase', 'implementation', '--role', 'backend-fixer', '--tags', 'api,validation')).stdout);
+  const brief = JSON.parse((await cli('--task-type', 'FEATURE', '--phase', 'implementation', '--role', 'backend-fixer', '--area', 'none', '--tags', 'api,validation')).stdout);
   assert.deepEqual([brief.dispatch.tier, brief.dispatch.thinking_level, brief.dispatch.role], ['S', 'T2', 'backend-fixer']);
   assert.ok(brief.dispatch.model, 'the brief names the model to pass in the dispatch');
   assert.equal(brief.learning.action, 'normal');

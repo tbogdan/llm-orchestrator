@@ -24,7 +24,7 @@ const PROMPT = claude('UserPromptSubmit');
 const SKILL = tool('Skill', { skill: 'orchestrate-core' });
 const typed = (type = 'FEATURE') => bash(`llm-orchestrator run start --type ${type} --shards 1`);
 const CLOSE = bash('llm-orchestrator run close');
-const DISPATCH = bash('llm-orchestrator dispatch --task-type FEATURE --phase review --role code-reviewer');
+const DISPATCH = bash('llm-orchestrator dispatch --task-type FEATURE --area none --phase review --role code-reviewer');
 // The main thread of such a run edits nothing on Claude Code: the change is a subagent's.
 const EDIT = tool('Edit', { file_path: '/p/src/a.mjs', old_string: 'a', new_string: 'b' }, { agent_id: 'impl', agent_type: 'llm-orchestrator:backend-fixer' });
 // Kilo is review-only: there the main thread's own writes happen, and count.

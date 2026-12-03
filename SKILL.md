@@ -120,11 +120,14 @@ and its absence never blocks a task:
 Plus every row of the project's `## Orchestration bindings (project)` section marked mandatory.
 
 **Before every dispatch — one command.** `llm-orchestrator dispatch --task-type <TYPE> --phase
-<phase> --role <role> --tags <a,b>` answers in one brief: the tier, thinking level and model (the
+<phase> --role <role> --area <area|none> --tags <a,b>` answers in one brief: the tier, thinking level and model (the
 cheapest that clear the risk floor), whether a strategy card distilled from an earlier run exists
 (inject it, stay on the cheap tier), whether one advisor consult or an upgrade is useful and in
 budget, and it records the dispatch under the frontier cap. Pass that model and thinking level in
-the dispatch itself. Cost-effective routing is the default path, not an extra step. On Claude Code,
+the dispatch itself. Risk floors apply only with `--area`: in
+`FEATURE`, `BUG_FIX`, `REFACTOR` and `CONFIG` `dispatch` fails without it (dry run aside)
+and a `budget spend` without it pays for no subagent.
+Cost-effective routing is the default path, not an extra step. On Claude Code,
 `models discover --harness claude --probe` (a few cents: the user's call) lets the brief name what each alias runs.
 
 **Reminders from the flow gate.** The gate watches which tools a run uses and reminds once per run

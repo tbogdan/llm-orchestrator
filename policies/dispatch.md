@@ -3,7 +3,7 @@
 
 ## Before every dispatch: one command
 
-`llm-orchestrator dispatch --task-type <TYPE> --phase <phase> --role <role> [--area <area>]
+`llm-orchestrator dispatch --task-type <TYPE> --phase <phase> --role <role> --area <area|none>
 [--tags a,b] [--complexity <level>] [--task <id>]` runs the three decisions a dispatch needs and
 prints one brief:
 
@@ -13,6 +13,12 @@ prints one brief:
    tier, consult the advisor once, explore an upgrade that is in budget, or run as routed;
 3. **budget spend** — the dispatch recorded under the frontier cap; a refused frontier dispatch
    falls back one tier and the brief says so.
+
+`--area` names the risk area the change touches, so its risk floor applies (`dispatch --help` and
+`route --list` name them); `none` says it touches no such area. For `FEATURE`, `BUG_FIX`, `REFACTOR`
+and `CONFIG` a `dispatch` without it exits 1 with nothing recorded (`--dry-run` aside); other types
+get a note that no floor was applied. In a typed run of those four, `budget spend` or `record` pays
+for a subagent only with `--area <area|none>`, and an invalid value never pays.
 
 Pass the model and thinking level from the brief in the dispatch itself: a subagent does not inherit
 them. `--dry-run` decides without writing the ledger. **Enforced:** the flow gate refuses a
