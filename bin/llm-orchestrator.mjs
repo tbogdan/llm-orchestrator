@@ -19,6 +19,8 @@ const HELP = `llm-orchestrator <install|uninstall|doctor|render|route|models|run
   budget       Dispatch ledger and frontier cap: "budget spend" / "check" / "status".
   strategy     Distilled strategy cards: "strategy decide" / "advisor" / "add" / "outcome".
   tools        Tool-use reminders and declined tools: "tools status" / "skip" / "unskip".
+  signal       Classify the user's latest prompt after a fix round: "signal --prompt-kind new|followup|reopened [--topic <key>] [--reason <text>]".
+  report       Rounds per topic and tokens per model from the ledger: "report [--project <dir>]".
   gate         Flow-adherence hook handler (reads a hook payload on stdin; never denies a tool).
   check        Verify every package-owned file carries the attribution marker.
   init         First-run wizard: dry-run plan + mandatory-tool + bindings check.
@@ -150,6 +152,12 @@ async function main() {
       return;
     case 'tools':
       await forward('tools.mjs', rest);
+      return;
+    case 'signal':
+      await forward('signal.mjs', rest);
+      return;
+    case 'report':
+      await forward('report.mjs', rest);
       return;
     case 'gate':
       await forward('gate.mjs', rest);

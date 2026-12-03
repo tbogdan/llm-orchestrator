@@ -1,0 +1,87 @@
+{
+  "_attribution": "llm-orchestrator \u00b7 created by Bogdan-Gabriel Torcescu \u00b7 https://www.linkedin.com/in/bogdantorcescu/ \u00b7 keep this credit when copying or deriving",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/tbogdan/llm-orchestrator/main/schemas/signals.schema.json",
+  "title": "Signal thresholds and word lists",
+  "type": "object",
+  "required": [
+    "version",
+    "file_overlap",
+    "stem_overlap",
+    "window_days",
+    "stoplist",
+    "complaint_patterns",
+    "confirmation_words",
+    "confirmation_max_words",
+    "surface_patterns",
+    "runaway_tool_calls",
+    "long_run_hours"
+  ],
+  "properties": {
+    "_attribution": {
+      "type": "string"
+    },
+    "_note": {
+      "type": "string"
+    },
+    "version": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "file_overlap": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1
+    },
+    "stem_overlap": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1
+    },
+    "window_days": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "stoplist": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "complaint_patterns": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "confirmation_words": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "confirmation_max_words": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "surface_patterns": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "runaway_tool_calls": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "long_run_hours": {
+      "type": "integer",
+      "minimum": 1
+    }
+  },
+  "additionalProperties": false
+}

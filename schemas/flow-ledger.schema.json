@@ -11,6 +11,9 @@
       "required": ["task_id", "task_type", "trivial", "reason", "opened_at", "planned_shards", "subagents_started", "started_outside_flow", "inline_reason", "main_work_calls", "dispatch_nudged", "edited_files", "touched_tests", "overreach_nudged", "subagent_ids", "role_dispatches", "generic_dispatches", "dispatch_nudges", "inline_after_nudge", "live_calls"],
       "properties": {
         "task_id": { "type": "string", "minLength": 1 },
+        "topic": { "$ref": "#/$defs/topicKey", "description": "The work this run is on, as hashes: stems of the request when the first fix round started, and the files subagents changed since." },
+        "rounds": { "type": "integer", "minimum": 0, "description": "Implementation rounds started in this run." },
+        "review_failed": { "type": "boolean", "description": "An implementation round followed a reviewer start on the topic." },
         "task_type": { "type": ["string", "null"], "enum": ["INCIDENT", "FEATURE", "BUG_FIX", "REFACTOR", "INVESTIGATION", "DEPLOY", "CONFIG", "REVIEW", "RESEARCH", null] },
         "trivial": { "type": "boolean" },
         "reason": { "type": ["string", "null"] },
@@ -69,6 +72,27 @@
         "stop_continues_prompt": { "type": "integer", "minimum": 0, "maximum": 2, "description": "The same count for the current prompt; it bounds forced continuations and resets on the next prompt." }
       }
     },
+    "topicKey": {
+      "type": "object",
+      "description": "A topic as hashes only: the first 12 hex of the sha256 of each word stem of the request and of each touched project path. Never readable text.",
+      "additionalProperties": false,
+      "required": ["stems", "files"],
+      "properties": {
+        "stems": { "type": "array", "items": { "type": "string", "pattern": "^[0-9a-f]{12}$" } },
+        "files": { "type": "array", "items": { "type": "string", "pattern": "^[0-9a-f]{12}$" } }
+      }
+    },
+    "signals": {
+      "type": "object",
+      "description": "Per-topic rounds of this session (lib/signals.mjs) and the prompt waiting for the model's classification. Hashes and counts only.",
+      "additionalProperties": false,
+      "properties": {
+        "topics": { "type": "array", "items": { "type": "object", "additionalProperties": false, "required": ["id", "topic", "rounds", "complaints"], "properties": { "id": { "type": "string", "pattern": "^[0-9a-f]{12}$" }, "topic": { "$ref": "#/$defs/topicKey" }, "rounds": { "type": "integer", "minimum": 0 }, "reviewed": { "type": "boolean" }, "reviewed_after": { "type": "integer", "minimum": 0 }, "complaints": { "type": "integer", "minimum": 0 }, "last_at": { "type": ["integer", "null"] }, "delivered": { "type": "boolean" }, "released": { "type": "boolean" } } } },
+        "pending": { "type": "object", "description": "A real user prompt after a fix round that the model has not classified yet: the topic it would attach to, when it arrived, and whether a safety-net phrase matched it.", "additionalProperties": false, "required": ["topic", "at"], "properties": { "topic": { "type": "string", "pattern": "^[0-9a-f]{12}$" }, "at": { "type": "integer" }, "safety_net": { "type": "boolean" } } },
+        "complaints": { "type": "integer", "minimum": 0, "description": "Complaints recorded in this session." },
+        "booked": { "type": "integer", "minimum": 0, "description": "Complaints already written to a closed run's ledger row." }
+      }
+    },
     "session": {
       "type": "object",
       "additionalProperties": false,
@@ -97,6 +121,7 @@
         "light_files": { "type": "array", "items": { "type": "string" }, "description": "Per prompt: hashes of the files light runs closed verified changed; the next light run counts them." },
         "code_run": { "type": "object", "additionalProperties": false, "required": ["type"], "properties": { "type": { "enum": ["FEATURE", "BUG_FIX", "REFACTOR"] }, "waived": { "type": "array", "items": { "enum": ["review", "delegation"] } } }, "description": "Per prompt: a code run was opened and has not passed its review, so no weaker run follows it." },
         "denials": { "type": "object", "description": "Refusals per reason, this session.", "additionalProperties": { "type": "integer", "minimum": 0 } },
+        "signals": { "$ref": "#/$defs/signals" },
         "seen": { "type": "array", "items": { "type": "string" } }
       }
     },
@@ -139,6 +164,15 @@
         "tool_nudges": { "type": "array", "items": { "type": "string" } },
         "tool_followed": { "type": "array", "items": { "type": "string" } },
         "tool_skipped": { "type": "array", "items": { "type": "string" } },
+        "topic": { "$ref": "#/$defs/topicKey" },
+        "rounds": { "type": "integer", "minimum": 0, "description": "Implementation rounds of the run on its topic." },
+        "complaints": { "type": "integer", "minimum": 0, "description": "Prompts the session model classified reopened since the previous run's row." },
+        "review_failed": { "type": "boolean", "description": "An implementation round followed a reviewer start on the topic." },
+        "tokens_subagents": { "type": "object", "description": "The part of `tokens` that subagents used, read from their transcripts.", "additionalProperties": { "type": "object", "additionalProperties": false, "required": ["input", "output", "cache_read"], "properties": { "input": { "type": "integer", "minimum": 0 }, "output": { "type": "integer", "minimum": 0 }, "cache_read": { "type": "integer", "minimum": 0 } } } },
+        "rotated": { "type": "boolean" },
+        "profile": { "type": "string" },
+        "decisions": { "type": "array", "items": { "type": "object", "additionalProperties": false, "required": ["what", "why"], "properties": { "what": { "type": "string" }, "why": { "type": "string" } } } },
+        "tokens": { "type": "object", "description": "Token counts per model for the run, read from the transcript at close (Claude Code only).", "additionalProperties": { "type": "object", "additionalProperties": false, "required": ["input", "output", "cache_read"], "properties": { "input": { "type": "integer", "minimum": 0 }, "output": { "type": "integer", "minimum": 0 }, "cache_read": { "type": "integer", "minimum": 0 } } } },
         "light": { "type": "boolean", "description": "Present on a light run." },
         "closed_by": { "enum": ["run_close", "next_prompt", "succession", "turn_end", "session_end"] }
       }

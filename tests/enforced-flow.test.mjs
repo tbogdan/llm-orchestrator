@@ -11,7 +11,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { nativeCommands } from '../adapters/commands.mjs';
-import { handleHook, shellCommands } from '../lib/flow-gate.mjs';
+import { applyPromptKind, handleHook, shellCommands } from '../lib/flow-gate.mjs';
 import { skippableIds } from '../lib/tool-use.mjs';
 import { validate } from './schema-validator.mjs';
 
@@ -1472,6 +1472,8 @@ test('Codex: a review dispatch left unused does not make the next implementer a 
   await prompted.debug();
   await prompted.dispatch('review', 'code-reviewer');
   await prompted.s.send('UserPromptSubmit', { prompt: 'go on', turn_id: 'turn-2' });
+  // A prompt after a fix round waits for the session model's classification before the next writer starts.
+  await applyPromptKind(prompted.s.project, { session: 's1', kind: 'followup' });
   allowed(await prompted.s.bash('llm-orchestrator budget spend --tier S --area none', prompted.turn), 'spend');
   await prompted.spawn();
   await prompted.started('later');

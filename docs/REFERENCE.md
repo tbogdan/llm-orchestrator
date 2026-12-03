@@ -445,6 +445,26 @@ more instructions:
   `tools status` lists rules and skips. A line `orchestrate-core: skip <tool>` in `AGENTS.md` or
   `CLAUDE.md`, or `LLM_ORCHESTRATOR_SKIP_TOOLS=<tool>`, does the same. The work then carries a
   `degraded: <tool>` line. The agent is told to skip only on your word.
+- **Rounds, complaints and the prompt classification.** The gate counts implementation rounds per
+  topic (a topic is HMAC-hashed word stems of the request and paths of the files changed, keyed with a
+  per-install secret in the state root, `signal-key`, mode 0600; the ledger never holds words, the session
+  state holds no prompt text, and prompts live only in 0600 files) across the session and the project's
+  closed runs of the last 14 days. A real user prompt after a fix round waits for the session model to say
+  what it is, in any language, when it continues the open run's work, or, after the run was reviewed or
+  closed, shares word stems with that topic (an unrelated request holds nothing; a topic classified `new`
+  stops holding). The next writing subagent is refused until the model runs `llm-orchestrator signal --prompt-kind new|followup|reopened`
+  (`--topic <key>` picks the topic, the key is in the refusal; `reopened` records that the earlier fix
+  did not work). A short "da" or "continua" is classified too, and `followup` releases it. The hook never
+  reads the prompt for this and spends no inference; `registries/signals.json` lists a few multilingual
+  phrases ("still broken", "tot nu", "not fixed") only as a safety net: when one matches, calling the prompt
+  `followup` or `new` needs `--reason "<why>"`. A prompt before any fix round holds nothing.
+  The refusal prints the exact command with `LLM_ORCHESTRATOR_SESSION=<id>`; with no session named and
+  several waiting, `signal` refuses and lists them, and a named session with no state falls back to the one
+  session waiting.
+- **Telemetry.** Each closed run's ledger row may carry `topic` (hashes), `rounds`, `complaints`,
+  `review_failed`, and on Claude Code `tokens` per model (input, output, cache read, main and subagent
+  transcripts together) and `tokens_subagents`, read at run close with a 1 s budget; an unreadable transcript only leaves `tokens` out.
+  `llm-orchestrator report [--project <dir>]` prints rounds per topic (one id and counts) and tokens per model from the ledger.
 - **Routed dispatches.** See the refusal above and "Cost-aware routing". `doctor` counts
   dispatches, refused and unrouted dispatches, and runs that dispatched without a strategy decision.
 - **The project's own tools.** With the first-prompt notice, the session is told once which MCP

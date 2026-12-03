@@ -1474,6 +1474,36 @@ test('a for loop with literal items pays for each dispatch; an open list counts 
   assert.equal(parseRoutingCalls(`for i in 1 2; do ${call} --dry-run; done`).spend, 0);
 });
 
+test('a loop body that can stop early, or run only in part, counts the call once: no credit for a literal list', () => {
+  const call = 'llm-orchestrator dispatch --task-type FEATURE --phase implementation --role backend-fixer --area none';
+  const spend = (command) => parseRoutingCalls(command).spend;
+  for (const body of [
+    `${call}; break`, `${call}; exit 0`, `${call}; return 1`, `${call}; continue`,
+    `${call} && exit 0`, `[ -f x ] || true; ${call}`, `[ -f x ] && ${call}`, `[ -f x ] || ${call}`,
+    `if test -f x; then ${call}; fi`, `case $i in 1) ${call};; esac`,
+  ]) {
+    assert.equal(spend(`for i in a b c; do ${body}; done`), 1, `one-line body: ${body}`);
+    assert.equal(spend(`for i in a b c\ndo\n  ${body}\ndone`), 1, `multi-line body: ${body}`);
+  }
+  // An inner loop that can stop early makes the outer product unreadable too; a plain outer loop still counts.
+  assert.equal(spend(`for i in a b; do for j in x y; do ${call}; break; done; done`), 1);
+  assert.equal(spend(`for i in a b; do ${call}; for j in x y; do echo $j; done; done`), 2);
+  // A chain outside the loop does not matter; a plain sequence still multiplies.
+  assert.equal(spend(`cd /p && for i in a b c; do ${call}; done`), 3);
+  assert.equal(spend(`for i in a b c; do ${call}; done && echo ok`), 3);
+  assert.equal(spend(`for i in a b c; do echo $i; ${call}; echo done $i; done`), 3);
+  // A quoted `&&` or `break` is data.
+  assert.equal(spend(`for i in a b c; do echo "a && b; break"; ${call}; done`), 3);
+});
+
+test('the multiplier of a literal for list is capped at 10', () => {
+  const call = 'llm-orchestrator dispatch --task-type FEATURE --phase implementation --role backend-fixer --area none';
+  const items = (n) => Array.from({ length: n }, (_, i) => `i${i}`).join(' ');
+  assert.equal(parseRoutingCalls(`for i in ${items(10)}; do ${call}; done`).spend, 10);
+  assert.equal(parseRoutingCalls(`for i in ${items(40)}; do ${call}; done`).spend, 10);
+  assert.equal(parseRoutingCalls(`for i in ${items(5)}; do for j in ${items(5)}; do ${call}; done; done`).spend, 10);
+});
+
 test('route rejects fix for FEATURE with a hint', () => {
   const route = fileURLToPath(new URL('../bin/route.mjs', import.meta.url));
   const bad = spawnSync(process.execPath, [route, '--task', 'FEATURE', '--phase', 'fix'], { encoding: 'utf8' });
