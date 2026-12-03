@@ -37,7 +37,7 @@ const config = loadLearning();
 const FRONTIER = config.budget.frontier_tier;
 
 const USAGE = `Usage: llm-orchestrator dispatch --task-type TYPE --phase PHASE [--role ROLE] [--area AREA|none] [--tags a,b]
-                [--complexity <SIMPLE|MODERATE|COMPLEX|CRITICAL>] [--risk <low|medium|high|critical>]
+                [--complexity <SIMPLE|MODERATE|COMPLEX|CRITICAL>] [--complexity-reason TEXT] [--risk <low|medium|high|critical>]
                 [--harness <claude|codex|opencode|kilo>] [--inventory FILE] [--novel] [--verifier-failed] [--escalated]
                 [--consults N] [--task ID] [--project ROOT] [--dry-run] [--json]
 
@@ -46,11 +46,12 @@ Run it before every subagent dispatch. One brief comes back:
   learning   inject a stored strategy card and stay on that tier, consult the advisor once, explore an upgrade, or run as routed
   budget     the dispatch recorded in the ledger; a frontier dispatch over the ${config.budget.frontier_share_max * 100}% cap is refused and the brief
              falls back to the tier below
+--complexity may be given in any case; a level lower than the one the request reads as is not taken without --complexity-reason "<why>" (the inferred level stands).
 --area names the risk area the change touches, whose floor then applies; "none" says it touches no such area.
 FEATURE, BUG_FIX, REFACTOR and CONFIG need it unless --dry-run (exit 1).
 --dry-run decides and prints without writing the ledger. Exit 0: dispatch as the brief says. Exit 1: bad arguments.`;
 
-const VALUED = ['--task-type', '--phase', '--role', '--area', '--tags', '--complexity', '--risk', '--harness', '--inventory', '--consults', '--task', '--project'];
+const VALUED = ['--task-type', '--phase', '--role', '--area', '--tags', '--complexity', '--complexity-reason', '--risk', '--harness', '--inventory', '--consults', '--task', '--project'];
 const BOOLEAN = ['--novel', '--verifier-failed', '--escalated', '--dry-run', '--json'];
 
 function parse(args) {
@@ -107,22 +108,26 @@ if (args.length === 0 || args.includes('--help') || args.includes('-h')) {
     }
     const harness = options.harness ?? harnessFromEnvironment();
     // No --complexity: the request file says how hard the task reads; an explicit one is never replaced.
-    const complexity = await complexityFor({ declared: options.complexity, project: await resolveProjectRoot(options.project ?? process.env.CLAUDE_PROJECT_DIR ?? process.cwd()) });
-    if (complexity.source === 'inferred') options.complexity = complexity.complexity;
+    const complexity = await complexityFor({ declared: options.complexity, reason: options['complexity-reason'], project: await resolveProjectRoot(options.project ?? process.env.CLAUDE_PROJECT_DIR ?? process.cwd()) });
+    // Every later step gets the level that stands, in the one spelling; a declared one carries its reason along.
+    options.complexity = complexity.complexity;
+    if (complexity.source === 'declared' && complexity.reason) options['complexity-reason'] = complexity.reason;
+    else delete options['complexity-reason'];
     const routeArgs = ['--task', options['task-type'].toUpperCase(), ...pass(options, ['phase', 'role', 'area', 'complexity', 'risk', 'inventory']), ...(harness ? ['--harness', harness] : []), '--json'];
     const routed = JSON.parse((await call('route.mjs', routeArgs)).stdout);
-    const decided = JSON.parse((await call('strategy.mjs', ['decide', ...pass(options, ['task-type', 'phase', 'area', 'tags', 'complexity', 'novel', 'verifier-failed', 'escalated', 'consults', 'task', 'project']), '--no-require', '--json'])).stdout);
+    const decided = JSON.parse((await call('strategy.mjs', ['decide', ...pass(options, ['task-type', 'phase', 'area', 'tags', 'complexity', 'complexity-reason', 'novel', 'verifier-failed', 'escalated', 'consults', 'task', 'project']), '--no-require', '--json'])).stdout);
     const learning = decided.learning;
 
     // An exploratory upgrade runs on the frontier tier; everything else runs as routed.
     let tier = learning.action === 'explore' ? FRONTIER : routed.tier;
     let kind = learning.action === 'explore' ? 'exploration' : 'task';
     const notes = [];
+    if (complexity.note) notes.push(complexity.note);
     if (noArea) notes.push(`no risk floor applied: no --area was named. Areas: ${areas()}; name the one the change touches, or --area none`);
     let budget = { recorded: false, reason: 'dry run: nothing written' };
     if (!options['dry-run']) {
       const spendArgs = (spendTier, spendKind) => ['spend', '--tier', spendTier, '--kind', spendKind,
-        '--signature', decided.signature, ...pass(options, ['task', 'project'])];
+        '--signature', decided.signature, ...pass(options, ['task', 'project', 'complexity', 'complexity-reason'])];
       let spent = await call('budget.mjs', spendArgs(tier, kind));
       // A frontier seat that a risk floor demands is never refused: it is a review-floor dispatch.
       if (spent.code === 2 && tier === FRONTIER && kind === 'task' && options.area && routed.review_floor) {
@@ -211,7 +216,7 @@ if (args.length === 0 || args.includes('--help') || args.includes('-h')) {
         model_effective: effective,
         effort: seat?.effort ?? null,
         harness,
-        complexity: { level: complexity.complexity, source: complexity.source, signals: complexity.signals },
+        complexity: { level: complexity.complexity, source: complexity.source, signals: complexity.signals, reason: complexity.reason ?? null, ...(complexity.declared ? { declared: complexity.declared } : {}) },
         routed_pair: routed.pair,
         review_floor: routed.review_floor ?? null,
         independent_review: Boolean(routed.independent_review),
@@ -230,7 +235,7 @@ if (args.length === 0 || args.includes('--help') || args.includes('-h')) {
       const d = brief.dispatch;
       const lines = [
         `dispatch: ${d.tier} ${d.thinking_level} — ${d.model ?? 'no seated model'}${d.effort ? ` (effort ${d.effort})` : ''}${d.role ? `, role ${d.role}` : ''}${d.est_usd_per_task === null ? '' : `, about $${d.est_usd_per_task} per task`}`,
-        complexityLine({ complexity: d.complexity.level, source: d.complexity.source, signals: d.complexity.signals }),
+        complexityLine({ complexity: d.complexity.level, source: d.complexity.source, signals: d.complexity.signals, reason: d.complexity.reason }),
         `why: ${d.why.join('; ') || 'default routing'}`,
         `learning: ${learning.action} — ${learning.reason}${decided.seen_before ? ` (this class of task was seen ${decided.seen_before} time(s) before)` : ''}`,
         `budget: ${budget.recorded ? `recorded as ${budget.kind}; frontier ${budget.frontier?.count ?? 0} in window (${((budget.frontier?.share ?? 0) * 100).toFixed(1)}% of cap ${(budget.frontier?.share_max ?? 0) * 100}%)` : budget.reason}`,

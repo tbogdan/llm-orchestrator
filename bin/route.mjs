@@ -9,7 +9,7 @@ const PROVIDERS = registryProviders();
 
 const USAGE = `Usage: route.mjs --task <${TASK_TYPES.join('|')}> [--phase <phase>]
                  [--role <agent-role>] [--risk ${RISKS.join('|')}]
-                 [--complexity ${COMPLEXITIES.join('|')}] [--area <risk-floor area>]
+                 [--complexity ${COMPLEXITIES.join('|')}] [--complexity-reason TEXT] [--area <risk-floor area>]
                  [--kind <default-routing kind>] [--context-tokens <n>]
                  [--harness ${HARNESSES.join('|')}] [--inventory <file.json>]
                  [--provider ${PROVIDERS.join('|')}]
@@ -32,7 +32,7 @@ const USAGE = `Usage: route.mjs --task <${TASK_TYPES.join('|')}> [--phase <phase
                          A harness or provider with no hard-coded ladder takes its seats from it
   --list                 print the task types, phases, roles, areas, providers and every registry model`;
 
-const VALUED = new Set(['--task', '--phase', '--role', '--risk', '--complexity', '--area', '--kind', '--context-tokens', '--harness', '--provider', '--inventory', '--max-score-loss']);
+const VALUED = new Set(['--task', '--phase', '--role', '--risk', '--complexity', '--complexity-reason', '--area', '--kind', '--context-tokens', '--harness', '--provider', '--inventory', '--max-score-loss']);
 
 export function parseArgs(argv) {
   const values = {};
@@ -56,6 +56,7 @@ export function parseArgs(argv) {
   if (values.help || values.list) return values;
   if (!values.task) throw new Error('--task is required');
   if (!TASK_TYPES.includes(values.task)) throw new Error(`Unknown task type: ${values.task}`);
+  if (values.complexity) values.complexity = values.complexity.trim().toUpperCase();
   if (values.complexity && !COMPLEXITIES.includes(values.complexity)) throw new Error(`Unknown complexity: ${values.complexity}`);
   if (values.risk && !RISKS.includes(values.risk)) throw new Error(`Unknown risk: ${values.risk}`);
   if (values.harness && !HARNESSES.includes(values.harness)) throw new Error(`Unknown harness: ${values.harness}`);

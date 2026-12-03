@@ -56,11 +56,22 @@ test('a large multi-interface request is COMPLEX, a short one SIMPLE, between th
   assert.equal(inferComplexity(''), null);
 });
 
-test('an explicit complexity wins; no request file means MODERATE', async () => {
+test('an explicit complexity wins when it is not lower than the reading; a lower one needs a reason; no request file means MODERATE', async () => {
   const p = await project(BIG);
-  assert.equal((await complexityFor({ declared: 'moderate', project: p.root, env: { LLM_ORCHESTRATOR_SESSION: 's1' } })).complexity, 'MODERATE');
+  const env = { LLM_ORCHESTRATOR_SESSION: 's1' };
+  const lowered = await complexityFor({ declared: 'moderate', project: p.root, env });
+  assert.equal(lowered.complexity, 'COMPLEX');
+  assert.equal(lowered.source, 'inferred');
+  assert.match(lowered.note, /^inferred COMPLEX stands over declared MODERATE; to lower it add --complexity-reason "<why>"$/);
+  const reasoned = await complexityFor({ declared: 'moderate', reason: 'only the README changes', project: p.root, env });
+  assert.deepEqual([reasoned.complexity, reasoned.source, reasoned.reason], ['MODERATE', 'declared', 'only the README changes']);
+  const small = await project(SMALL);
+  assert.equal((await complexityFor({ declared: 'Complex', project: small.root, env })).complexity, 'COMPLEX', 'a higher declared level wins');
+  assert.equal((await complexityFor({ declared: 'critical', project: p.root, env })).source, 'declared');
+  await assert.rejects(complexityFor({ declared: 'huge', project: p.root, env }), /complexity must be one of/);
   const bare = await project(null);
   assert.deepEqual((await complexityFor({ project: bare.root, env: {} })).source, 'default');
+  assert.equal((await complexityFor({ declared: 'simple', project: bare.root, env: {} })).complexity, 'SIMPLE', 'nothing is inferred, so nothing is overridden');
 });
 
 test('dispatch infers COMPLEX from the request: the brief says so, the advisor is asked at plan, implementation runs S T3', async () => {
@@ -74,18 +85,47 @@ test('dispatch infers COMPLEX from the request: the brief says so, the advisor i
   assert.match(build.stdout, /complexity COMPLEX raises to S T3/);
 });
 
-test('a short request is not COMPLEX: no advisor, and an explicit complexity wins over the inference', async () => {
+test('a short request is not COMPLEX: no advisor; a lower declared complexity keeps the inferred level unless a reason comes with it', async () => {
   const small = await project(SMALL);
   const brief = dispatch(small, ['--task-type', 'FEATURE', '--phase', 'plan', '--role', 'llm-orchestrator:orchestrator', '--area', 'none']);
   assert.match(brief.stdout, /^complexity SIMPLE \(inferred: /m);
   assert.match(brief.stdout, /^learning: normal /m);
+  const higher = dispatch(small, ['--task-type', 'FEATURE', '--phase', 'plan', '--role', 'llm-orchestrator:orchestrator', '--area', 'none', '--complexity', 'complex']);
+  assert.match(higher.stdout, /^complexity COMPLEX \(declared\)/m);
+  assert.match(higher.stdout, /^learning: advisor /m);
   const big = await project(BIG);
-  const declared = dispatch(big, ['--task-type', 'FEATURE', '--phase', 'plan', '--role', 'llm-orchestrator:orchestrator', '--area', 'none', '--complexity', 'MODERATE']);
-  assert.match(declared.stdout, /^complexity MODERATE \(declared\)/m);
+  const plan = ['--task-type', 'FEATURE', '--phase', 'plan', '--role', 'llm-orchestrator:orchestrator', '--area', 'none'];
+  const kept = dispatch(big, [...plan, '--complexity', 'MODERATE']);
+  assert.equal(kept.status, 0, kept.stderr);
+  assert.match(kept.stdout, /^complexity COMPLEX \(inferred: /m);
+  assert.match(kept.stdout, /^note: inferred COMPLEX stands over declared MODERATE; to lower it add --complexity-reason "<why>"$/m);
+  assert.match(kept.stdout, /^learning: advisor /m);
+  const declared = dispatch(big, [...plan, '--complexity', 'moderate', '--complexity-reason', 'the request is mostly background']);
+  assert.match(declared.stdout, /^complexity MODERATE \(declared; reason: the request is mostly background\)/m);
   assert.match(declared.stdout, /^learning: normal /m);
-  const json = JSON.parse(dispatch(big, ['--task-type', 'FEATURE', '--phase', 'plan', '--role', 'llm-orchestrator:orchestrator', '--area', 'none', '--json']).stdout);
+  const json = JSON.parse(dispatch(big, [...plan, '--json']).stdout);
   assert.equal(json.dispatch.complexity.level, 'COMPLEX');
   assert.equal(json.dispatch.complexity.source, 'inferred');
+  const lowered = JSON.parse(dispatch(big, [...plan, '--complexity', 'SIMPLE', '--complexity-reason', 'docs only', '--json']).stdout);
+  assert.deepEqual([lowered.dispatch.complexity.level, lowered.dispatch.complexity.reason], ['SIMPLE', 'docs only']);
+});
+
+test('complexity is read in any case by dispatch, strategy decide and route; the ledger keeps a stated reason', async () => {
+  const small = await project(SMALL);
+  const lower = dispatch(small, ['--task-type', 'FEATURE', '--phase', 'plan', '--role', 'llm-orchestrator:orchestrator', '--area', 'none', '--complexity', 'simple']);
+  assert.equal(lower.status, 0, lower.stderr);
+  assert.match(lower.stdout, /^complexity SIMPLE \(declared\)/m);
+  const env = { ...process.env, HOME: small.home, LLM_ORCHESTRATOR_SESSION: 's1' };
+  const decide = spawnSync(process.execPath, [bin('strategy.mjs'), 'decide', '--task-type', 'FEATURE', '--phase', 'plan', '--complexity', 'Moderate', '--project', small.root], { encoding: 'utf8', env });
+  assert.equal(decide.status, 0, decide.stderr);
+  const route = spawnSync(process.execPath, [bin('route.mjs'), '--task', 'FEATURE', '--phase', 'implementation', '--complexity', 'simple', '--complexity-reason', 'docs only', '--json'], { encoding: 'utf8', env });
+  assert.equal(route.status, 0, route.stderr);
+  const bad = spawnSync(process.execPath, [bin('route.mjs'), '--task', 'FEATURE', '--phase', 'implementation', '--complexity', 'huge'], { encoding: 'utf8', env });
+  assert.match(bad.stderr, /Unknown complexity/);
+  const spend = spawnSync(process.execPath, [bin('budget.mjs'), 'spend', '--tier', 'S', '--complexity', 'moderate', '--complexity-reason', 'docs only', '--project', small.root], { encoding: 'utf8', env });
+  assert.equal(spend.status, 0, spend.stderr);
+  const record = JSON.parse((await readFile(join(small.root, '.orchestrator-run', 'dispatches.jsonl'), 'utf8')).trim().split('\n').at(-1));
+  assert.deepEqual([record.complexity, record.complexity_reason], ['MODERATE', 'docs only']);
 });
 
 test('strategy decide infers the complexity too', async () => {
@@ -147,9 +187,13 @@ test('the gate does not bind a dry run, a read-only role, a small request, a dec
   assert.equal(denied(await small.tdd()), null);
   assert.equal(denied(await small.agent()), null);
   const declared = await bench();
-  await declared.shell('llm-orchestrator route --task FEATURE --phase implementation --complexity MODERATE');
+  await declared.shell('llm-orchestrator route --task FEATURE --phase implementation --complexity MODERATE --complexity-reason "only docs change"');
   assert.equal(denied(await declared.tdd()), null);
   assert.equal(denied(await declared.agent()), null);
+  // A lower level with no reason does not take the run out of the gate: the inferred level stands.
+  const unreasoned = await bench();
+  await unreasoned.shell('llm-orchestrator dispatch --task-type FEATURE --phase tdd --role llm-orchestrator:test-engineer --area none --complexity moderate');
+  assert.match(denied(await unreasoned.agent()), /COMPLEX \(inferred/);
   assert.equal(denied(await (await bench({ env: { LLM_ORCHESTRATOR_NO_ENFORCE: '1' } })).agent()), null);
 });
 

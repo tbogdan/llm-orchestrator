@@ -14,7 +14,7 @@ const config = loadLearning();
 const TIER = `--tier <${TIERS.join('|')}>`;
 const KIND = `[--kind <${config.budget.kinds.join('|')}>] [--area AREA|none]`;
 
-const USAGE = `Usage: llm-orchestrator budget spend ${TIER} ${KIND} [--signature TEXT] [--task ID] [--project ROOT]
+const USAGE = `Usage: llm-orchestrator budget spend ${TIER} ${KIND} [--signature TEXT] [--task ID] [--complexity LEVEL] [--complexity-reason TEXT] [--project ROOT]
        llm-orchestrator budget record ${TIER} ${KIND} [--signature TEXT] [--task ID] [--project ROOT]
        llm-orchestrator budget check ${TIER} ${KIND} [--project ROOT]
        llm-orchestrator budget status [--project ROOT] [--json]
@@ -29,7 +29,7 @@ happened, whatever the cap says, and warns when it was over. "check" only reads:
 without it, the id of the open run ("run start" until "run close") is used.
 The project is the repository root above --project (default: the current directory).`;
 
-const VALUED = ['--tier', '--kind', '--area', '--signature', '--task', '--project'];
+const VALUED = ['--tier', '--kind', '--area', '--signature', '--task', '--project', '--complexity', '--complexity-reason'];
 
 function parse(args) {
   const [action, ...rest] = args;

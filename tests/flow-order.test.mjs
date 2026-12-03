@@ -211,7 +211,7 @@ test('a generic writer is held like `general`: a Codex worker or default child, 
 
 test('a SIMPLE feature owes no failing test first: declared on a dispatch, or read from a short request', async () => {
   const declared = await bench();
-  await declared.shell('llm-orchestrator dispatch --task-type FEATURE --phase implementation --role llm-orchestrator:backend-fixer --area none --complexity SIMPLE');
+  await declared.shell('llm-orchestrator dispatch --task-type FEATURE --phase implementation --role llm-orchestrator:backend-fixer --area none --complexity SIMPLE --complexity-reason "a one-line change"');
   assert.equal(denied(await declared.start('backend-fixer')), null);
   const short = await bench({ text: 'Add a --quiet flag to the export command.' });
   assert.equal(denied(await short.start('backend-fixer')), null);

@@ -815,6 +815,8 @@ test('turnEndSignal tells an announcement from a question, a wait and a finished
   assert.equal(turnEndSignal('I will now run the suite. Should I also commit?'), 'asks');
   assert.equal(turnEndSignal('Vrei să continui cu B?'), 'asks');
   assert.equal(turnEndSignal('Two agents are running in the background; I will report when they finish.'), 'waits');
+  assert.equal(turnEndSignal('Aștept confirmarea reviewer-ului, apoi fac release-ul și pornesc pilotul.'), 'waits', 'a status that waits for a background agent is not a question');
+  assert.equal(turnEndSignal('Aștept confirmarea ta?'), 'asks', 'a line ending in a question mark is');
   assert.equal(turnEndSignal('Done. All 300 tests pass.'), null);
   assert.equal(turnEndSignal('Next steps for you: deploy when ready.'), null, 'advice to the user is not an announcement');
   assert.equal(turnEndSignal(undefined), null);

@@ -24,7 +24,7 @@ import {
 const config = loadLearning();
 const CLASS = '--task-type TYPE --phase PHASE [--area AREA]';
 
-const USAGE = `Usage: llm-orchestrator strategy decide ${CLASS} [--tags a,b] [--complexity <${COMPLEXITIES.join('|')}>] [--novel] [--verifier-failed] [--escalated] [--consults N] [--task ID] [--role ROLE] [--project ROOT] [--json]
+const USAGE = `Usage: llm-orchestrator strategy decide ${CLASS} [--tags a,b] [--complexity <${COMPLEXITIES.join('|')}>] [--complexity-reason TEXT] [--novel] [--verifier-failed] [--escalated] [--consults N] [--task ID] [--role ROLE] [--project ROOT] [--json]
        llm-orchestrator strategy advisor --packet PACKET.md --harness <${Object.keys(config.advisor.harness).join('|')}> [--model ID] [--existing ID] [--exploration] [--run] [--tier <${config.advisor.tiers.join('|')}>] [--task-type TYPE --phase PHASE] [--area AREA] [--task ID] [--project ROOT] [--json]
        llm-orchestrator strategy match ${CLASS} [--tags a,b] [--project ROOT] [--json]
        llm-orchestrator strategy add ${CLASS} --tags a,b --title TEXT --file <CARD.md|-> [--kind <${config.strategy.kinds.join('|')}>] [--source-model ID] [--scope <project|global>] [--project ROOT]
@@ -45,7 +45,7 @@ default ${config.budget.frontier_tier}; kind advisor, or exploration with --expl
 "explored" records whether an exploratory upgrade took the same direction or a different one.
 Cards live under --state-root (default: the package state root), never in the repository.`;
 
-const VALUED = ['--task-type', '--phase', '--area', '--tags', '--complexity', '--consults', '--task', '--tier', '--project', '--title', '--file', '--kind', '--source-model', '--scope', '--id', '--result', '--state-root', '--packet', '--harness', '--model', '--existing', '--role'];
+const VALUED = ['--task-type', '--phase', '--area', '--tags', '--complexity', '--complexity-reason', '--consults', '--task', '--tier', '--project', '--title', '--file', '--kind', '--source-model', '--scope', '--id', '--result', '--state-root', '--packet', '--harness', '--model', '--existing', '--role'];
 const BOOLEAN = ['--novel', '--verifier-failed', '--escalated', '--json', '--exploration', '--run', '--block', '--no-require'];
 
 function parse(args) {
@@ -133,7 +133,7 @@ if (args.length === 0 || args.includes('--help') || args.includes('-h')) {
       }
       case 'decide': {
         const signature = signatureOf(options);
-        const resolved = await complexityFor({ declared: options.complexity, project: options.project });
+        const resolved = await complexityFor({ declared: options.complexity, reason: options.complexity_reason, project: options.project });
         const complexity = resolveComplexity(resolved.complexity);
         const consults = consultsOf(options);
         const { tags } = normalizeSignature(signature, config);
@@ -156,8 +156,8 @@ if (args.length === 0 || args.includes('--help') || args.includes('-h')) {
           budget: budgetStatus(records, config),
         }, config);
         const near = await relatedStrategy({ ...base, signature, exclude: decision.action === 'inject' ? match.id : null }, config);
-        const result = { complexity: { level: complexity, source: resolved.source, signals: resolved.signals }, related: near ? { id: near.id, title: near.title } : null, signature: taskClass, tags, note, seen_before: seenBefore, learning: decision, strategy: decision.action === 'inject' ? { id: match.id, title: match.title, body: match.body } : null };
-        print(options, result, [`${decision.action}: ${decision.reason}`, `signature: ${taskClass}`, ...(resolved.source === 'inferred' ? [complexityLine({ complexity, source: resolved.source, signals: resolved.signals })] : []), ...lines, ...(result.related ? [`related: ${result.related.id} "${result.related.title}" (another phase, not injected)`] : []), ...(result.strategy ? ['', cardBlock(result.strategy.id, result.strategy.body)] : [])].join('\n'));
+        const result = { complexity: { level: complexity, source: resolved.source, signals: resolved.signals, reason: resolved.reason ?? null }, related: near ? { id: near.id, title: near.title } : null, signature: taskClass, tags, note, seen_before: seenBefore, learning: decision, strategy: decision.action === 'inject' ? { id: match.id, title: match.title, body: match.body } : null };
+        print(options, result, [`${decision.action}: ${decision.reason}`, `signature: ${taskClass}`, ...(resolved.source === 'inferred' || resolved.reason ? [complexityLine({ complexity, source: resolved.source, signals: resolved.signals, reason: resolved.reason })] : []), ...(resolved.note ? [`note: ${resolved.note}`] : []), ...lines, ...(result.related ? [`related: ${result.related.id} "${result.related.title}" (another phase, not injected)`] : []), ...(result.strategy ? ['', cardBlock(result.strategy.id, result.strategy.body)] : [])].join('\n'));
         // `dispatch` records its own requirement, with the role, once the whole brief stands.
         if (result.strategy && !options.no_require) await requireCard(options.project, { id: result.strategy.id, role: options.role, stateRoot: options.stateRoot });
         // Where the flow gate reads it: an advisor answer is followed by a consult before a subagent writes.

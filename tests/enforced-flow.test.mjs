@@ -880,6 +880,27 @@ test('review: tests, builds, reads, commits and writes outside the project keep 
   allowed(await s.close(), 'close after the review');
 });
 
+test('review: a test runner wrapped in bash -c or sh -c is judged like the bare command and keeps the mark', async (t) => {
+  const s = await session(t);
+  await s.implement();
+  await s.review();
+  for (const command of [
+    "bash -c 'node --test tests/a.test.mjs'", 'sh -c "node --test 2>&1 | tail -5"', "bash -lc 'npm test'",
+    "bash -c 'cd /tmp && node --test tests/'", "bash -c 'node --import ./setup.mjs --test tests/'", "node --require ./setup.cjs --test", "rtk proxy bash -c 'node --test tests/a.test.mjs'", "sh -c 'python3 -m pytest -q'",
+  ]) {
+    allowed(await s.bash(command), command);
+  }
+  allowed(await s.close(), 'close after the review');
+});
+
+test('review: a script wrapped in bash -c still clears the mark', async (t) => {
+  const s = await session(t);
+  await s.implement();
+  await s.review();
+  allowed(await s.bash("bash -c 'python3 scripts/rewrite.py'"), 'the wrapped script');
+  closeRefused(await s.close(), 'close after a wrapped script');
+});
+
 test('review: a script chained after a CLI call counts as a change', async (t) => {
   const s = await session(t);
   await s.implement();
