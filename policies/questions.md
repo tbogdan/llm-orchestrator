@@ -51,6 +51,13 @@ capability, phase or finding it gates. Independent work continues; the gated pha
 Never proceed as if the recommended option had been chosen, and never report a gated phase as
 `not_applicable` because the answer never arrived.
 
+**Headless, or no answer can come — tools only.** In a headless session (`LLM_ORCHESTRATOR_HEADLESS=1`,
+`claude -p`, `codex exec`, `opencode run`, `kilo run`, or the gate's notice says so), or when the question tool
+fails, is missing or returns no answer, case 1 is not asked: a missing tool, or one installed on disk but not
+callable, is declared `degraded: <tool>` and the work goes on without it (`llm-orchestrator tools skip <tool>
+--reason "unavailable: headless session"`). Nothing else changes: a waiver of review, delegation or any other
+enforced check still needs the user's answer, so with nobody to answer those stay owed.
+
 ## Harness mechanisms
 
 | Harness | Native mechanism | Notes |

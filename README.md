@@ -115,6 +115,16 @@ and asks once; say yes and it installs it for you (`llm-orchestrator tools insta
 continues and every report says what was skipped. Install routes and the rules behind each reminder
 are in the [reference](docs/REFERENCE.md#the-8-mandatory-core-tools).
 
+`llm-orchestrator tools missing --harness <ide>` checks presence only. `llm-orchestrator tools check --harness <ide>`
+starts each recommended MCP server configured for that IDE, lists its tools (and opens `about:blank` in Playwright), and
+exits 1 naming the server and the error when one is dead. Servers declared in the project's own config are started only
+with `--trust-project`.
+
+**Nobody to answer?** In a headless run (`claude -p`, `codex exec`, `opencode run`, `kilo run`), set
+`LLM_ORCHESTRATOR_HEADLESS=1`. The agent then never stops to ask about a missing tool, or one installed on disk but not
+callable: it continues and reports `degraded: <tool>`, and no change waits for that tool. The same holds when a
+question tool fails or gets no answer. Review and delegation still apply.
+
 ## How it works
 
 1. **Classify.** Which of nine task types is this? Each has its own plan and checkpoints.
@@ -126,6 +136,11 @@ are in the [reference](docs/REFERENCE.md#the-8-mandatory-core-tools).
    In a feature, bug fix or refactor, subagents make the changes (Claude Code, Codex) and the run
    does not close until a reviewer has seen the last one and run a check on it. Only you can waive that: answer the
    question it asks you, or set `LLM_ORCHESTRATOR_NO_ENFORCE=1`.
+   A release (`git push`, `npm publish`) in a deploy run waits for a test run that passed after the last change.
+   A small feature takes the **short flow**: when the request reads SIMPLE (the router's own reading, not a lower level
+   the agent declares), names and touches no risk area, and changes at most 3 files, it gets one implementer and one
+   cheap reviewer. No plan, test-first or advisor phase, no strategy card, no memory or sequential-thinking checks. The
+   first area, risk file or fourth file ends it, and the full flow applies from then on.
 5. **Prove and remember.** Fresh test output, then a memory checkpoint and a strategy card if a
    top-tier model helped.
 
@@ -148,7 +163,8 @@ next: pass the model and the thinking level in the dispatch itself; a subagent d
 /plugin install llm-orchestrator@tbogdan
 ```
 
-Keep it current with `/plugin update llm-orchestrator@tbogdan`.
+Keep it current with `/plugin update llm-orchestrator@tbogdan`. After an update the session says once that a newer
+version is installed: restart the session, since until then its hooks run the old one.
 
 **Codex, OpenCode, Kilo (and Claude Code project files).** Node 22+:
 
@@ -162,10 +178,12 @@ npx llm-orchestrator doctor  --project /path/to/app --harness codex          # c
 | Harness | Fastest install | What it gives you | Reload |
 | --- | --- | --- | --- |
 | Claude Code | `/plugin install llm-orchestrator@tbogdan` | the `orchestrate-core` skill, `/llm-orchestrator:task` and the other commands, the role agents | new session |
-| Claude Code (full) | `npx llm-orchestrator install --harness claude --apply` | skill + commands (+ role agents with `--with-agents`) + `CLAUDE.md` binding | `/reload` or new session |
-| Codex | `npx llm-orchestrator install --harness codex --apply` | `AGENTS.md` span, skill, `~/.codex/prompts/*.md` | new Codex session |
-| OpenCode | `npx llm-orchestrator install --harness opencode --apply` | `.opencode/command(s)/*.md`, skill | restart `opencode` |
-| Kilo | `npx llm-orchestrator install --harness kilo --apply` | `.kilo/command(s)/*.md`, skill | restart Kilo |
+| Claude Code (full) | `npx llm-orchestrator install --harness claude --apply` | skill + commands + role agents (none when the plugin is enabled, since it ships them) + `CLAUDE.md` binding | `/reload` or new session |
+| Codex | `npx llm-orchestrator install --harness codex --apply` | `AGENTS.md` span, skill, `~/.codex/prompts/*.md`; no role agents by default | new Codex session |
+| OpenCode | `npx llm-orchestrator install --harness opencode --apply` | `.opencode/command(s)/*.md`, skill, role agents except `general` and `explore` (built-ins) | restart `opencode` |
+| Kilo | `npx llm-orchestrator install --harness kilo --apply` | `.kilo/command(s)/*.md`, skill, role agents except `general` and `explore` (built-ins) | restart Kilo |
+
+A project install writes the role agents by default, with those exceptions; `--with-agents` writes every one (for Codex, the generic copy), `--no-agents` none.
 
 Prefer to let your agent do it? The [reference](docs/REFERENCE.md#let-an-agent-install-it-for-you)
 has a prompt that installs the orchestrator and asks you once before installing anything else.

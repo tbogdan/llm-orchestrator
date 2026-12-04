@@ -1242,6 +1242,9 @@ test('parsing a very long command stays within the hook timeout', async (t) => {
     'write calls': `python3 - <<'PY'\n${long("x.write_text('a')\n")}PY`,
     'separate files': Array.from({ length: 20000 }, (_, index) => `rm f${index};`).join(''),
     'opt-out': long('touch .orchestrator-off;'),
+    // A release line is read to the script limit whatever its length, its shells and evals too.
+    'releases': `git push; ${long('git status;')}`,
+    'nested releases': `${long('sh -c "eval \'bash -c echo\'";')}`.replace(/echo/, 'git push'),
     // Just under the analysed length, so the far bracket is not cut off.
     'tests closed by one far bracket': `${'[[ ;'.repeat(49990)}$(a) ]]`,
     'unclosed substitutions in tests': `${'[[ $(a) ;'.repeat(20000)} ]]`,

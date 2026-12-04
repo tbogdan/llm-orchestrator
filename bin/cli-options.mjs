@@ -17,7 +17,9 @@ export function defaultStateRoot(home = null) {
 }
 
 export function usage(command) {
-  return `Usage: ${command} (--project ROOT | --global) --harness codex[,claude,opencode,kilo] [--home DIR] [--package-root SOURCE] [--state-root DIR] [--skills-root DIR] [--with-agents] [--advisor-model PROVIDER/MODEL] [--codex-prompts-root DIR] [--link-claude] [--no-flow-hooks | --flow-hooks] [--apply]`;
+  // A project install writes the role agents unless `--no-agents` (bin/install.mjs reads it); `--with-agents` is still accepted.
+  const agents = /(^|[\s/])install(\.mjs)?$/.test(command) ? '[--with-agents | --no-agents]' : '[--with-agents]';
+  return `Usage: ${command} (--project ROOT | --global) --harness codex[,claude,opencode,kilo] [--home DIR] [--package-root SOURCE] [--state-root DIR] [--skills-root DIR] ${agents} [--advisor-model PROVIDER/MODEL] [--codex-prompts-root DIR] [--link-claude] [--no-flow-hooks | --flow-hooks] [--apply]`;
 }
 
 const VALUED_OPTIONS = ['--project', '--harness', '--package-root', '--state-root', '--skills-root', '--codex-prompts-root', '--advisor-model'];
@@ -87,7 +89,7 @@ export function parseOptions(argv, command) {
 }
 
 export function initUsage() {
-  return 'Usage: llm-orchestrator init --project ROOT [--harness codex[,claude,opencode,kilo]] [--skills-root DIR] [--package-root SOURCE] [--state-root DIR] [--codex-prompts-root DIR] [--with-agents] [--advisor-model PROVIDER/MODEL] [--apply]';
+  return 'Usage: llm-orchestrator init --project ROOT [--harness codex[,claude,opencode,kilo]] [--skills-root DIR] [--package-root SOURCE] [--state-root DIR] [--codex-prompts-root DIR] [--advisor-model PROVIDER/MODEL] [--apply]';
 }
 
 export function parseInitOptions(argv) {

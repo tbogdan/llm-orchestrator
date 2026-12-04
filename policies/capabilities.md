@@ -11,7 +11,10 @@
 For a **Mandatory** item that is not installed in the consuming project: state the gap first,
 recommend installation once with the exact command, and only after an explicit user refusal continue
 in **declared degraded mode** with a `degraded:` line in every plan, handoff and report. Silent
-fallback is a violation. Never soften a mandatory item into "preferred" or "suggested".
+fallback is a violation. Never soften a mandatory item into "preferred" or "suggested". In a headless
+session, or when the question tool fails or gets no answer, the gap is not asked about: it is declared
+degraded at once and the work goes on ([questions](questions.md)). `tools missing` checks presence;
+`tools check` checks that a configured MCP server answers.
 
 ## Mandatory on every task, regardless of type
 
@@ -69,8 +72,9 @@ already sends the reminder, so do not install both.
 The policies above are text; the gate makes them observable. On every tool call of a typed run it
 records which rule the call satisfies (by tool name, skill name, a `SKILL.md` that was read, or the
 role a dispatch names) and which facts make a rule due. When a rule is due and unsatisfied it adds
-one sentence to the model's context — once per run, never a denial (the one denial is an unrouted
-subagent start; see [dispatch](dispatch.md)). `registries/tool-use.json`
+one sentence to the model's context, once per run. The reminder itself refuses nothing, but a mandatory rule
+still unused after it holds changes back (see **Enforcement** below), and the gate's other refusals (an unrouted
+subagent start, a missing review) are in [dispatch](dispatch.md). `registries/tool-use.json`
 holds the rules; thresholds are this package's judgment, not a measurement.
 
 | Rule | Tool | Level | Reminds when |
@@ -87,6 +91,11 @@ holds the rules; thresholds are this package's judgment, not a measurement.
 | `content.copywriting` | `copywriting` / `copy-editing` | recommended | README, changelog, docs or content prose is edited |
 | `verification.checks` | `verification-before-completion` | mandatory | the run closes after 6 work calls with no verification pass |
 | `memory.checkpoint` | `mempalace` | mandatory | the run closes after 10 work calls with no checkpoint |
+
+A `FEATURE` run in the short flow (the router reads the request SIMPLE, no risk area, at most 3 files; see
+[SKILL.md](../SKILL.md)) gets none of `memory.recall`, `memory.checkpoint` and `reasoning.checkpoints`, as a
+reminder, a hold or a close check; once the short flow ends they apply as above. In a headless session a reminder
+asks nothing and a mandatory tool left unused holds no change back: it is declared `degraded: <tool>`.
 
 Not reminded, on purpose: `rtk`, `caveman` and the `using-superpowers` bootstrap have hooks of their
 own; provider MCPs (`stripe`, `app-store-connect`, `google-play-developer`, `firebase`, `github`)

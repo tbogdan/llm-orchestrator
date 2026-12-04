@@ -182,6 +182,19 @@ const HARNESS = "${harness}";
 // before the prompt hook runs; the gate is told the invocation instead.
 const COMMANDS = new Set(${JSON.stringify(PLUGIN_COMMANDS)});
 const COMMAND_TTL_MS = 60000;
+// A one-shot \`run\` (\`opencode run …\`, \`kilo run …\`) executes the agent loop in this very process, with nobody at a
+// prompt: its arguments name the \`run\` subcommand (Kilo 7.8: \`["bun", "/$bunfs/root/kilo", "run", …]\`). The TUI loads
+// plugins in a worker (\`…/tui/worker.js\`), \`serve\` and a \`run --attach\` server in the server process, and
+// \`run --interactive\` asks in the terminal: none of these is marked. The gate is told only when it is certain.
+const HEADLESS = (() => {
+  try {
+    const args = process.argv.slice(2);
+    const verb = args.find((arg) => !arg.startsWith("-"));
+    return verb === "run" && !args.some((arg) => /^--(interactive|attach)(=|$)/.test(arg) || /^-[a-zA-Z]*i[a-zA-Z]*$/.test(arg));
+  } catch {
+    return false;
+  }
+})();
 // A word every test runner the gate counts carries: any other shell call is not sent after it ran.
 const TESTS_WORD = /test|jest|mocha|rspec|phpunit|unittest|tox|nox/i;
 
@@ -195,7 +208,7 @@ const flow = (directory) => {
   const gate = (payload, env) => {
     try {
       const result = spawnSync("node", [CLI, "gate", "--project", directory], {
-        input: JSON.stringify({ harness: HARNESS, ...payload }),
+        input: JSON.stringify({ harness: HARNESS, ...(HEADLESS ? { headless: true } : {}), ...payload }),
         encoding: "utf8",
         timeout: 3000,
         ...(env ? { env: { ...process.env, ...env } } : {}),
@@ -363,7 +376,7 @@ const registerV2 = async (ctx) => {
       if (event?.status === "completed") core.answered(event.sessionID, event.tool, event.input, event.id, event.result?.output ?? event.result?.metadata);
     } catch {}
     try {
-      if (event?.status === "completed" || event?.status === "error") core.ran(event.sessionID, event.tool, event.input, event.id, event.result?.metadata?.exit, event.status === "error");
+      if (event?.status === "completed" || event?.status === "error") core.ran(event.sessionID, event.tool, event.input, event.id, event.result?.metadata?.exit ?? event.result?.output?.exitCode, event.status === "error");
     } catch {}
     try {
       const note = core.note(event?.id);

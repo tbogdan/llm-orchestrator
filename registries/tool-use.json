@@ -178,7 +178,7 @@
         }
       ],
       "why": "this run is locating code by reading and searching whole files",
-      "use": "Use the symbol tools instead: `get_symbols_overview` for a file, `find_symbol` for a definition, `find_referencing_symbols` for every caller, and `rename_symbol` / `replace_symbol_body` for a change that crosses files. Call `initial_instructions` once first. Plain reads stay right for small files, configuration and prose."
+      "use": "Use the symbol tools instead: `get_symbols_overview` for a file, `find_symbol` for a definition, `find_referencing_symbols` for every caller, and `rename_symbol` / `replace_symbol_body` for a change that crosses files. Call `initial_instructions` once first. Where Serena exposes only `serena_repl` (its IDE context), call the same API in the repl code: `s.lsp.get_symbols_overview(...)`, `s.lsp.find_symbol(...)`, `s.edit.replace_content(...)`; a repl call that only reads `s.info` does not count. Plain reads stay right for small files, configuration and prose."
     },
     {
       "id": "browser.inspect",

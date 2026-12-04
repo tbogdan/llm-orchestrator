@@ -35,8 +35,8 @@ STEP 3 — ASK ME BEFORE INSTALLING ANYTHING ELSE. Do not skip this step.
   Ask once, batched, and include in the question:
     - the list of missing tools,
     - the exact command you would run for each,
-    - that `brew install rtk` needs Homebrew and that the `/plugin` lines only work on
-      Claude Code,
+    - that `brew install rtk` needs Homebrew (on Linux RTK's upstream install script is the
+      route) and that the `/plugin` lines only work on Claude Code,
     - that declining is fine: the core still runs, in declared degraded mode.
   Then install exactly the ones I approve, and nothing I did not approve.
 
@@ -111,10 +111,17 @@ session the agent is told which are missing, says what each adds and where it co
 you once. On a yes it installs them itself:
 
 ```sh
-llm-orchestrator tools missing --harness codex          # what is missing, why it matters, where it comes from
+llm-orchestrator tools missing --harness codex          # what is missing (presence only), why it matters, where it comes from
 llm-orchestrator tools install serena context7 --harness codex          # the plan, nothing runs
 llm-orchestrator tools install serena context7 --harness codex --yes    # runs the steps, then checks
+llm-orchestrator tools check --harness codex [--json]   # do the configured MCP servers answer?
 ```
+
+`tools missing` checks that a tool is present, not that it works: a configured server that fails to start
+still counts as present. `tools check --harness <h>` starts each recommended MCP server configured for that
+harness, sends `initialize` and `tools/list` (and, for Playwright, one `browser_navigate` to `about:blank`), and
+exits 1 naming each server that failed and its error. A server declared only in the project's own config
+(`.mcp.json`, `opencode.json`, …) is started only with `--trust-project`, with a minimal environment.
 
 `install --yes` runs each step in order, stops at the first failure and runs the tool's check. On
 OpenCode and Kilo, where a server is a config entry, the block is merged into the config file (under
@@ -137,7 +144,7 @@ can `npx`.
 | `memory.recall`, `memory.checkpoint` | mempalace | `/plugin marketplace add MemPalace/mempalace` then `/plugin install mempalace@mempalace` |
 | `reasoning.checkpoints` | sequential-thinking | `claude mcp add sequential-thinking -- npx -y @modelcontextprotocol/server-sequential-thinking` |
 | `communication.concise` | caveman | `/plugin marketplace add JuliusBrussee/caveman` then `/plugin install caveman@caveman` |
-| `shell.rtk` | rtk | `brew install rtk` (Homebrew core; **not** `cargo install rtk`) |
+| `shell.rtk` | rtk | macOS: `brew install rtk` (Homebrew core; **not** `cargo install rtk`); Linux: the upstream install script, `curl -fsSL https://raw.githubusercontent.com/rtk-ai/rtk/master/install.sh \| sh` (it installs into `~/.local/bin`) |
 | `docs.current` | context7 | `claude mcp add context7 -- npx -y @upstash/context7-mcp` |
 | `research.retrieve` | exa | the Exa HTTP MCP server `https://mcp.exa.ai/mcp`, no key and no sign-in (`llm-orchestrator tools install exa-search` adds it; on Codex `codex mcp add` may start a browser sign-in, so that step is limited to 20 s and counts once `[mcp_servers.exa]` is in `config.toml` — run `codex mcp login exa` if the server asks) |
 | `tool.discovery` | harness-native tool search | built in, nothing to install |
@@ -188,9 +195,9 @@ example below spells the clone form, and the npm form is identical minus the `no
 
 `--package-root <dir>` (where the package's own files are read from) and `--state-root <dir>` (where the installation manifest is kept; defaults to `$XDG_STATE_HOME/portable-orchestrator` or `~/.local/state/portable-orchestrator`) exist on `install`, `uninstall` and `init` for testing and for non-standard layouts — you normally leave both alone.
 
-Multiple harnesses may share one explicitly enabled skill root using a comma-separated `--harness` value; when you don't pass `--skills-root` in that case it defaults to the shared `~/.agents/skills`, and *you* must ensure every selected harness is actually pointed at that root (see "Several harnesses at once" below). Add `--with-agents` to also render one agent file per role in `registries/agent-roles.json` under the per-harness agent directory (`.claude/agents/`, `.opencode/agent/`, `.kilo/agent/`; no-op for Codex). Add `--link-claude` to have the installer create the `~/.claude/skills/orchestrate-core -> <skills-root>/orchestrate-core` symlink itself when Claude is one of several harnesses sharing a non-default root (idempotent; it never replaces a real directory). Restart/reload a session whose skill catalog is cached.
+Multiple harnesses may share one explicitly enabled skill root using a comma-separated `--harness` value; when you don't pass `--skills-root` in that case it defaults to the shared `~/.agents/skills`, and *you* must ensure every selected harness is actually pointed at that root (see "Several harnesses at once" below). A project install also renders one agent file per role in `registries/agent-roles.json` under the per-harness agent directory (`.claude/agents/`, `.opencode/agent/`, `.kilo/agent/`): the flow gate has a subagent make every change, so the roles must exist. By default it leaves out three sets: `general` and `explore` on OpenCode and Kilo (they would replace those harnesses' built-in subagents), every role agent for Codex (it has no native agent files), and every role agent for Claude Code when the llm-orchestrator plugin is enabled (the plugin ships them). `--with-agents` writes every one, those included (for Codex the generic copy under `.agents/agents/`); `--no-agents` writes none. A global install writes no agent files. Add `--link-claude` to have the installer create the `~/.claude/skills/orchestrate-core -> <skills-root>/orchestrate-core` symlink itself when Claude is one of several harnesses sharing a non-default root (idempotent; it never replaces a real directory). Restart/reload a session whose skill catalog is cached.
 
-Each rendered agent carries native frontmatter for its harness: Claude Code gets `disallowedTools: Write, Edit, NotebookEdit` on an edit-denied role (read-only roles and the orchestrator); OpenCode and Kilo get `mode: subagent` (`primary` for the orchestrator) and `permission: edit: deny` on the same roles. Edit denial does not sandbox shell writes: it removes the edit tools only, and read-only roles keep Bash for inspection; the rendered Permissions section tells them never to write through the shell, and a hard boundary needs the harness's own shell permissions. On OpenCode and Kilo, the rendered `general.md` and `explore.md` share their names with the built-in `general` and `explore` subagents and replace their prompts project-wide. That is intended: the role ids are what the flow gate classifies dispatches by, and the replacements stay bounded (`general`, RW within its owned files) or read-only (`explore`).
+Each rendered agent carries native frontmatter for its harness: Claude Code gets `disallowedTools: Write, Edit, NotebookEdit` on an edit-denied role (read-only roles and the orchestrator); OpenCode and Kilo get `mode: subagent` (`primary` for the orchestrator) and `permission: edit: deny` on the same roles. Edit denial does not sandbox shell writes: it removes the edit tools only, and read-only roles keep Bash for inspection; the rendered Permissions section tells them never to write through the shell, and a hard boundary needs the harness's own shell permissions. On OpenCode and Kilo, `general.md` and `explore.md` share their names with the built-in `general` and `explore` subagents and would replace their prompts project-wide, so a default install does not write them; `--with-agents` does, and the replacements stay bounded (`general`, RW within its owned files) or read-only (`explore`). The flow gate refuses the built-in `general` in a typed run either way (a generic agent); with no specialist that fits, dispatch the closest role `dispatch` routes.
 
 **Install once, for every project — `--global`.** A project install steers one project. `--global`
 takes no `--project`: it writes to the harness's own user-scope configuration, so orchestrate-core
@@ -259,10 +266,10 @@ Same five steps for every harness; only the skills root and the reload differ.
 
 | Harness | `--harness` | `--skills-root` | Where things land | Reload |
 | --- | --- | --- | --- | --- |
-| Codex | `codex` | `~/.agents/skills` (default) | `AGENTS.md` span, `.agents/skills/orchestrate/SKILL.md`, `~/.codex/prompts/*.md` | new Codex session |
-| Claude / Claude Code | `claude` | `~/.claude/skills` (or symlink it to `~/.agents/skills/orchestrate-core`) | `.claude/commands/*.md`, `CLAUDE.md` gets `@AGENTS.md`, `--with-agents` → one agent file per role under `.claude/agents/` | `/reload` or new session |
-| OpenCode | `opencode` | `~/.config/opencode/skills` | `.opencode/commands/*.md`, `--with-agents` → one agent file per role under `.opencode/agent/` | restart `opencode` |
-| Kilo | `kilo` | `~/.kilo/skills` | `.kilo/commands/*.md`, `--with-agents` → one agent file per role under `.kilo/agent/` | restart Kilo / `kilo debug skill --pure` to confirm discovery |
+| Codex | `codex` | `~/.agents/skills` (default) | `AGENTS.md` span, `.agents/skills/orchestrate/SKILL.md`, `~/.codex/prompts/*.md`; no role agents by default (`--with-agents` writes the generic copy under `.agents/agents/`) | new Codex session |
+| Claude / Claude Code | `claude` | `~/.claude/skills` (or symlink it to `~/.agents/skills/orchestrate-core`) | `.claude/commands/*.md`, `CLAUDE.md` gets `@AGENTS.md`, one agent file per role under `.claude/agents/` (none by default when the plugin is enabled; `--with-agents` writes them all, `--no-agents` none) | `/reload` or new session |
+| OpenCode | `opencode` | `~/.config/opencode/skills` | `.opencode/commands/*.md`, one agent file per role under `.opencode/agent/`, except `general` and `explore` by default (`--with-agents` writes them all, `--no-agents` none) | restart `opencode` |
+| Kilo | `kilo` | `~/.kilo/skills` | `.kilo/commands/*.md`, one agent file per role under `.kilo/agent/`, except `general` and `explore` by default (`--with-agents` writes them all, `--no-agents` none) | restart Kilo / `kilo debug skill --pure` to confirm discovery |
 
 Several harnesses at once: `--harness codex,claude,opencode,kilo --skills-root ~/.agents/skills`, then make sure each IDE is pointed at that root (Claude Code accepts a personal skill-folder symlink; OpenCode and Kilo need the root enabled in their config).
 
@@ -296,9 +303,9 @@ Generic rules live in `orchestrate-core`; this section only adds or tightens.
 ### Per-harness notes
 
 - **Codex** reads `AGENTS.md` plus `.agents/skills/*/SKILL.md`; custom prompts install to `$CODEX_HOME/prompts/*.md` — `~/.codex/prompts` unless `CODEX_HOME` is an absolute path inside the home directory — or `--codex-prompts-root <dir>`, for `install --project` and `install --global` alike (Codex marks custom prompts deprecated in favour of skills, so `$orchestrate-core`, the skill named in a prompt, starts the flow as well); subagents dispatch via `spawn_agent`, plans via `update_plan`.
-- **Claude Code** installs `.claude/commands/*.md`, `.claude/agents/*.md` (with `--with-agents`), `.claude/skills/*/SKILL.md`, and adds `@AGENTS.md` to `CLAUDE.md`; subagents dispatch via the Agent tool.
-- **OpenCode** installs `.opencode/command(s)/*.md`, `.opencode/agent/*.md` (with `--with-agents`), skills under `~/.config/opencode/skills`; subagents dispatch via the task tool. Sequential Thinking's permission key is `sequentialthinking_sequentialthinking`.
-- **Kilo** installs `.kilo/command(s)/*.md`, `.kilo/agent/*.md` (with `--with-agents`), skills under `~/.kilo/skills`/`.kilo/skills`; Agent Manager worktrees live under `.kilo/worktrees/`. Same Sequential Thinking permission key as OpenCode.
+- **Claude Code** installs `.claude/commands/*.md`, `.claude/agents/*.md` (not when the llm-orchestrator plugin is enabled, which ships them, unless `--with-agents`; never with `--no-agents`), `.claude/skills/*/SKILL.md`, and adds `@AGENTS.md` to `CLAUDE.md`; subagents dispatch via the Agent tool.
+- **OpenCode** installs `.opencode/command(s)/*.md`, `.opencode/agent/*.md` (all but `general` and `explore` unless `--with-agents`; none with `--no-agents`), skills under `~/.config/opencode/skills`; subagents dispatch via the task tool. Sequential Thinking's permission key is `sequentialthinking_sequentialthinking`.
+- **Kilo** installs `.kilo/command(s)/*.md`, `.kilo/agent/*.md` (all but `general` and `explore` unless `--with-agents`; none with `--no-agents`), skills under `~/.kilo/skills`/`.kilo/skills`; Agent Manager worktrees live under `.kilo/worktrees/`. Same Sequential Thinking permission key as OpenCode.
 
 ### Flow adherence
 
@@ -532,6 +539,31 @@ more instructions:
   confirmation with a short reference ("Da, continuă cu grupul 6", "ok, go ahead with the plan"), is read as
   MODERATE by dispatch and the gate alike (so a FEATURE owes `tdd`); one that adds work ("yes, and also add X to
   Y") is an instruction. A fix round over delivered work never takes the exploratory upgrade to a larger model.
+- Codex resumes a spawned agent with `send_input` (`collaboration.send_input` too), by the agent's `id`: it counts
+  exactly as a `SendMessage` does. A resume by a type that several implementers of the run share names none of
+  them, so no round is counted against a guess, except while a fix round is owed: then it is that round, held
+  and counted like a resume by id, with a note.
+- **The short flow.** A FEATURE run takes it when the router reads the request SIMPLE (a SIMPLE declared on a
+  routing call below that reading does not qualify), the request names no risk area, no routing call names an area
+  other than `none`, no file in a risk area is touched and at most 3 project files change. It gets one implementer
+  and one cheap reviewer: no plan, `tdd` or advisor phase, no strategy card, and no MemPalace (`memory.recall`,
+  `memory.checkpoint`) or Sequential Thinking (`reasoning.checkpoints`) reminder, hold or close check. Delegation
+  and review stay enforced. The run start says it is in the short flow; the first named area, risk file or fourth
+  file ends it, said once, and the full flow applies from then on. The history row carries `short_flow`: `kept`,
+  or why it ended (`complexity`, `area`, `risk`, `files`).
+- **Headless sessions.** With `LLM_ORCHESTRATOR_HEADLESS=1` (or a harness payload carrying `headless: true` or
+  `interactive: false`), nobody answers a question: the first-prompt notice says so in place of the question about
+  missing tools, a mandatory-tool reminder asks nothing and says to continue with `degraded: <tool>`, and a
+  reminded tool that stays unused holds no change back. The instructions say the same for a question tool that
+  fails or gets no answer. Review and delegation are not waived: only the user waives them, so with nobody to
+  answer the run stays open until a reviewer has run a check after the last change.
+- **The DEPLOY release gate.** In a DEPLOY run, `git push` and `npm publish` wait for a test suite that passed,
+  run as its own shell command and started after the last change (a quoted or split command word is still a release). A run whose status is masked
+  (`| tail`, `|| true`, `; echo ok`, `| tee`; `set -o pipefail` keeps it), one that failed, or one that started
+  before a change and ended after it does not count; a change made after the passing run owes a new one.
+- **The restart notice.** When a newer version of the Claude Code plugin is installed than the one this session's
+  hooks run, the first prompt (or session start) says once: restart the session to load the new version. Only
+  Claude Code's `installed_plugins.json` is read, so only a Claude Code session hears it.
 - Subagents are counted once each: resuming one (SendMessage) is not a new dispatch. Each is also
   classified by its agent type — one of the orchestrator's roles, or a generic agent such as
   `general-purpose` — and the dispatch reminder names the roles of the task's flow. The audit
@@ -809,7 +841,7 @@ node bin/llm-orchestrator.mjs strategy list
 
 Where things live: the dispatch ledger is `.orchestrator-run/dispatches.jsonl` at the repository root — the nearest directory with a `.git` entry above `--project` or the working directory (a tier, a kind, a timestamp and hashes of the signature and the task id per line, never a prompt). Cards live outside every repository, under the package state root (`--state-root`, default `~/.local/state/portable-orchestrator/strategies/`), in one scope per project plus a shared `global` scope. Only the CLI writes the card index and its counters, one writer at a time, and it keeps the previous index as `index.json.bak`.
 
-The advisor does not depend on a harness feature. Claude Code dispatches the `advisor` agent with a model override; Codex gets the brief as a `spawn_agent` prompt; OpenCode and Kilo take a subagent's model from its agent file, so `install --with-agents --advisor-model <provider/model>` pins the `advisor` agent to your frontier model. Where none of that is possible, `strategy advisor --run` calls the harness's own CLI headless. The OpenCode and Kilo headless commands are unverified and are labelled so.
+The advisor does not depend on a harness feature. Claude Code dispatches the `advisor` agent with a model override; Codex gets the brief as a `spawn_agent` prompt; OpenCode and Kilo take a subagent's model from its agent file, so `install --advisor-model <provider/model>` pins the `advisor` agent to your frontier model. Where none of that is possible, `strategy advisor --run` calls the harness's own CLI headless. The OpenCode and Kilo headless commands are unverified and are labelled so.
 
 What it cannot do: no hook sees which model a harness actually ran, so the ledger is what the orchestrator declares, not a measurement — an orchestrator that never calls `budget spend` is not capped, and one that dispatches on tier F after an exit 2 is not stopped. The secret scan on cards is pattern-based and incomplete. And because nothing is replayed, a bad card is found at its second use; cards are short, one per dispatch, and retired quickly for that reason. Tasks with no deterministic verifier keep their decisions on the advisor path. The full rules are in [policies/learning.md](policies/learning.md), and every threshold is in `registries/learning.json`.
 

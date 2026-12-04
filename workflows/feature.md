@@ -2,6 +2,13 @@
 # FEATURE — plan and implement a feature
 
 **Flow**: Plan → TDD → Build → Test → Review → Verify.
+**Short flow** (a SIMPLE feature with no risk area): Build → Review → Verify. It applies when the router reads
+the request SIMPLE (a SIMPLE declared below that reading does not qualify), the request names no risk area, every
+routing call says `--area none`, no file in a risk area is touched and at most 3 files change: one implementer
+(`dispatch --phase implementation`), one cheap reviewer (`dispatch --phase review`) that runs the tests after the
+last change. No plan, `tdd` or advisor phase, no strategy card, no MemPalace or Sequential Thinking reminder, hold
+or close check; delegation and review stay enforced. The first named area, risk file or fourth file ends it, and
+the full flow below applies from then on.
 **Triggers**: "build", "add", "create", "implement".
 
 ## Mandatory

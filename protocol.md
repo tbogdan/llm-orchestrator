@@ -88,7 +88,8 @@ flow never lifts edit denial: under the orchestrator agent the trivial change is
   minor findings, destructive confirmation, genuine scope ambiguity. They are asked **once, together,
   through the harness's native question mechanism**; see [questions](policies/questions.md). An
   unanswered question resolves to `blocked_pending_user`, never to implied approval.
-- `degraded` lists every mandatory item missing after an explicit user refusal. A non-empty
+- `degraded` lists every mandatory item missing after an explicit user refusal, or, in a headless session
+  or when the question tool fails or gets no answer, every one missing or not callable (never asked). A non-empty
   `degraded` array must be echoed as a `degraded:` line in every plan, handoff and final report.
 
 ### Capability check (part of pre-evaluation)

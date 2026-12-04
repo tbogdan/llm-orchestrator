@@ -5,6 +5,7 @@ import {lstat, mkdir, symlink} from 'node:fs/promises';
 import {homedir} from 'node:os';
 import {dirname, join, resolve} from 'node:path';
 
+import {normalizeHarness} from '../lib/harness.mjs';
 import {applyInstallation, planInstallation} from '../lib/installation.mjs';
 import {parseOptions, usage} from './cli-options.mjs';
 
@@ -30,13 +31,23 @@ async function linkClaudeSkillsRoot(skillsRoot, home = homedir()) {
   return {linked: true, path: linkPath, target};
 }
 
+/** Install options: a project install writes the role agents unless `--no-agents`; `--with-agents` writes every one. */
+function installOptions(argv) {
+  const noAgents = argv.includes('--no-agents');
+  if (noAgents && argv.includes('--with-agents')) throw new Error('--with-agents and --no-agents exclude each other');
+  const options = parseOptions(argv.filter((argument) => argument !== '--no-agents'), 'node bin/install.mjs');
+  if (options.help) return options;
+  return {...options, withAgents: !noAgents, agentsDefaulted: !noAgents && !options.withAgents};
+}
+
 try {
-  const options = parseOptions(process.argv.slice(2), 'node bin/install.mjs');
-  if (options.help) process.stdout.write(`${usage('node bin/install.mjs')}\n`);
+  const options = installOptions(process.argv.slice(2));
+  if (options.help) process.stdout.write(`${usage('node bin/install.mjs').replace('[--with-agents]', '[--with-agents | --no-agents]')}\nA project install writes the role agents; --no-agents leaves them out. By default it leaves out general and explore on OpenCode and Kilo (built-ins), all of them for Codex, and all of them for Claude Code when the plugin is enabled; --with-agents writes every one.\n`);
   else {
     const result = options.apply ? await applyInstallation(options) : await planInstallation(options);
     let claudeSymlink;
-    if (options.apply && options.linkClaude && result.applied_harnesses?.includes('claude')) {
+    // Only a harness this run selected: `applied_harnesses` also carries those an earlier install recorded.
+    if (options.apply && options.linkClaude && options.harnesses.map(normalizeHarness).includes('claude') && result.applied_harnesses?.includes('claude')) {
       // The root the plan really used: a global install may have kept the one it recorded.
       claudeSymlink = await linkClaudeSkillsRoot(result.skillsRoot, options.home);
     }

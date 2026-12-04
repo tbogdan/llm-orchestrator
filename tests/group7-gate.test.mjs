@@ -136,12 +136,15 @@ test('G7-3: once two implementers of one type have started, a SendMessage by tha
   const before = (await r.state()).run;
   // Resuming by id still names its agent: a fix round, held for the debugging skill.
   assert.match(denied(await r.resume('fix2')) ?? '', /systematic-debugging/, 'a resume by id is still a fix round');
-  const ambiguous = await r.resume(FIXER);
-  assert.equal(denied(ambiguous), null, `the type names two agents, so it names none: ${JSON.stringify(ambiguous)}`);
+  // Group 8 B6: while a fix round is owed, the ambiguous type is no way around it: held like a resume by id, with the note
+  // (tests/group8-gate.test.mjs). Neither agent is guessed: no agent's own mark moves.
+  const ambiguous = denied(await r.resume(FIXER));
+  assert.match(ambiguous ?? '', /systematic-debugging/, `a fix round is owed, so the ambiguous resume is held as one: ${ambiguous}`);
+  assert.match(ambiguous ?? '', /more than one implementer/, 'with the note that the type names two agents');
   const after = (await r.state()).run;
-  assert.equal(after.implementer_starts, before.implementer_starts, 'no round is counted against a guessed agent');
+  assert.equal(after.implementer_starts, before.implementer_starts, 'a held resume counts nothing yet');
   assert.equal(after.rounds, before.rounds, 'and no round is recorded');
-  assert.deepEqual(after.implementer_marks, before.implementer_marks, 'and no agent\'s mark moves');
+  for (const id of Object.keys(before.implementer_marks ?? {})) assert.equal(after.implementer_marks?.[id], before.implementer_marks[id], 'and no agent\'s mark moves');
 });
 
 // ------------------------------------------------------------------ G7-4

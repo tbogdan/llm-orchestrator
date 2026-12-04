@@ -68,6 +68,13 @@
         }
       },
       "verify": "command -v mempalace-mcp",
+      "palace": {
+        "status": "mempalace status",
+        "unusable_if": "no palace|has no chroma\\.sqlite3",
+        "seed_dir": "mempalace-seed",
+        "init": "mempalace init {seed} --yes --auto-mine",
+        "note": "A fresh install has no palace and its MCP server answers \"No palace found\". When `mempalace status` says so, one palace is initialised from an empty seed directory under the llm-orchestrator state directory (never the user's project); an existing palace is left alone."
+      },
       "install_evidence": "official README checked 2026-12-01"
     },
     {
@@ -326,6 +333,9 @@
         ],
         "opencode": [
           "npx impeccable install -y --providers=opencode --scope=global"
+        ],
+        "kilo": [
+          "npx skills add pbakaus/impeccable -a kilo -g -y"
         ]
       },
       "install_evidence": "official README checked 2026-12-01",
@@ -624,7 +634,10 @@
             ]
           },
           "note": "OpenCode 1.x key `plugin`; OpenCode 2.x normalizes the legacy `plugin` key into `plugins` (packages/core/src/config/normalize.ts), so one key works on both. `plugins` is not written: OpenCode 1.19 reports it as unsupported and older 1.x rejects unknown keys. superpowers 6.4.1+ is needed on 2.x, 6.3.0 and earlier load only on 1.x"
-        }
+        },
+        "kilo": [
+          "npx skills add obra/superpowers -a kilo -g -y"
+        ]
       },
       "install_evidence": "official README checked 2026-12-01",
       "notes": "No Kilo route: the superpowers docs (README.opencode.md) cover Claude Code, Codex and OpenCode only, so on Kilo it is a declared gap."
@@ -655,33 +668,48 @@
       "display_name": "RTK",
       "recommendation_kind": "product",
       "installable": true,
-      "install": "brew install rtk",
+      "install": "macOS: `brew install rtk`; Linux: the upstream install script, https://raw.githubusercontent.com/rtk-ai/rtk/master/install.sh",
       "source_url": "https://github.com/rtk-ai/rtk",
       "license": "Apache-2.0 AND BUSL-1.1",
       "importance": "Compresses shell output (git, tests, builds, logs) before the agent reads it.",
       "prerequisites": [
-        "Homebrew (or the install script on Linux)"
+        "Homebrew (macOS)",
+        "curl (Linux: the upstream script puts rtk in ~/.local/bin, which must be on PATH)"
       ],
       "install_steps": {
+        "any": [
+          {
+            "command": "brew install rtk",
+            "except_platforms": [
+              "linux"
+            ]
+          },
+          {
+            "command": "f=\"$(mktemp)\" && curl -fsSL https://raw.githubusercontent.com/rtk-ai/rtk/master/install.sh -o \"$f\" && sh \"$f\" && rm -f \"$f\"",
+            "platforms": [
+              "linux"
+            ],
+            "note": "the upstream script installs rtk into ~/.local/bin; add that directory to PATH for new sessions if it is not there"
+          }
+        ],
         "claude": [
-          "brew install rtk",
           "rtk init -g --auto-patch"
         ],
         "codex": [
-          "brew install rtk",
-          "rtk init -g --codex --auto-patch"
+          "rtk init -g --codex"
         ],
         "opencode": [
-          "brew install rtk",
           "rtk init -g --opencode --auto-patch"
         ],
         "kilo": [
-          "brew install rtk",
           "rtk init --agent kilocode --auto-patch"
         ]
       },
       "verify": "rtk gain",
-      "install_evidence": "official README checked 2026-12-01"
+      "install_evidence": "official README checked 2026-12-01",
+      "linux_path": [
+        "~/.local/bin"
+      ]
     },
     {
       "id": "native-shell-wrapper",
@@ -940,13 +968,35 @@
       ],
       "install_steps": {
         "claude": [
-          "claude mcp add --scope user playwright -- npx @playwright/mcp@latest"
+          {
+            "command": "claude mcp add --scope user playwright -- npx @playwright/mcp@latest",
+            "adds_server": true
+          },
+          {
+            "command": "npx -y playwright@latest install --with-deps chrome",
+            "note": "installs the Chrome channel the server drives (on Linux arm64, or without root or passwordless sudo, Chromium is installed instead)",
+            "installs_browser": true
+          }
         ],
         "codex": [
-          "codex mcp add playwright -- npx @playwright/mcp@latest"
+          {
+            "command": "codex mcp add playwright -- npx @playwright/mcp@latest",
+            "adds_server": true
+          },
+          {
+            "command": "npx -y playwright@latest install --with-deps chrome",
+            "note": "installs the Chrome channel the server drives (on Linux arm64, or without root or passwordless sudo, Chromium is installed instead)",
+            "installs_browser": true
+          }
         ],
         "opencode": {
-          "commands": [],
+          "commands": [
+            {
+              "command": "npx -y playwright@latest install --with-deps chrome",
+              "note": "installs the Chrome channel the server drives (on Linux arm64, or without root or passwordless sudo, Chromium is installed instead)",
+              "installs_browser": true
+            }
+          ],
           "path": "~/.config/opencode/opencode.json",
           "block": {
             "mcp": {
@@ -963,7 +1013,13 @@
           "note": "OpenCode 1.x shape (mcp.<name> with enabled); OpenCode 2.x still reads it (migrate-v1: supported V1 configuration keeps working, no warning). The 2.x-only mcp.servers/disabled shape is not written because 1.x and Kilo do not read it"
         },
         "kilo": {
-          "commands": [],
+          "commands": [
+            {
+              "command": "npx -y playwright@latest install --with-deps chrome",
+              "note": "installs the Chrome channel the server drives (on Linux arm64, or without root or passwordless sudo, Chromium is installed instead)",
+              "installs_browser": true
+            }
+          ],
           "path": "~/.config/kilo/kilo.jsonc",
           "block": {
             "mcp": {
@@ -980,7 +1036,22 @@
         }
       },
       "install": "claude mcp add --scope user playwright -- npx @playwright/mcp@latest",
-      "install_evidence": "official README checked 2026-12-01"
+      "install_evidence": "official README checked 2026-12-01",
+      "root_linux_args": [
+        "--headless",
+        "--no-sandbox",
+        "--isolated"
+      ],
+      "linux_chromium": {
+       "server_args": [
+        "--browser",
+        "chromium"
+       ],
+       "command": "npx -y @playwright/mcp@latest install-browser --with-deps chromium",
+       "command_without_root": "npx -y @playwright/mcp@latest install-browser chromium",
+       "deps_command": "npx -y playwright@latest install-deps chromium",
+       "note": "Linux on arm64, or without root or passwordless sudo: the Chromium build is installed instead of Google Chrome, by the server's own installer so the revision matches, and the server gets --browser chromium"
+      }
     },
     {
       "id": "native-browser",

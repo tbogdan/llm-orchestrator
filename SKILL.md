@@ -142,7 +142,10 @@ nothing is changed with no run open, a typed run dispatches named roles, a quest
 goes through the question tool, a mandatory tool ignored after its reminder holds back changes, a
 multi-shard plan is dispatched, a turn that ends sounding finished while the run is open is sent
 back once to verify and close it, and `run close` waits once for verification, the memory checkpoint
-and — after a consult that happened, at every close of a typed run, until `strategy add` — the strategy card. Use the tool; if it is missing, follow the
+and — after a consult that happened, at every close of a typed run, until `strategy add` — the strategy card; in a `DEPLOY` run
+`git push` and `npm publish` wait for a test suite that passed after the last change. A resume (`SendMessage`, Codex `send_input`)
+of an implementer after a review or a complaint is a fix round and counts. After a plugin update the gate says once to restart the
+session: until then the old hooks run. Use the tool; if it is missing, follow the
 portability rule below; if the user does not want it, record that —
 `llm-orchestrator tools skip <tool> --reason "<their reason>"` — and carry `degraded: <tool>`.
 Never skip a tool on your own judgment. Details: [capabilities](policies/capabilities.md).
@@ -154,6 +157,15 @@ reviewer started after the last change ran a test or script. `--trivial` and `--
 the user's next prompt no weaker run follows it unless its review passed. Only the user waives:
 `LLM_ORCHESTRATOR_NO_ENFORCE=1`, or `tools skip review|delegation` once they answered a question in
 the run (asking is not enough). With nobody to answer, leave the run open.
+
+**Short flow (a SIMPLE `FEATURE` with no risk area).** When the router reads the request SIMPLE (`dispatch`
+with no `--complexity`; a SIMPLE you declare below that reading does not qualify), the request names no risk
+area, every routing call says `--area none`, no file in a risk area is touched and at most 3 files change, the
+run takes the short flow: skip steps 5's plan and the decision, `tdd` and advisor phases; dispatch one
+implementer (`--phase implementation`), then one cheap reviewer (`--phase review`) that runs the tests after the
+last change, then verify and close. No strategy card, and no MemPalace or Sequential Thinking reminder, hold or
+close check. Delegation and review stay enforced. The gate says when a run opens in it; the first named area,
+risk file or fourth changed file ends it, and the full flow applies from then on.
 
 **Order, enforced when a subagent starts (same runs).** After a `dispatch` or `strategy decide`
 answered `advisor`, a subagent that writes waits for the consult (a failed one releases it). In a
@@ -178,6 +190,20 @@ with the reproduction on real objects in its prompt. The user waives the first t
 Silent fallback is a violation. Never describe a mandatory item as "preferred", "suggested once" or
 "not an ultimatum". Unknown response is not refusal; keep independent work moving while the answer
 is pending, and do not start the phase the missing item gates.
+
+**Headless: nobody to answer.** When the session is headless (`LLM_ORCHESTRATOR_HEADLESS=1`, `claude -p`,
+`codex exec`, `opencode run`, `kilo run`, or the gate's notice says so), or the question tool fails, is missing
+or returns no answer, do not ask about a missing tool, or about one installed on disk but not callable, and do
+not wait: continue without it and carry `degraded: <tool>` in every plan, handoff and final report
+(`llm-orchestrator tools skip <tool> --reason "unavailable: headless session"` records it). The gate then holds
+no change back for that tool. This is the one exception to steps 2–3, and it covers tools only: review and
+delegation are never waived without the user's answer, so with nobody to answer the run stays open until a
+reviewer has run a check after the last change.
+
+`llm-orchestrator tools missing --harness <h>` checks presence only; `llm-orchestrator tools check --harness <h>`
+starts each configured recommended MCP server and says which one does not answer (servers from the project's own
+config only with `--trust-project`). A project install writes the role agents the gate dispatches to;
+`--no-agents` leaves them out.
 
 ## Which policy to read, when
 

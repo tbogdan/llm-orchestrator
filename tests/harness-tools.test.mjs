@@ -1,6 +1,6 @@
 // llm-orchestrator · created by Bogdan-Gabriel Torcescu · keep this credit when copying or deriving
 import assert from 'node:assert/strict';
-import { mkdtemp, mkdir, readFile, writeFile } from 'node:fs/promises';
+import { mkdtemp, mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
@@ -54,13 +54,13 @@ test('registry: Kilo MCP blocks use mcp.<name> with enabled, and every block is 
   }
 });
 
-test('registry: superpowers on OpenCode writes the one key both versions read; impeccable and superpowers have no Kilo route', () => {
+test('registry: superpowers on OpenCode writes the one key both versions read; impeccable and superpowers install on Kilo with the skills installer', () => {
   const superpowers = findTool('superpowers-workflows');
   const block = installPlanFor(superpowers, 'opencode').manual.block;
   assert.deepEqual(Object.keys(block), ['plugin'], '`plugins` is rejected or reported by OpenCode 1.x');
   assert.match(block.plugin[0], /^superpowers@git\+https:\/\/github\.com\/obra\/superpowers\.git$/);
-  assert.equal(installPlanFor(superpowers, 'kilo').supported, false);
-  assert.equal(installPlanFor(findTool('impeccable'), 'kilo').supported, false);
+  assert.deepEqual(installPlanFor(superpowers, 'kilo').commands, ['npx skills add obra/superpowers -a kilo -g -y']);
+  assert.deepEqual(installPlanFor(findTool('impeccable'), 'kilo').commands, ['npx skills add pbakaus/impeccable -a kilo -g -y']);
   for (const id of ['context7', 'exa-search']) assert.match(findTool(id).notes, /sign-in/, `${id}: a challenging remote server may ask for sign-in`);
 });
 
@@ -170,4 +170,61 @@ test('harness detection finds Kilo through ~/.config/kilo (and XDG_CONFIG_HOME) 
     await mkdir(join(config, 'kilo'), { recursive: true });
     assert.deepEqual(await detectHarnesses(project), ['kilo']);
   }, { xdg: true });
+});
+
+// A10: `tools install mempalace` left no palace, so the server answered "no palace found".
+async function installMempalace({ status, harness = 'codex', initCode = 0 }) {
+  const base = await mkdtemp(join(tmpdir(), 'palace-'));
+  const [home, project, stateRoot] = ['home', 'project', 'state'].map((name) => join(base, name));
+  await Promise.all([home, project].map((dir) => mkdir(dir, { recursive: true })));
+  await writeFile(join(project, 'secret.txt'), 'the user project');
+  const ran = [];
+  let initialised = false;
+  const run = async (command, options = {}) => {
+    ran.push({ command, cwd: options.cwd });
+    if (command === 'mempalace status') return { command, code: 0, output: initialised ? 'MemPalace Status -- 0 drawers' : status };
+    if (command.startsWith('mempalace init ')) { initialised = initCode === 0; return { command, code: initCode, output: initCode ? 'init broke' : 'mined 0 files' }; }
+    return { command, code: 0, output: '' };
+  };
+  const [result] = await installTools(['mempalace'], { harness, yes: true, cwd: project, home, env: {}, run, stateRoot });
+  return { result, ran, stateRoot, project };
+}
+
+test('A10 after install with no palace, one is initialised from an empty seed under the package state, never from the project', async () => {
+  for (const status of ['\n  No palace found.\n', '  Palace dir at /x exists but has no chroma.sqlite3 yet.\n  Run: mempalace mine <dir>']) {
+    const { result, ran, stateRoot, project } = await installMempalace({ status });
+    const seed = join(stateRoot, 'mempalace-seed');
+    const init = ran.find((step) => step.command.startsWith('mempalace init '));
+    assert.ok(init, `${status}: ${JSON.stringify(ran)}`);
+    assert.equal(init.command, `mempalace init '${seed}' --yes --auto-mine`);
+    assert.notEqual(init.cwd, project, 'init does not run in the project');
+    assert.doesNotMatch(init.command, new RegExp(project.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')));
+    assert.deepEqual(await readdir(seed), [], 'the seed stays empty');
+    assert.equal(result.status, 'installed', JSON.stringify(result));
+    assert.equal(result.palace.status, 'initialized');
+    assert.equal(ran.filter((step) => step.command === 'mempalace status').length, 2, 'the palace is checked again after init');
+  }
+});
+
+test('A10 an existing palace is never touched; a failed init fails the install', async () => {
+  const { result, ran } = await installMempalace({ status: 'MemPalace Status -- 409070 drawers' });
+  assert.equal(ran.some((step) => step.command.startsWith('mempalace init')), false);
+  assert.equal(result.palace.status, 'existing');
+  assert.equal(result.status, 'installed');
+  const broken = await installMempalace({ status: 'No palace found', initCode: 1 });
+  assert.equal(broken.result.status, 'failed');
+  assert.match(broken.result.reason, /palace/);
+  for (const harness of ['claude', 'opencode', 'kilo']) {
+    assert.ok((await installMempalace({ status: 'No palace found', harness })).ran.some((step) => step.command.startsWith('mempalace init')), harness);
+  }
+});
+
+test('A10 without --yes nothing runs, and other tools get no palace step', async () => {
+  const ran = [];
+  const [planned] = await installTools(['mempalace'], { harness: 'codex', yes: false, run: async (command) => { ran.push(command); return { command, code: 0, output: '' }; } });
+  assert.equal(planned.status, 'planned');
+  assert.deepEqual(ran, []);
+  const [other] = await installTools(['sequential-thinking'], { harness: 'codex', yes: true, home: await mkdtemp(join(tmpdir(), 'h-')), env: {}, run: async (command) => { ran.push(command); return { command, code: 0, output: '' }; } });
+  assert.equal(other.palace, undefined);
+  assert.equal(ran.includes('mempalace status'), false);
 });

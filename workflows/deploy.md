@@ -11,6 +11,10 @@
 - **Client-compatibility check** for any already-shipped client that must keep working against the
   new backend (routes, response shapes, message keys).
 - **Migrations applied** and their provenance/rollback state verified before the release proceeds.
+- **Tests pass after the last change before the release.** Enforced: in a DEPLOY run `git push` and
+  `npm publish` are refused until a test suite, run as its own shell command, started after the last change
+  and passed. A masked status (`| tail`, `|| true`, `; echo ok`; `set -o pipefail` keeps it), a failed run, or
+  one that started before a change does not count.
 - **Smoke checks** after the release, run for real, with output recorded.
 - **Telemetry collection on the soak** — a release is not closed on the deploy command's exit status.
 

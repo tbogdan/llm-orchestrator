@@ -427,8 +427,10 @@ test('README install and agent docs match what the installer writes', () => {
   const readme = `${readRegistryFile(new URL('../README.md', import.meta.url), 'utf8')}\n${readRegistryFile(new URL('../docs/REFERENCE.md', import.meta.url), 'utf8')}`;
   const claudeRow = readme.split('\n').find((row) => row.startsWith('| Claude Code (full)'));
   assert.ok(claudeRow, 'README has no "Claude Code (full)" install row');
-  assert.doesNotMatch(claudeRow, /skill \+ commands \+ agent\b/, 'install --apply writes no agents without --with-agents');
-  assert.match(claudeRow, /role agents with `--with-agents`/);
+  assert.doesNotMatch(claudeRow, /skill \+ commands \+ agent\b/, 'the row names the role agents and how to leave them out');
+  // G12: the default leaves them out when the plugin ships them; `--with-agents` writes all, `--no-agents` none.
+  assert.match(claudeRow, /role agents \(none when the plugin is enabled/);
+  assert.match(readme, /`--with-agents` writes every one[^\n]*`--no-agents` none/);
   assert.match(readme, /built-in `general` and `explore`[^\n]*(replace|override)/i, 'README must document that rendered general/explore override the OpenCode/Kilo built-ins');
   assert.match(readme, /edit denial does not sandbox shell writes/i, 'README must document that edit denial is not a shell sandbox');
 });

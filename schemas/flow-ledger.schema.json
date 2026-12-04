@@ -65,6 +65,13 @@
         "ambiguous_aliases": { "type": "array", "items": { "type": "string", "pattern": "^[0-9a-f]{12}$" }, "description": "Short hashes of agent types more than one implementer of the run started as: a SendMessage by one resumes no agent the gate can tell." },
         "reviewer_names": { "type": "array", "items": { "type": "string", "pattern": "^[0-9a-f]{12}$" }, "description": "Short hashes of the names reviewers were started with (the Agent call's or the start's): a SendMessage by one resumes a reviewer." },
         "tests_passed": { "type": "boolean", "description": "DEPLOY run: a test suite ran after the last change and passed, so a push or publish may go ahead." },
+        "test_starts": { "type": "array", "items": { "type": "string" }, "maxItems": 16, "description": "DEPLOY run: test runs started since the last change (call keys); a run that ends after a change landed is no passed run." },
+        "inferred": { "enum": ["SIMPLE", "MODERATE", "COMPLEX", "CRITICAL"], "description": "FEATURE run: the complexity the router reads from the request (SIMPLE is what the short flow starts from)." },
+        "full": { "enum": ["complexity", "area", "risk", "files"], "description": "FEATURE run: why the short flow does not apply (or ended); the full flow applies from then on." },
+        "was_short": { "type": "boolean", "description": "FEATURE run: it took the short flow at some point." },
+        "short_noted": { "type": "boolean", "description": "The note that the run takes the short flow was sent." },
+        "full_noted": { "type": "boolean", "description": "The note that the short flow ended was sent." },
+        "short_files": { "type": "array", "items": { "type": "string", "pattern": "^[0-9a-f]{12}$" }, "description": "Short hashes of the project files changed while the run was in the short flow." },
         "unrun_refused": { "type": "boolean", "description": "A close was refused because the reviewer ran nothing." },
         "unrun_accepted": { "type": "boolean", "description": "A reviewer started after that refusal: accepted with nothing executed." },
         "cleared": { "type": "string", "description": "What changed after a review, by tool or interpreter name only." },
@@ -78,7 +85,7 @@
         "owes_noted": { "type": "boolean", "description": "The note that a run owing a review is not rotated was sent." },
         "long_noted": { "type": "boolean", "description": "The note that the run has been open for hours was sent." },
         "retype_noted": { "type": "boolean", "description": "The note that a bug fix adds an interface (open a FEATURE run) was sent." },
-        "waived": { "type": "array", "items": { "enum": ["review", "delegation"] }, "description": "Enforced checks the user waived in this run." },
+        "waived": { "type": "array", "items": { "enum": ["review", "delegation", "strategy", "advisor", "tdd", "surface", "loop_breaker", "fix_round"] }, "description": "Enforced checks the user waived in this run (`tools skip <id>` after an answered question; `fix_round` by skipping systematic debugging)." },
         "reviewer_ids": { "type": "array", "items": { "type": "string", "pattern": "^[0-9a-f]{12}$" }, "description": "Short hashes of the reviewer subagents started under this run." },
         "starts": { "type": "array", "items": { "type": "boolean" }, "description": "OpenCode, Kilo and Codex: subagent calls whose child has not started yet, true for a reviewer." },
         "routed": { "type": "array", "items": { "type": "boolean" }, "description": "Codex: routed dispatches no subagent call has used yet, true for a review." },
@@ -135,6 +142,7 @@
         "entrypoint_announced": { "type": "boolean", "description": "Per session: the load-the-skill notice was sent. Absent in session files written before the notice existed." },
         "version_checked": { "type": "boolean", "description": "Per session: the installed plugin was compared with the version the hooks run, once (at SessionStart or the first prompt)." },
         "main_model": { "type": "string", "enum": ["haiku", "sonnet", "opus", "fable"], "description": "Per session: the main thread's model family, from Claude Code's SessionStart: what an Agent call with no model runs, held to the family its dispatch printed." },
+        "headless": { "type": "boolean", "description": "Per session: nobody answers a question here (LLM_ORCHESTRATOR_HEADLESS, or a harness payload marking it): reminders ask nothing and hold no change back." },
         "entrypoint_seen": { "type": "boolean", "description": "Per session: the entrypoint was loaded at least once, so the notice is never sent and the work nudge stops asking for the skill." },
         "tool_session": { "type": "array", "items": { "type": "string" }, "description": "Rules satisfied once for the whole session." },
         "denied_dispatches": { "type": "integer", "minimum": 0 },
@@ -145,7 +153,7 @@
         "light_blocked": { "type": "boolean", "description": "Per prompt: a light run outgrew one part, so edits are refused until a typed run opens or the next prompt." },
         "light_clean": { "type": "boolean", "description": "Per prompt: the last run was a light run closed verified, so test runners may run again." },
         "light_files": { "type": "array", "items": { "type": "string" }, "description": "Per prompt: hashes of the files light runs closed verified changed; the next light run counts them." },
-        "code_run": { "type": "object", "additionalProperties": false, "required": ["type"], "properties": { "type": { "enum": ["FEATURE", "BUG_FIX", "REFACTOR"] }, "waived": { "type": "array", "items": { "enum": ["review", "delegation"] } } }, "description": "Per prompt: a code run was opened and has not passed its review, so no weaker run follows it." },
+        "code_run": { "type": "object", "additionalProperties": false, "required": ["type"], "properties": { "type": { "enum": ["FEATURE", "BUG_FIX", "REFACTOR"] }, "waived": { "type": "array", "items": { "enum": ["review", "delegation", "strategy", "advisor", "tdd", "surface", "loop_breaker", "fix_round"] } } }, "description": "Per prompt: a code run was opened and has not passed its review, so no weaker run follows it." },
         "denials": { "type": "object", "description": "Refusals per reason, this session.", "additionalProperties": { "type": "integer", "minimum": 0 } },
         "signals": { "$ref": "#/$defs/signals" },
         "seen": { "type": "array", "items": { "type": "string" } }
@@ -200,7 +208,8 @@
         "decisions": { "type": "array", "items": { "type": "object", "additionalProperties": false, "required": ["what", "why"], "properties": { "what": { "type": "string" }, "why": { "type": "string" } } } },
         "tokens": { "type": "object", "description": "Token counts per model for the run, read from the transcript at close (Claude Code only).", "additionalProperties": { "type": "object", "additionalProperties": false, "required": ["input", "output", "cache_read"], "properties": { "input": { "type": "integer", "minimum": 0 }, "output": { "type": "integer", "minimum": 0 }, "cache_read": { "type": "integer", "minimum": 0 } } } },
         "light": { "type": "boolean", "description": "Present on a light run." },
-        "closed_by": { "enum": ["run_close", "next_prompt", "succession", "turn_end", "session_end", "rotated"] }
+        "closed_by": { "enum": ["run_close", "next_prompt", "succession", "turn_end", "session_end", "rotated"] },
+        "short_flow": { "enum": ["kept", "complexity", "area", "risk", "files"], "description": "A FEATURE run that took the short flow: kept to its close, or why it ended." }
       }
     }
   }

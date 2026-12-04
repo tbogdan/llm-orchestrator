@@ -24,12 +24,12 @@ import { loadLearning } from '../lib/budget.mjs';
 import { isDecisionPhase } from '../lib/learning.mjs';
 import { cardBlock, requireCard } from '../lib/card-delivery.mjs';
 import { noteAdvisorEvent } from '../lib/advisor.mjs';
-import { AREA_TYPES, REVIEW_RUNS, SCRIPT_AFTER_REVIEW } from '../lib/flow-gate.mjs';
+import { AREA_TYPES, isShortFlow, REVIEW_RUNS, SCRIPT_AFTER_REVIEW, SHORT_FLOW_DISPATCH } from '../lib/flow-gate.mjs';
 import { aliasOf, ASK_TO_PROBE, resolveAlias, sameModel } from '../lib/model-aliases.mjs';
 import { resolveProjectRoot } from '../lib/project-root.mjs';
 import { areaBelow, complexityFor, complexityLine, decideRouting } from '../lib/complexity.mjs';
 import { announceProfileChange, readProfileInfo } from '../lib/profile.mjs';
-import { readSessionSignals } from '../lib/session-signals.mjs';
+import { readSessionRun, readSessionSignals } from '../lib/session-signals.mjs';
 import { currentRequestFile, requestStepFor } from '../lib/request-file.mjs';
 import { cheapestFor, isReviewerRole } from '../lib/router.mjs';
 import { defaultStateRoot } from '../lib/strategy-store.mjs';
@@ -157,7 +157,12 @@ if (args.length === 0 || args.includes('--help') || args.includes('-h')) {
     const stepped = decision.stepUp && declineReason ? JSON.parse((await call('route.mjs', routeArgs(true))).stdout) : null;
     const routed = JSON.parse((await call('route.mjs', routeArgs(Boolean(decision.stepUp) && !declineReason))).stdout);
     const decided = JSON.parse((await call('strategy.mjs', ['decide', ...pass(options, ['task-type', 'phase', 'area', 'tags', 'complexity', 'complexity-reason', 'novel', 'verifier-failed', 'escalated', 'consults', 'task', 'project']), '--no-require', '--json'])).stdout);
-    const learning = decided.learning;
+    // The gate's short flow (a SIMPLE FEATURE with no risk area) has no advisor consult and no strategy card: the
+    // dispatch follows it instead of asking for either.
+    const short = taskType === 'FEATURE' && isShortFlow(await readSessionRun({ project, env: process.env }));
+    const learning = short && (decided.learning.action === 'advisor' || decided.learning.action === 'inject')
+      ? { ...decided.learning, action: 'normal', capture: false, strategy_id: undefined, reason: `${SHORT_FLOW_DISPATCH} (the learning step would have said ${decided.learning.action})` }
+      : decided.learning;
     const notes = [];
     // What was declined: the stepped tier, or the frontier tier of an exploration, for the routed one.
     let declined = null;
@@ -230,11 +235,15 @@ if (args.length === 0 || args.includes('--help') || args.includes('-h')) {
       if (!options['dry-run']) await noteAdvisorEvent(await resolveProjectRoot(options.project ?? process.env.CLAUDE_PROJECT_DIR ?? process.cwd()), 'advisor_due');
     }
     // The order a FEATURE is held to: the failing test, then the build.
-    if (taskType === 'FEATURE' && options.phase === 'implementation') {
+    if (short) {
+      next.push(/^(plan|design|tdd|advisor)$/.test(String(options.phase).toLowerCase())
+        ? `${SHORT_FLOW_DISPATCH}. The ${options.phase} phase is not part of it: dispatch the implementer instead`
+        : SHORT_FLOW_DISPATCH);
+    } else if (taskType === 'FEATURE' && options.phase === 'implementation') {
       next.push('order: the failing test first, then the implementation. This start is refused until `llm-orchestrator dispatch --task-type FEATURE --phase tdd --role llm-orchestrator:test-engineer --area <area|none>` ran and a test-engineer started; '
         + 'name its test in this subagent\'s prompt. A later implementer over work already done waits for the systematic-debugging skill and a reproduction on real objects');
     }
-    if (taskType === 'FEATURE' && options.phase === 'tdd') next.push('order: this failing test comes before the implementation; dispatch the implementer once the test was seen to fail (RED)');
+    if (!short && taskType === 'FEATURE' && options.phase === 'tdd') next.push('order: this failing test comes before the implementation; dispatch the implementer once the test was seen to fail (RED)');
     if (learning.capture) next.push('after the answer, distil it into a strategy card (When / Steps / Traps / Verify): llm-orchestrator strategy add …');
     // A subagent that writes or reviews a code run's change reads the user's full request first.
     if (options.role && ['FEATURE', 'BUG_FIX', 'REFACTOR'].includes(taskType)) {

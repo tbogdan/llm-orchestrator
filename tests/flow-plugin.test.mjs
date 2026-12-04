@@ -310,7 +310,45 @@ for (const harness of ['opencode', 'kilo']) {
     await hooks['tool.execute.after']({ tool: 'bash', sessionID: 's1', id: 'd1', input: { command: 'pytest -q' }, status: 'error', error: { message: 'failed' } });
     await hooks['tool.execute.after']({ tool: 'bash', sessionID: 's1', id: 'd2', input: { command: 'pytest -q' }, status: 'completed', result: { content: 'ok', metadata: { exit: 0 } } });
     await hooks['tool.execute.after']({ tool: 'bash', sessionID: 's1', id: 'd3', input: { command: 'git status' }, status: 'completed', result: { content: 'ok', metadata: { exit: 0 } } });
+    // G3: OpenCode 2's shell tool also types the code as `output.exitCode`; a result with neither sends nothing.
+    await hooks['tool.execute.after']({ tool: 'bash', sessionID: 's1', id: 'd4', input: { command: 'npm test' }, status: 'completed', result: { content: 'ok', output: { output: 'ok', exitCode: 2 } } });
+    await hooks['tool.execute.after']({ tool: 'bash', sessionID: 's1', id: 'd5', input: { command: 'npm test' }, status: 'completed', result: { content: 'ok', output: { output: 'ok', exitCode: 0 } } });
+    await hooks['tool.execute.after']({ tool: 'bash', sessionID: 's1', id: 'd6', input: { command: 'npm test' }, status: 'completed', result: { content: 'ok', output: { output: 'ok', exitCode: null } } });
     cleanup();
-    assert.deepEqual(await results(v2.calls), [['PostToolUseFailure', 'd1', 'Exit code 1'], ['PostToolUse', 'd2', { exit_code: 0 }]], 'V2');
+    assert.deepEqual(await results(v2.calls), [['PostToolUseFailure', 'd1', 'Exit code 1'], ['PostToolUse', 'd2', { exit_code: 0 }],
+      ['PostToolUseFailure', 'd4', 'Exit code 2'], ['PostToolUse', 'd5', { exit_code: 0 }]], 'V2');
+  });
+}
+
+// G5: a one-shot `run` is the one session these plugins know to be non-interactive (its process arguments, as Kilo 7.8.40
+// showed them: `["bun", "/$bunfs/root/kilo", "run", …]`; the TUI loads plugins in `…/tui/worker.js`). Only then is the
+// gate told `headless: true`; an interactive `run -i`, an attached run, `serve` and the TUI are never marked.
+for (const harness of ['opencode', 'kilo']) {
+  test(`${harness}: G5 — the plugin marks a one-shot run headless, and nothing else`, async () => {
+    const cases = [
+      [['bun', `/$bunfs/root/${harness}`, 'run', 'fix the bug'], true],
+      [['bun', `/$bunfs/root/${harness}`, 'run', '--model', 'p/m', 'fix the bug'], true],
+      [['bun', `/$bunfs/root/${harness}`, 'run', '--interactive', 'fix the bug'], false],
+      [['bun', `/$bunfs/root/${harness}`, 'run', '-i', 'fix the bug'], false],
+      [['bun', `/$bunfs/root/${harness}`, 'run', '--attach', 'http://localhost:4096', 'fix'], false],
+      [['bun', '/$bunfs/root/src/cli/tui/worker.js'], false],
+      [['bun', `/$bunfs/root/${harness}`], false],
+      [['bun', `/$bunfs/root/${harness}`, 'serve'], false],
+    ];
+    const saved = process.argv;
+    try {
+      for (const [argv, headless] of cases) {
+        process.argv = argv;
+        const loaded = await load(harness);
+        process.argv = saved;
+        const plugin = await loaded.module.default.server({ directory: loaded.project });
+        await plugin['chat.message']({ sessionID: 's1', messageID: 'm1' }, { parts: [{ type: 'text', text: 'hi' }] });
+        const sent = (await loaded.calls()).map(({ payload }) => payload);
+        assert.ok(sent.length > 0, `${argv.join(' ')}: the prompt reached the gate`);
+        for (const payload of sent) assert.equal(payload.headless === true, headless, `${argv.join(' ')}: headless ${headless}`);
+      }
+    } finally {
+      process.argv = saved;
+    }
   });
 }
