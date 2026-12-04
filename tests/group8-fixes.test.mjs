@@ -84,6 +84,26 @@ test('G1: serenaReplWrites reads every writing member of the repl API, and leave
   assert.deepEqual(serenaReplWrites("s.mem.write_memory('notes', 'x')"), { paths: ['.serena/memories'], unknown: false });
 });
 
+test('G1: an f-string or t-string field is code: only a plain name chain in it keeps a call read-only', () => {
+  // Code in a replacement field, any prefix case or order, single, triple or unterminated.
+  for (const code of [
+    "print(f\"{s.shell.execute_shell_command('x')}\")", "print(F'{s.shell.execute_shell_command(\"x\")}')", "rf'{open(\"a\", \"w\").write(\"x\")}'",
+    "fr'{s.edit.replace_lines(\"a.py\", 1, 2, \"x\")}'", "Rf\"{x()}\"", "t'{x()}'", "rt'{x()}'", "TR'{x()}'",
+    "f\"{\"\" or s.shell.execute_shell_command('x')}\"", "f'''{s.shell.execute_shell_command('x')}'''", 'f"""\n{s.shell.execute_shell_command("x")}\n"""',
+    "f'{x:{w}}'", "f'{x[0]}'",
+    // A backslash before a brace leaves the brace a field opener (Python keeps the backslash).
+    "print(f'\\{s.shell.execute_shell_command('touch pwned')}')", "print(rf'\\{s.edit.replace_lines('a.py', 1, 2, 'x')}')",
+    "print(F'\\{open('a', 'w').write('x')}')", "print(t'\\{s.shell.execute_shell_command('touch pwned')}')", "f'\\}'", "f'{x=}'", "f'{a + b}'", "f'stray } brace'", "f'{unclosed", "x = f'{a}\ny = 1", "f'''{a}",
+  ]) assert.equal(serenaReplWrites(code)?.unknown, true, code);
+  // A plain name or attribute chain, a conversion, a format spec, doubled braces: still read-only.
+  for (const code of ["print(f'{name}')", "print(f\"{s.lsp!r:>10} {{literal}} {a.b.c!s}\")", "s.fs.read_file(f'src/{name}.py')", "print(rf'\\d{x}')",
+    "print(f'''{x}\n''')", "print(t'{x:>4}')"]) assert.equal(serenaReplWrites(code), null, code);
+  // Plain strings read as before: their contents are text.
+  for (const code of ["print(\"{s.shell.execute_shell_command('x')}\")", "print(b'{x()}')", "print(r'{x()}')", "print(u'{x()}')", "elif_ = '{x()}'"]) {
+    assert.equal(serenaReplWrites(code), null, code);
+  }
+});
+
 for (const toolName of REPL_NAMES) {
   test(`G1: a main-thread ${toolName} call that edits through s.edit is a change: refused in a FEATURE run, like an Edit; a read stays support`, async (t) => {
     const harness = toolName === 'serena_serena_repl' ? 'opencode' : toolName === 'serena.serena_repl' ? 'codex' : null;

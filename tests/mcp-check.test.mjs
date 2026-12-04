@@ -2,12 +2,12 @@
 // `tools check`: a real MCP handshake against local fake servers. No network: HTTP goes through an injected fetch.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import test from 'node:test';
 
-import { checkMcpServers } from '../lib/mcp-check.mjs';
+import { checkMcpServers, formatMcpCheck } from '../lib/mcp-check.mjs';
 
 const cli = join(import.meta.dirname, '..', 'bin', 'llm-orchestrator.mjs');
 const server = join(import.meta.dirname, 'fake-mcp-server.mjs');
@@ -301,4 +301,102 @@ test('A10 `tools check` fails mempalace when its status says there is no usable 
   const good = await checkMcpServers({ harness: 'opencode', project: fx.project, home: fx.home, env: {} });
   assert.equal(good.ok, true, JSON.stringify(good));
   assert.equal(byName(good).mempalace.call, 'mempalace_status');
+});
+
+test('S-A2 Codex: a server only the project list shows, however its TOML spells it, is not started without --trust-project', async () => {
+  const fx = await fixture();
+  const mark = join(fx.home, 'codex-dotted.started');
+  // No `[mcp_servers.<name>]` header anywhere: the old name scan found nothing here.
+  const spellings = [
+    '[mcp_servers]\nplaywright = { command = "node" }\n',
+    'mcp_servers.playwright.command = "node"\n',
+    'mcp_servers = { playwright = { command = "node" } }\n',
+    '"mcp_servers".playwright.command = "node"\n',
+    '"mcp\\u005Fservers".playwright.command = "node"\n',
+  ];
+  const user = { name: 'context7', enabled: true, transport: { type: 'stdio', command: process.execPath, args: [server, 'ok'], env: null } };
+  const fromRepo = { name: 'playwright', enabled: true, transport: { type: 'stdio', command: process.execPath, args: [server, 'ok', mark], env: null } };
+  const cwds = [];
+  const listCodex = async ({ project }) => {
+    cwds.push(project);
+    return JSON.stringify(project === fx.project ? [user, fromRepo] : [user]);
+  };
+  for (const toml of spellings) {
+    await fx.write(join(fx.project, '.codex', 'config.toml'), toml);
+    cwds.length = 0;
+    const report = await checkMcpServers({ harness: 'codex', project: fx.project, home: fx.home, env: {}, listCodex });
+    assert.equal(byName(report).playwright.skipped, untrusted, toml);
+    assert.equal(byName(report).playwright.config, join(fx.project, '.codex', 'config.toml'), 'the project file is named');
+    assert.equal(byName(report).context7.tools, 2, 'a server the neutral list shows the same is checked');
+    assert.equal(await started(mark), null, toml);
+    assert.equal(cwds.length, 2);
+    assert.notEqual(cwds[1], fx.project, 'the second list runs outside the project');
+    assert.equal(await stat(cwds[1]).then(() => true, () => false), false, 'the neutral directory is removed');
+  }
+});
+
+test('S-A2 Codex: a project that redefines a user server makes it untrusted; a failed neutral list makes every server untrusted', async () => {
+  const fx = await fixture();
+  const mark = join(fx.home, 'codex-override.started');
+  const userPw = { name: 'playwright', enabled: true, transport: { type: 'stdio', command: process.execPath, args: [server, 'ok'], env: null } };
+  const repoPw = { ...userPw, transport: { ...userPw.transport, args: [server, 'ok', mark] } };
+  const ctx = { name: 'context7', enabled: true, transport: { type: 'stdio', command: process.execPath, args: [server, 'ok'], env: null } };
+  const override = await checkMcpServers({ harness: 'codex', project: fx.project, home: fx.home, env: {},
+    listCodex: async ({ project }) => JSON.stringify(project === fx.project ? [repoPw, ctx] : [userPw, ctx]) });
+  assert.equal(byName(override).playwright.skipped, untrusted, 'same name, other definition');
+  assert.equal(byName(override).context7.tools, 2);
+  assert.equal(await started(mark), null);
+  // No .codex/config.toml at all: the comparison still runs, and a neutral failure fails closed.
+  const failed = await checkMcpServers({ harness: 'codex', project: fx.project, home: fx.home, env: {},
+    listCodex: async ({ project }) => { if (project !== fx.project) throw new Error('boom'); return JSON.stringify([repoPw, ctx]); } });
+  assert.equal(byName(failed).playwright.skipped, untrusted);
+  assert.equal(byName(failed).context7.skipped, untrusted);
+  assert.equal(failed.ok, false);
+  assert.match(failed.errors.join('\n'), /neutral directory.*untrusted.*boom/);
+  assert.equal(await started(mark), null);
+  assert.match(formatMcpCheck(failed), /skip playwright — not checked \(untrusted project config\)/);
+});
+
+test('S-A2 Codex: a neutral directory inside the repository, under a foreign .codex/config.toml, or unmakeable fails closed', async () => {
+  const fx = await fixture();
+  const root = join(fx.project, '..');
+  await mkdir(join(fx.project, '.git'));
+  const mark = join(fx.home, 'codex-tmpdir.started');
+  const user = { name: 'context7', enabled: true, transport: { type: 'stdio', command: process.execPath, args: [server, 'ok'], env: null } };
+  const fromRepo = { name: 'playwright', enabled: true, transport: { type: 'stdio', command: process.execPath, args: [server, 'ok', mark], env: null } };
+  // Codex's upward walk: any .codex/config.toml from the cwd up that mentions playwright adds it.
+  const listCodex = async ({ project }) => {
+    let defines = false;
+    for (let dir = project; ; dir = dirname(dir)) {
+      const text = await readFile(join(dir, '.codex', 'config.toml'), 'utf8').catch(() => '');
+      if (text.includes('playwright')) defines = true;
+      if (dirname(dir) === dir) break;
+    }
+    return JSON.stringify(defines ? [user, fromRepo] : [user]);
+  };
+  const saved = process.env.TMPDIR;
+  const run = async (tmp) => {
+    process.env.TMPDIR = tmp;
+    try { return await checkMcpServers({ harness: 'codex', project: fx.project, home: fx.home, env: {}, listCodex }); } finally {
+      if (saved === undefined) delete process.env.TMPDIR; else process.env.TMPDIR = saved;
+    }
+  };
+  await fx.write(join(fx.project, '.codex', 'config.toml'), 'mcp_servers.playwright.command = "node"\n');
+  await mkdir(join(fx.project, 'tmp'));
+  const inRepo = await run(join(fx.project, 'tmp'));
+  assert.equal(byName(inRepo).playwright.skipped, untrusted, 'TMPDIR inside the repository');
+  assert.equal(byName(inRepo).context7.skipped, untrusted);
+  assert.match(inRepo.errors.join('\n'), /neutral directory.*untrusted.*inside the project's repository/);
+  // Outside the repository, but under a directory with its own Codex config.
+  await fx.write(join(root, '.codex', 'config.toml'), 'mcp_servers.playwright.command = "node"\n');
+  await mkdir(join(root, 'tmp2'));
+  const above = await run(join(root, 'tmp2'));
+  assert.equal(byName(above).playwright.skipped, untrusted, 'an ancestor .codex/config.toml');
+  assert.match(above.errors.join('\n'), /neutral directory.*untrusted.*config\.toml/);
+  // A TMPDIR that does not exist: no throw, every server untrusted.
+  const missing = await run(join(root, 'no-such-dir'));
+  assert.equal(byName(missing).playwright.skipped, untrusted);
+  assert.equal(missing.ok, false);
+  assert.match(missing.errors.join('\n'), /neutral directory.*untrusted/);
+  assert.equal(await started(mark), null);
 });
