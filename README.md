@@ -117,13 +117,15 @@ are in the [reference](docs/REFERENCE.md#the-8-mandatory-core-tools).
 
 `llm-orchestrator tools missing --harness <ide>` checks presence only. `llm-orchestrator tools check --harness <ide>`
 starts each recommended MCP server configured for that IDE, lists its tools (and opens `about:blank` in Playwright), and
-exits 1 naming the server and the error when one is dead. Servers declared in the project's own config are started only
-with `--trust-project`.
+exits 1 naming the server and the error when one is dead. A server the repository's config defines or changes (a file
+in the project, or one the IDE finds walking up from it) is started only with `--trust-project`. Your own config in
+your home directory stays yours, even when the project is your home directory.
 
-**Nobody to answer?** In a headless run (`claude -p`, `codex exec`, `opencode run`, `kilo run`), set
-`LLM_ORCHESTRATOR_HEADLESS=1`. The agent then never stops to ask about a missing tool, or one installed on disk but not
-callable: it continues and reports `degraded: <tool>`, and no change waits for that tool. The same holds when a
-question tool fails or gets no answer. Review and delegation still apply.
+**Nobody to answer?** The gate detects some headless runs: `codex exec`, `claude -p` (decided by the nearest `claude`
+above the hook; not on Windows, and not when a host answers for it), `opencode run` 1.x and `kilo run` (attached to a server too). OpenCode 2.x one-shot runs are not detected.
+For any run it misses, set `LLM_ORCHESTRATOR_HEADLESS=1`. The agent then never stops to ask about a missing tool, or one
+installed on disk but not callable: it continues and reports `degraded: <tool>`, and no change waits for that tool. The
+same holds when a question tool fails or gets no answer. Review and delegation still apply.
 
 ## How it works
 

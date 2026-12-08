@@ -13,8 +13,10 @@
 - **Migrations applied** and their provenance/rollback state verified before the release proceeds.
 - **Tests pass after the last change before the release.** Enforced: in a DEPLOY run `git push` and
   `npm publish` are refused until a test suite, run as its own shell command, started after the last change
-  and passed. A masked status (`| tail`, `|| true`, `; echo ok`; `set -o pipefail` keeps it), a failed run, or
-  one that started before a change does not count.
+  and passed. A masked status (`| tail`, `|| true`, `; echo ok`), a failed run, or one that started before a change
+  does not count. `set -o pipefail` keeps a piped status only when set earlier on the line, at the top level of the
+  line's own shell (not in a subshell, a pipeline, the background, a condition, a loop or a function), and not turned
+  off again (`set +o pipefail`, `shopt … pipefail`).
 - **Smoke checks** after the release, run for real, with output recorded.
 - **Telemetry collection on the soak** — a release is not closed on the deploy command's exit status.
 

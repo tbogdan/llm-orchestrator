@@ -32,7 +32,7 @@ for a subagent only with `--area <area|none>`, and an invalid value never pays.
 **Reviewer charter** (a review or re-review on area `security` or `auth`, or any review after a failed one): block on regressions and failing matrix rows; a new heuristic bypass is a known-gap candidate, not a block, except a security escape.
 **A re-review on `security` or `auth`** (`--phase re_review`) checks the fixes of a round the first review already read in full, so it is routed one tier below the first review (X T4 becomes X T3), never below the area's implementation floor, and the reviewer stays independent. The brief's `why` lines say so. Other areas, payments included, keep their review floor.
 **After an APPROVE** every review brief says minor findings (nits) go to the next run as follow-ups, not into another fix round.
-**A `SendMessage` that resumes an implementer** after a review or a user complaint is a fix round, held like a restart (fix-loop breaker, decision phase, advisor, `systematic-debugging`) and counted. A resume with no review or complaint since the implementer last started is mid-work: it is no fix round and is not counted. A `SendMessage` resumes a subagent by its id or by the name it was started with. One sent to a reviewer is told it is no review. Codex's `send_input` (by the spawned agent's `id`) counts exactly as a `SendMessage`. A resume by a type several implementers of the run share names none of them and counts no round, except while a fix round is owed: then it is that round, held and counted, with a note. A fix round over delivered work never takes an exploratory upgrade.
+**A `SendMessage` that resumes an implementer** after a review or a user complaint is a fix round, held like a restart (fix-loop breaker, decision phase, advisor, `systematic-debugging`) and counted. A resume with no review or complaint since the implementer last started is mid-work: it is no fix round and is not counted. A `SendMessage` resumes a subagent by its id or by the name it was started with. One sent to a reviewer is no review by itself: a reviewer resumed after the last change counts once it executes a check that writes nothing into the project. Codex's `send_input` (by the spawned agent's `id`) counts exactly as a `SendMessage`. A resume by a type several implementers of the run share names none of them and counts no round, except while a fix round is owed: then it is that round, held and counted, with a note. A fix round over delivered work never takes an exploratory upgrade.
 **A confirmation is not a task.** A request file holding only a confirmation ("Da continua"), or a confirmation with a short reference to what it confirms ("Da, continuă cu grupul 6", "ok, go ahead with the plan"), is no evidence of complexity (MODERATE default), and the brief asks for the agreed scope in the subagent's brief. A confirmation that adds work ("yes, and also add X to Y") is an instruction and is read as one.
 **An OPS run** (`run start --type OPS --pre "<state before>" --rollback "<how to undo>"`) is the type for ssh, server and deploy work. It is opened with the state it starts from (`--pre`) and the way back (`--rollback`), changes no project source file and no risk-area file (that is a reviewed FEATURE or BUG_FIX run), and closes only after a check command ran after the last change.
 
@@ -82,8 +82,11 @@ dispatch, with a reason, never by starting another model:
   files or the request.
 - `--reopen "<reason>"` lets an implementer start after the run's reviewer recorded an APPROVE (below); recorded.
 
-**Enforced (Claude Code):** a subagent start whose Agent `model` is not the family the role's last `dispatch` printed
-is refused. A call with no `model` runs the agent definition's model, else the main thread's (from SessionStart); when
+**Enforced (Claude Code):** a subagent start is matched to a `dispatch` of its role that no start used yet and that
+printed the family of its Agent `model`, and uses it up: the latest unused one, or an earlier unused one whose route
+(its tier) is not weaker than the latest unused one's. With none, the start is refused, so parallel starts of one role
+routed apart each need their own dispatch, and a stronger-routed dispatch starts before an earlier weaker one (the
+refusal names its model). A call with no `model` runs the agent definition's model, else the main thread's (from SessionStart); when
 neither is known, only a printed `haiku` is held. A role-less dispatch, or a run the CLI did not open (`run start`),
 sets no expectation.
 

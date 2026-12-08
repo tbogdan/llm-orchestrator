@@ -35,7 +35,7 @@ import { cheapestFor, isReviewerRole } from '../lib/router.mjs';
 import { defaultStateRoot } from '../lib/strategy-store.mjs';
 import { readDispatches, signatureHash } from '../lib/budget.mjs';
 import { approvedClosed, noteDecision, runDecisions, sessionOfEnv } from '../lib/decisions.mjs';
-import { evidenceLines, readBrief, underDeclaration, withBrief } from '../lib/dispatch-evidence.mjs';
+import { claudeRolesBare, evidenceLines, readBrief, underDeclaration, withBareRoles, withBrief } from '../lib/dispatch-evidence.mjs';
 
 const run = promisify(execFile);
 const here = dirname(fileURLToPath(import.meta.url));
@@ -124,6 +124,10 @@ if (args.length === 0 || args.includes('--help') || args.includes('-h')) {
     const harness = options.harness ?? harnessFromEnvironment();
     const project = await resolveProjectRoot(options.project ?? process.env.CLAUDE_PROJECT_DIR ?? process.cwd());
     const stateRoot = defaultStateRoot();
+    // Role names as this harness resolves them: Codex, OpenCode and Kilo write bare agent names only, Claude Code too
+    // without the plugin. An unknown harness keeps the plugin spelling. Routing takes either spelling of --role.
+    const bareRoles = harness === 'claude' ? await claudeRolesBare(project) : Boolean(harness);
+    const shown = (text) => (bareRoles ? withBareRoles(text) : text);
     // What the session observed of this topic (rounds, a reopened complaint, a failed review, files touched in risk
     // areas) decides the complexity, a tier step and the area floor; the model sets no flag for any of them.
     const observed = await readSessionSignals({ project, env: process.env, stateRoot });
@@ -229,7 +233,7 @@ if (args.length === 0 || args.includes('--help') || args.includes('-h')) {
       next.push(`after the shard is verified: llm-orchestrator strategy outcome --id ${learning.strategy_id} --result <pass|fail>`);
     }
     if (learning.action === 'advisor') {
-      next.push('consult the advisor once before dispatching (decision packet of 50 lines or fewer): start the llm-orchestrator:advisor role with it, or run llm-orchestrator strategy advisor --packet PACKET.md --harness <harness> --model <frontier model id> --run; '
+      next.push(`consult the advisor once before dispatching (decision packet of 50 lines or fewer): start the ${shown('llm-orchestrator:advisor')} role with it, or run llm-orchestrator strategy advisor --packet PACKET.md --harness <harness> --model <frontier model id> --run; `
         + 'the first subagent that writes waits for it: its start is refused until the consult ran or failed, or the user waived it (question tool, then llm-orchestrator tools skip advisor)');
       // Where the flow gate reads it: the answer is followed, not only printed.
       if (!options['dry-run']) await noteAdvisorEvent(await resolveProjectRoot(options.project ?? process.env.CLAUDE_PROJECT_DIR ?? process.cwd()), 'advisor_due');
@@ -240,7 +244,7 @@ if (args.length === 0 || args.includes('--help') || args.includes('-h')) {
         ? `${SHORT_FLOW_DISPATCH}. The ${options.phase} phase is not part of it: dispatch the implementer instead`
         : SHORT_FLOW_DISPATCH);
     } else if (taskType === 'FEATURE' && options.phase === 'implementation') {
-      next.push('order: the failing test first, then the implementation. This start is refused until `llm-orchestrator dispatch --task-type FEATURE --phase tdd --role llm-orchestrator:test-engineer --area <area|none>` ran and a test-engineer started; '
+      next.push(`order: the failing test first, then the implementation. This start is refused until \`llm-orchestrator dispatch --task-type FEATURE --phase tdd --role ${shown('llm-orchestrator:test-engineer')} --area <area|none>\` ran and a test-engineer started; `
         + 'name its test in this subagent\'s prompt. A later implementer over work already done waits for the systematic-debugging skill and a reproduction on real objects');
     }
     if (!short && taskType === 'FEATURE' && options.phase === 'tdd') next.push('order: this failing test comes before the implementation; dispatch the implementer once the test was seen to fail (RED)');
@@ -305,7 +309,7 @@ if (args.length === 0 || args.includes('--help') || args.includes('-h')) {
       dispatch: {
         task_type: options['task-type'].toUpperCase(),
         phase: options.phase,
-        role: options.role ?? null,
+        role: shown(options.role) ?? null,
         tier,
         thinking_level: routed.thinking_level,
         model: seat?.model ?? null,
@@ -320,9 +324,9 @@ if (args.length === 0 || args.includes('--help') || args.includes('-h')) {
         review_floor: routed.review_floor ?? null,
         independent_review: Boolean(routed.independent_review),
         est_usd_per_task: routed.ranked_models?.find((entry) => entry.model === seat?.model)?.est_usd_per_task ?? null,
-        why: routed.reason ?? [],
+        why: (routed.reason ?? []).map(shown),
       },
-      decided: automatic,
+      decided: automatic.map(shown),
       profile: { name: profile.name, source: profile.source, scope: profile.scope, changed: profileChanged },
       learning: { ...learning, signature: decided.signature, seen_before: decided.seen_before },
       budget,
@@ -348,7 +352,7 @@ if (args.length === 0 || args.includes('--help') || args.includes('-h')) {
         `dispatch: ${d.tier} ${d.thinking_level} — ${d.model ?? 'no seated model'}${d.effort ? ` (effort ${d.effort})` : ''}${d.role ? `, role ${d.role}` : ''}${d.est_usd_per_task === null ? '' : `, about $${d.est_usd_per_task} per task`}`,
         complexityLine({ complexity: d.complexity.level, source: d.complexity.source, signals: d.complexity.signals, reason: d.complexity.reason }),
         `why: ${d.why.join('; ') || 'default routing'}`,
-        ...automatic.map((line) => `decided: ${line}`),
+        ...brief.decided.map((line) => `decided: ${line}`),
         ...(profileChanged ? [profileChanged] : []),
         `profile: ${profile.name} (${profile.source}${profile.scope === 'default' ? '' : `; ${profile.scope} profile`})`,
         `learning: ${learning.action} — ${learning.reason}${decided.seen_before ? ` (this class of task was seen ${decided.seen_before} time(s) before)` : ''}`,

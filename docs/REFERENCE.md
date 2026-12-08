@@ -120,8 +120,41 @@ llm-orchestrator tools check --harness codex [--json]   # do the configured MCP 
 `tools missing` checks that a tool is present, not that it works: a configured server that fails to start
 still counts as present. `tools check --harness <h>` starts each recommended MCP server configured for that
 harness, sends `initialize` and `tools/list` (and, for Playwright, one `browser_navigate` to `about:blank`), and
-exits 1 naming each server that failed and its error. A server declared only in the project's own config
-(`.mcp.json`, `opencode.json`, …) is started only with `--trust-project`, with a minimal environment.
+exits 1 naming each server that failed and its error. A server the repository's config defines or changes (one
+key is enough) is started only with `--trust-project`, with a minimal environment. The repository's config is a
+file inside the project (by its path or its real path), or one the harness finds walking up from the project, so a
+file above the project counts too. When unsure, a file is the repository's. The sources, per harness:
+- Claude Code: `~/.claude.json` (user and local scope) is the user's. `.mcp.json` is the repository's (`~/.mcp.json`
+  too). A plugin's servers are the user's only when the user's own settings enable it and its files sit outside the
+  project or in the user's Claude directory; one that the project's `.claude/settings.json` or
+  `.claude/settings.local.json` enables is the repository's. A `CLAUDE_CONFIG_DIR` inside the project (other than
+  `~/.claude`) is the repository's: a custom `CLAUDE_CONFIG_DIR` under the home directory with the project at home is
+  reported untrusted.
+- Codex: `codex mcp list` runs in the project and in an empty temporary directory. A server the second listing lacks
+  or defines differently is the repository's (a `.codex/config.toml` of the project or of a directory above it, up to
+  the repository root), and so is one such a file names in a table header. If the second listing fails, every
+  server is.
+- OpenCode: `config.json`, `opencode.json` and `opencode.jsonc` in `opencode/` of the config home
+  (`XDG_CONFIG_HOME`, else `~/.config`), `OPENCODE_CONFIG`, `opencode.json(c)` in every directory from the filesystem
+  root down to the project, the `.opencode` directories on that walk, `~/.opencode`, `OPENCODE_CONFIG_DIR`, then
+  `OPENCODE_CONFIG_CONTENT`. The project files and directories are left out only when both
+  `OPENCODE_DISABLE_PROJECT_CONFIG` and `OPENCODE_CONFIG_PROJECT_DISABLE` (which falls back to the first) are set,
+  since OpenCode 1.x reads one and 2.x the other.
+- Kilo: the legacy `.kilocode/mcp.json` and `.kilo/mcp.json` of the project, `config.json`, `kilo.json(c)` and
+  `opencode.json(c)` in `kilo/` of the config home, `KILO_CONFIG`, `kilo.json(c)` then `opencode.json(c)` in every
+  directory from the repository root (the filesystem root outside one) down to the project, the `.kilocode` and
+  `.kilo` directories from the project up to that root, `~/.kilocode`, `~/.kilo`, `KILO_CONFIG_DIR`, then
+  `KILO_CONFIG_CONTENT`. `KILO_DISABLE_PROJECT_CONFIG` leaves out the project files and directories, not the legacy
+  `mcp.json`. Kilo reads none of OpenCode's variables.
+
+The variables come from the user's environment, but a file or directory one of them names inside the project is
+still the repository's. The user's own files at their fixed place in the home directory (`~/.claude`,
+`~/.claude.json`, `~/.codex/config.toml`, `~/.config/<harness>`, `~/.kilo`, `~/.kilocode`, `~/.opencode`) stay the
+user's when the project is the home directory, or the home directory is a repository above it, unless one is a link
+into the project. A path is the user's only when both the path as written and its real path lie in such a place: a
+project file or directory that links into one (`kilo.json` to `~/.config/kilo/other.json`, a plugin's install path in
+the project linked into `~/.claude/plugins/cache`) stays the repository's. A config path that is not a regular file (a FIFO, a device) is never read: it is an error of the
+check.
 
 `install --yes` runs each step in order, stops at the first failure and runs the tool's check. On
 OpenCode and Kilo, where a server is a config entry, the block is merged into the config file (under
@@ -349,8 +382,8 @@ more instructions:
   work without its verification pass or memory checkpoint; the next close goes
   through and records `closed_without`.
   `LLM_ORCHESTRATOR_NO_ENFORCE=1` turns every refusal back
-  into a reminder. Every other tool call passes; the handler fails open on any error and is wrapped so a
-  missing runtime is a silent no-op.
+  into a reminder. Every other tool call passes; the handler fails open on any error but one in reading the payload
+  (see the reading deadline below) and is wrapped so a missing runtime is a silent no-op.
 - **Enforced code runs: delegation and review.** In a typed (not light, not trivial) `FEATURE`,
   `BUG_FIX` or `REFACTOR` run:
   - A project file is one under the project root or in any other git work tree (not the home
@@ -365,11 +398,33 @@ more instructions:
     reviewer when the spawn call names a reviewer role or, naming none, was routed with
     `dispatch --phase review --role code-reviewer`.
   - `run close` is refused every time until a reviewer subagent (`code-reviewer`,
-    `adversarial-skeptic` or a name containing `review`) started after the last change and then
+    `adversarial-skeptic` or a name containing `review`) started, or was resumed, after the last change and then
     executed a test runner or a script (reads and searches do not count); asking for one is not enough.
+    A child shell's script is that check only when every option the shell is given is one known to run it: `-c`,
+    `-s`, `-e`, `-u`, `-x`, `-v`, `-l` (alone or grouped, `-ec`, `-lc`, `+e`), `-o` / `+o` with `errexit`, `nounset`,
+    `pipefail`, `xtrace`, `verbose`, `posix`, `errtrace`, `functrace`, `noclobber` or `allexport`, the long
+    options `login`, `noprofile`, `norc` and `posix` (written with two dashes), and `--` or `-`. Any other option, before or after `-c` (`bash -n -c`,
+    `bash -c -o noexec`, `bash -t -c`, any other long option), earns nothing; nor does a script, or a line, that turns
+    noexec on anywhere (`set -n`, `set -o noexec`, also behind `builtin` or `command`, zsh's `setopt noexec` or
+    `unsetopt exec`), nor a shell whose stdin has more than one source (several here-strings, a here-string and a
+    heredoc or a pipe), nor any command with a here-string written before its command word (`<<<'npm test' bash`,
+    `<<<y npm test`, `<<<x make test`), though what it writes or releases is still read — except when the here-string
+    starts a child shell's `-c` script (`bash -c '<<<x git push'`, `sh -c '<<<x cp a src/b.js'`): the gate takes that
+    script for a here-string on the shell's stdin, so a release or a write by a command in it is not read (a redirect
+    into a file in it still counts). The same holds for the test run that clears a change and the test suite a DEPLOY release waits for.
     After a close was refused because the reviewer ran nothing, a newly started reviewer is accepted even
     if it runs nothing too, and `review.executed` is recorded in `closed_without`; reviewers started
-    together do not count for this, and a later change resets it. A script run counts as a change. A reviewer's own writing code does not when every
+    together do not count for this, and a later change resets it. A script run counts as a change. A child shell
+    given a script (`bash -c`, `sh -ce`, a here-string, a heredoc, `echo '…' | sh`; any POSIX shell, `fish` or `csh`)
+    is a script run unless the script only changes directory, reads, sets the shell's own options (`set` or `shopt`
+    with options only, `export NAME=literal` of a variable that does not change what runs, so not `PATH`, `BASH_ENV`,
+    `ENV`, `NODE_OPTIONS`, `LD_*`, `DYLD_*` and the like) and runs tests (one at least), substitutes nothing
+    and redirects only into `/dev/null` or a `.log` / `.out` file. A long option or `BASH_ENV` / `ENV` on it makes it
+    one, since either may load other code. A script that only reads (`bash -c 'git status'`) is none either, when no
+    startup file may run before it: `sh`, `bash`, `dash`, `ksh` or `mksh`, not a login or interactive shell, and no
+    `BASH_ENV`, `ENV` or `ZDOTDIR` anywhere on the line (`bash -lc 'ls'` and `zsh -c 'ls'` are script runs). A shell
+    that reads its script from any other pipe (`curl … | sh`, a group or a subshell such as `{ echo …; echo ls; } | sh`)
+    runs a script that cannot be read: a script run and a change whose files are unknown. What the script writes is read as the line's own writes. A reviewer's own writing code does not when every
     path is a literal outside the project or comes from a temp-dir API, and nothing else in it can
     change a file. Any later change clears that. A `run start` over a run with unreviewed changes is
     judged the same way.
@@ -392,7 +447,13 @@ more instructions:
     `Stop` hook says so once.
   - The gate reads command words and call names only. Writes by a script file, a formatter, a patch
     or `git` command, or through a shell variable are not refused; running an interpreter still
-    counts as a change to review.
+    counts as a change to review. A child shell's script (`-c`, a here-string on its stdin (`<<<`, or with digits that
+    name descriptor 0: `0<<<`, `00<<<`; before the command word too, `<<<'…' bash`; every one of them when there are
+    several), a heredoc on its stdin (`<<EOF`, `0<<EOF`), or what is piped into it by an `echo` with no escape but `\n` and nothing substituted, by a `printf`
+    with one operand that has no `%`, no escape but `\n` and nothing substituted, or by a `cat <<EOF` with no file
+    operand) is read like the line itself, to four nested shells; one it cannot read (deeper, longer than 20000
+    characters, piped from any other command, a group or a subshell, or after the line lost track of its directory)
+    counts as a change. A heredoc fed to any other program (`cat`, `tee`, `git commit -F -`) is data.
 - **One thing is decided, at the end of a turn.** When a typed run is still open and the model's
   last message announces more work instead of doing it ("Next, I'll…", "I will now…"), the `Stop`
   hook answers `decision: "block"` with one sentence: continue, or ask the user explicitly, or
@@ -444,8 +505,9 @@ more instructions:
     request, and so are light and trivial runs, unless a typed run opens. The next prompt starts clean.
   - Edits are edit tools, MCP file writes and shell writes (`sed -i`, `perl -i`, `tee`, `mv`, `cp`,
     `rm`, redirects; not the recursive removal of build and cache directories). This reads command
-    words only, in the first 20000 characters: files written by a script, formatter or generator are
-    not seen, and a check is not known to have passed. A test file is spared the security words
+    words only, in the first 20000 characters (what a longer line does past them counts as a change in a risk
+    area, never as a check): files written by a script, formatter or generator are not seen, and a check is not
+    known to have passed. A test file is spared the security words
     (csrf, hmac, sanitize and the like), but Django settings modules (`test_settings.py`,
     `settings_test.py`) are not test files. A line that changes directory more than 2000 times loses
     track of where it stands, and whatever it writes after that counts as a change in a risk area.
@@ -460,7 +522,13 @@ more instructions:
   reminder in this project (`--global`: everywhere); `tools unskip <tool>` undoes it and
   `tools status` lists rules and skips. A line `orchestrate-core: skip <tool>` in `AGENTS.md` or
   `CLAUDE.md`, or `LLM_ORCHESTRATOR_SKIP_TOOLS=<tool>`, does the same. The work then carries a
-  `degraded: <tool>` line. The agent is told to skip only on your word.
+  `degraded: <tool>` line. The agent is told to skip only on your word. For a gate check (`review`, `delegation`,
+  `strategy`, `advisor`, `tdd`, `surface`, `loop_breaker`) `tools skip` prints `"scope":"run"`, the stored entry's
+  scope as `stored`, and a `note`: the skip waives that check for the open run only, and only when the gate saw it
+  after the user answered a question in that run. `strategy` is waived so in a typed run of any type (not a light or
+  trivial one), the others in a typed `FEATURE`, `BUG_FIX` or `REFACTOR` run. The stored entry waives no later run;
+  for `review` alone, with `LLM_ORCHESTRATOR_NO_ENFORCE=1` it silences the review reminder in later runs too, until
+  `tools unskip review`.
 - **Rounds, complaints and the prompt classification.** The gate counts implementation rounds per
   topic (a topic is HMAC-hashed word stems of the request and paths of the files changed, keyed with a
   per-install secret in the state root, `signal-key`, mode 0600; the ledger never holds words, the session
@@ -528,8 +596,15 @@ more instructions:
   turns and close when the session ends (`SessionEnd`), so an unclosed run is never lost.
 - A `SendMessage` resumes a subagent by its id or the name it was started with (a trailing ` [ref]` is ignored).
   Resuming an implementer after a review or a complaint since its last start or resume is a fix round, held like a restart (fix-loop breaker, decision phase, advisor, `systematic-debugging`) and counted;
-  a message with neither in between is mid-work and is not. A resumed reviewer is told it is no review, and its
-  re-fired start after a change records none: a new reviewer starts. On `security` and `auth` work the decision
+  a message with neither in between is mid-work and is not. A resume is no review by itself, and the main thread is told
+  so. A reviewer resumed after the last change (`SendMessage`, `send_input`, or its start fired again) counts once it
+  executes a test runner or a script that writes nothing into the project, unless it made one of the changes no review
+  has passed yet (its resume does not review its own change; a new reviewer does); a later change voids that, so it is
+  resumed again or a new reviewer starts. A `SendMessage` counts so only when it names the reviewer by its id or by a name the
+  gate tied to its start. Claude Code's `SubagentStart` carries no name, so a name only the Agent call gave is not
+  tied: the main thread is told that it counts only if the gate sees its start again after the resume, and to start a
+  new reviewer or resume it by the agent id its start reported to be sure. A start with an id the gate saw among its
+  last 64 events is taken as a repeat of that event and dropped, so it is seen again only after that. On `security` and `auth` work the decision
   phase freezes an acceptance matrix (must refuse, must allow, known gaps) and `tdd` writes one test per row; the
   reviewer charter, printed for every review and re-review on `security` or `auth`, blocks on regressions and
   failing rows, a new heuristic bypass goes to the known gaps except a security escape; after an APPROVE, nits go
@@ -551,16 +626,64 @@ more instructions:
   and review stay enforced. The run start says it is in the short flow; the first named area, risk file or fourth
   file ends it, said once, and the full flow applies from then on. The history row carries `short_flow`: `kept`,
   or why it ended (`complexity`, `area`, `risk`, `files`).
-- **Headless sessions.** With `LLM_ORCHESTRATOR_HEADLESS=1` (or a harness payload carrying `headless: true` or
-  `interactive: false`), nobody answers a question: the first-prompt notice says so in place of the question about
-  missing tools, a mandatory-tool reminder asks nothing and says to continue with `degraded: <tool>`, and a
+- **Headless sessions.** A session is headless with `LLM_ORCHESTRATOR_HEADLESS=1`, a harness payload carrying
+  `headless: true` or `interactive: false`, or one of these signals:
+  - Codex: the session's rollout names `exec` as its source (`codex exec`).
+  - Claude Code: `CLAUDE_CODE_ENTRYPOINT=sdk-cli`, no `CLAUDE_CODE_SESSION_ATTENDED`, and the nearest `claude` command
+    line above the hook in print mode (`claude -p`), taking no stream-json input, permission prompt tool or SDK URL.
+    Only that nearest one decides: an attended session started under an outer `claude -p` is not headless. The walk
+    reads at most six ancestors and stops after 800 ms of `ps` calls. Not detected on Windows.
+  - OpenCode 1.x and Kilo: the plugin runs in an `opencode run` or `kilo run` process that is neither attached to a
+    server nor interactive, or the session was created with the question tool denied for every pattern (a
+    non-interactive `kilo run`, attached to a server too).
+
+  OpenCode 2.x one-shot runs are not detected. In a headless session nobody answers a question: the first-prompt notice
+  says so in place of the question about missing tools, a mandatory-tool reminder asks nothing and says to continue with `degraded: <tool>`, and a
   reminded tool that stays unused holds no change back. The instructions say the same for a question tool that
   fails or gets no answer. Review and delegation are not waived: only the user waives them, so with nobody to
   answer the run stays open until a reviewer has run a check after the last change.
 - **The DEPLOY release gate.** In a DEPLOY run, `git push` and `npm publish` wait for a test suite that passed,
   run as its own shell command and started after the last change (a quoted or split command word is still a release). A run whose status is masked
-  (`| tail`, `|| true`, `; echo ok`, `| tee`; `set -o pipefail` keeps it), one that failed, or one that started
-  before a change and ended after it does not count; a change made after the passing run owes a new one.
+  (`| tail`, `|| true`, `; echo ok`, `| tee`), one that failed, or one that started before a change and ended after it
+  does not count; a change made after the passing run owes a new one. `set -o pipefail` keeps a piped status only when
+  it is set earlier on the line, at the top level of the line's own shell: not in a subshell, a pipeline, the
+  background, after `&&` or `||`, in a condition, a loop or a function body. Nothing on the line may turn it off again
+  (`set +o pipefail`, a `shopt` that names `pipefail`).
+  A release is also read inside `$(…)` and backticks, from a shell variable set on the line, through `xargs`,
+  `find -exec`, `watch`, `npx`, the `exec`, `dlx` or `x` of a package manager, `busybox`, or a child shell (any shell
+  given `-c`, and one that reads its script from a here-string, a heredoc or a pipe), in an interpreter one-liner that
+  runs it (its code given on the line or on stdin), and through a git alias. An alias counts when given with `-c`, set
+  on the line (`git config`, `GIT_CONFIG_*`), set in the hook's environment (`GIT_CONFIG_*`), or in the repository's,
+  user's or system git config; an alias of an alias and a value continued over lines count too. Options before the
+  verb (`yarn npm publish`, or `npm` and `pnpm` options that take a value) still make it a release. A command that only
+  names the words (`echo git push`) is not one, nor is the text of a heredoc in `$(…)` (the message of
+  `git commit -m "$(cat <<'EOF' … EOF )"`): its body is data whatever quotes or parentheses it holds, and only a `$(…)`
+  or backtick in an unquoted body runs. A line that names a release word but cannot be read within the gate's bounds
+  is held as a release: a substitution it cannot read (`${x:-$(…)}`, `$'…'`, `$(…)` in an unquoted heredoc, a heredoc
+  in `$(…)` whose delimiter line never comes), a command or verb the line computes (`git $(echo push)`), a script a shell reads from a pipe it cannot see (any source
+  but the `echo`, `printf` and `cat <<EOF` forms above; a group or a subshell such as `{ echo 'git push'; echo ls; } | sh`;
+  `printf '%s' 'git push' | sh`) or one the line builds (`bash <(…)`), nesting past four levels, an alias chain longer
+  than that, a line longer than 200000 characters, or more than a million characters read in all (interpreter code
+  included). A git config file is read only when it is a regular file of at most 1 MB. Not seen: a release
+  inside a script file the line runs, a shell alias or function from a profile, a whole command held in an environment
+  variable, an included git config, and a package script that releases.
+- **The reading deadline.** The parsing of a hook payload's text into the call's facts (the command and the git aliases
+  it may run, a patch, an edit, `serena_repl` code, a subagent's prompt or name, a message, a prompt) is done within
+  500 ms in all, inside the hook process; V8 stops the reading wherever it is, in a loop or in a regular expression. When the gate
+  cannot finish reading a call in that time, or the reading throws, the call is taken as a line past the read bound is:
+  a change to files it does not name, in a risk area (refused on the main thread of an enforced run; it voids a passed
+  review), a source change (refused in an OPS run), and a release (held in a DEPLOY run until a test passes, whether or
+  not it names push or publish); never a check, a test run or an orchestrator command. Only reading is stopped: the
+  ledger, the session lock and every other state change run to their end. The hook runs under a 3 s timeout and its
+  command ends in `|| true`, so a killed gate would let the call through: Node's start, this deadline and the session
+  lock's wait (at most 2 s from the hook's start, the reading included) keep the answer inside it. No environment
+  variable, file or payload field changes the deadline. Bounded on their own: the `ps` walk of headless detection
+  (800 ms), a git config file (1 MB), the transcript tail (1 MB) and the token usage read at close (1 s, ending 2.5 s
+  into the hook). Outside the deadline, the hook still scans some text it was given or found: the dispatch prompt for
+  the request path or a MemPalace drawer id, the prompt and the kept request (at most 200 KB, the proposal a
+  confirmation carries included) for its shape, files, topic, surfaces, complexity and risk words, the instruction files
+  for the opt-out and skip lines, and the project's MCP config files for the brief. Each of these is read in one pass, in
+  time linear in its size (the payload itself is at most 1 MB); none waits on the deadline, so none can end it.
 - **The restart notice.** When a newer version of the Claude Code plugin is installed than the one this session's
   hooks run, the first prompt (or session start) says once: restart the session to load the new version. Only
   Claude Code's `installed_plugins.json` is read, so only a Claude Code session hears it.
@@ -778,9 +901,13 @@ the class, the cost against the tier below, for an exploration what it measures 
 same|different` settles it) and one `to deviate:` line naming the flag for a different choice. A deviation is declared,
 never silent: `--decline-upgrade "<reason>"` stays below a step-up or exploration (recorded as `declined`, listed by
 `report`), `--area-reason` / `--complexity-reason` keep a lower area or level, `--reopen "<reason>"` reopens approved
-work. On Claude Code the gate refuses a subagent start whose `model` is not the family the role's last dispatch
-printed. `--brief-file <path>` routes on the brief too (the larger complexity of request and brief) and prints a marker
-line; the start must carry the brief's first line or that marker. A review dispatch routes at the floor of the files
+work. On Claude Code a subagent start is matched to a dispatch of its role that no start used yet and that printed
+the family of its `model`: the latest unused one, or an earlier unused one whose route (its tier) is not weaker than
+the latest unused one's, the latest such; the start uses that dispatch up. With none, the start is refused (unless no
+dispatch of the role printed a Claude model), so parallel starts of one role routed apart each need their own
+dispatch. A start whose model only an earlier, weaker-routed dispatch printed is refused with the model of the latest
+one, to start first: after `sonnet` (area none) then `opus` (area security), the `opus` start goes first. `--brief-file <path>` routes on the brief too (the larger complexity of request and brief) and prints a marker
+line; the start that uses that dispatch must carry the brief's first line or that marker. A review dispatch routes at the floor of the files
 the implementers changed when the implementation declared a lower area, and records `under_declared`.
 `llm-orchestrator review record --verdict APPROVE|BLOCK [--findings N]` records the reviewer's verdict; after an
 APPROVE a new implementer start is refused (nits go to the next run) unless its dispatch says `--reopen "<reason>"`.

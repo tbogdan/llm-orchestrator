@@ -13,7 +13,6 @@ import { skippableIds } from '../lib/tool-use.mjs';
 import { serenaReplWrites } from '../lib/serena-repl.mjs';
 
 const denied = (output) => (output?.hookSpecificOutput?.permissionDecision === 'deny' ? output.hookSpecificOutput.permissionDecisionReason : null);
-const said = (output) => output?.hookSpecificOutput?.additionalContext ?? '';
 const FIXER = 'llm-orchestrator:backend-fixer';
 const TOOL_SKIPS = skippableIds().filter((id) => id !== 'review' && id !== 'delegation').join(',');
 const SIMPLE = 'Add a slugify(text) function to src/slug.mjs: lowercase the text and join the words with dashes. Add a test for it.';
@@ -164,12 +163,13 @@ test('G2: a release inside `sh -c`, `bash -lc` or `eval` waits for a passed test
     "sh -c \"bash -c 'git push'\"", "bash -o pipefail -c 'pnpm publish --access public'", "env FOO=1 sh -c 'git push'"]) {
     assert.match(denied(await r.shell(command)) ?? '', /test/i, `\`${command}\` waits for a passed test run`);
   }
-  // Probes (HEAD unchanged): a nested line that releases nothing, and a release past the depth cap, are not held.
+  // Probes (HEAD unchanged): a nested line that releases nothing is not held.
   for (const command of ["sh -c 'git status'", "bash -lc 'npm run build'", "eval 'echo pushed'"]) {
     assert.equal(denied(await r.shell(command)), null, `\`${command}\` releases nothing`);
   }
+  // Past the depth cap the line is read no further, and what it cannot read is taken as a release (fail closed).
   const deep = (inner, levels) => (levels === 0 ? inner : `sh -c ${JSON.stringify(deep(inner, levels - 1))}`);
-  assert.equal(denied(await r.shell(deep('git push', 7))), null, 'past the depth cap the line is read no further');
+  assert.match(denied(await r.shell(deep('git push', 7))) ?? '', /test/i, 'past the depth cap a release word is held');
 });
 
 // ------------------------------------------------------------------ G3: OpenCode / Kilo test outcomes
@@ -353,9 +353,15 @@ test('G8: OpenCode servers from OPENCODE_CONFIG and OPENCODE_CONFIG_CONTENT in t
   await fx.put(join(fx.project, 'opencode.json'), { mcp: { context7: { enabled: true } } });
   const mixed = await checkMcpServers({ harness: 'opencode', project: fx.project, home: fx.home, env });
   assert.equal(named(mixed).context7.skipped, UNTRUSTED);
-  // Kilo does not read OpenCode's variables.
+  // Kilo reads none of OpenCode's variables. It does read the project's opencode.json, so the entry that file gives
+  // is listed, as the repository's.
   const kilo = await checkMcpServers({ harness: 'kilo', project: fx.project, home: fx.home, env });
-  assert.equal(named(kilo).context7, undefined);
+  assert.equal(named(kilo)['sequential-thinking'], undefined, 'Kilo does not read OPENCODE_CONFIG');
+  assert.equal(named(kilo).context7?.skipped, UNTRUSTED, 'the project opencode.json entry is untrusted');
+  assert.equal(named(kilo).context7?.config, join(fx.project, 'opencode.json'));
+  // Without the project file, Kilo has no context7: OPENCODE_CONFIG_CONTENT is not read either.
+  await rm(join(fx.project, 'opencode.json'));
+  assert.equal(named(await checkMcpServers({ harness: 'kilo', project: fx.project, home: fx.home, env })).context7, undefined);
 });
 
 // ------------------------------------------------------------------ G10, G11: role names in refusals

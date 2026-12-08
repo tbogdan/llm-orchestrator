@@ -19,7 +19,12 @@ Open it with `llm-orchestrator run start --type OPS --shards <n> --pre "<state b
   shell command, in the main thread or a subagent's (the Verify phase's test-engineer): an MCP call does not
   count. A command that changes a server's state (`ssh host "<change>"`, `systemctl restart`, `kubectl apply`,
   `docker compose up`, `helm upgrade`, `terraform apply`: `ops_state_commands` in `registries/signals.json`)
-  is a change too and owes a check; a read (`curl`, `kubectl get`, `systemctl status`) is the check.
+  is a change too and owes a check; a read (`curl`, `kubectl get`, `systemctl status`) is the check. A child
+  shell's script (`bash -c '…'`, a here-string, a heredoc, `echo '…' | sh`) is read like the line: what it writes or
+  changes is a change, and it is the check only when its exit status is the check's (`bash -c 'curl -s … | tail'` or
+  `… || true` inside is none). A script a shell reads from any other pipe (`curl … | sh`, a group or a subshell such as
+  `{ echo …; echo ls; } | sh`, a `printf` with a format, an `echo` with escapes) cannot be read: it is refused here, as
+  a source change may be in it.
 - **No risk-area file.** A file in a risk area (secrets, `.env`, auth, payments, migrations, CI, Terraform,
   sanitizers, CSRF/XSS, HMAC, ACLs, encryption) is changed in a reviewed run (`BUG_FIX`, `FEATURE`, `REFACTOR`),
   not here; the deploy configuration stays an operation's. A gate, guard, sandbox, crypto or permissions path is
@@ -38,7 +43,9 @@ a script file run by name (`sh run.sh`, `python deploy.py`), and formatters or g
 a quoted `eval`), a copy to a remote host (`scp`, `rsync host:…`), a bare interactive `ssh host` (what is typed
 in it is not seen), `git merge`, `git stash`, and a change and a command on the same line (`systemctl restart nginx && curl …`
 counts as checked). A code change made that way is still a `FEATURE` or `BUG_FIX` run's. A remote line more than
-four `ssh`/`exec`/`sh -c` levels deep, or longer than 4000 characters, is not read: it counts as a change.
+four `ssh`/`exec` levels deep, or longer than 4000 characters, is not read: it counts as a change. A child shell's
+script is read to four nested shells; deeper, it counts as a change. Only the first 20000 characters of a line are
+read: a longer line is refused here, as what it does past them may change source.
 
 ## Optional (trigger)
 

@@ -207,7 +207,7 @@
   ],
   "interface_patterns": [
     "\\b(?:function|class|interface|method|endpoint|command|hook|component)\\s+[`'\"]?[A-Za-z_$][\\w$]*[`'\"]?\\s*(?:\\(|\\{)",
-    "\\b(?:add|create|introduce|expose|implement|need|needs)\\s+(?:a|an|the)?\\s*new\\s+(?:public\\s+)?(?:function|class|interface|method|endpoint|command|api|route|option|flag)\\b",
+    "\\b(?:add|create|introduce|expose|implement|need|needs)\\s+(?:(?:a|an|the)\\s*)?new\\s+(?:public\\s+)?(?:function|class|interface|method|endpoint|command|api|route|option|flag)\\b",
     "\\badaug\\w*\\s+(?:o|un)\\s+(?:functie|funcție|clasa|clasă|comanda|comandă|endpoint|metoda|metodă)\\b"
   ]
 }

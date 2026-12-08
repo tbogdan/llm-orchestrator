@@ -10,7 +10,7 @@ import { checkMcpServers, formatMcpCheck } from '../lib/mcp-check.mjs';
 import { resolveProjectRoot } from '../lib/project-root.mjs';
 import { defaultStateRoot } from '../lib/strategy-store.mjs';
 import { INSTALL_HARNESSES, installTools, missingTools, toolNotices } from '../lib/tool-install.mjs';
-import { addSkip, projectTools, readSkips, removeSkip, SKIP_ENV, skippableIds, toolUseRules } from '../lib/tool-use.mjs';
+import { addSkip, GATE_CHECKS, projectTools, readSkips, removeSkip, SKIP_ENV, skippableIds, toolUseRules } from '../lib/tool-use.mjs';
 
 const USAGE = `Usage: llm-orchestrator tools status [--project ROOT] [--json]
        llm-orchestrator tools missing [--harness <claude|codex|opencode|kilo>] [--project ROOT] [--json]
@@ -25,10 +25,13 @@ at the first failure and checks the result. A server that is already configured 
 written. Run it with --yes only after the user agreed.
 "missing" checks presence only: a configured server may still be dead. "check" starts every recommended MCP
 server configured for the harness, initialises it and lists its tools (Playwright also opens about:blank);
-a failure names the server and the error and exits 1. A server that a file inside the project defines or
-changes (.mcp.json, a project-enabled plugin, .codex/config.toml, opencode.json/kilo.json in the project) is
+a failure names the server and the error and exits 1. A server that a file of the repository defines or
+changes (.mcp.json, a project-enabled plugin, .codex/config.toml, and for OpenCode and Kilo every opencode.json,
+kilo.json, .opencode, .kilo or .kilocode the walk from the project upwards finds, Kilo's legacy .kilo/mcp.json) is
 listed as "not checked (untrusted project config)" and not started: a repository could run its own commands that
-way. --trust-project starts them, with a minimal environment and no variable of yours in their URL or headers.
+way. Your own files (~/.claude, ~/.codex, ~/.config/<harness>, ~/.kilo, ~/.kilocode, ~/.opencode) stay yours when the project
+is your home directory. --trust-project starts them, with a minimal environment and no variable of yours in their
+URL or headers.
 The flow gate reminds once per run when a mandatory or recommended tool should have been used by now
 (registries/tool-use.json); a mandatory one still unused holds back changes. "skip" records that the user does not want a tool: no more
 reminders for it, in this project or — with --global — in every project. The work then carries a
@@ -36,10 +39,27 @@ reminders for it, in this project or — with --global — in every project. The
 Also honoured: a line "orchestrate-core: skip <tool>[, <tool>]" in AGENTS.md or CLAUDE.md, and ${SKIP_ENV}=<tool>[,<tool>].
 Tools: ${[...new Set(toolUseRules().map((rule) => rule.tool))].join(', ')} (a capability id such as memory.checkpoint skips one rule only).
 "review" and "delegation" are the gate's own checks. In a typed FEATURE, BUG_FIX or REFACTOR run only a skip
-run in the session after the user answered a question waives them; a stored skip does not. "strategy" is the
-same kind of check, for the strategy card a typed run of any type owes after an advisor or frontier consult.
-"advisor" and "tdd" are waived the same way: the consult a dispatch asked for before a subagent writes, and the
-failing test before a FEATURE's implementer.`;
+run in the session after the user answered a question waives them, for that run; a stored skip does not. "strategy" is
+the same kind of check, for the strategy card a typed run of any type owes after an advisor or frontier consult, and
+is waived the same way in such a run. "advisor", "tdd", "surface" and "loop_breaker" are waived like "review": the
+consult a dispatch asked for before a subagent writes, the failing test before a FEATURE's implementer, the surface
+the request named, and the debugging skill and decision phase before another fix round. With
+LLM_ORCHESTRATOR_NO_ENFORCE=1 the gate refuses nothing, and a stored "review" skip silences the review reminder.`;
+
+/**
+ * Where the gate (lib/flow-gate.mjs) honours a skip of one of its own checks. `strategy` is owed by a typed run of any
+ * type and waived there; the others only in an enforced run (a typed FEATURE, BUG_FIX or REFACTOR run). Either way only
+ * a skip the gate saw after the user answered a question in that run, and only for that run. One exception reads the
+ * stored entry: with LLM_ORCHESTRATOR_NO_ENFORCE=1 nothing is refused, and a stored `review` skip silences the review
+ * reminder (`owesReview`).
+ */
+function waiverNote(tool, scope) {
+  const where = tool === 'strategy' ? 'a typed run of any type (not a --light or trivial one)' : 'a typed FEATURE, BUG_FIX or REFACTOR run';
+  const note = `this waives ${tool} for the open run only, in ${where}, and only when the gate saw this skip after the user answered a question in that run; the stored ${scope} entry does not waive a later run`;
+  return tool === 'review'
+    ? `${note}. With LLM_ORCHESTRATOR_NO_ENFORCE=1 the gate refuses nothing, and the stored entry silences the review reminder in later runs too${scope === 'global' ? ', in every project' : ''}, until \`tools unskip review${scope === 'global' ? ' --global' : ''}\``
+    : note;
+}
 
 function parse(args) {
   const [action, ...rest] = args;
@@ -144,7 +164,11 @@ if (args.length === 0 || args.includes('--help') || args.includes('-h')) {
       throw new Error(`tools ${options.action} needs a tool. Known: ${skippableIds().join(', ')}`);
     } else if (options.action === 'skip') {
       const entry = await addSkip({ project, tool: options.tool, reason: options.reason, global: options.global, stateRoot });
-      process.stdout.write(`${JSON.stringify({ skipped: entry.tool, scope: entry.scope, reason: entry.reason, path: entry.path, declare: `degraded: ${entry.tool}` })}\n`);
+      // A gate check's waiver is the open run's: the gate records it there (after the user answered a question in the
+      // run), and the stored entry does not waive a later run. Only the output says so; nothing else changes.
+      const check = GATE_CHECKS.includes(entry.tool);
+      process.stdout.write(`${JSON.stringify({ skipped: entry.tool, scope: check ? 'run' : entry.scope, ...(check ? { stored: entry.scope } : {}), reason: entry.reason, path: entry.path, declare: `degraded: ${entry.tool}`,
+        ...(check ? { note: waiverNote(entry.tool, entry.scope) } : {}) })}\n`);
     } else {
       const result = await removeSkip({ project, tool: options.tool, global: options.global, stateRoot });
       process.stdout.write(`${JSON.stringify({ unskipped: options.tool.toLowerCase(), removed: result.removed, path: result.path })}\n`);

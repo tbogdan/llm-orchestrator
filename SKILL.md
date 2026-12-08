@@ -153,7 +153,7 @@ Never skip a tool on your own judgment. Details: [capabilities](policies/capabil
 **Enforced in a typed `FEATURE`, `BUG_FIX` or `REFACTOR` run.** The main thread changes no project
 file (Claude Code, Codex): `dispatch --phase <implementation|fix|mechanical_steps>`, then the named
 role makes the change. `run close`, or a new `run start` over the run, is refused every time until a
-reviewer started after the last change ran a test or script. `--trivial` and `--light` do not replace the run, and until
+reviewer started or resumed after the last change ran a test or script. `--trivial` and `--light` do not replace the run, and until
 the user's next prompt no weaker run follows it unless its review passed. Only the user waives:
 `LLM_ORCHESTRATOR_NO_ENFORCE=1`, or `tools skip review|delegation` once they answered a question in
 the run (asking is not enough). With nobody to answer, leave the run open.
@@ -191,9 +191,9 @@ Silent fallback is a violation. Never describe a mandatory item as "preferred", 
 "not an ultimatum". Unknown response is not refusal; keep independent work moving while the answer
 is pending, and do not start the phase the missing item gates.
 
-**Headless: nobody to answer.** When the session is headless (`LLM_ORCHESTRATOR_HEADLESS=1`, `claude -p`,
-`codex exec`, `opencode run`, `kilo run`, or the gate's notice says so), or the question tool fails, is missing
-or returns no answer, do not ask about a missing tool, or about one installed on disk but not callable, and do
+**Headless: nobody to answer.** When the session is headless (`LLM_ORCHESTRATOR_HEADLESS=1`, this session itself
+started by `claude -p`, `codex exec`, `opencode run` or `kilo run`, or the gate's notice says so), or the question
+tool fails, is missing or returns no answer, do not ask about a missing tool, or about one installed on disk but not callable, and do
 not wait: continue without it and carry `degraded: <tool>` in every plan, handoff and final report
 (`llm-orchestrator tools skip <tool> --reason "unavailable: headless session"` records it). The gate then holds
 no change back for that tool. This is the one exception to steps 2–3, and it covers tools only: review and
@@ -201,8 +201,8 @@ delegation are never waived without the user's answer, so with nobody to answer 
 reviewer has run a check after the last change.
 
 `llm-orchestrator tools missing --harness <h>` checks presence only; `llm-orchestrator tools check --harness <h>`
-starts each configured recommended MCP server and says which one does not answer (servers from the project's own
-config only with `--trust-project`). A project install writes the role agents the gate dispatches to;
+starts each configured recommended MCP server and says which one does not answer (a server the repository's config
+defines or changes, in the project or above it, only with `--trust-project`). A project install writes the role agents the gate dispatches to;
 `--no-agents` leaves them out.
 
 ## Which policy to read, when

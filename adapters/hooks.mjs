@@ -195,6 +195,10 @@ const HEADLESS = (() => {
     return false;
   }
 })();
+// A session created with the question tool denied for every pattern: what \`run\` (\`--attach\` too) creates when it is
+// not interactive (Kilo's \`run.ts\`: \`{ permission: "question", action: "deny", pattern: "*" }\`, with plan_enter and
+// plan_exit). Nobody can be asked in it, whichever process the plugin runs in. A TUI session carries no such rule.
+const DENIES_QUESTIONS = (rules) => Array.isArray(rules) && rules.some((rule) => rule?.permission === "question" && rule?.action === "deny" && rule?.pattern === "*");
 // A word every test runner the gate counts carries: any other shell call is not sent after it ran.
 const TESTS_WORD = /test|jest|mocha|rspec|phpunit|unittest|tox|nox/i;
 
@@ -204,11 +208,14 @@ const flow = (directory) => {
   const pending = new Map();
   const held = new Map();
   const invoked = new Map();
+  // The sessions created with the question tool denied (see DENIES_QUESTIONS).
+  const quiet = new Set();
 
   const gate = (payload, env) => {
     try {
+      const headless = HEADLESS || quiet.has(payload?.session_id);
       const result = spawnSync("node", [CLI, "gate", "--project", directory], {
-        input: JSON.stringify({ harness: HARNESS, ...(HEADLESS ? { headless: true } : {}), ...payload }),
+        input: JSON.stringify({ harness: HARNESS, ...(headless ? { headless: true } : {}), ...payload }),
         encoding: "utf8",
         timeout: 3000,
         ...(env ? { env: { ...process.env, ...env } } : {}),
@@ -228,7 +235,8 @@ const flow = (directory) => {
   };
 
   return {
-    created(sessionID, parentID) {
+    created(sessionID, parentID, permission) {
+      if (sessionID && !parentID && DENIES_QUESTIONS(permission)) quiet.add(sessionID);
       if (!sessionID || !parentID) return;
       parentOf.set(sessionID, parentID);
       gate({ hook_event_name: "SubagentStart", session_id: parentID, agent_id: sessionID });
@@ -240,6 +248,7 @@ const flow = (directory) => {
     deleted(sessionID) {
       if (!sessionID || parentOf.has(sessionID)) return;
       invoked.delete(sessionID);
+      quiet.delete(sessionID);
       gate({ hook_event_name: "SessionEnd", session_id: sessionID });
     },
     command(sessionID, command, args) {
@@ -306,7 +315,7 @@ export const OrchestrateFlow = async ({ directory }) => {
     event: async ({ event }) => {
       try {
         const info = event?.properties?.info;
-        if (event?.type === "session.created") core.created(info?.id, info?.parentID);
+        if (event?.type === "session.created") core.created(info?.id, info?.parentID, info?.permission);
         if (event?.type === "session.idle") core.idle(event?.properties?.sessionID);
         if (event?.type === "session.deleted") core.deleted(info?.id);
       } catch {}
@@ -403,7 +412,7 @@ const registerV2 = async (ctx) => {
           const where = event?.location?.directory;
           if (here && where && where !== here) continue;
           const data = event?.data ?? event?.properties;
-          if (event?.type === "session.created") core.created(data?.sessionID ?? data?.info?.id, data?.parentID ?? data?.info?.parentID);
+          if (event?.type === "session.created") core.created(data?.sessionID ?? data?.info?.id, data?.parentID ?? data?.info?.parentID, data?.info?.permission ?? data?.permission);
           if (event?.type === "session.idle") core.idle(data?.sessionID);
           if (event?.type === "session.deleted") core.deleted(data?.sessionID ?? data?.info?.id);
         } catch {}
