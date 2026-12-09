@@ -564,10 +564,16 @@ more instructions:
   `tools status` lists rules and skips. A line `orchestrate-core: skip <tool>` in `AGENTS.md` or
   `CLAUDE.md`, or `LLM_ORCHESTRATOR_SKIP_TOOLS=<tool>`, does the same. The work then carries a
   `degraded: <tool>` line. The agent is told to skip only on your word. For a gate check (`review`, `delegation`,
-  `strategy`, `advisor`, `tdd`, `surface`, `loop_breaker`, `review_streak`) `tools skip` prints `"scope":"run"`, the stored entry's
+  `strategy`, `advisor`, `tdd`, `surface`, `loop_breaker`, `review_streak`, `impact`, `e2e`) `tools skip` prints `"scope":"run"`, the stored entry's
   scope as `stored`, and a `note`: the skip waives that check for the open run only, and only when the gate saw it
   after the user answered a question in that run. `strategy` is waived so in a typed run of any type (not a light or
-  trivial one), the others in a typed `FEATURE`, `BUG_FIX` or `REFACTOR` run. The stored entry waives no later run;
+  trivial one), `impact` and `e2e` in a typed `FEATURE`, `BUG_FIX`, `REFACTOR` or `DEPLOY` run (see
+  [Definition of done](#definition-of-done)), the others in a typed `FEATURE`, `BUG_FIX` or `REFACTOR` run. For `impact` and `e2e`
+  the user may also declare the skip for every run, only through `LLM_ORCHESTRATOR_SKIP_TOOLS` in the environment the harness
+  starts with; an `orchestrate-core: skip` line naming them is ignored (the assistant can write an instruction file; the
+  refused close says "line ignored: impact/e2e waiver is user-only" and prints both ways the user has), and the variable is
+  read once, at `run start`, from the hook's own environment: a later change, a settings file or a command the assistant
+  writes is ignored (the gate does not refuse commands for naming it). The stored entry of `tools skip` never does. The stored entry waives no later run;
   for `review` alone, with `LLM_ORCHESTRATOR_NO_ENFORCE=1` it silences the review reminder in later runs too, until
   `tools unskip review`.
 - **Rounds, complaints and the prompt classification.** The gate counts implementation rounds per
@@ -1020,31 +1026,132 @@ line; the start that uses that dispatch must carry the brief's first line or tha
 the implementers changed when the implementation declared a lower area, and records `under_declared`.
 `llm-orchestrator review record --verdict APPROVE|BLOCK [--findings N]` records the reviewer's verdict; after an
 APPROVE a new implementer start is refused (nits go on the work list, see [Work items](#work-items)) unless its dispatch says `--reopen "<reason>"`.
+A dispatch of a money area (`payments`, `in-app-purchase`, `store-billing`, `refund`, `entitlement`) prints a `next:` line naming
+`llm-orchestrator e2e`, and the test-engineer and provider-webhook-specialist briefs carry the sandbox minimum (see
+[Definition of done](#definition-of-done)).
 
 ## Work items
 
 One list per project, `.orchestrator-run/todo.json` (local, gitignored, never in `report`), so nothing known stays unfinished and every gap, issue or bug seen on the way is kept. Titles are the model's own short words (at most 160 characters), never a prompt or file contents; evidence, reason and direction are at most 200 characters. Ids run `t1`, `t2`, ... and are not reused, not even after the list was damaged: a counter file beside it (`todo.next`) keeps the next number, and every damaged list is kept (`todo.json.bad`, then `todo.json.bad.1`, ...). The counter and a list's `next` read only a whole number from 1 to 1000000000 (anything else is ignored, never written); the last id is `t999999999`, after it `todo add` is refused with a message, an id is never reused or dropped silently, and a counter that cannot be written refuses `todo add` (`done`, `drop`, `handoff` and `assess` never write it). Each item also carries `session`, an optional opaque key (12 hex characters, the short hash the request files use for a session) of the session that added it, taken from the environment of `todo add` (`LLM_ORCHESTRATOR_SESSION`, `CLAUDE_CODE_SESSION_ID` or `CLAUDE_SESSION_ID`); it is absent when the command ran with none. Titles stay in `todo.json` only; the orchestrator speaks English, so titles, evidence and reasons are written in English, the model mapping the user's language onto them. A directory at the name `todo.json` is never deleted or renamed over: every `todo` command, `todo list` (with `--all` or `--json` too) included, exits non-zero with a message naming `.orchestrator-run/todo.json` ("is a directory, not a file") and writes nothing. In a project that opted out (`.orchestrator-off`, `LLM_ORCHESTRATOR_OFF` or an `orchestrate-core: off` line) `todo add` prints one line, writes nothing, makes no `.orchestrator-run/` and exits 0.
 
 ```bash
-llm-orchestrator todo add --kind task|finding --title "<what>" [--source user|discovery|check|research|review|self] [--severity high|medium|low] [--impact none|extends|conflicts [--direction "<adjusted direction>"]]
+llm-orchestrator todo add --kind task|finding --title "<what>" [--note "<what it must cover>"] [--source user|discovery|check|research|review|self|assistant] [--severity high|medium|low] [--impact none|extends|conflicts [--direction "<adjusted direction>"]]
 llm-orchestrator todo list [--all] [--json]      # open items first, then handed-off ones; --all adds done and dropped
 llm-orchestrator todo done <id> --evidence "<the check that proved it>"
 llm-orchestrator todo drop <id> --reason "<why it is not needed>"
-llm-orchestrator todo handoff <id> --reason "<why it cannot be done in this run>"   # a finding only; a task is done or dropped
+llm-orchestrator todo handoff <id> --reason "<why it cannot be done in this run>"   # a finding only; a task is done or dropped (a surface deferred to the user is added handed off)
 llm-orchestrator todo assess <id> --impact none|extends|conflicts [--direction "<adjusted direction>"]
 ```
 
-- **`todo add`** takes `--kind task` (the default source is `user`) or `--kind finding` (the default source is `self`). A task from the user added while other items are open needs `--impact`: `none` (independent of the work in progress), `extends` (it widens it) or `conflicts` (it changes the direction, and `--direction` then carries the adjusted direction). A gap, issue or bug seen on the way is added at once as a finding (`--source discovery|check|research|self|review`), even when it is separate from the task. At most 200 items are open or handed off at a time.
+- **`todo add`** takes `--kind task` (the default source is `user`) or `--kind finding` (the default source is `self`). A task from the user added while other items are open needs `--impact`: `none` (independent of the work in progress), `extends` (it widens it) or `conflicts` (it changes the direction, and `--direction` then carries the adjusted direction). A gap, issue or bug seen on the way is added at once as a finding (`--source discovery|check|research|self|review`), even when it is separate from the task. The source `assistant` marks work the assistant owns and has not done yet (`impact set --verdict deferred --owner assistant` adds one). `--note` (one line, at most 400 characters) says what the item must cover; `todo list` prints it under the item, and the end-to-end item carries the sandbox minimum in it. At most 200 items are open or handed off at a time.
 - **`todo done`** needs the check that proved the item; **`todo drop`** and **`todo handoff`** need a reason. A done or dropped item is not changed again. A handed-off finding stays on the list: it is shown at the next `run start` and in the `run close` answer, and can be done, dropped or handed off again with a new reason. **`todo assess`** records or revises the impact of an open item.
 - **Intake nudge.** When a real prompt arrives while the list holds open or handed-off items, with a typed run open, a light run (the prompt closes it, but the items still wait) or none, the hook adds one note to that prompt: the item titles (five at most, then "and N more"; every waiting item, whichever session added it, keyed or not), the line that only an item with the session's key holds its turn end and `run close`, and the instruction to add the request with `todo add --kind task --impact ...`, assess how the request fits the work in progress, keep going on the open items and do the new one as well. A bare confirmation (up to four words, or only a confirmation), a prompt a task or a subagent generated, and a subagent's prompt get none.
-- **Whose items.** Visibility is per project, blocking is per session. Every session sees every item (the intake nudge, the `run start` brief, `todo list`). An item blocks (the Stop block, the close refusal) only the session whose key it carries: `session` equals the session's key (`ownsItem` in lib/todo.mjs, the one rule every blocking path uses). That holds whatever run opened the item: a run that ends by any path (a typed run rotated by `signal --prompt-kind new`, a light run the next prompt closes, a trivial run the gate closes at its turn end, a run a `run start` replaces) settles nothing; only `todo done`, `drop` or `handoff` does. An item with no `session`, or another session's, is visible only and blocks no session; a hook payload with no session id has no key and is held by nothing. The run the item was opened in (`run_opened`) only feeds the history counts (see Ledger).
-- **Keyed adds.** Under the flow hooks (Claude Code, Codex, and the OpenCode/Kilo plugin), a `todo add` whose shell has no session key (none of `LLM_ORCHESTRATOR_SESSION`, `CLAUDE_CODE_SESSION_ID`, `CLAUDE_SESSION_ID` in the hook's environment, assigned in front of the call, or set earlier on the same line) is refused before it runs, with the same command prefixed by the session id from the hook payload: `LLM_ORCHESTRATOR_SESSION=<id> llm-orchestrator todo add ...` (the `npx` form too). The reason: an unkeyed item would block no session, so nothing would hold it to being done (the shell of Codex, for one, carries no session key). `todo done`, `drop`, `handoff`, `list` and `assess` are never refused, so a blocked session can always settle what holds it. Outside the hooks the CLI still adds an unkeyed item, which is then visible only; `LLM_ORCHESTRATOR_NO_ENFORCE=1` lifts the refusal.
+- **Whose items.** Visibility is per project, blocking is per session. Every session sees every item (the intake nudge, the `run start` brief, `todo list`). An item blocks (the Stop block, the close refusal) only the session whose key it carries: `session` equals the session's key (`ownsItem` in lib/todo.mjs, the one rule every blocking path uses). That holds whatever run opened the item: a run that ends by any path (a typed run rotated by `signal --prompt-kind new`, a light run the next prompt closes, a trivial run the gate closes at its turn end, a run a `run start` replaces) settles nothing; only `todo done`, `drop` or `handoff` does. An item with no `session`, or another session's, is visible only and blocks no session; a hook payload with no session id has no key and is held by nothing. The run the item was opened in (`run_opened`) only feeds the history counts (see Ledger). The `--impact` rule of `todo add` is per project, not per session: a task from the user needs `--impact` while any other item is open, another session's open item too, because a new task can conflict with the work another session is doing on the same project. Settling is not per session either: any session can `todo done`, `todo drop` or `todo handoff` any item, since settling is a deliberate act on an id the lists show.
+- **Keyed adds.** Under the flow hooks (Claude Code, Codex, and the OpenCode/Kilo plugin), a `todo add` whose shell has no session key (none of `LLM_ORCHESTRATOR_SESSION`, `CLAUDE_CODE_SESSION_ID`, `CLAUDE_SESSION_ID` in the hook's environment, assigned in front of the call, or set earlier on the same line) is refused before it runs, with the same command prefixed by the session id from the hook payload: `LLM_ORCHESTRATOR_SESSION=<id> llm-orchestrator todo add ...` (the `npx` form too). The two other commands that add a work item are refused the same way: `impact set` with `--owner assistant` (the deferred surface becomes the assistant's task) and `e2e --answer yes` (the end-to-end task); `impact set --owner user` adds an item already handed off and is not refused. The reason: an unkeyed item would block no session, so nothing would hold it to being done (the shell of Codex, for one, carries no session key). `todo done`, `drop`, `handoff`, `list` and `assess` are never refused, so a blocked session can always settle what holds it. Outside the hooks the CLI still adds an unkeyed item, which is then visible only; `LLM_ORCHESTRATOR_NO_ENFORCE=1` lifts the refusal.
 - **Close refusal.** `run close` is refused while an item this session holds is `open`, with its titles (five at most), `todo done|drop|handoff` and the rule about findings. Unlike the review and verification checks it is refused every time, a second try does not pass it; it is said in the same message as the other missing items. A `run start` that replaces a run is not refused over open items and says nothing about them: the session's items stay the session's, so the new run's `run close` and the turn end hold them. Only the other missing checks of a replaced run (review, strategy card) still refuse the start. On an OPS run whose change is unverified, the first `run close` refusal names the open items too. Handed-off items are allowed: `run close` prints this run's handed-off items after its JSON line, and `run start` prints the follow-ups earlier runs handed off, whichever session handed them off (count, five titles, "assess each against this request").
 - **Stop block.** A turn that ends with open items this session holds (whatever run opened them, or none) is sent back with the open titles, saying to continue them or hand a finding off with a reason. It needs the session's own run or work of its own in this prompt (a file change, a script, a writing subagent starting): a prompt that only answered a question is not blocked. It is its own kind (`todo`) with its own count per prompt, at most 2 as for the other Stop blocks, restored by a new prompt, by work on the project (a file change, a script, a writing subagent starting) or by a different non-empty open set (a stop that attaches no block, such as a question, a wait, background work or `LLM_ORCHESTRATOR_NO_CONTINUE=1`, does not restore it), not by a read, and counted on the run as `stop_todo`; it takes precedence over the close reminder. It never fires for a message that asks the user or waits for background work, while background tasks run, for a subagent's stop, or with `LLM_ORCHESTRATOR_NO_CONTINUE=1`. OpenCode and Kilo send no real Stop: there the rules are advice in the skill text only.
 - **Ledger.** The history row of a run that had items carries counts only: `todo_open`, `todo_done`, `todo_dropped`, `todo_handoff` (the items opened in that run, `run_opened` equal to the run id the project's run file names when it ends, the session's own or unkeyed, never another session's; by status when it ended; the `rotated` close of `signal --prompt-kind new` carries them like every other close) and `stop_todo`; titles are never written.
-- **Review.** After an APPROVE, minor findings and nits go on the list with `todo add --kind finding --source review`, done in this run (a dispatch with `--reopen "<reason>"` starts the implementer again) or handed off with a reason, not into another fix round.
+- **Review.** After an APPROVE, minor findings and nits go on the list with `todo add --kind finding --source review`, done in this run (a dispatch with `--reopen "<reason>"` starts the implementer again), dropped with a reason, or handed off with a reason and an owner, not into another fix round. An APPROVE recorded with `--findings N` sends each of the N findings to the list (`llm-orchestrator todo add --kind finding --source review --title "<finding>"`), and the gate refuses `run close` while the run's APPROVE findings outnumber the finding items it added; each item then holds the close until it is settled.
 
 The skill text (`## Work items` in SKILL.md, protocol.md and policies/execution.md) states the same rules for every harness: the final report lists what is done, what was verified, what was handed off with its reason and what only the user can decide; after a release-sized task on this package, run `llm-orchestrator report` and read the run ledger and the transcript through a read-only evidence agent, add what it finds as findings and fix them.
+
+## Definition of done
+
+A task is done when every surface it reaches is done and verified. The gate holds `run close` of a typed `FEATURE`,
+`BUG_FIX`, `REFACTOR` or `DEPLOY` run (never a light or trivial run, never another type) to three things, each refused on
+every close attempt until it is settled, each named with the command that settles it:
+
+- **The impact map.** One verdict per surface the change may reach: `llm-orchestrator impact set --surface <name> --verdict changed|unaffected|deferred [--reason "<why>"] [--owner user|assistant]`
+  (`unaffected` and `deferred` need `--reason`; `deferred` needs `--owner`), or, for a change with one surface,
+  `llm-orchestrator impact none --reason "<why>"`. `llm-orchestrator impact show [--json]` prints the map. A deferral with
+  `--owner assistant` adds the work item `surface <name> deferred: <reason>` (task, source `assistant`), which holds the close
+  until it is done or dropped; one with `--owner user` adds the item already handed off to the user (owner-only work such as a
+  store submission): it holds nothing and `run close` prints it. Narrowing the scope of cross-surface work is such a declared
+  deferral, never a silent default. A project without `.orchestrator/done.json` is held too: a run of these types that
+  changed a file is refused at `run close` until `impact none --reason "<why>"` or at least one `impact set` is recorded (by
+  design: the map is owed whether or not the project describes its surfaces). Waiver: the user's `tools skip impact` after an
+  answered question, or `LLM_ORCHESTRATOR_SKIP_TOOLS` naming `impact` in the environment the harness starts with (see
+  the waiver snapshot below).
+- **The findings of an APPROVE on the list.** See [Work items](#work-items): the close is refused while the findings an
+  APPROVE recorded outnumber the finding items the run added (`todo add --kind finding`).
+- **The end-to-end question of a money run.** A run is a money run when a dispatch named a money area, a writer changed a path
+  that `money.paths` of `done.json` matches, or a writer changed a path that carries a money word. The words are one data table
+  (`MONEY_WORD_TABLE` in `lib/done-definition.mjs`): payment, billing, invoice, subscription, purchase, checkout and webhook
+  match their forms and compounds (`repurchase`, `prepayment`, `inapppurchase`, `stripeWebhook`; never `purchased`); pay,
+  paypal, iap, vat, stripe, trial, tax, refund, paywall, chargeback, payout, coupon, entitlement and receipt match their exact
+  forms only (`ApplePay`, `IAPManager`, `VATRate`, `PayPal`, `ChargeBack` are money; `PayloadParser`, `StripedTable`,
+  `pinstripe`, `taxonomy`, `trialogue` are not). `pricing` and `ledger` are not words on purpose (a pricing page is UI and
+  marketing copy, a ledger often accounting or a log): a project lists its own such paths in `money.paths`. A path is read up to
+  4096 characters and each segment up to 255, so the time stays bounded whatever a call names. Only the path relative to the project root is
+  read, split at separators, digits, `camelCase` and `UPPERCase` runs. Generated, vendored, test and documentation paths are
+  not read for words (`node_modules`, `vendor`, `dist`, `build`, `coverage`, `tests`, `test`, `spec`, `__tests__`, `fixtures`,
+  `__mocks__`, `docs`, and `*.test.*`, `*.spec.*`, `*_test.*`, `*.md` files): a change only there asks nothing, unless a
+  `money.paths` glob names it. The words are English; a project lists its own words as globs in `money.paths` (`src/<your-money-dir>/**`). The cases are
+  pinned in `tests/fixtures/money-path-corpus.json`: a new case is a corpus row and, for a new word, a table row. Its close is refused until the user answered, through the question tool
+  and after the last money change, "This change touches money. Run an end-to-end test in a local sandbox that simulates
+  production (payment provider test mode, webhooks, API calls)?" (yes / no), and the answer was recorded with
+  `llm-orchestrator e2e --answer yes|no [--note "<text>"]`. The gate refuses `e2e --answer` (and the package's
+  `bin/e2e.mjs --answer` run directly) until the user answered that question, as printed, in the run: an answer to another
+  question does not count, and a money change after the answer needs it asked again. A yes adds the work item `end-to-end sandbox test of the money path` (task, source user) whose note
+  carries the sandbox minimum, and it holds the close until it is done (an earlier yes keeps its item only while that item is
+  open: after a later money change a new item is added); a no is printed by `run close` as "e2e declined by the user". Only an
+  answer the gate let through counts: the gate keeps the answer of the last `llm-orchestrator e2e --answer yes|no` it saw after the
+  answered end-to-end question, and an answer in `impact.json` written another way (the script run directly, `bash -c`, a hand-written
+  file) answers nothing. Waiver: the user's `tools skip e2e` after an answered question, or `LLM_ORCHESTRATOR_SKIP_TOOLS`
+  naming `e2e` in the environment the harness starts with (an `orchestrate-core: skip` line naming it is ignored). The run's
+  history row records who waived a hold (`dod_waived_by`: `answer` or `environment`).
+
+  **The waiver snapshot.** For `impact` and `e2e`, `LLM_ORCHESTRATOR_SKIP_TOOLS` is read once, when the hook sees `run start`,
+  from the hook's own environment (what the harness was started with), and kept on the run as `dod_env_waiver` (`ids`, `source:
+  environment`); the close reads only that snapshot. A change after the start is ignored, and nothing the assistant runs or
+  writes reaches it: an inline `NAME=... llm-orchestrator run close` sets the variable for that command, never for the hook
+  process; a shell profile or a harness settings file the assistant writes counts for nothing in the running run. The gate does
+  not inspect command text for the name, so searching for it, documenting it or committing a message that mentions it is never
+  refused. A light or trivial run, and a run started with no hook environment, have an empty snapshot. The user's two release
+  paths, both printed by the refusal: set `LLM_ORCHESTRATOR_SKIP_TOOLS=impact,e2e` before starting the harness and then start a
+  new run, or answer a question about it, after which the assistant runs `llm-orchestrator tools skip impact|e2e`.
+
+**The project's done definition.** `.orchestrator/done.json` (optional, committed; schema
+`schemas/done-definition.schema.json`) lists the surfaces, with what done means for each and the paths that belong to it, and
+the money paths:
+
+```json
+{ "surfaces": [ { "name": "desktop", "done": "rebuilt and published on the site", "paths": ["apps/desktop/**"] } ],
+  "money": { "paths": ["server/payments/**", "**/webhook*"], "e2e": "what a sandbox run must cover here" },
+  "notes": "free text" }
+```
+
+A glob: `**` as a whole segment matches zero or more segments, `*` and `?` stay inside one segment (a `**` inside a segment is
+one `*`), every other character is literal. `money.paths` holds at most 64 globs of at most 256 characters and 32 segments; a
+glob past a cap is ignored with one warning that names it (`run start` and `doctor` print it) and the word table keeps
+working; a path longer than 4096 characters matches no glob. An `impact.json` that cannot be read (a directory, not JSON) is
+read as empty and the refused close says so; the next `impact` or `e2e` command moves it aside and writes a new one.
+
+With the file, every listed surface needs its own verdict and `impact none` is refused (the refusal names the surfaces and
+the `impact set` command); without it, any verdict or `impact none` is a map. `run start` prints the definition (each
+surface and what done is for it); `run close` prints the surface table (surface, verdict, owner, reason) and the e2e answer for
+the final report. Paths are globs relative to the project root (`**` any number of segments, `*` and `?` within one). A file
+that is not valid JSON or does not fit the schema reads as no file and never blocks; `doctor` reports it as malformed. The map
+and the answer are kept per run and session in `.orchestrator-run/impact.json` (local; `$defs/impactFile` of
+schemas/flow-ledger.schema.json), the reasons in the model's own short words.
+
+**The sandbox minimum** (the e2e work item, the refusal and the money briefs carry it; generic, for any provider): the payment
+provider in test mode with a local webhook listener (for example `stripe listen`) forwarding to the local server; provider
+webhook events delivered with valid signatures and with an invalid signature, which must be refused; store and in-app purchase
+notifications replayed locally with signed fixtures (Apple signed transactions, Google real-time developer notifications); API
+calls through the real HTTP routes, not by calling functions; the paths success, card decline, 3DS/authentication required,
+cancel, refund, duplicate webhook delivery (idempotent), out-of-order delivery and a second trial or duplicate purchase refused;
+a controllable clock for trials and renewals; the database state asserted after each path; teardown of every resource created;
+the report labels each layer REAL (a real provider test-mode call) or SIMULATED (a local fake) and states what was not covered.
+Never use live keys or real cards, and never print secrets.
+
+A promise to "test before enabling" is not visible to the gate, so it is a rule: enabling a money feature in production is a
+work item `enable <x> in production` that waits until the end-to-end item is settled.
+
+**The final report** (SKILL.md, protocol.md and policies/execution.md, "Definition of done") shows the surface table, lists the
+owner-only items and the assistant-owned items that are not done as two separate lists, never uses the completion words
+done, complete, live or ready while an assistant-owned item is open, and shows that the tool route (MCP, CLI, browser) was
+tried before a step goes to the owner.
 
 ## The user's request
 
@@ -1106,6 +1213,19 @@ Where things live: the dispatch ledger is `.orchestrator-run/dispatches.jsonl` a
 The advisor does not depend on a harness feature. Claude Code dispatches the `advisor` agent with a model override; Codex gets the brief as a `spawn_agent` prompt; OpenCode and Kilo take a subagent's model from its agent file, so `install --advisor-model <provider/model>` pins the `advisor` agent to your frontier model. Where none of that is possible, `strategy advisor --run` calls the harness's own CLI headless. The OpenCode and Kilo headless commands are unverified and are labelled so.
 
 What it cannot do: no hook sees which model a harness actually ran, so the ledger is what the orchestrator declares, not a measurement — an orchestrator that never calls `budget spend` is not capped, and one that dispatches on tier F after an exit 2 is not stopped. The secret scan on cards is pattern-based and incomplete. And because nothing is replayed, a bad card is found at its second use; cards are short, one per dispatch, and retired quickly for that reason. Tasks with no deterministic verifier keep their decisions on the advisor path. The full rules are in [policies/learning.md](policies/learning.md), and every threshold is in `registries/learning.json`.
+
+## Behaviour changes in 1.12.23
+
+- **Question nudge.** A closing that ends in a question mark (of any script) that no English rule recognises reads the `question` signal: the Stop hook nudges once per prompt to ask through the question tool instead of ending the turn on a bare question.
+- **English only.** The orchestrator holds no non-English lexicon in code, registries, hooks or docs; the model maps the user's language onto the English rules.
+- **Work items.** `todo` keeps one list per project; an open item blocks the turn end and `run close` of the session whose key it carries (see Work items).
+- **Review-streak escalation.** Consecutive review BLOCKs escalate: a step-up seat for the next implementer, an advisor or plan subagent before it, and the user decides at the fourth.
+- **Advisor look first.** Before an advisor consult the session looks at its memory and the stored strategy cards (`strategy consider`); the user waives it with `tools skip advisor` after a question.
+- **Impact map.** A typed FEATURE, BUG_FIX, REFACTOR or DEPLOY run closes only with an impact map (`llm-orchestrator impact`) that settles every surface listed in `.orchestrator/done.json`, or `impact none` (see Definition of done).
+- **End-to-end question for money runs.** A run that touches money is held at close until the user was asked whether to run an e2e (end-to-end) sandbox test and the answer was recorded with `llm-orchestrator e2e`.
+- **Routing estimates.** `route --flow` prices each phase on the seat a dispatch prints: `--complexity COMPLEX` raises every phase to at least S T3, and `--area` applies its risk floors (payments: implementation X T3, review X T4). The cost band is the ladder's own: Codex seats cost about 4.3 times less than Claude's under Artificial Analysis v5.0.2 prices, so the Codex band is $0.09-0.16 per task (Claude and the default: $0.40-0.70); see `cost_discipline.by_ladder` in registries/routing-matrix.json. The ceiling is a MODERATE-flow expectation: a COMPLEX or CRITICAL flow is flagged too expensive only above `cost_discipline.complex_ceiling_factor` (2) times its ladder's ceiling ($2.00 default, $0.46 Codex); too cheap is the same for every complexity. A plan's ledger `flow_estimate` is priced on the area and risk floors of its shards (the dearest area, the highest risk).
+- **Work-item adds are keyed.** Under the flow hooks, `impact set --owner assistant` and `e2e --answer yes` with no session key are refused like a bare `todo add`, with the prefixed command; the work-item texts print the finding command with the `LLM_ORCHESTRATOR_SESSION=<id>` prefix. In an opted-out project `todo done`, `drop`, `handoff` and `assess` write nothing, like `add`.
+- **Findings after APPROVE hold the close.** An APPROVE recorded with findings sends each finding to the work-item list; `run close` is refused until each is done, dropped with a reason or handed off.
 
 ## Updating
 

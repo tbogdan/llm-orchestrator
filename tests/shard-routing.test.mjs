@@ -272,7 +272,11 @@ test('the flow ledger divides by measured shards and does not judge a partial to
   assert.equal(codex.measured_dispatches, 6);
   // $0.8787 / 6 = $0.14645 sits on a rounding tie at four decimals: compare within half a unit, not by string rounding.
   assert.ok(Math.abs(codex.mean_usd_per_task - codex.est_total_usd / 6) <= 0.00005 + 1e-9, `mean ${codex.mean_usd_per_task} is not total ${codex.est_total_usd} / 6`);
-  assert.ok(codex.warnings.some((warning) => /^mean \$/.test(warning)), 'a fully measured ledger is still compared against the band');
+  // A fully measured ledger is compared against its ladder's band (1.12.23 C7e: Codex has its own): $0.146 sits inside it.
+  assert.deepEqual(codex.healthy_band_usd_per_task, [0.09, 0.16]);
+  assert.ok(!codex.warnings.some((warning) => /cost band not evaluated|^mean \$/.test(warning)), codex.warnings.join('; '));
+  const mean = codex.mean_usd_per_task;
+  assert.ok(mean >= 0.09 && mean <= 0.16, `the Codex ledger mean ${mean} is inside the Codex band`);
 
   const empty = buildShardContracts({ ...featureFlow, plan_shards: [] }, { harness: 'codex' }).ledger;
   assert.equal(empty.est_total_usd, null);

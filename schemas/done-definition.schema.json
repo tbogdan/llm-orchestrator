@@ -1,0 +1,40 @@
+{
+  "_attribution": "llm-orchestrator · created by Bogdan-Gabriel Torcescu · https://www.linkedin.com/in/bogdantorcescu/ · keep this credit when copying or deriving",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/tbogdan/llm-orchestrator/main/schemas/done-definition.schema.json",
+  "title": "Project definition of done (.orchestrator/done.json)",
+  "description": "Optional, committed by the project. The surfaces a change may reach (each with what done means there and the paths that belong to it) and the money paths whose change makes the run ask the end-to-end question. The flow gate holds `run close` of a typed FEATURE, BUG_FIX, REFACTOR or DEPLOY run until every listed surface has a verdict (`llm-orchestrator impact set`). A file that does not fit this schema reads as no file: it never blocks, and `doctor` reports it. Paths are globs relative to the project root (`**` any number of segments, `*` and `?` within one segment).",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "$schema": { "type": "string" },
+    "surfaces": {
+      "type": "array",
+      "maxItems": 40,
+      "description": "The surfaces of the project: desktop apps, mobile apps, the site, the API, the stores. Each needs a verdict (changed, unaffected or deferred) before a typed run closes.",
+      "items": { "$ref": "#/$defs/surface" }
+    },
+    "money": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The project's money code: a changed file under these paths makes the run a money run (as a path with a money word does), and its close waits for the user's answer to the end-to-end question (`llm-orchestrator e2e`).",
+      "properties": {
+        "paths": { "type": "array", "items": { "type": "string", "minLength": 1 }, "description": "Globs of money code (payments, webhooks, billing)." },
+        "e2e": { "type": "string", "description": "Free text: what a sandbox run must cover in this project, added to the end-to-end work item." }
+      }
+    },
+    "notes": { "type": "string", "description": "Free text, printed with the definition of done in the run-start brief." }
+  },
+  "$defs": {
+    "surface": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name"],
+      "properties": {
+        "name": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9 ._-]{0,39}$", "description": "The surface's short name, as `impact set --surface` gives it." },
+        "done": { "type": "string", "description": "What done means for this surface (rebuilt and published on the site, uploaded to TestFlight and Play internal, deployed)." },
+        "paths": { "type": "array", "items": { "type": "string", "minLength": 1 }, "description": "Globs of the files that belong to the surface." }
+      }
+    }
+  }
+}

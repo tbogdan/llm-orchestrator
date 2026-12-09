@@ -5,6 +5,37 @@
   "title": "Flow adherence ledger (.orchestrator-run/)",
   "description": "Per-session state and closed-run history written by `llm-orchestrator gate`. Ids, task types, counts and timestamps only — never prompts, tool inputs or file contents.",
   "$defs": {
+    "impactFile": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["version", "runs"],
+      "description": ".orchestrator-run/impact.json: per run and session (key `<run hash>:<session key or ->`), the impact map (`llm-orchestrator impact set|none`) and the user's answer to the end-to-end question (`llm-orchestrator e2e`). Written by the CLI only; the gate reads it at `run close`. The latest 50 runs are kept.",
+      "properties": {
+        "version": { "const": 1 },
+        "runs": { "type": "object", "propertyNames": { "pattern": "^[0-9a-f]{12}:([0-9a-f]{12}|-)$" }, "additionalProperties": { "$ref": "#/$defs/impactRecord" } }
+      }
+    },
+    "impactRecord": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["surfaces", "none", "e2e", "updated_at"],
+      "properties": {
+        "surfaces": { "type": "array", "maxItems": 40, "items": { "type": "object", "additionalProperties": false, "required": ["name", "verdict", "at"], "properties": {
+          "name": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9 ._-]{0,39}$" },
+          "verdict": { "enum": ["changed", "unaffected", "deferred"] },
+          "reason": { "type": "string", "maxLength": 200, "description": "The model's own short words; needed for unaffected and deferred." },
+          "owner": { "enum": ["user", "assistant"], "description": "Deferred only: who does the deferred work (assistant: an open task that holds the close; user: an item handed off to the owner)." },
+          "item": { "type": "string", "pattern": "^t[0-9]{1,9}$", "description": "The work item a deferral added." },
+          "at": { "type": "integer" } } } },
+        "none": { "type": ["object", "null"], "additionalProperties": false, "required": ["reason", "at"], "properties": { "reason": { "type": "string", "maxLength": 200 }, "at": { "type": "integer" } }, "description": "`impact none`: the change has one surface (refused when done.json lists surfaces)." },
+        "e2e": { "type": ["object", "null"], "additionalProperties": false, "required": ["answer", "at"], "properties": {
+          "answer": { "enum": ["yes", "no"] },
+          "note": { "type": "string", "maxLength": 200 },
+          "item": { "type": "string", "pattern": "^t[0-9]{1,9}$", "description": "A yes: the work item \"end-to-end sandbox test of the money path\"." },
+          "at": { "type": "integer", "description": "When it was recorded; it counts for the money changes before it." } } },
+        "updated_at": { "type": "integer" }
+      }
+    },
     "run": {
       "type": "object",
       "additionalProperties": false,
@@ -82,6 +113,16 @@
         "replanned_at": { "type": "integer", "description": "When an advisor or a plan subagent last started: one that started after the last review BLOCK releases the review streak hold." },
         "streak_waived_at": { "type": "integer", "description": "When the user waived the review streak hold (`tools skip review_streak` after an answered question): it holds until the next BLOCK." },
         "review_streak": { "type": "integer", "minimum": 0, "description": "The largest number of consecutive review BLOCK verdicts the run had so far (`review record`)." },
+        "money_changed_at": { "type": "integer", "description": "Typed FEATURE, BUG_FIX, REFACTOR or DEPLOY run: when a writer last changed a money path (a money word in a path segment, or done.json money.paths). The close waits for the user's answer to the end-to-end question recorded after it (`llm-orchestrator e2e`, kept in impact.json)." },
+        "e2e_seen": { "type": "object", "additionalProperties": false, "required": ["answer", "at"], "properties": { "answer": { "enum": ["yes", "no"] }, "at": { "type": "integer" } }, "description": "The last `llm-orchestrator e2e --answer` the gate let through after the user answered the end-to-end question in this run. At `run close` the answer in impact.json counts only when it is the same answer: one recorded past the gate (the script run directly, `bash -c`, a hand-written file) answers nothing." },
+        "dod_env_waiver": { "type": "object", "additionalProperties": false, "required": ["ids", "source"], "properties": { "ids": { "type": "array", "uniqueItems": true, "items": { "enum": ["impact", "e2e"] } }, "source": { "const": "environment" } }, "description": "The impact/e2e ids LLM_ORCHESTRATOR_SKIP_TOOLS named in the hook's own environment when the hook saw this run's `run start` (a typed FEATURE, BUG_FIX, REFACTOR or DEPLOY run; empty when it named none or the hook had no environment). The close reads only this snapshot: a change to the environment after the start, a settings file or a command is never read." },
+        "e2e_question_answered": { "type": "boolean", "description": "The user answered the end-to-end question (its text, as the gate prints it, was in the question tool's input) after the run's last money change: what `e2e --answer` needs." },
+        "dod_waived_by": { "type": "object", "additionalProperties": false, "properties": { "impact": { "enum": ["answer", "environment"] }, "e2e": { "enum": ["answer", "environment"] } }, "description": "At an allowed `run close`, who waived a definition-of-done check that would otherwise have held it: `answer` (`tools skip` after the user answered a question in the run) or `environment` (LLM_ORCHESTRATOR_SKIP_TOOLS in the environment the harness started with). An instruction-file skip line never waives these two." },
+        "tdd_started": { "type": "boolean", "description": "A test-engineer (the failing test first) started in this run." },
+        "debugging_loaded": { "type": "boolean", "description": "The main thread loaded the systematic-debugging skill in this run (it releases the fix-round hold)." },
+        "implementer_starts": { "type": "integer", "minimum": 0, "description": "Writing subagents started in this run (each one a writer round)." },
+        "implemented": { "type": "boolean", "description": "A writing subagent changed project files or ran a script after an implementer started." },
+        "frontier_starts": { "type": "array", "items": { "type": ["string", "null"] }, "description": "The roles a dispatch on the frontier tier named, each waiting for its subagent to start (aligned with frontier_seats)." },
         "frontier_seats": { "type": "array", "items": { "type": "boolean" }, "description": "Aligned with the frontier starts a run waits for: true for a regular writing or review seat that a dispatch printed on the frontier tier (counted as a frontier start, no consult, no strategy card)." },
         "phase_marks": { "type": "object", "additionalProperties": { "type": "integer", "minimum": 0 }, "description": "Per phase a dispatch paid for: the number of writer rounds started before it (the fix-loop breaker wants a decision phase after the previous round)." },
         "surfaces": { "type": "array", "items": { "type": "string" }, "description": "Surfaces the request names (browser, OS, device, store build, URL host): ids from registries/signals.json, never the request text." },
@@ -92,7 +133,7 @@
         "owes_noted": { "type": "boolean", "description": "The note that a run owing a review is not rotated was sent." },
         "long_noted": { "type": "boolean", "description": "The note that the run has been open for hours was sent." },
         "retype_noted": { "type": "boolean", "description": "The note that a bug fix adds an interface (open a FEATURE run) was sent." },
-        "waived": { "type": "array", "items": { "enum": ["review", "delegation", "strategy", "advisor", "tdd", "surface", "loop_breaker", "fix_round", "review_streak"] }, "description": "Enforced checks the user waived in this run (`tools skip <id>` after an answered question; `fix_round` by skipping systematic debugging)." },
+        "waived": { "type": "array", "items": { "enum": ["review", "delegation", "strategy", "advisor", "tdd", "surface", "loop_breaker", "fix_round", "review_streak", "impact", "e2e"] }, "description": "Enforced checks the user waived in this run (`tools skip <id>` after an answered question; `fix_round` by skipping systematic debugging)." },
         "reviewer_ids": { "type": "array", "items": { "type": "string", "pattern": "^[0-9a-f]{12}$" }, "description": "Short hashes of the reviewer subagents started under this run." },
         "resumed_reviewers": { "type": "array", "items": { "type": "string", "pattern": "^[0-9a-f]{12}$" }, "description": "Short hashes of the reviewers resumed since the last change (by id or the name the gate tied to the start): the next check one executes, writing nothing, reviews that change unless it made one. Dropped by a change." },
         "reviewer_by_name": { "type": "object", "propertyNames": { "pattern": "^[0-9a-f]{12}$" }, "additionalProperties": { "type": "string", "pattern": "^[0-9a-f]{12}$" }, "description": "The short hash of each name a reviewer's start gave, to the short hash of its id: a SendMessage by that name resumes that agent." },
@@ -169,7 +210,7 @@
         "light_blocked": { "type": "boolean", "description": "Per prompt: a light run outgrew one part, so edits are refused until a typed run opens or the next prompt." },
         "light_clean": { "type": "boolean", "description": "Per prompt: the last run was a light run closed verified, so test runners may run again." },
         "light_files": { "type": "array", "items": { "type": "string" }, "description": "Per prompt: hashes of the files light runs closed verified changed; the next light run counts them." },
-        "code_run": { "type": "object", "additionalProperties": false, "required": ["type"], "properties": { "type": { "enum": ["FEATURE", "BUG_FIX", "REFACTOR"] }, "waived": { "type": "array", "items": { "enum": ["review", "delegation", "strategy", "advisor", "tdd", "surface", "loop_breaker", "fix_round", "review_streak"] } } }, "description": "Per prompt: a code run was opened and has not passed its review, so no weaker run follows it." },
+        "code_run": { "type": "object", "additionalProperties": false, "required": ["type"], "properties": { "type": { "enum": ["FEATURE", "BUG_FIX", "REFACTOR"] }, "waived": { "type": "array", "items": { "enum": ["review", "delegation", "strategy", "advisor", "tdd", "surface", "loop_breaker", "fix_round", "review_streak", "impact", "e2e"] } } }, "description": "Per prompt: a code run was opened and has not passed its review, so no weaker run follows it." },
         "denials": { "type": "object", "description": "Refusals per reason, this session.", "additionalProperties": { "type": "integer", "minimum": 0 } },
         "signals": { "$ref": "#/$defs/signals" },
         "seen": { "type": "array", "items": { "type": "string" } }
@@ -225,6 +266,7 @@
         "complaints": { "type": "integer", "minimum": 0, "description": "Prompts the session model classified reopened since the previous run's row." },
         "review_failed": { "type": "boolean", "description": "An implementation round followed a reviewer start on the topic." },
         "review_streak": { "type": "integer", "minimum": 0, "description": "The largest number of consecutive review BLOCK verdicts the run had (`review record --verdict BLOCK` rows in a row; an APPROVE resets it). Set only for a run that had one." },
+        "dod_waived_by": { "type": "object", "additionalProperties": false, "properties": { "impact": { "enum": ["answer", "environment"] }, "e2e": { "enum": ["answer", "environment"] } }, "description": "Who waived an impact or e2e hold at the close: `answer` (`tools skip` after an answered question) or `environment` (LLM_ORCHESTRATOR_SKIP_TOOLS in the harness's own environment). Set only when one was waived." },
         "tokens_subagents": { "type": "object", "description": "The part of `tokens` that subagents used, read from their transcripts.", "additionalProperties": { "type": "object", "additionalProperties": false, "required": ["input", "output", "cache_read"], "properties": { "input": { "type": "integer", "minimum": 0 }, "output": { "type": "integer", "minimum": 0 }, "cache_read": { "type": "integer", "minimum": 0 } } } },
         "rotated": { "type": "boolean" },
         "profile": { "type": "string" },

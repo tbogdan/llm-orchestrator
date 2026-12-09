@@ -398,3 +398,40 @@ test('coherence 11: the review streak names real roles and task types, and its t
   assert.ok(learning.escalate_at < learning.user_decides_at, 'the user decides after the escalation, not before');
   assert.ok(!matrix.implementer_roles.includes('test-engineer') && !matrix.implementer_roles.includes('code-reviewer'), 'the test-engineer and the reviewer are not implementers');
 });
+
+test('coherence 12: every gate check `tools skip` waives is listed wherever the gate checks are (schema, tools usage, REFERENCE, the skip refusal)', async () => {
+  const { GATE_CHECKS } = await import('../lib/tool-use.mjs');
+  const { denialFor } = await import('../lib/flow-gate.mjs');
+  const ledger = json('schemas/flow-ledger.schema.json');
+  const runWaived = ledger.$defs.run.properties.waived.items.enum;
+  const codeRun = ledger.$defs.session.properties.code_run.properties.waived.items.enum;
+  const reference = /For a gate check \(([^)]*)\)/.exec(read('docs/REFERENCE.md').replace(/\n\s*/g, ' '))?.[1] ?? '';
+  const tools = read('bin/tools.mjs');
+  const refusal = denialFor('llm-orchestrator', 'skip_needs_user');
+  for (const id of GATE_CHECKS) {
+    assert.ok(runWaived.includes(id), `$defs.run.waived lacks ${id}`);
+    assert.ok(codeRun.includes(id), `$defs.session.code_run.waived lacks ${id}`);
+    assert.ok(reference.includes(`\`${id}\``), `docs/REFERENCE.md's gate-check list lacks \`${id}\``);
+    assert.ok(tools.includes(`"${id}"`), `bin/tools.mjs usage lacks "${id}"`);
+    assert.ok(refusal.includes(`\`${id}\``), `the skip_needs_user refusal lacks \`${id}\``);
+  }
+});
+
+test('coherence 13: the money areas of the definition of done are risk-floor areas of the routing matrix', async () => {
+  const { MONEY_AREAS } = await import('../lib/done-definition.mjs');
+  const floors = json('registries/routing-matrix.json').risk_floors;
+  for (const area of MONEY_AREAS) assert.ok(floors[area], `MONEY_AREAS names ${area}, which is no risk_floors area`);
+  assert.ok(MONEY_AREAS.includes('payments'));
+});
+
+test('every money area of MONEY_AREAS has a word of the money table, or a documented reason why not', async () => {
+  const { MONEY_AREAS, MONEY_WORD_TABLE } = await import('../lib/done-definition.mjs');
+  // An area whose words are deliberately not in the path table: the area -> the reason. Empty today.
+  const NO_WORD = {};
+  for (const area of MONEY_AREAS) {
+    const words = area.toLowerCase().split('-');
+    const row = MONEY_WORD_TABLE.find((entry) => words.some((word) => entry.forms.includes(word)));
+    assert.ok(row || typeof NO_WORD[area] === 'string', `money area ${area}: no table row carries one of its words (${words.join(', ')}) and no reason is documented`);
+  }
+  assert.ok(MONEY_WORD_TABLE.some((entry) => entry.word === 'entitlement'), 'the entitlement area and the entitlement word agree');
+});

@@ -32,6 +32,7 @@ Permission profile: RW — Read-write within an assigned bounded shard.
 ## Done when
 - RED observed and recorded: the new test failed for the expected reason against the unfixed code, with command, exit status and failure output.
 - GREEN re-run only when dispatched for the post-fix phase: the test and the full suite pass, with commands and exit status recorded.
+- For a money path (payments, billing, webhooks, purchases, trials), the tests cover the sandbox minimum: provider test mode with a local webhook listener, an invalid signature refused, a duplicate delivery and out-of-order delivery, a second trial refused, teardown, each layer labelled REAL or SIMULATED; never live keys.
 
 ## Never
 - Never weaken, skip or delete an existing test to get green.

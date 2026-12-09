@@ -346,7 +346,8 @@
         "done_when": [
           "Tests cover a valid event, an invalid signature, a duplicate delivery and an out-of-order delivery.",
           "Local state reconciles with provider state for each event type touched.",
-          "Verification commands and exit status are recorded."
+          "Verification commands and exit status are recorded.",
+          "In a money run whose end-to-end test the user accepted, the sandbox minimum is met: the provider in test mode with a local webhook listener (for example `stripe listen`) forwarding to the local server; events delivered with valid signatures and with an invalid signature, which must be refused; store notifications replayed with signed fixtures (Apple signed transactions, Google real-time developer notifications); API calls through the real HTTP routes; success, card decline, 3DS, cancel, refund, a duplicate webhook delivery (idempotent), out-of-order delivery and a second trial or duplicate purchase refused; a controllable clock; the database state asserted after each path; teardown of every resource created; the report labels each layer REAL (a provider test-mode call) or SIMULATED (a local fake) and states what was not covered. Never use live keys or real cards."
         ],
         "never": [
           "Never log secrets, full card data or raw signed payloads.",
@@ -416,7 +417,8 @@
         ],
         "done_when": [
           "RED observed and recorded: the new test failed for the expected reason against the unfixed code, with command, exit status and failure output.",
-          "GREEN re-run only when dispatched for the post-fix phase: the test and the full suite pass, with commands and exit status recorded."
+          "GREEN re-run only when dispatched for the post-fix phase: the test and the full suite pass, with commands and exit status recorded.",
+          "For a money path (payments, billing, webhooks, purchases, trials), the tests cover the sandbox minimum: provider test mode with a local webhook listener, an invalid signature refused, a duplicate delivery and out-of-order delivery, a second trial refused, teardown, each layer labelled REAL or SIMULATED; never live keys."
         ],
         "never": [
           "Never weaken, skip or delete an existing test to get green.",

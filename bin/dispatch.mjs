@@ -35,12 +35,14 @@ import { announceProfileChange, readProfileInfo } from '../lib/profile.mjs';
 import { readSessionRun, readSessionSignals } from '../lib/session-signals.mjs';
 import { currentRequestFile, requestStepFor } from '../lib/request-file.mjs';
 import { cheapestFor, estimatedNote, isReviewerRole, loadMatrix } from '../lib/router.mjs';
+import { frontierRefusalSeat } from '../lib/dispatch-contract.mjs';
 import { agentNameFor, roleOfAgent } from '../lib/roles.mjs';
 import { AREAS, DISPATCH_BOOLEAN, DISPATCH_VALUED, readDispatch, splitEquals } from '../lib/vocabulary.mjs';
 import { defaultStateRoot, showStrategy } from '../lib/strategy-store.mjs';
 import { readDispatches, signatureHash } from '../lib/budget.mjs';
 import { approvedClosed, considerFor, noteDecision, reviewStreak, runDecisions, sessionOfEnv } from '../lib/decisions.mjs';
 import { claudeRolesBare, evidenceLines, readBrief, underDeclaration, withBareRoles, withBrief } from '../lib/dispatch-evidence.mjs';
+import { isMoneyArea, SANDBOX_MINIMUM } from '../lib/done-definition.mjs';
 
 const run = promisify(execFile);
 const here = dirname(fileURLToPath(import.meta.url));
@@ -289,10 +291,11 @@ if (args.length === 0 || args.includes('--help') || args.includes('-h')) {
       }
       if (spent.code === 2) {
         const refused = JSON.parse(spent.stdout);
-        const fallback = exploring || frontierSwap ? routed.tier : TIER_BELOW[tier];
+        const seated = frontierRefusalSeat({ tier, routedTier: routed.tier, swap, exploring, frontierSwap, frontier: FRONTIER, below: TIER_BELOW });
+        const fallback = seated.tier;
         notes.push(`frontier budget refused tier ${frontierSwap ? FRONTIER : tier} (${refused.reason}); running on tier ${fallback}`);
         if (advisorRole && tier === FRONTIER) advisorDegraded = refused.reason ?? 'the frontier cap is spent';
-        if (frontierSwap) {
+        if (seated.dropped) {
           equalNotes.push(`equal-score: the swap to ${swapName(swap)} is dropped, the frontier budget refused it; the mapped seat stays`);
           swap = null;
         }
@@ -408,7 +411,12 @@ if (args.length === 0 || args.includes('--help') || args.includes('-h')) {
     if (reviewing && (enforcement || observed.signals?.review_failed)) {
       next.push('reviewer charter: block on regressions and on rows of the acceptance matrix that fail; a new heuristic bypass is a known-gap candidate, not a block, except a security escape, which blocks');
     }
-    if (reviewing) next.push(`after an APPROVE, minor findings (nits) go on the todo list (\`${CLI_COMMAND} todo add --kind finding --source review --title "<nit>"\`): done in this run (a dispatch with --reopen "<reason>" starts the implementer again) or handed off with a reason (\`todo handoff <id> --reason "<why>"\`), not into another fix round`);
+    if (reviewing) next.push(`after an APPROVE, minor findings (nits) go on the todo list, one item each (\`${CLI_COMMAND} todo add --kind finding --source review --title "<nit>"\`), and hold the run close until each is done in this run (a dispatch with --reopen "<reason>" starts the implementer again), dropped with a reason, or handed off with a reason and an owner (\`todo handoff <id> --reason "<why; owner: who>"\`), not into another fix round`);
+    // A money area: the run close waits for the user's answer to the end-to-end question; the test roles carry the sandbox minimum.
+    if (isMoneyArea(options.area)) {
+      next.push(`money run (--area ${options.area}): before \`run close\`, ask the user through the question tool whether to run an end-to-end test in a local sandbox that simulates production, then record the answer with \`llm-orchestrator e2e --answer yes|no\`${CLI_COMMAND === 'llm-orchestrator' ? '' : ` (\`${CLI_COMMAND} e2e --answer yes|no\` from here)`} (a yes adds the work item "end-to-end sandbox test of the money path", which holds the close); enabling it in production is a work item \`enable <x> in production\` that waits for that one`);
+      if (['test-engineer', 'provider-webhook-specialist'].includes(String(options.role ?? '').split(':').pop())) next.push(SANDBOX_MINIMUM);
+    }
     // The verdict goes where the gate reads it: after an APPROVE no implementer starts in this run without --reopen.
     if (reviewing) next.push(`record the verdict once the review answers: \`${CLI_COMMAND} review record --verdict APPROVE|BLOCK --findings <n>\` (the reviewer, or the main thread with its answer)`);
     // Every review brief says what blocks. At a review streak: the full criteria, every finding in one pass, and the invariant.

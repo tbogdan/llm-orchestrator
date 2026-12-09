@@ -123,7 +123,7 @@ test('docs: every backticked `llm-orchestrator ...` command in SKILL.md, protoco
 
 test('docs: every subcommand a document names after `llm-orchestrator` is one the entry point dispatches', () => {
   const help = readFileSync(BIN, 'utf8');
-  const known = new Set([...help.matchAll(/case '([a-z-]+)':/g)].map((match) => match[1]));
+  const known = new Set([...help.matchAll(/case '([a-z0-9-]+)':/g)].map((match) => match[1]));
   const named = DOCS.flatMap((file) => commandsIn(readFileSync(join(ROOT, file), 'utf8')).map(({ rest }) => [file, rest.split(/\s+/)[0]]));
   const unknown = named.filter(([, word]) => !known.has(word) && !/^-/.test(word) && word !== '...' && word !== '…').map(([file, word]) => `${file}: ${word}`);
   assert.deepEqual([...new Set(unknown)], []);

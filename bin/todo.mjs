@@ -6,10 +6,10 @@
  * from the user and any gap, issue or bug seen on the way stays on the list until it is done with evidence, dropped with a
  * reason or, for a finding, handed off to a later run with a reason. A refusal prints one line on stderr and exits 1.
  */
-import { addItem, assessItem, doneItem, dropItem, handoffItem, IMPACTS, KINDS, listItems, NOTE_MAX, SEVERITIES, SOURCES, TITLE_MAX } from '../lib/todo.mjs';
+import { addItem, assessItem, doneItem, dropItem, handoffItem, IMPACTS, ITEM_NOTE_MAX, KINDS, listItems, NOTE_MAX, SEVERITIES, SOURCES, TITLE_MAX } from '../lib/todo.mjs';
 import { resolveProjectRoot } from '../lib/project-root.mjs';
 
-const USAGE = `Usage: llm-orchestrator todo add --kind <${KINDS.join('|')}> --title "<what>" [--source <${SOURCES.join('|')}>] [--severity <${SEVERITIES.join('|')}>] [--impact <${IMPACTS.join('|')}> [--direction "<adjusted direction>"]] [--project ROOT]
+const USAGE = `Usage: llm-orchestrator todo add --kind <${KINDS.join('|')}> --title "<what>" [--note "<what it must cover>"] [--source <${SOURCES.join('|')}>] [--severity <${SEVERITIES.join('|')}>] [--impact <${IMPACTS.join('|')}> [--direction "<adjusted direction>"]] [--project ROOT]
        llm-orchestrator todo list [--all] [--json] [--project ROOT]
        llm-orchestrator todo done <id> --evidence "<the check that proved it>" [--project ROOT]
        llm-orchestrator todo drop <id> --reason "<why it is not needed>" [--project ROOT]
@@ -17,23 +17,25 @@ const USAGE = `Usage: llm-orchestrator todo add --kind <${KINDS.join('|')}> --ti
        llm-orchestrator todo assess <id> --impact <${IMPACTS.join('|')}> [--direction "<adjusted direction>"] [--project ROOT]
 
 The project's work items, in .orchestrator-run/todo.json (local, never in a report). Titles are your own short words (at most ${TITLE_MAX}
-characters), never a prompt or file contents; evidence, reason and direction are at most ${NOTE_MAX}.
+characters), never a prompt or file contents; evidence, reason and direction are at most ${NOTE_MAX}; a note (what the item must
+cover) at most ${ITEM_NOTE_MAX}. The source "assistant" marks work the assistant owns and has not done yet (a deferred surface).
 A gap, issue or bug noticed on the way is added at once as a finding (--kind finding --source discovery|check|research|self|review),
 even when it is separate from the task. A task from the user (--source user, the default for a task) added while other items are
 open needs --impact: none, extends, or conflicts (and then --direction, the adjusted direction of the work in progress).
 An item is finished by work plus the check that proved it (done --evidence), dropped with a reason, or, for a finding only,
 handed off with a reason (listed at the next run start and in the final report). A handed-off finding can be done, dropped or
-handed off again later. The default source is user for a task and self for a finding.
+handed off again later. A task is never handed off, with one exception: a surface deferred to the user
+(impact set --verdict deferred --owner user) is added already handed off to its owner. The default source is user for a task and self for a finding.
 An item carries the key of the session that added it (from LLM_ORCHESTRATOR_SESSION, CLAUDE_CODE_SESSION_ID or CLAUDE_SESSION_ID):
 it holds that session's turn end and its run close until it is settled. Every session sees every item; an item with no key
 is visible only and holds no session. Under the flow hooks an add with no key is refused with the prefixed command to rerun
-(LLM_ORCHESTRATOR_SESSION=<id> llm-orchestrator todo add ...). In a project that opted out, add writes nothing.
+(LLM_ORCHESTRATOR_SESSION=<id> llm-orchestrator todo add ...). In a project that opted out, add, done, drop, handoff and assess write nothing.
 "list" prints open items first, then handed-off ones; --all adds done and dropped items; --json prints an array.
 A value may also be written --name=value (the way to give one that starts with --).
 Exit 0: done. Exit 1: refused (one line on stderr, nothing on stdout).`;
 
 const ACTIONS = {
-  add: { valued: ['kind', 'title', 'source', 'severity', 'impact', 'direction', 'project'], flags: [], id: false },
+  add: { valued: ['kind', 'title', 'note', 'source', 'severity', 'impact', 'direction', 'project'], flags: [], id: false },
   list: { valued: ['project'], flags: ['all', 'json'], id: false },
   done: { valued: ['evidence', 'project'], flags: [], id: true },
   drop: { valued: ['reason', 'project'], flags: [], id: true },
@@ -79,12 +81,12 @@ function parse(args) {
   return options;
 }
 
-const line = (item) => `${item.id}  ${item.kind}  ${item.source}  ${item.status}  ${item.title}${item.severity ? `  [${item.severity}]` : ''}${item.status === 'handoff' && item.reason ? `  (handed off: ${item.reason})` : ''}`;
+const line = (item) => `${item.id}  ${item.kind}  ${item.source}  ${item.status}  ${item.title}${item.severity ? `  [${item.severity}]` : ''}${item.status === 'handoff' && item.reason ? `  (handed off: ${item.reason})` : ''}${item.note ? `\n    note: ${item.note}` : ''}`;
 
 async function run(options, project) {
   switch (options.action) {
     case 'add': {
-      const item = await addItem(project, { kind: options.kind, title: options.title, source: options.source, severity: options.severity, impact: options.impact, direction: options.direction });
+      const item = await addItem(project, { kind: options.kind, title: options.title, note: options.note, source: options.source, severity: options.severity, impact: options.impact, direction: options.direction });
       return `added ${item.id} (${item.kind}, ${item.source}): ${item.title}`;
     }
     case 'list': {
@@ -111,10 +113,12 @@ if (args.length === 0 || args[0] === '--help' || args[0] === '-h') {
   try {
     const options = parse(args);
     const start = options.project ?? process.env.CLAUDE_PROJECT_DIR ?? process.cwd();
-    // A project that opted out of the orchestrator gets no ledger from an add: nothing is written, and that is no error.
-    const { projectEngagement } = options.action === 'add' ? await import('../lib/flow-gate.mjs') : {};
+    // A project that opted out of the orchestrator gets no ledger from any write (add, done, drop, handoff, assess): nothing
+    // is written, no .orchestrator-run/ is created, and that is no error.
+    const { projectEngagement } = options.action !== 'list' ? await import('../lib/flow-gate.mjs') : {};
     if (projectEngagement && (await projectEngagement(start)).state === 'opted_out') {
-      process.stdout.write('not added: this project opted out of the orchestrator (.orchestrator-off, LLM_ORCHESTRATOR_OFF or an "orchestrate-core: off" line), so it keeps no work items\n');
+      const verb = { add: 'added', done: 'done', drop: 'dropped', handoff: 'handed off', assess: 'assessed' }[options.action];
+      process.stdout.write(`not ${verb}: this project opted out of the orchestrator (.orchestrator-off, LLM_ORCHESTRATOR_OFF or an "orchestrate-core: off" line), so it keeps no work items\n`);
     } else process.stdout.write(`${await run(options, await resolveProjectRoot(start))}\n`);
   } catch (error) {
     process.stderr.write(`${String(error.message).split('\n')[0]}\n`);

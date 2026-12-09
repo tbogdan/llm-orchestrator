@@ -37,15 +37,19 @@ The flow gate reminds once per run when a mandatory or recommended tool should h
 (registries/tool-use.json); a mandatory one still unused holds back changes. "skip" records that the user does not want a tool: no more
 reminders for it, in this project or — with --global — in every project. The work then carries a
 "degraded: <tool>" line. Only skip a tool the user declined; a tool that is merely missing is a gap to declare.
-Also honoured: a line "orchestrate-core: skip <tool>[, <tool>]" in AGENTS.md or CLAUDE.md, and ${SKIP_ENV}=<tool>[,<tool>].
+Also honoured: a line "orchestrate-core: skip <tool>[, <tool>]" in AGENTS.md or CLAUDE.md, and ${SKIP_ENV}=<tool>[,<tool>]
+(except "impact" and "e2e": for those the line is ignored and only ${SKIP_ENV} in the environment the harness starts with
+counts, read once when a run starts; a later change to it is ignored).
 Tools: ${[...new Set(toolUseRules().map((rule) => rule.tool))].join(', ')} (a capability id such as memory.checkpoint skips one rule only).
 "review" and "delegation" are the gate's own checks. In a typed FEATURE, BUG_FIX or REFACTOR run only a skip
 run in the session after the user answered a question waives them, for that run; a stored skip does not. "strategy" is
 the same kind of check, for the strategy card a typed run of any type owes after an advisor or frontier consult, and
-is waived the same way in such a run. "advisor", "tdd", "surface", "loop_breaker" and "review_streak" are waived like
-"review": the consult a dispatch asked for before a subagent writes, the failing test before a FEATURE's implementer,
-the surface the request named, the debugging skill and decision phase before another fix round, and the advisor or
-plan subagent after consecutive review BLOCKs (until the next BLOCK). With
+is waived the same way in such a run. "advisor", "tdd", "surface", "loop_breaker", "review_streak", "impact" and "e2e"
+are waived like "review": the consult a dispatch asked for before a subagent writes, the failing test before a FEATURE's
+implementer, the surface the request named, the debugging skill and decision phase before another fix round, the advisor or
+plan subagent after consecutive review BLOCKs (until the next BLOCK), the impact map a typed FEATURE, BUG_FIX, REFACTOR or
+DEPLOY run's close waits for (llm-orchestrator impact), and the end-to-end question of a run that touched money
+(llm-orchestrator e2e). With
 LLM_ORCHESTRATOR_NO_ENFORCE=1 the gate refuses nothing, and a stored "review" skip silences the review reminder.`;
 
 /**
@@ -56,7 +60,8 @@ LLM_ORCHESTRATOR_NO_ENFORCE=1 the gate refuses nothing, and a stored "review" sk
  * reminder (`owesReview`).
  */
 function waiverNote(tool, scope) {
-  const where = tool === 'strategy' ? 'a typed run of any type (not a --light or trivial one)' : 'a typed FEATURE, BUG_FIX or REFACTOR run';
+  const where = tool === 'strategy' ? 'a typed run of any type (not a --light or trivial one)'
+    : tool === 'impact' || tool === 'e2e' ? 'a typed FEATURE, BUG_FIX, REFACTOR or DEPLOY run' : 'a typed FEATURE, BUG_FIX or REFACTOR run';
   const note = `this waives ${tool} for the open run only, in ${where}, and only when the gate saw this skip after the user answered a question in that run; the stored ${scope} entry does not waive a later run`;
   return tool === 'review'
     ? `${note}. With LLM_ORCHESTRATOR_NO_ENFORCE=1 the gate refuses nothing, and the stored entry silences the review reminder in later runs too${scope === 'global' ? ', in every project' : ''}, until \`tools unskip review${scope === 'global' ? ' --global' : ''}\``

@@ -6,7 +6,7 @@ merely renamed) in another is a defect, because the model that reads it cannot t
 real. Every vocabulary below has exactly **one** source of truth; every other file restates it in the
 same words.
 
-`tests/coherence.test.mjs` checks classes 1–7, 9 and 10 mechanically, so drift fails CI instead of
+`tests/coherence.test.mjs` checks classes 1–7, 9, 10, 12 and 13 mechanically, so drift fails CI instead of
 being found by a reader. Class 8 is checked in `tests/adapters.test.mjs`.
 
 | # | Cross-reference class | Source of truth | Restated in |
@@ -23,6 +23,8 @@ being found by a reader. Class 8 is checked in `tests/adapters.test.mjs`.
 | 8 | Installed bridge text | `lib/adapter-renderer.mjs` → `bridgeContent`, `AGENTS_SENTENCE` | must promise what `SKILL.md` promises: mandatory gate, gap declared first, single install recommendation, explicit refusal, and the `degraded: <item>` line wording |
 | 9 | CLI flags | the `--help` / usage strings in `bin/cli-options.mjs` and `bin/route.mjs` | `README.md` with `docs/REFERENCE.md` — every flag documented there exists, and every flag in a usage string is documented |
 | 10 | Policy files | `policies/*.md` on disk | `SKILL.md` "Which policy to read, when" — every policy file has a row, and every row points at a file that exists |
+| 12 | Gate check ids `tools skip` waives (`review` … `review_streak`, `impact`, `e2e`) | `lib/tool-use.mjs` → `GATE_CHECKS` | `schemas/flow-ledger.schema.json` (`$defs.run.waived`, `code_run.waived`), `bin/tools.mjs` usage, `docs/REFERENCE.md` ("For a gate check (...)"), the `skip_needs_user` refusal in `lib/flow-gate.mjs` |
+| 13 | Money areas of the definition of done | `lib/done-definition.mjs` → `MONEY_AREAS` | `registries/routing-matrix.json` → `risk_floors` (each is a key there), `policies/dispatch.md` and `docs/REFERENCE.md` (money runs) |
 
 ## Rules that keep it coherent
 

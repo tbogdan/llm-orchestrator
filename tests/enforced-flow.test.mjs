@@ -56,6 +56,11 @@ async function session(t, { open = 'FEATURE', start = null, env = {}, harness } 
   const send = (hook_event_name, extra = {}) => handleHook({
     payload: { hook_event_name, session_id: 's1', cwd: project, ...(harness ? { harness } : {}), ...extra },
     project, env: hookEnv, home: HOME, cli: CLI, now: (now += 1000),
+    // A generous reading deadline for this harness only: on a loaded machine (load average 20-48) the production deadline
+    // expired and a memory or config write was read as unread (fail-closed, correct in production), which made two tests
+    // here flaky. No environment variable or payload field can raise it (tests/group9-fix4.test.mjs L1); only this
+    // programmatic option does, and only once handleHook stops clamping it to READ_DEADLINE_MS (1.12.23 C1).
+    readDeadline: 60_000,
   });
   const pre = (tool_name, tool_input, extra = {}) => send('PreToolUse', { tool_name, tool_input, ...extra });
   // OpenCode and Kilo name their tools in lower case.

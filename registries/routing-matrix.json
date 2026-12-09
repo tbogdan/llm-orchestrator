@@ -375,7 +375,16 @@
     "healthy_band_usd_per_task": [0.4, 0.7],
     "too_expensive_above_usd_per_task": 1.0,
     "too_cheap_below_usd_per_task": 0.25,
-    "note": "Tier shares are a sanity check on classification, not the metric. Above ~$1.00 the router is escalating work a cheaper tier would have solved; below ~$0.25 mechanical models are probably running tasks that need judgment."
+    "complex_ceiling_factor": 2,
+    "note": "Tier shares are a sanity check on classification, not the metric. Above the ceiling the router is escalating work a cheaper tier would have solved; below the floor mechanical models are probably running tasks that need judgment. The top-level band is the Claude ladder's (and the default): its MODERATE FEATURE, BUG_FIX and REFACTOR flows cost $0.47-0.53 and its SIMPLE ones $0.56-0.69 per task under Artificial Analysis v5.0.2 prices. A model ladder whose seats are priced on another scale has its own band in by_ladder. The ceiling is a MODERATE-flow expectation: a COMPLEX or CRITICAL flow is priced on S T3 seats at least in every phase (and X T3-T4 on a risk floor), so it is flagged too expensive only above complex_ceiling_factor times the ladder's ceiling ($1.00 x 2 = $2.00 on the default band, $0.23 x 2 = $0.46 on Codex); a COMPLEX FEATURE flow costs about $1.64 on the Claude ladder, which is the work it takes, not an escalation. SIMPLE and MODERATE keep the ceiling, and the floor (too cheap) is the same for every complexity.",
+    "by_ladder": {
+      "codex": {
+        "healthy_band_usd_per_task": [0.09, 0.16],
+        "too_expensive_above_usd_per_task": 0.23,
+        "too_cheap_below_usd_per_task": 0.06,
+        "derivation": "The default band divided by 4.3, the mean ratio of the Claude to the Codex flow cost of the same MODERATE flows under Artificial Analysis v5.0.2 prices (FEATURE 0.501/0.125 = 4.0, BUG_FIX 0.470/0.117 = 4.0, REFACTOR 0.533/0.106 = 5.0; the per-seat ratios run 4.6x at S T2 to 9x at S T3), rounded outward to cents: 0.25/4.3 = 0.058 -> 0.06, 0.4/4.3 = 0.093 -> 0.09, 0.7/4.3 = 0.163 -> 0.16, 1.0/4.3 = 0.233 -> 0.23. Codex MODERATE code flows cost $0.11-0.12 and SIMPLE ones $0.13-0.14, inside the band; an all-mechanical DEPLOY or OPS flow ($0.04-0.05) is flagged too cheap on both ladders."
+      }
+    }
   },
   "caps": {
     "fable_5_1_share_max": 0.02,

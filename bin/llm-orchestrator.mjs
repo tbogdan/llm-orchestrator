@@ -17,6 +17,8 @@ const HELP = `llm-orchestrator <install|uninstall|doctor|render|route|models|run
   run          Open or close an orchestrate-core run: "run start" / "run close".
   dispatch     The one step before a subagent starts: tier, thinking level and model, strategy card or advisor, budget.
   review       The reviewer's verdict for the open run: "review record --verdict APPROVE|BLOCK [--findings N]".
+  impact       The run's impact map, a verdict per surface: "impact set --surface <name> --verdict ..." / "none" / "show".
+  e2e          The user's answer to the end-to-end question of a money run: "e2e --answer yes|no [--note <text>]".
   budget       Dispatch ledger and frontier cap: "budget spend" / "check" / "status".
   strategy     Distilled strategy cards: "strategy decide" / "advisor" / "add" / "outcome".
   todo         Work items: "todo add" / "list" / "done" / "drop" / "handoff" / "assess"; nothing stays unfinished.
@@ -149,6 +151,12 @@ async function main() {
       return;
     case 'review':
       await forward('review.mjs', rest);
+      return;
+    case 'impact':
+      await forward('impact.mjs', rest);
+      return;
+    case 'e2e':
+      await forward('e2e.mjs', rest);
       return;
     case 'budget':
       await forward('budget.mjs', rest);

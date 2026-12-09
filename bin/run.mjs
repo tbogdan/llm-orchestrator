@@ -10,7 +10,8 @@
 import { homedir } from 'node:os';
 
 import { closeRunTask, openRunTask } from '../lib/budget.mjs';
-import { currentRun, releaseUnstarted } from '../lib/decisions.mjs';
+import { currentRun, releaseUnstarted, sessionOfEnv } from '../lib/decisions.mjs';
+import { doneDefinitionBrief, readDoneDefinition, readRunRecord, surfaceTable } from '../lib/done-definition.mjs';
 import { canonicalType, followUpNoteFor, handedOffNoteFor, INLINE_REASON, NO_INLINE_TYPES, opsLines, parseRunArgs, projectEngagement, TASK_TYPES } from '../lib/flow-gate.mjs';
 import { samePath } from '../lib/project-root.mjs';
 import { handoffItems } from '../lib/todo.mjs';
@@ -34,7 +35,7 @@ async function markRun(action) {
   let note = null;
   try {
     const { root, state } = await projectEngagement(process.env.CLAUDE_PROJECT_DIR ?? process.cwd());
-    if (state !== 'opted_out') note = await todoNote(root, action);
+    if (state !== 'opted_out') note = [await todoNote(root, action), await doneNote(root, action)].filter(Boolean).join('\n') || null;
     // The dispatches of the run that ends here (a close, or a start that replaces it) which no subagent ever started stop
     // counting in the budget window: they reserved nothing. A failure here never blocks the run command.
     await releaseUnstarted(root).catch(() => 0);
@@ -55,6 +56,25 @@ async function todoNote(root, action) {
     // Handed off in this run, whichever run opened the item (`run_closed` holds the run of the last handoff).
     const mine = run ? handed.filter((item) => item.run_closed === run) : [];
     return mine.length > 0 ? handedOffNoteFor(mine) : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The definition of done: at a start, what done.json says done is for each surface (or that the file is malformed); at a
+ * close, the run's surface table and the e2e answer, read before the run's id goes. Nothing when none applies or on an error.
+ */
+async function doneNote(root, action) {
+  try {
+    const done = await readDoneDefinition(root);
+    if (action === 'start') {
+      if (done.state === 'malformed') return `note: .orchestrator/done.json is malformed (${done.error}); it is read as no file until it fits schemas/done-definition.schema.json`;
+      return done.state === 'valid' ? [doneDefinitionBrief(done.definition), ...(done.warnings ?? []).map((line) => `note: ${line}`)].join('\n') : null;
+    }
+    const run = await currentRun(root).catch(() => null);
+    if (!run) return null;
+    return surfaceTable(await readRunRecord(root, { run, session: sessionOfEnv() }), done.state === 'valid' ? done.definition : null);
   } catch {
     return null;
   }

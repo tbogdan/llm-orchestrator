@@ -33,7 +33,7 @@ for a subagent only with `--area <area|none>`, and an invalid value never pays.
 **Enforcement tasks (area `security` or `auth`).** The decision phase freezes an acceptance matrix (must refuse, must allow, known gaps), and the `tdd` brief has the tests written from it, one test per row.
 **Reviewer charter** (a review or re-review on area `security` or `auth`, or any review after a failed one): block on regressions and failing matrix rows; a new heuristic bypass is a known-gap candidate, not a block, except a security escape.
 **A re-review on `security` or `auth`** (`--phase re_review`) checks the fixes of a round the first review already read in full, so it is routed one tier below the first review (X T4 becomes X T3), never below the area's implementation floor, and the reviewer stays independent. The brief's `why` lines say so. Other areas, payments included, keep their review floor.
-**After an APPROVE** every review brief says minor findings (nits) go on the todo list (`todo add --kind finding --source review`), done in this run or handed off with a reason, not into another fix round.
+**After an APPROVE** every review brief says minor findings (nits) go on the todo list, one item each (`todo add --kind finding --source review`), done in this run, dropped with a reason, or handed off with a reason and an owner, not into another fix round.
 **A `SendMessage` that resumes an implementer** after a review or a user complaint is a fix round, held like a restart (fix-loop breaker, decision phase, advisor, `systematic-debugging`) and counted. A resume with no review or complaint since the implementer last started is mid-work: it is no fix round and is not counted. A `SendMessage` resumes a subagent by its id or by the name it was started with. One sent to a reviewer is no review by itself: a reviewer resumed after the last change counts once it executes a check that writes nothing into the project. Codex's `send_input` (by the spawned agent's `id`) counts exactly as a `SendMessage`. A resume by a type several implementers of the run share names none of them and counts no round, except while a fix round is owed: then it is that round, held and counted, with a note. A fix round over delivered work never takes an exploratory upgrade.
 **A confirmation is not a task.** A request file holding only a confirmation ("yes, continue"), or a confirmation with a short reference to what it confirms ("yes, continue with group 6", "ok, go ahead with the plan"), is no evidence of complexity (MODERATE default), and the brief asks for the agreed scope in the subagent's brief. A confirmation that adds work ("yes, and also add X to Y") is an instruction and is read as one.
 **An OPS run** (`run start --type OPS --pre "<state before>" --rollback "<how to undo>"`) is the type for ssh, server and deploy work. It is opened with the state it starts from (`--pre`) and the way back (`--rollback`), changes no project source file and no risk-area file (that is a reviewed FEATURE or BUG_FIX run), and closes only after a check command ran after the last change.
@@ -145,6 +145,37 @@ the real floor, a `decided:` line says so, and the ledger line records `under_de
 review brief says so). After an APPROVE, a new implementer start in the run is refused unless its dispatch says
 `--reopen "<reason>"`: nits after an APPROVE go on the todo list (`todo add --kind finding --source review`), done in
 this run or handed off with a reason. After a BLOCK the next round starts as usual.
+An APPROVE with findings sends each finding to the work-item list (`llm-orchestrator todo add --kind finding --source review --title "<finding>"`), and each holds the run close until it is done, dropped with a reason, or handed off with a reason (`todo handoff <id> --reason "<why>"`); only findings with source `review` count; the gate refuses `run close` while the findings an APPROVE recorded outnumber the finding items the run added.
+
+**Money runs: the end-to-end question and the sandbox minimum.** A typed FEATURE, BUG_FIX, REFACTOR or DEPLOY run is a
+money run when a dispatch named a money area (`payments`, `in-app-purchase`, `store-billing`, `refund`, `entitlement`),
+when a writer changed a path with a word of the money table (payment, billing, checkout, invoice, subscription, webhook,
+purchase with their forms and compounds; pay, paypal, iap, vat, stripe, trial, tax, refund, paywall, chargeback, payout,
+coupon, entitlement, receipt as exact forms; any case; test, docs,
+vendored and generated paths aside), or a path of `money.paths` in `.orchestrator/done.json`. Its `run close`
+is refused until the user answered the question, asked through the question tool after the last money change: "This change
+touches money. Run an end-to-end test in a local sandbox that simulates production (payment provider test mode, webhooks,
+API calls)?" (yes / no), and the answer was recorded with `llm-orchestrator e2e --answer yes|no [--note "<text>"]`. A yes adds
+the work item "end-to-end sandbox test of the money path", which holds the close until it is done with evidence; a no is
+printed by the close as "e2e declined by the user". Only an answer recorded through `llm-orchestrator e2e` after the user
+answered that question (as printed) counts; `e2e --answer` is refused before it. Only the user waives the question: `tools
+skip e2e` after an answered question, or `LLM_ORCHESTRATOR_SKIP_TOOLS` in the environment the harness starts with, which is
+read once when the run starts (set it before starting the harness, then start a new run; a later change is ignored); an
+`orchestrate-core: skip e2e` line is ignored, and nothing the assistant runs or writes reaches that snapshot. A dispatch of a money area prints a `next:` line naming `llm-orchestrator e2e`; the test-engineer and
+provider-webhook-specialist briefs carry the minimum.
+
+The sandbox minimum, for the test-engineer and the provider-webhook-specialist alike:
+- the payment provider in test mode with a local webhook listener (for example `stripe listen`) forwarding to the local server;
+- provider webhook events delivered with valid signatures and with an invalid signature, which must be refused;
+- store and in-app purchase notifications replayed locally with signed fixtures (Apple signed transactions, Google real-time developer notifications);
+- API calls through the real HTTP routes, not by calling functions;
+- the paths: success, card decline, 3DS/authentication required, cancel, refund, a duplicate webhook delivery (idempotent), out-of-order delivery, a second trial or duplicate purchase refused;
+- a controllable clock for trials and renewals, and the database state asserted after each path;
+- teardown of every resource the run created;
+- the report labels each layer REAL (a real provider test-mode call) or SIMULATED (a local fake) and states what was not covered.
+Never use live keys or real cards, and never print secrets.
+
+A promise to "test before enabling" is not something the gate can see, so it is written down: enabling a money feature in production is a work item `enable <x> in production` that waits until the end-to-end item is settled (done, or the user declined the e2e test).
 
 ## Clean Session Protocol
 

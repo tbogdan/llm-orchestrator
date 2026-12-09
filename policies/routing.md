@@ -952,6 +952,26 @@ cheap frontier config on the genuinely hard decisions, never above 10% of dispat
 cheaper tier would have solved; below ~$0.25 mechanical models are probably being run on tasks that
 need judgment, and the reworks are hiding in the wall-clock.
 
+That band is the Claude ladder's, and the default for a harness with no ladder. A ladder whose seats are
+priced on another scale has its own band (`cost_discipline.by_ladder` in `registries/routing-matrix.json`):
+on Codex the same MODERATE flows cost about 4.3 times less under Artificial Analysis v5.0.2 prices
+($0.11–0.12 against $0.47–0.53), so its band is the default divided by 4.3, rounded outward to cents:
+**$0.09–0.16**, too cheap below $0.06, too expensive above $0.23.
+
+**The ceiling is a MODERATE-flow expectation.** A COMPLEX or CRITICAL flow seats every phase on S T3 at
+least (a risk floor adds X T3–T4), so its mean is about 1.6 times a MODERATE flow's: a COMPLEX FEATURE
+flow costs about $1.64 on the Claude ladder, which is the work it takes, not an escalation a cheaper tier
+would have solved. So for COMPLEX and CRITICAL the *too expensive* ceiling is `cost_discipline.complex_ceiling_factor`
+(2) times the ladder's own ceiling: $2.00 on the default band, $0.46 on Codex. SIMPLE and MODERATE flows keep
+today's ceiling, and *too cheap* is the same for every complexity (a flow that cheap is under-seated at any
+complexity). The healthy band is unchanged; the warning of a scaled flow names the complexity and the factor.
+The factor is data (a number of at least 1; 1 turns the scaling off), read by `costBand`, `costSummary`
+and `estimateFlow` in `lib/router.mjs`, so `route --flow`, a dispatch and a plan's ledger judge the same.
+
+`route --flow` prices each phase on
+the seat a dispatch of that complexity and area prints (a COMPLEX dispatch raises every phase to at least
+S T3; a risk floor raises the phases that write and the review), so its mean is what the run will pay.
+
 The mean is taken over the dispatches that carry a measured `$/task`, never over all of them: a flow
 with unmeasured or blocked dispatches would otherwise read as cheaper than it is. When any dispatch
 is unmeasured the total is reported as partial (`est_total_partial: true`, `measured_dispatches`)

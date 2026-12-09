@@ -1043,7 +1043,12 @@ test('a flow total is the measured sum, the mean divides by measured dispatches,
   assert.equal(codex.est_total_partial, false);
   assert.equal(codex.measured_dispatches, codex.dispatches);
   assert.equal(codex.mean_usd_per_task, Number((codex.est_total_usd / codex.dispatches).toFixed(4)));
-  assert.ok(codex.warnings.some((warning) => /^mean \$/.test(warning)), 'a fully measured flow is still compared against the band');
+  // Compared against the Codex band (1.12.23 C7e): a MODERATE FEATURE flow sits inside it, an all-mechanical DEPLOY flow below it.
+  assert.deepEqual(codex.healthy_band_usd_per_task, loadMatrix().cost_discipline.by_ladder.codex.healthy_band_usd_per_task);
+  assert.ok(!codex.warnings.some((warning) => /^(mean \$|cost band not evaluated)/.test(warning)), codex.warnings.join('; '));
+  const deploy = estimateFlow('DEPLOY', 'MODERATE', null, { harness: 'codex' });
+  assert.equal(deploy.est_total_partial, false);
+  assert.ok(deploy.warnings.some((warning) => /^mean \$.* is below \$0\.06/.test(warning)), `a fully measured flow is still compared against the band: ${deploy.warnings.join('; ')}`);
 });
 
 test('--flow on a harness with no ladder and no inventory is blocked per phase and exits 2; an inventory with nothing eligible says so', () => {

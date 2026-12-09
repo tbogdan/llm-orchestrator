@@ -15,7 +15,7 @@ const REPO = join(import.meta.dirname, '..');
 const UMBRELLA = join(REPO, 'bin', 'llm-orchestrator.mjs');
 const DIRECT = join(REPO, 'bin', 'todo.mjs');
 const LEDGER = '.orchestrator-run';
-const ALLOWED_KEYS = new Set(['id', 'kind', 'source', 'title', 'severity', 'status', 'impact', 'direction', 'evidence', 'reason', 'run_opened', 'run_closed', 'session', 'created_at', 'updated_at']);
+const ALLOWED_KEYS = new Set(['id', 'kind', 'source', 'title', 'severity', 'status', 'impact', 'direction', 'evidence', 'reason', 'run_opened', 'run_closed', 'session', 'note', 'created_at', 'updated_at']);
 
 const text = (length, fill = 'x') => fill.repeat(length);
 

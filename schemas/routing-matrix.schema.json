@@ -248,7 +248,15 @@
       },
       "additionalProperties": false
     },
-    "cost_discipline": { "type": "object" },
+    "cost_discipline": {
+      "type": "object",
+      "properties": {
+        "healthy_band_usd_per_task": { "type": "array", "minItems": 2, "maxItems": 2, "items": { "type": "number", "minimum": 0 } },
+        "too_expensive_above_usd_per_task": { "type": "number", "minimum": 0 },
+        "too_cheap_below_usd_per_task": { "type": "number", "minimum": 0 },
+        "complex_ceiling_factor": { "type": "number", "minimum": 1, "description": "The multiplier on the too-expensive ceiling of a ladder for a COMPLEX or CRITICAL flow: the ceiling is a MODERATE-flow expectation. 1 = no scaling." }
+      }
+    },
     "caps": {
       "type": "object",
       "required": ["fable_5_1_share_max", "terra_max_effort", "sol_max_effort", "codex_long_context_cliff_tokens", "haiku_context_cap"],

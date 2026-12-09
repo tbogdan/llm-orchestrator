@@ -177,7 +177,7 @@ function execute(argv) {
   const scoreMargin = values.score_margin;
 
   if (values.flow) {
-    const flow = estimateFlow(values.task, complexity, provider, { harness, inventory, explicitFable51, scoreMargin });
+    const flow = estimateFlow(values.task, complexity, provider, { harness, inventory, explicitFable51, scoreMargin, area: values.area ?? null, risk: values.risk ?? null });
     return { output: values.json ? JSON.stringify(flow, null, 2) : explain(flow), status: flow.blocked_phases.length > 0 ? EXIT_BLOCKED : 0 };
   }
 

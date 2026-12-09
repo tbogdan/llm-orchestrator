@@ -34,6 +34,7 @@ Permission profile: RW — Read-write within an assigned bounded shard.
 - Tests cover a valid event, an invalid signature, a duplicate delivery and an out-of-order delivery.
 - Local state reconciles with provider state for each event type touched.
 - Verification commands and exit status are recorded.
+- In a money run whose end-to-end test the user accepted, the sandbox minimum is met: the provider in test mode with a local webhook listener (for example `stripe listen`) forwarding to the local server; events delivered with valid signatures and with an invalid signature, which must be refused; store notifications replayed with signed fixtures (Apple signed transactions, Google real-time developer notifications); API calls through the real HTTP routes; success, card decline, 3DS, cancel, refund, a duplicate webhook delivery (idempotent), out-of-order delivery and a second trial or duplicate purchase refused; a controllable clock; the database state asserted after each path; teardown of every resource created; the report labels each layer REAL (a provider test-mode call) or SIMULATED (a local fake) and states what was not covered. Never use live keys or real cards.
 
 ## Never
 - Never log secrets, full card data or raw signed payloads.

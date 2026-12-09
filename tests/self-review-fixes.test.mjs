@@ -39,10 +39,14 @@ async function bench(t, { text = MODERATE, type = 'FEATURE', env: extraEnv = {},
   const home = join(base, 'home');
   const state = join(base, 'state');
   for (const directory of [...(git ? [join(root, '.git')] : [root]), home, state]) await mkdir(directory, { recursive: true });
+  // The gate's clock follows the wall clock, always moving forward: a free-running clock that adds a second per call drifts ahead of the
+  // real timestamps the CLI writes (decisions, verdicts) when the machine is loaded, and the order of those rows is what
+  // the gate reads (tests/escalation.test.mjs uses the same clock).
   let now = Date.now();
+  const tick = () => (now = Math.max(Date.now(), now + 1));
   let calls = 0;
   const env = { LLM_ORCHESTRATOR_STATE: state, ...extraEnv };
-  const send = (hook_event_name, extra = {}) => handleHook({ payload: { hook_event_name, session_id: 's1', cwd: root, tool_use_id: `t${++calls}`, prompt_id: `p${++calls}`, ...extra }, project: root, env, home, now: (now += 1000) });
+  const send = (hook_event_name, extra = {}) => handleHook({ payload: { hook_event_name, session_id: 's1', cwd: root, tool_use_id: `t${++calls}`, prompt_id: `p${++calls}`, ...extra }, project: root, env, home, now: tick() });
   const tool = (tool_name, tool_input, extra = {}) => send('PreToolUse', { tool_name, tool_input, ...extra });
   const shell = (command, extra) => tool('Bash', { command }, extra);
   const file = requestPath(root, 's1');
@@ -76,7 +80,7 @@ async function bench(t, { text = MODERATE, type = 'FEATURE', env: extraEnv = {},
   };
   /** What \`dispatch\` records for a seat it printed (the way tests/equal-score-gate.test.mjs writes it: the registry is data in flux). */
   b.noted = async ({ role, phase, family, tier }) => {
-    const written = await noteDecision(root, { kind: 'dispatch', role, phase, family, tier, declared_area: 'none', area: 'none' }, { env: { LLM_ORCHESTRATOR_SESSION: 's1' }, now: (now += 1000) });
+    const written = await noteDecision(root, { kind: 'dispatch', role, phase, family, tier, declared_area: 'none', area: 'none' }, { env: { LLM_ORCHESTRATOR_SESSION: 's1' }, now: tick() });
     assert.equal(written, true, 'the run is open, so the decision is recorded');
   };
   b.state = async () => JSON.parse(await readFile(join(root, '.orchestrator-run', 'sessions', 's1.json'), 'utf8'));
@@ -222,6 +226,8 @@ test('S2: a frontier dispatch whose subagent did start keeps counting after the 
   assert.equal(denied(await b.start('code-reviewer')), null, 'the reviewer starts');
   await b.send('SubagentStart', REVIEWER);
   assert.equal(denied(await b.shell('npm test', REVIEWER)), null);
+  // The definition of done (1.12.23): the change's impact map is settled before the close.
+  assert.equal((await b.command(['impact', 'none', '--reason', 'one surface'])).status, 0, 'impact none');
   assert.equal(denied(await b.shell('llm-orchestrator run close')), null, 'the run closes');
   assert.equal(budgetStatus(b).frontier.count, 1, 'a started frontier seat is spent');
 });

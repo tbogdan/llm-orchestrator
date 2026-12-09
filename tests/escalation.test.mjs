@@ -306,6 +306,11 @@ test('E1e: the closed run records review_streak (its largest streak) and the row
   assert.equal(property.type, 'integer');
   const b = await blocked(t, 2);
   await b.verdict('APPROVE');
+  // The definition of done (1.12.23): the change's impact map, and the two findings of the APPROVE on the list and settled.
+  for (const args of [['impact', 'none', '--reason', 'one surface'], ['todo', 'add', '--kind', 'finding', '--source', 'review', '--title', 'nit one'],
+    ['todo', 'add', '--kind', 'finding', '--source', 'review', '--title', 'nit two'], ['todo', 'drop', 't1', '--reason', 'not needed'], ['todo', 'drop', 't2', '--reason', 'not needed']]) {
+    assert.equal((await b.command(args)).status, 0, args.join(' '));
+  }
   assert.equal(denied(await b.shell('llm-orchestrator run close')), null, 'the run closes');
   const rows = await b.history();
   assert.equal(rows.length, 1, `one closed run: ${JSON.stringify(rows)}`);

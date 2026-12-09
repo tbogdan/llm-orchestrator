@@ -24,7 +24,7 @@ import { pathToFileURL } from 'node:url';
 const REPO = join(import.meta.dirname, '..');
 const MODULE = join(REPO, 'lib', 'todo.mjs');
 const LEDGER = '.orchestrator-run';
-const ALLOWED_KEYS = new Set(['id', 'kind', 'source', 'title', 'severity', 'status', 'impact', 'direction', 'evidence', 'reason', 'run_opened', 'run_closed', 'session', 'created_at', 'updated_at']);
+const ALLOWED_KEYS = new Set(['id', 'kind', 'source', 'title', 'severity', 'status', 'impact', 'direction', 'evidence', 'reason', 'run_opened', 'run_closed', 'session', 'note', 'created_at', 'updated_at']);
 
 const text = (length, fill = 'x') => fill.repeat(length);
 const fileOf = (project) => join(project, LEDGER, 'todo.json');

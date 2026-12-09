@@ -649,23 +649,29 @@ test('estimateFlow prices the swapped seat: a MODERATE FEATURE implementation ph
 });
 
 test('estimateFlow applies the same task fit: on a COMPLEX flow the downward swap is refused', () => {
+  // A COMPLEX dispatch raises the implementation seat to S T3 (1.12.23 C7a: the flow prices what dispatch prints), and the
+  // task fit keeps Sonnet on it: no swap down to Haiku.
   const phase = flowOf('COMPLEX').phases.find((entry) => entry.phase === 'implementation');
+  assert.equal(phase.pair, 'S T3');
   assert.equal(phase.model, SONNET);
-  assert.equal(phase.est_usd_per_task, 0.78);
+  assert.equal(phase.effort, 'high');
+  assert.equal(phase.est_usd_per_task, 1.64);
 });
 
 for (const complexity of ['MODERATE', 'COMPLEX']) {
   test(`estimateFlow and buildShardRouting agree on every FEATURE phase at ${complexity} complexity`, () => {
     const flow = flowOf(complexity);
     for (const phase of flow.phases) {
-      const routing = buildShardRouting({ id: phase.phase, task_type: 'FEATURE', phase: phase.phase }, { harness: 'claude', topModels: R1(), complexity });
+      // The flow prices each phase as a dispatch of that complexity seats it (`dispatch --complexity`), so the shard names it:
+      // a plan shard that names only its phase keeps the phase's pair (buildShardRouting), which a COMPLEX dispatch raises.
+      const routing = buildShardRouting({ id: phase.phase, task_type: 'FEATURE', phase: phase.phase, complexity }, { harness: 'claude', topModels: R1(), complexity });
       assert.equal(routing.model_effective, phase.model, `${phase.phase} model`);
       assert.equal(routing.effort_effective, phase.effort, `${phase.phase} effort`);
       assert.equal(routing.est_usd_per_task, phase.est_usd_per_task, `${phase.phase} cost`);
     }
     // Agreement is not enough (both could ignore the registry): the implementation phase is priced from the fixture.
     const implementation = flow.phases.find((entry) => entry.phase === 'implementation');
-    assert.equal(implementation.est_usd_per_task, complexity === 'MODERATE' ? 0.16 : 0.78);
+    assert.equal(implementation.est_usd_per_task, complexity === 'MODERATE' ? 0.16 : 1.64);
   });
 }
 

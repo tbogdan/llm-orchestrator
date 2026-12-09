@@ -84,6 +84,7 @@ without its checks and, after a top-tier answer, its strategy card. Cost control
 on a per-project list of work items (`llm-orchestrator todo`). A new request is checked against the work
 in progress, a session's run does not close and its turn does not end while an item it added is open (every
 session sees the whole list), and what is handed off is reported with its reason ([details](docs/REFERENCE.md#work-items)).
+A definition of done holds the close of a code run: an impact map with a verdict for every surface the change reaches (desktop, mobile, site, stores), the review's findings on the list, and, after a change that touches money, the question whether to run an end-to-end test in a local sandbox ([details](docs/REFERENCE.md#definition-of-done)).
 
 **It adapts to your project.** It reads your languages, frameworks, test commands and the rules in
 your `AGENTS.md`. It tells the agent which MCP servers and skills your project has, so it uses yours
