@@ -240,13 +240,15 @@ test('X2: a line of 40 000 unclosed open( calls is read in time linear in its le
   ];
   for (const [shape, expected] of shapes) assert.deepEqual(codeWrites(shape), expected, shape.slice(0, 40));
   // Linear, by a ratio a loaded machine does not upset: four times the text takes about four times as long (the quickest
-  // of five tries each), a scan that reads to the end of the line from every call (sixteen times) does not.
+  // of seven tries each, in CPU time of this process, which a busy machine does not stretch the way it stretches wall
+  // time), a scan that reads to the end of the line from every call (sixteen times) does not.
   const quickest = (text) => {
     let least = Infinity;
-    for (let attempt = 0; attempt < 5; attempt += 1) {
-      const started = performance.now();
+    for (let attempt = 0; attempt < 7; attempt += 1) {
+      const started = process.cpuUsage();
       codeWrites(text);
-      least = Math.min(least, performance.now() - started);
+      const used = process.cpuUsage(started);
+      least = Math.min(least, (used.user + used.system) / 1000);
     }
     return least;
   };
