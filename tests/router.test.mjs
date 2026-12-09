@@ -1081,10 +1081,12 @@ test('the published helpers keep their contracts: ladderFor, pairKey, cheapestFo
 });
 
 test('a wrong phase name says which phases exist', () => {
-  for (const guess of ['analysis', 'source', 'evidence']) {
+  // `source` and `evidence` name RESEARCH's source_collection now (lib/vocabulary.mjs); these name no RESEARCH phase.
+  for (const guess of ['analysis', 'tdd', 'migration']) {
     assert.throws(() => classify({ task_type: 'RESEARCH', phase: guess }), new RegExp(`Unknown phase ${guess} for task type RESEARCH\\. Valid phases: source_collection, synthesis, corroboration`), guess);
   }
   assert.ok(classify({ task_type: 'RESEARCH', phase: 'source_collection' }).pair);
+  for (const name of ['source', 'evidence', 'Research']) assert.equal(classify({ task_type: 'RESEARCH', phase: name }).phase, 'source_collection', name);
 });
 
 // ---------------------------------------------------------------------------
@@ -1163,12 +1165,16 @@ test('dispatch keeps a frontier review floor past the cap, as kind review-floor'
 });
 
 test('under auth, security, payments and schema-migration only the phases that write the change take X T3', () => {
+  // With no role named, a phase writes when it is a writing phase or seats a role that writes (a test, a mechanical
+  // step, a verification): whoever writes takes the implementation floor (audit C5).
   const writing = ['implementation', 'fix', 'change', 'migration'];
+  const writers = readJson('registries/agent-roles.json').roles.filter((role) => role.permission_profile === 'RW').map((role) => role.id);
+  const writes = (entry) => writing.includes(entry.phase) || (entry.roles ?? []).some((role) => writers.includes(role));
   const reviews = REVIEW_PHASES.map((entry) => `${entry.task_type}/${entry.phase}`);
   for (const area of ['auth', 'security', 'payments', 'schema-migration']) {
     for (const [task_type, flow] of Object.entries(loadMatrix().task_flows)) {
       for (const entry of flow.phases.filter((row) => !reviews.includes(`${task_type}/${row.phase}`))) {
-        const expected = maxPair(entry.pair, writing.includes(entry.phase) ? 'X T3' : 'S T3');
+        const expected = maxPair(entry.pair, writes(entry) ? 'X T3' : 'S T3');
         assert.equal(classify({ task_type, phase: entry.phase, area }).pair, expected, `${area} ${task_type}/${entry.phase}`);
       }
     }

@@ -92,7 +92,8 @@ test('C1: only the role prefix changes; a bare role passed on such an install st
   const out = b.run(['--task-type', 'FEATURE', '--phase', 'implementation', '--role', 'backend-fixer', '--area', 'none', '--complexity', 'COMPLEX']);
   assert.match(out, /^dispatch: .*, role backend-fixer\b/m);
   // The command name and its subcommands are not role names.
-  assert.match(out, /`llm-orchestrator dispatch --task-type FEATURE --phase tdd/);
+  // Printed with the runnable path of this package (audit G9).
+  assert.match(out, /`node "[^"]+\/bin\/llm-orchestrator\.mjs" dispatch --task-type FEATURE --phase tdd/);
 });
 
 test('S2: Codex, OpenCode and Kilo install bare role names, so their briefs name bare roles', async (t) => {

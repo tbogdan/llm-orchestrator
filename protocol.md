@@ -54,7 +54,7 @@ is a typed run. A trivial run that grows past that line gets one reminder to reo
 run, and the audit counts it as `trivial_overreach`. A trivial run lasts one turn. A trivial or light
 run never replaces an open typed `FEATURE`, `BUG_FIX` or `REFACTOR` run. Skipping the
 flow never lifts edit denial: under the orchestrator agent the trivial change is dispatched to
-`general`; without an orchestrator agent it is made by the harness's default build agent.
+`general` (on OpenCode and Kilo the agent `generalist`); without an orchestrator agent it is made by the harness's default build agent.
 
 ```json
 {
@@ -187,6 +187,7 @@ The protocol is harness-neutral; only the mechanisms differ.
 | Command / prompt location | `~/.codex/prompts/*.md` (`$1 $2` positional or `$ARGUMENTS`) | `.claude/commands/*.md` (`$ARGUMENTS`) | `.opencode/command/*.md`, `.opencode/commands/*.md` | `.kilo/command/*.md`, `.kilo/commands/*.md` |
 | Agent definition | `AGENTS.md` + spawned agent prompts | `.claude/agents/*.md` (frontmatter: `name`, `description`, `tools`, `model`) | `.opencode/agent/*.md` (frontmatter: `description`, `mode`, `permission`) | `.kilo/agent/*.md` |
 | Dispatch primitive | `spawn_agent` (use `fork_turns="none"`) | Agent tool | `task` tool | `task` tool / `agent_manager` |
+| The `general` role's agent | role prompt in a built-in agent | `general` (`llm-orchestrator:general` with the plugin) | `generalist` (the built-in `general` carries no role and is refused) | `generalist` (as on OpenCode) |
 | Plan primitive | `update_plan` | plan mode / todo list | native plan/todo | native plan/todo |
 | Worktree mechanism | git worktree (manual) | git worktree (manual) | git worktree (manual) | Agent Manager worktrees under `.kilo/worktrees/` |
 | Skills root | `.agents/skills/*/SKILL.md` | `.claude/skills/*/SKILL.md`; `CLAUDE.md` imports with `@AGENTS.md` | `~/.config/opencode/skills` | `~/.kilo/skills` and `.kilo/skills` |

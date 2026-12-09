@@ -481,9 +481,9 @@ test('an invalid card, an unknown class or too few tags is not stored', async ()
   await assert.rejects(add({ tags: '' }), /at least 2 tags/);
   await assert.rejects(add({ tags: 'paging,pagination' }), /at least 2 tags/, 'two spellings of one tag are one tag');
   await assert.rejects(add({ tags: 'rest,endpoint,cache,queue,form,docker' }), /at most 5 tags/);
-  await assert.rejects(add({ task_type: 'FEAT' }), /task type must be one of .*FEATURE/);
-  await assert.rejects(add({ area: 'api' }), /area must be one of .*api-crud/);
-  await assert.rejects(add({ phase: 'brainstorm' }), /phase must be one of .*plan/);
+  await assert.rejects(add({ task_type: 'FEAT' }), /Unknown task type: FEAT\. Task types: .*FEATURE/);
+  await assert.rejects(add({ area: 'api' }), /Unknown risk-floor area: api\. Areas: .*api-crud/);
+  await assert.rejects(add({ phase: 'brainstorm' }), /Unknown phase brainstorm .*Valid phases: plan/);
   assert.deepEqual(await listStrategies({ stateRoot, project }, config), []);
 });
 
@@ -591,9 +591,9 @@ test('no tagless and no wildcard-only match: the reproduced wrong injections sta
 test('a signature outside the task types, areas or phases is reported with the accepted values', () => {
   assert.deepEqual(validateSignature({ task_type: 'feature', phase: 'Plan / design', area: 'api-crud', tags: 'a,b' }), []);
   assert.deepEqual(validateSignature({ task_type: 'FEATURE', phase: '*' }), []);
-  assert.match(validateSignature({ task_type: 'FEAT', phase: 'plan' })[0], /task type must be one of INCIDENT, FEATURE/);
-  assert.match(validateSignature({ task_type: 'FEATURE', phase: 'plan', area: 'payments-webhook' })[0], /area must be one of .*payments/);
-  assert.match(validateSignature({ task_type: 'FEATURE', phase: 'vibes' })[0], /phase must be one of/);
+  assert.match(validateSignature({ task_type: 'FEAT', phase: 'plan' })[0], /Unknown task type: FEAT\. Task types: INCIDENT, FEATURE/);
+  assert.match(validateSignature({ task_type: 'FEATURE', phase: 'plan', area: 'payments-webhook' })[0], /Unknown risk-floor area: payments-webhook\. Areas: .*payments/);
+  assert.match(validateSignature({ task_type: 'FEATURE', phase: 'vibes' })[0], /Unknown phase vibes for task type FEATURE\. Valid phases: plan, tdd/);
 });
 
 test('match returns one card or none: project before global, retired and stale cards never', async () => {
@@ -858,10 +858,11 @@ test('CLI: unknown task types, areas, phases, complexities, consults and scopes 
     return cli(['strategy', 'decide', ...Object.entries(options).flat(), ...scope]);
   };
   const cases = [
-    [{ '--task-type': 'FEAT' }, /task type must be one of INCIDENT, FEATURE, BUG_FIX/],
-    [{ '--area': 'api' }, /area must be one of .*api-crud/],
-    [{ '--area': 'payments-webhook' }, /area must be one of .*payments/],
-    [{ '--phase': 'brainstorm' }, /phase must be one of .*hypothesis/],
+    [{ '--task-type': 'FEAT' }, /Unknown task type: FEAT\. Task types: INCIDENT, FEATURE, BUG_FIX/],
+    [{ '--area': 'api' }, /Unknown risk-floor area: api\. Areas: .*api-crud/],
+    [{ '--area': 'payments-webhook' }, /Unknown risk-floor area: payments-webhook\. Areas: .*payments/],
+    // `decide` reads the phase as route does: the FEATURE flow's phases, with the roles each seats.
+    [{ '--phase': 'brainstorm' }, /Unknown phase brainstorm for task type FEATURE\. Valid phases: plan, tdd, implementation/],
     [{ '--complexity': 'HARD' }, /complexity must be one of SIMPLE, MODERATE, COMPLEX, CRITICAL/],
     [{ '--consults': 'two' }, /--consults must be a non-negative integer/],
     [{ '--consults': '-1' }, /--consults must be a non-negative integer/],

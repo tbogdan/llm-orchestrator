@@ -146,11 +146,12 @@ test('A7 `tools check` needs --harness; `tools missing` says it checks presence 
   assert.match(empty.stdout, /no recommended MCP server is configured/);
   const missing = run('missing', '--harness', 'kilo', '--project', fx.project);
   assert.match(missing.stdout, /presence only/);
-  assert.match(missing.stdout, /llm-orchestrator tools check --harness kilo/);
+  // Printed with the runnable path of this package (audit G9).
+  assert.match(missing.stdout, /node "[^"]+\/bin\/llm-orchestrator\.mjs" tools check --harness kilo/);
   const json = JSON.parse(run('missing', '--harness', 'kilo', '--project', fx.project, '--json').stdout);
   assert.ok(Array.isArray(json.missing));
   assert.equal(json.checks, 'presence only');
-  assert.equal(json.verify_with, 'llm-orchestrator tools check --harness kilo');
+  assert.match(json.verify_with, /^node "[^"]+\/bin\/llm-orchestrator\.mjs" tools check --harness kilo$/);
   assert.match(run('--help').stdout, /tools check --harness/);
 });
 

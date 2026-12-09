@@ -133,7 +133,7 @@ test('the plugin hooks/hooks.json is exactly the rendered plugin footprint', asy
   for (const [, eventGroups] of Object.entries(groups)) {
     const { command, timeout } = eventGroups[0].hooks[0];
     assert.match(command, /\|\| true # orchestrate-core:flow$/, 'a missing runtime must stay silent');
-    assert.equal(timeout, 3);
+    assert.equal(timeout, 10);
   }
 });
 

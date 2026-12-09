@@ -180,10 +180,10 @@ npx llm-orchestrator doctor  --project /path/to/app --harness codex          # c
 | Harness | Fastest install | What it gives you | Reload |
 | --- | --- | --- | --- |
 | Claude Code | `/plugin install llm-orchestrator@tbogdan` | the `orchestrate-core` skill, `/llm-orchestrator:task` and the other commands, the role agents | new session |
-| Claude Code (full) | `npx llm-orchestrator install --harness claude --apply` | skill + commands + role agents (none when the plugin is enabled, since it ships them) + `CLAUDE.md` binding | `/reload` or new session |
-| Codex | `npx llm-orchestrator install --harness codex --apply` | `AGENTS.md` span, skill, `~/.codex/prompts/*.md`; no role agents by default | new Codex session |
-| OpenCode | `npx llm-orchestrator install --harness opencode --apply` | `.opencode/command(s)/*.md`, skill, role agents except `general` and `explore` (built-ins) | restart `opencode` |
-| Kilo | `npx llm-orchestrator install --harness kilo --apply` | `.kilo/command(s)/*.md`, skill, role agents except `general` and `explore` (built-ins) | restart Kilo |
+| Claude Code (full) | `npx llm-orchestrator install --project . --harness claude --apply` | skill + commands + role agents (none when the plugin is enabled, since it ships them) + `CLAUDE.md` binding | `/reload` or new session |
+| Codex | `npx llm-orchestrator install --project . --harness codex --apply` | `AGENTS.md` span, skill, `~/.codex/prompts/*.md`; no role agents by default | new Codex session |
+| OpenCode | `npx llm-orchestrator install --project . --harness opencode --apply` | `.opencode/command(s)/*.md`, skill, role agents (the `general` role as `generalist`) except `explore` (built-in) | restart `opencode` |
+| Kilo | `npx llm-orchestrator install --project . --harness kilo --apply` | `.kilo/command(s)/*.md`, skill, role agents (the `general` role as `generalist`) except `explore` (built-in) | restart Kilo |
 
 A project install writes the role agents by default, with those exceptions; `--with-agents` writes every one (for Codex, the generic copy), `--no-agents` none.
 

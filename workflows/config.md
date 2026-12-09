@@ -33,7 +33,7 @@ Infrastructure API MCPs, harness config skill.
 | Standard config change | backend-fixer | S T2 | `change` |
 | DB migration (migration + provenance) | db-migration-author | S T3; X T3 under the `schema-migration` floor | `migration` |
 | Migration on money tables | db-migration-author | X T3 implementation + **X T4 review** | `migration`, `review` |
-| Validate | verifier | W/S T1 | — |
+| Validate | test-engineer | W/S T1 | — |
 | Review | code-reviewer (independent) | S T3; risk floors override upward | `review` |
 
 ## Gates

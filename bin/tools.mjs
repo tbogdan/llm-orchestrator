@@ -8,6 +8,7 @@
  */
 import { checkMcpServers, formatMcpCheck } from '../lib/mcp-check.mjs';
 import { resolveProjectRoot } from '../lib/project-root.mjs';
+import { CLI_COMMAND } from '../lib/harness.mjs';
 import { defaultStateRoot } from '../lib/strategy-store.mjs';
 import { INSTALL_HARNESSES, installTools, missingTools, toolNotices } from '../lib/tool-install.mjs';
 import { addSkip, GATE_CHECKS, projectTools, readSkips, removeSkip, SKIP_ENV, skippableIds, toolUseRules } from '../lib/tool-use.mjs';
@@ -103,7 +104,7 @@ if (args.length === 0 || args.includes('--help') || args.includes('-h')) {
       const harness = options.harness ?? 'claude';
       const missing = await missingTools(project, { harness });
       const notices = await toolNotices(project);
-      const verify = `llm-orchestrator tools check --harness ${harness}`;
+      const verify = `${CLI_COMMAND} tools check --harness ${harness}`;
       const presenceOnly = `This checks presence only; to see that the configured MCP servers answer, run: ${verify}\n`;
       if (options.json) process.stdout.write(`${JSON.stringify({ project, harness, missing, notices, checks: 'presence only', verify_with: verify })}\n`);
       else if (!missing.length) process.stdout.write(`Nothing missing: every mandatory and recommended tool for this project is present.\n${presenceOnly}`);
@@ -115,7 +116,7 @@ if (args.length === 0 || args.includes('--help') || args.includes('-h')) {
           if (tool.manual) process.stdout.write(`  add to ${tool.manual.path}: ${JSON.stringify(tool.manual.block)}\n`);
           if (!tool.supported) process.stdout.write(`  no install route for ${options.harness ?? 'claude'}${tool.install_hint ? `; hint: ${tool.install_hint}` : ''}\n`);
         }
-        process.stdout.write(`Install all of them after the user agrees: llm-orchestrator tools install ${missing.filter((tool) => tool.supported).map((tool) => tool.id).join(' ')} --harness ${options.harness ?? 'claude'} --yes\n`);
+        process.stdout.write(`Install all of them after the user agrees: ${CLI_COMMAND} tools install ${missing.filter((tool) => tool.supported).map((tool) => tool.id).join(' ')} --harness ${options.harness ?? 'claude'} --yes\n`);
         process.stdout.write(presenceOnly);
       }
       if (!options.json) for (const notice of notices) process.stdout.write(`Note: ${notice}\n`);
@@ -138,7 +139,7 @@ if (args.length === 0 || args.includes('--help') || args.includes('-h')) {
           else if (result.manual) process.stdout.write(`  ${result.config ? `could not edit ${result.config.path} (${result.config.reason}); ` : ''}add to ${result.manual.path}: ${JSON.stringify(result.manual.block)}\n`);
         }
         if (!options.yes) process.stdout.write('Nothing was installed. Add --yes once the user agreed.\n');
-        else process.stdout.write(`Reload the session (Claude Code: /reload or a new session; Codex, OpenCode, Kilo: restart) so the new tools load.\nThen see that the MCP servers answer: llm-orchestrator tools check --harness ${options.harness}\n`);
+        else process.stdout.write(`Reload the session (Claude Code: /reload or a new session; Codex, OpenCode, Kilo: restart) so the new tools load.\nThen see that the MCP servers answer: ${CLI_COMMAND} tools check --harness ${options.harness}\n`);
       }
       if (results.some((result) => ['failed', 'unknown', 'unsupported'].includes(result.status))) process.exitCode = 2;
     } else if (options.action === 'status') {

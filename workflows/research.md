@@ -31,9 +31,9 @@ Read-only exploration agent, general-purpose agent, link and consistency validat
 
 | Phase | Roles | Pair | `dispatch --phase` |
 |---|---|---|---|
-| Source collection | research collectors (parallel, disjoint questions) | W T0–T1 | `source_collection` |
-| Extraction | collectors | W T0–T1 | `source_collection` |
-| Synthesis + corroboration | synthesizer | S T2–T3 | `synthesis` |
+| Source collection | explore, general (parallel, disjoint questions) | W T0–T1 | `source_collection` |
+| Extraction | explore, general | W T0–T1 | `source_collection` |
+| Synthesis + corroboration | orchestrator | S T2–T3 | `synthesis` |
 | Challenge | adversarial-skeptic | S T3 | `corroboration` |
 
 Fan-out follows the independent questions, with the minimums from

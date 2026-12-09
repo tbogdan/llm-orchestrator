@@ -16,6 +16,8 @@ const ROOT = new URL('../', import.meta.url);
 const CLI_FILE = fileURLToPath(new URL('bin/llm-orchestrator.mjs', ROOT));
 const AREAS = Object.keys(JSON.parse(await readFile(new URL('registries/routing-matrix.json', ROOT), 'utf8')).risk_floors);
 const AREA_TYPES = ['FEATURE', 'BUG_FIX', 'REFACTOR', 'CONFIG'];
+// The building phase of the flows that have none called `implementation`.
+const BUILD_PHASE = { INVESTIGATION: 'evidence_collection', DEPLOY: 'smoke', REVIEW: 'review', RESEARCH: 'source_collection' };
 const cleanEnv = () => Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith('LLM_ORCHESTRATOR_')));
 
 async function session(t, { type = 'FEATURE', env = {}, harness } = {}) {
@@ -40,7 +42,8 @@ async function session(t, { type = 'FEATURE', env = {}, harness } = {}) {
     await send('PreToolUse', { tool_name: 'Agent', tool_input: { subagent_type: 'llm-orchestrator:test-engineer', prompt: 'write the failing test' } });
   }
   const routed = async (flags) => {
-    await bash(`llm-orchestrator dispatch --task-type ${type} --phase implementation --role backend-fixer${flags}`);
+    // A phase of the type's flow: the CLI refuses another, and the gate credits nothing for a refused dispatch.
+    await bash(`llm-orchestrator dispatch --task-type ${type} --phase ${BUILD_PHASE[type] ?? 'implementation'} --role backend-fixer${flags}`);
     const output = (await start())?.hookSpecificOutput;
     return output?.permissionDecision === 'deny' ? output.permissionDecisionReason : null;
   };
@@ -59,13 +62,15 @@ for (const type of AREA_TYPES) {
   test(`risk area: in a ${type} run --area none and a named area each pay for one subagent`, async (t) => {
     const s = await session(t, { type });
     assert.equal(await s.routed(' --area none'), null);
+    assert.equal(await s.routed(' --area=none'), null);
     assert.equal(await s.routed(` --area ${AREAS[0]}`), null);
     assert.ok((await s.start())?.hookSpecificOutput?.permissionDecisionReason, 'one dispatch, one start');
   });
 
   test(`risk area: in a ${type} run an invalid or missing area value does not pay`, async (t) => {
     const s = await session(t, { type });
-    for (const flags of [' --area nonsense', ' --area=none', ' --area', ' --area none --area nonsense']) {
+    // `--area=none` is `--area none` to dispatch (and so to the gate): it pays, like the spaced form.
+    for (const flags of [' --area nonsense', ' --area=nonsense', ' --area', ' --area none --area nonsense']) {
       assert.ok(await s.routed(flags), flags);
     }
   });
@@ -143,7 +148,9 @@ test('risk area: every printed dispatch command carries --area <area|none>', asy
     dispatchNudgeFor('x', 2, 'FEATURE', true), dispatchFollowupFor('x', 2, 'INCIDENT')];
   const s = await session(t);
   messages.push((await s.bash(`echo a > ${s.project}/a.js`)).hookSpecificOutput.permissionDecisionReason);
-  for (const message of messages) assert.ok(message.includes('--area <area|none>'), message);
+  // The refusal with no run open prints no dispatch (no type, so no phase to list); every other one does.
+  for (const message of messages.filter((text) => text.includes(' dispatch --'))) assert.ok(message.includes('--area <area|none>'), message);
+  assert.equal(messages.filter((text) => !text.includes(' dispatch --')).length, 1, 'only the no-run refusal prints no dispatch');
   assert.match(await readFile(new URL('SKILL.md', ROOT), 'utf8'), /--area\s+<area\|none>/);
 });
 

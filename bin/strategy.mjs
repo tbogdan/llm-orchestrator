@@ -18,6 +18,8 @@ import { cardBlock, requireCard, undelivered } from '../lib/card-delivery.mjs';
 import { budgetStatus, loadLearning, readDispatches, readRunTask, repeatCount, spendDispatch, validateDispatch } from '../lib/budget.mjs';
 import { advisorBrief, advisorCommand, advisorPlan, AREAS, COMPLEXITIES, decideLearning, resolveComplexity, TASK_TYPES } from '../lib/learning.mjs';
 import { resolveProjectRoot } from '../lib/project-root.mjs';
+import { CLI_COMMAND } from '../lib/harness.mjs';
+import { readDispatch, splitEquals } from '../lib/vocabulary.mjs';
 import {
   addStrategy, classKey, defaultStateRoot, lastExploration, listStrategies, matchStrategy, normalizeSignature, recordExploration,
   recordOutcome, relatedStrategy, retireStrategy, showStrategy, signatureKey, validateSignature,
@@ -38,7 +40,7 @@ const USAGE = `Usage: llm-orchestrator strategy decide ${CLASS} [--tags a,b] [--
 
 TYPE is one of ${TASK_TYPES.join(', ')}.
 PHASE is a phase of that flow, by its name or its workflow label ("plan", "Plan / design", "Evidence synthesis").
-AREA is a risk-floor area (${AREAS.join(', ')}) or left out.
+AREA is a risk-floor area (${AREAS.join(', ')}), none, or left out.
 Tags: ${config.strategy.min_tags}–${config.strategy.max_tags}, the technology and the operation; a card needs at least ${config.strategy.min_tags}, and a task without tags matches no card.
 A card holds cues, single-step actions and a check — at most ${config.strategy.max_lines} lines, with sections ${config.strategy.required_sections.map((name) => `"## ${name}"`).join(', ')}. "--file -" reads it from stdin.
 "advisor" prints the advisor's full brief and how this harness can consult a larger model; --run executes the
@@ -50,8 +52,8 @@ Cards live under --state-root (default: the package state root), never in the re
 const VALUED = ['--task-type', '--phase', '--area', '--tags', '--complexity', '--complexity-reason', '--consults', '--task', '--tier', '--project', '--title', '--file', '--kind', '--source-model', '--scope', '--id', '--result', '--state-root', '--packet', '--harness', '--model', '--existing', '--role'];
 const BOOLEAN = ['--novel', '--verifier-failed', '--escalated', '--json', '--exploration', '--run', '--block', '--no-require'];
 
-function parse(args) {
-  const [action, ...rest] = args;
+function parse(input) {
+  const [action, ...rest] = splitEquals(input);
   const options = { action };
   for (let index = 0; index < rest.length; index += 1) {
     const flag = rest[index];
@@ -84,8 +86,11 @@ function signatureOf(options) {
   if (!options.task_type) throw new Error('--task-type is required');
   if (!options.phase) throw new Error('--phase is required');
   const signature = { task_type: options.task_type, phase: options.phase, area: options.area, tags: options.tags };
-  const problems = validateSignature(signature, config);
+  // The role, when named, is read the way route and dispatch read it; the class itself carries no role. Every action
+  // accepts the same phases: a card's class may name any flow's decision phase.
+  const problems = validateSignature({ ...signature, role: options.role }, config);
   if (problems.length > 0) throw new Error(problems.join('\n'));
+  if (options.role !== undefined) for (const note of readDispatch({ role: options.role }).notes) process.stderr.write(`${note}\n`);
   return signature;
 }
 
@@ -248,7 +253,7 @@ if (args.length === 0 || args.includes('--help') || args.includes('-h')) {
         if (!options.id) throw new Error('--id is required');
         if (options.result === 'pass' && await undelivered(options.project, options.id)) {
           throw new Error(`refused: a delivery of strategy card ${options.id} was required and no subagent received it (no Agent, Task or spawn prompt carried the block), so a pass would validate a card no worker saw. `
-            + `Start the shard with the output of \`llm-orchestrator strategy show --id ${options.id} --block\` in its prompt, then record the outcome; \`--result fail\` is accepted as is. Nothing was recorded.`);
+            + `Start the shard with the output of \`${CLI_COMMAND} strategy show --id ${options.id} --block\` in its prompt, then record the outcome; \`--result fail\` is accepted as is. Nothing was recorded.`);
         }
         const card = await recordOutcome({ ...base, id: options.id, result: options.result }, config);
         process.stdout.write(`${JSON.stringify({ id: card.id, status: card.status, previous_status: card.previous_status, revision: card.revision, uses: card.uses, helpful: card.helpful, harmful: card.harmful })}\n`);

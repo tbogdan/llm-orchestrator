@@ -10,6 +10,7 @@
 import { resolve } from 'node:path';
 
 import { applyPromptKind, projectEngagement } from '../lib/flow-gate.mjs';
+import { CLI_COMMAND } from '../lib/harness.mjs';
 
 const KINDS = 'new|followup|reopened';
 export const USAGE = `Usage: llm-orchestrator signal --prompt-kind <${KINDS}> [--topic <key>] [--reason "<text>"] [--project <dir>]
@@ -46,7 +47,7 @@ if (args.includes('--help') || args.includes('-h')) {
     const { root } = await projectEngagement(start);
     const session = process.env.LLM_ORCHESTRATOR_SESSION || process.env.CLAUDE_CODE_SESSION_ID || process.env.CLAUDE_SESSION_ID || null;
     const done = await applyPromptKind(root, { session, kind, topic: values['--topic'] ?? null, reason: values['--reason'] ?? null });
-    process.stdout.write(`${JSON.stringify({ signal: kind, session: done.session, topic: done.topic, ...(done.note ? { note: done.note } : {}), ...(done.rotated ? { rotated: `the ${done.rotated} run was closed as rotated: open a new run for the new task with \`llm-orchestrator run start --type <TYPE> --shards <n>\`` } : {}), ...(done.ignored ? { ignored: 'no fix round on this topic yet, nothing to reopen' } : {}) })}\n`);
+    process.stdout.write(`${JSON.stringify({ signal: kind, session: done.session, topic: done.topic, ...(done.note ? { note: done.note } : {}), ...(done.rotated ? { rotated: `the ${done.rotated} run was closed as rotated: open a new run for the new task with \`${CLI_COMMAND} run start --type <TYPE> --shards <n>\`` } : {}), ...(done.ignored ? { ignored: 'no fix round on this topic yet, nothing to reopen' } : {}) })}\n`);
   } catch (error) {
     process.stderr.write(`${error.message}\n`);
     process.exitCode = 1;

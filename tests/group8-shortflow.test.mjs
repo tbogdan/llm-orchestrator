@@ -5,12 +5,11 @@
 // does not qualify, where HEAD's behaviour (the reminder, the refusal) is unchanged.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { fileURLToPath } from 'node:url';
 
 import { handleHook, readHistory } from '../lib/flow-gate.mjs';
 import { requestPath } from '../lib/request-file.mjs';
@@ -218,23 +217,43 @@ test('X1: a DEPLOY run holding test_starts validates against the flow-ledger sch
 
 // ------------------------------------------------------------------ X2: bounded open-call scan
 
-test('X2: a line of 40 000 unclosed open( calls is read in bounded time, with the same answer as HEAD on every shape', async (t) => {
-  const dir = await mkdtemp(join(tmpdir(), 'g8-head-'));
-  t.after(() => rm(dir, { recursive: true, force: true }));
-  const head = join(dir, 'script-writes.mjs');
-  await writeFile(head, execFileSync('git', ['show', 'HEAD:lib/script-writes.mjs'], { cwd: REPO, encoding: 'utf8' }));
-  const { codeWrites: headWrites } = await import(pathToFileURL(head).href);
-  const long = (unit) => unit.repeat(Math.ceil(200000 / unit.length));
-  const started = performance.now();
-  codeWrites(long('open('));
-  const took = performance.now() - started;
-  assert.ok(took < 200, `${Math.round(took)}ms`);
+test('X2: a line of 40 000 unclosed open( calls is read in time linear in its length, with the answers recorded for every shape', () => {
+  // The answers v1.12.21 gives, written out: a change to the scan that changes one of them fails here, in a checkout or
+  // in a copy with no .git (this compared against `git show HEAD:`, which equals the tree it runs in).
+  const long = (unit, length = 200000) => unit.repeat(Math.ceil(length / unit.length));
+  const answer = (paths, placed = true) => ({ paths, temp: false, placed });
   const shapes = [
-    long('open('), long("x.write_text('a')\n"), "open('a', 'w')", "open('a\\'b', \"w\")", 'Path("p").open("w")', "io.open(f, mode='a', x=(1,2))",
-    "z.open('q').read()", "open(file='o.txt', mode='w')", "open('a', 'w", "open('a',\n 'w')", `open(${'x'.repeat(398)}, 'w')`, "open('a\\",
-    "fs.writeFileSync(`out.txt`, data)", "open('a', 'w'); open(b, m); open('c', mode=k)",
+    [long('open('), answer([])],
+    [long("x.write_text('a')\n"), answer(Array(11112).fill(null))],
+    ["open('a', 'w')", answer(['a'])],
+    ["open('a\\'b', \"w\")", answer([null])],
+    ['Path("p").open("w")', answer(['p'])],
+    ["io.open(f, mode='a', x=(1,2))", answer([null])],
+    ["z.open('q').read()", answer([])],
+    ["open(file='o.txt', mode='w')", answer(['o.txt'])],
+    ["open('a', 'w", answer([], false)],
+    ["open('a',\n 'w')", answer(['a'])],
+    [`open(${'x'.repeat(398)}, 'w')`, answer([])],
+    ["open('a\\", answer([])],
+    ['fs.writeFileSync(`out.txt`, data)', answer(['out.txt'])],
+    ["open('a', 'w'); open(b, m); open('c', mode=k)", answer(['a'], false)],
   ];
-  for (const shape of shapes) assert.deepEqual(codeWrites(shape), headWrites(shape), shape.slice(0, 40));
+  for (const [shape, expected] of shapes) assert.deepEqual(codeWrites(shape), expected, shape.slice(0, 40));
+  // Linear, by a ratio a loaded machine does not upset: four times the text takes about four times as long (the quickest
+  // of five tries each), a scan that reads to the end of the line from every call (sixteen times) does not.
+  const quickest = (text) => {
+    let least = Infinity;
+    for (let attempt = 0; attempt < 5; attempt += 1) {
+      const started = performance.now();
+      codeWrites(text);
+      least = Math.min(least, performance.now() - started);
+    }
+    return least;
+  };
+  const small = quickest(long('open(', 50000));
+  const large = quickest(long('open('));
+  assert.ok(large < 4000, `${Math.round(large)} ms for 200 KB`);
+  assert.ok(large / Math.max(small, 1) < 9, `${large.toFixed(1)} ms for 200 KB against ${small.toFixed(1)} ms for 50 KB`);
 });
 
 // ------------------------------------------------------------------ D1: docs

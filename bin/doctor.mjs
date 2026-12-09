@@ -20,6 +20,8 @@ const MAX_FILE_BYTES = 64 * 1024;
 const MAX_DIRECTORY_ENTRIES = 64;
 const HARNESSES = new Set(['codex', 'claude', 'opencode', 'kilo']);
 const TASK_TYPES = new Set(['diagnostic', 'feature', 'bug', 'incident', 'refactor', 'review', 'deployment', 'research', 'documentation', 'config', 'harness', 'code', 'library', 'api', 'skill']);
+// The task types `run start` and `dispatch` take, read as the doctor's own tasks.
+const TASK_ALIASES = { bug_fix: 'bug', bugfix: 'bug', investigation: 'diagnostic', deploy: 'deployment' };
 const PHASES = new Map([['plan', 'planning'], ['planning', 'planning'], ['build', 'implementation'], ['implementation', 'implementation'], ['verify', 'verification'], ['verification', 'verification'], ['review', 'review'], ['investigate', 'investigation'], ['investigation', 'investigation']]);
 const SKILL_DIRS = ['.agents/skills', '.claude/skills', '.kilo/skills', '.opencode/skills'];
 const WORKFLOW_DIRS = ['.agents/workflows', '.claude/workflows', '.kilo/workflows', '.opencode/workflows', 'workflows'];
@@ -41,27 +43,34 @@ function parseArgs(args) {
   for (let index = 0; index < args.length; index += 1) {
     const key = args[index];
     if (flagNames.has(key)) {
-      if (values.flags.has(key)) throw new Error(usage());
+      if (values.flags.has(key)) throw new Error(`${key} is given twice\n${usage()}`);
       values.flags.add(key);
       continue;
     }
-    if (!['--project', '--harness', '--inventory', '--task', '--phase', '--role', '--domain', '--signals', '--decisions', '--home'].includes(key)
-      || !args[index + 1] || values[key]) throw new Error(usage());
+    // Every refusal names what was wrong and the accepted values, then the usage.
+    const refuse = (why) => new Error(`${why}\n${usage()}`);
+    if (!['--project', '--harness', '--inventory', '--task', '--phase', '--role', '--domain', '--signals', '--decisions', '--home'].includes(key)) throw refuse(`Unknown option ${key}`);
+    if (!args[index + 1]) throw refuse(`Missing value for ${key}`);
+    if (values[key]) throw refuse(`${key} is given twice`);
     values[key] = args[index + 1];
     index += 1;
   }
+  const refuse = (why) => new Error(`${why}\n${usage()}`);
+  const named = values['--harness'];
   values['--harness'] = normalizeHarness(values['--harness']);
-  if (!values['--project'] || !HARNESSES.has(values['--harness'])) throw new Error(usage());
-  const task = (values['--task'] ?? 'diagnostic').toLowerCase();
-  if (!TASK_TYPES.has(task)) throw new Error(usage());
+  if (!values['--project']) throw refuse('--project is required: the project root');
+  if (!HARNESSES.has(values['--harness'])) throw refuse(`--harness ${named ? `"${named}" is not a harness` : 'is required'}: ${[...HARNESSES].join(', ')} (claude-code is claude)`);
+  const taskName = String(values['--task'] ?? 'diagnostic').trim().toLowerCase().replace(/[\s-]+/g, '_');
+  const task = TASK_ALIASES[taskName] ?? taskName;
+  if (!TASK_TYPES.has(task)) throw refuse(`--task "${values['--task']}" is not a task: ${[...TASK_TYPES].join(', ')} (or a task type: ${Object.keys(TASK_ALIASES).join(', ')})`);
   const phase = PHASES.get((values['--phase'] ?? 'plan').toLowerCase());
-  if (!phase) throw new Error(usage());
+  if (!phase) throw refuse(`--phase "${values['--phase']}" is not a doctor phase: ${[...PHASES.keys()].join(', ')}`);
   const role = values['--role'] ?? 'doctor';
-  if (!IDENTIFIER.test(role)) throw new Error(usage());
+  if (!IDENTIFIER.test(role)) throw refuse(`--role "${role}" is not a role id (lowercase letters, digits, . _ : -)`);
   const signals = values['--signals'] ? values['--signals'].split(',').map((item) => item.trim().toLowerCase()).filter(Boolean) : [];
-  if (signals.some((signal) => !IDENTIFIER.test(signal))) throw new Error(usage());
+  if (signals.some((signal) => !IDENTIFIER.test(signal))) throw refuse('--signals takes comma-separated ids (lowercase letters, digits, . _ : -)');
   const domain = values['--domain'] === undefined ? undefined : values['--domain'].trim().toLowerCase();
-  if (domain !== undefined && !IDENTIFIER.test(domain)) throw new Error(usage());
+  if (domain !== undefined && !IDENTIFIER.test(domain)) throw refuse(`--domain "${values['--domain']}" is not a domain: FRONTEND, BACKEND, DB, INFRA, UNKNOWN or a project domain`);
   return { ...values, task, phase, role, signals, domain };
 }
 
@@ -249,12 +258,19 @@ async function flowReport(root, harness, home, env) {
   const doubleFiring = viaPlugin && (globalHooks || installed)
     ? ['claude plugin', ...(globalHooks ? [`~/${globalTarget.hooks.path}`] : []), ...(installed ? [target.path] : [])]
     : [];
+  // Other copies of the core in the harness skill roots, with another version: named, never touched.
+  const { otherCoreCopies, otherCopiesNote, packageVersion } = await import('../lib/install-health.mjs');
+  const version = await packageVersion();
+  const otherCopies = await otherCoreCopies({ project: root, home, env, version });
+  const copiesNote = otherCopiesNote(otherCopies, { version, home });
+  if (copiesNote) notes.push(copiesNote);
   if (doubleFiring.length > 0) notes.push(`flow hooks fire twice: the llm-orchestrator Claude Code plugin is enabled and its hooks are also installed in ${doubleFiring.slice(1).join(' and ')}; run install again without --flow-hooks (it withdraws the copy), or disable the plugin`);
   return {
     hooks: { installed: hooksOn, double_firing: doubleFiring, source: installed ? target.path : viaPlugin ? 'claude plugin' : globalHooks ? `~/${globalTarget.hooks.path}` : null, ...(codexHooks ? { codex_untrusted: codexHooks.untrusted } : {}) },
     ...(codexInstructions ? { codex_instructions: codexInstructions } : {}),
     engagement,
     ...(harness === 'claude' ? { model_aliases: modelAliases } : {}),
+    other_core_copies: otherCopies,
     adherence: { ...adherenceSummary(await readHistory(root)), open_runs: await countOpenRuns(root) },
     notes,
   };
@@ -314,7 +330,7 @@ try {
   if (error instanceof HelpRequested) {
     process.stdout.write(`${usage()}\n`);
   } else {
-    process.stderr.write(`${error instanceof Error && error.message.startsWith('Usage:') ? error.message : 'Doctor could not read the bounded diagnostic input'}\n`);
+    process.stderr.write(`${error instanceof Error && /(^|\n)Usage:/.test(error.message) ? error.message : 'Doctor could not read the bounded diagnostic input'}\n`);
     process.exitCode = 2;
   }
 }

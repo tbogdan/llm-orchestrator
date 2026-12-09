@@ -37,7 +37,7 @@ Read-only exploration agent, general-purpose agent, compact investigator scouts.
 | Phase | Roles | Pair | `dispatch --phase` |
 |---|---|---|---|
 | Evidence collection | route-data-flow-tracer, production-telemetry-collector, explore | W T0–T1 | `evidence_collection` |
-| Evidence synthesis | synthesizer | S T2; X T3 if complex | `synthesis` |
+| Evidence synthesis | orchestrator | S T2; X T3 if complex | `synthesis` |
 | Adversarial challenge | adversarial-skeptic | S T3 | `adversarial_review` |
 
 Fan-out follows the independent questions, with the minimums from

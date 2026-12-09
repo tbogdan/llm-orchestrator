@@ -25,7 +25,7 @@
     "gates": ["G0", "G2"],
     "decision_phases": ["plan", "design", "hypothesis", "synthesis", "analysis"],
     "exploration_phases": ["plan", "design", "hypothesis", "synthesis", "analysis", "implementation", "fix", "change"],
-    "extra_phases": ["design", "deploy", "coverage", "extraction"],
+    "extra_phases": ["design", "deploy", "coverage", "extraction", "explore"],
     "phase_aliases": {
       "plan_design": "plan",
       "planning": "plan",

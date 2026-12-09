@@ -31,11 +31,11 @@ Compact investigator scout (locate only), read-only exploration agent.
 | Phase | Roles | Pair | `dispatch --phase` |
 |---|---|---|---|
 | Reproduce / evidence | explore, route-data-flow-tracer, production-telemetry-collector | W/S T0–T1 | `reproduce` |
-| Hypothesis (logic) | synthesizer | S T3 | `hypothesis` |
+| Hypothesis (logic) | backend-fixer / frontend-fixer | S T3 | `hypothesis` |
 | Hypothesis (money, concurrency, security) | db-concurrency-specialist, provider-webhook-specialist | X T3–T4 | `hypothesis` |
 | Regression test | test-engineer | S T2 | `regression_test` |
 | Standard fix | backend-fixer / frontend-fixer | S T2 | `fix` |
-| Money / concurrency / security fix | domain specialist | X T3 | `fix` |
+| Money / concurrency / security fix | provider-webhook-specialist, backend-fixer (under the area's floor) | X T3 | `fix` |
 | Review | code-reviewer (independent) | S T3; risk floors override upward | `review` |
 
 Evidence collection runs once per chain and is reused; re-investigation only after a write lands on

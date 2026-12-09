@@ -637,10 +637,11 @@ area's implementation floor does not apply to them. A re-review keeps its cheap 
 area or risk floor is named, and takes the floor when one is. A reviewer or skeptic seated on a
 frontier model this way is not a consult and owes no strategy card.
 
-`auth`, `security`, `payments` and `schema-migration` implement on X T3 in the phases that write
-the change (`implementation`, `fix`, `change`, `migration`; `writing_phases` in the registry) and
-when no phase is named. Their other non-review phases, mechanical ones included, keep S T3
-(`non_writing`), and so does a role whose permission profile is not RW, in any phase or none. The X T3 choice rests on this: in [the model comparison](../models/model-thinking-matrix.md), Opus 5.5 `high`
+`auth`, `security`, `payments` and `schema-migration` put whoever writes on X T3, in every phase:
+a role whose permission profile is RW (a test, a mechanical step, a verification included), and,
+with no role named, a phase that writes the change (`implementation`, `fix`, `change`, `migration`;
+`writing_phases` in the registry) or seats a role that writes, or no phase at all. A role whose
+permission profile is not RW keeps S T3 (`non_writing`) in any phase or none. The X T3 choice rests on this: in [the model comparison](../models/model-thinking-matrix.md), Opus 5.5 `high`
 scores 54 at $1.82 per task against 32 at $1.79 for Sonnet 5 `high`.
 
 **Project risk-floor rows in the consuming project's `## Orchestration bindings (project)` section
@@ -695,6 +696,10 @@ override these upward, never downward.**
 | | verify (a command after the last change) | W T0–T1 | Haiku | Luna low |
 | INCIDENT | evidence | 4x W/S T1–T2 + S log specialist + S DB/runtime specialist | Haiku/Sonnet + Sonnet + Sonnet | Luna/Terra + Terra + Terra |
 | | synthesis | X T3; F T3 only if X finds no solid hypothesis | Opus high; Fable high | Sol high; Astra high |
+
+Every task type also takes `--phase explore`, for the read-only roles `explore`, `route-data-flow-tracer` and `production-telemetry-collector` alone (any other role, or none, is refused; a reviewer is told the phase it reviews in): it routes at RESEARCH source collection's W T0–T1 pair, raised only by the area's non-writing floor (never by complexity), and its `dispatch` pays for a start of the role it names only, counting as no decision, `tdd`, implementation or review phase.
+
+One vocabulary serves `route`, `dispatch`, `strategy decide`, `budget` and the gate's credit (`lib/vocabulary.mjs`): task types, phases, roles, areas and risks in any case, with `-` or `_`; the type spellings `run start` takes (`bugfix`, `fix`, `release`); the common names of a phase where the flow has one (`implement`, `build` and `execute` are FEATURE's `implementation` and BUG_FIX's `fix`; `test` is `tdd`, `regression_test` or `verification`; `re-review`, `Plan / design`, `evidence`, `research`); an option written as `--phase=tdd`; `--area none`; `claude-code` for claude. A dispatch the CLI refuses earns the gate's credit for no start. Every refusal names the accepted values, and an unknown phase lists the flow's phases with the roles each seats. Whoever writes takes the area's implementation floor in every phase (a test, a mechanical step, a verification); a role that cannot write keeps the non-writing floor.
 
 ## Multi-agent orchestration
 

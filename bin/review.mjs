@@ -8,6 +8,7 @@
  */
 import { noteDecision, VERDICTS } from '../lib/decisions.mjs';
 import { resolveProjectRoot } from '../lib/project-root.mjs';
+import { CLI_COMMAND } from '../lib/harness.mjs';
 
 const USAGE = `Usage: llm-orchestrator review record --verdict <${VERDICTS.join('|')}> [--findings N] [--project ROOT]
 
@@ -46,7 +47,7 @@ if (args.length === 0 || args.includes('--help') || args.includes('-h')) {
     const options = parse(args);
     const project = await resolveProjectRoot(options.project ?? process.env.CLAUDE_PROJECT_DIR ?? process.cwd());
     const recorded = await noteDecision(project, { kind: 'verdict', verdict: options.verdict, ...(options.findings === null ? {} : { findings: options.findings }) });
-    if (!recorded) throw new Error('no run is open here (llm-orchestrator run start): nothing was recorded');
+    if (!recorded) throw new Error(`no run is open here (${CLI_COMMAND} run start): nothing was recorded`);
     process.stdout.write(`recorded: ${options.verdict}${options.findings === null ? '' : `, ${options.findings} finding(s)`}${options.verdict === 'APPROVE' ? '. Nits after an APPROVE go to the next run; a new implementer start in this run is refused unless its dispatch says --reopen "<reason>"' : ''}\n`);
   } catch (error) {
     process.stderr.write(`${error.message}\n`);

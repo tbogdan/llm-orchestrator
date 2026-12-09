@@ -193,7 +193,7 @@ Every one of these is optional in the sense that the core still runs without it 
 in **declared degraded mode**, and every plan and report says so. That is the design, not a
 workaround.
 
-`init` reports a missing `impeccable` on a project whose discovery finds a UI framework (the `frontend` domain: Vue, Nuxt, React, Next, Svelte, Angular, Solid, Preact, Astro, Lit). `doctor` reports it, with the install hint, when the task it is asked about triggers it — `doctor --task feature --domain FRONTEND`, or a UI signal such as `--signals web-ui`.
+`init` reports a missing `impeccable` on a project whose discovery finds a UI framework (the `frontend` domain: Vue, Nuxt, React, Next, Svelte, Angular, Solid, Preact, Astro, Lit). `doctor` reports it, with the install hint, when the task it is asked about triggers it — `doctor --project . --harness claude --task feature --domain FRONTEND`, or a UI signal such as `--signals web-ui`.
 
 The first eight rows of the core table above are `registries/core-profile.json` orders 1–8, in that order. The same eight, in the same order, appear in `SKILL.md`, `policies/capabilities.md` and the `task` command checklist, and `lib/first-run.mjs` checks exactly these for presence — `tests/coherence.test.mjs` fails if any of those six lists drifts.
 
@@ -228,9 +228,9 @@ example below spells the clone form, and the npm form is identical minus the `no
 
 `--package-root <dir>` (where the package's own files are read from) and `--state-root <dir>` (where the installation manifest is kept; defaults to `$XDG_STATE_HOME/portable-orchestrator` or `~/.local/state/portable-orchestrator`) exist on `install`, `uninstall` and `init` for testing and for non-standard layouts — you normally leave both alone.
 
-Multiple harnesses may share one explicitly enabled skill root using a comma-separated `--harness` value; when you don't pass `--skills-root` in that case it defaults to the shared `~/.agents/skills`, and *you* must ensure every selected harness is actually pointed at that root (see "Several harnesses at once" below). A project install also renders one agent file per role in `registries/agent-roles.json` under the per-harness agent directory (`.claude/agents/`, `.opencode/agent/`, `.kilo/agent/`): the flow gate has a subagent make every change, so the roles must exist. By default it leaves out three sets: `general` and `explore` on OpenCode and Kilo (they would replace those harnesses' built-in subagents), every role agent for Codex (it has no native agent files), and every role agent for Claude Code when the llm-orchestrator plugin is enabled (the plugin ships them). `--with-agents` writes every one, those included (for Codex the generic copy under `.agents/agents/`); `--no-agents` writes none. A global install writes no agent files. Add `--link-claude` to have the installer create the `~/.claude/skills/orchestrate-core -> <skills-root>/orchestrate-core` symlink itself when Claude is one of several harnesses sharing a non-default root (idempotent; it never replaces a real directory). Restart/reload a session whose skill catalog is cached.
+Multiple harnesses may share one explicitly enabled skill root using a comma-separated `--harness` value; when you don't pass `--skills-root` in that case it defaults to the shared `~/.agents/skills`, and *you* must ensure every selected harness is actually pointed at that root (see "Several harnesses at once" below). A project install also renders one agent file per role in `registries/agent-roles.json` under the per-harness agent directory (`.claude/agents/`, `.opencode/agent/`, `.kilo/agent/`): the flow gate has a subagent make every change, so the roles must exist. By default it leaves out three sets: `explore` on OpenCode and Kilo (it would replace those harnesses' built-in `explore` subagent; there the `general` role is written as `generalist`, a name no built-in has), every role agent for Codex (it has no native agent files), and every role agent for Claude Code when the llm-orchestrator plugin is enabled (the plugin ships them). `--with-agents` writes every one, those included (for Codex the generic copy under `.agents/agents/`); `--no-agents` writes none. A global install writes no agent files. Add `--link-claude` to have the installer create the `~/.claude/skills/orchestrate-core -> <skills-root>/orchestrate-core` symlink itself when Claude is one of several harnesses sharing a non-default root (idempotent; it never replaces a real directory). Restart/reload a session whose skill catalog is cached.
 
-Each rendered agent carries native frontmatter for its harness: Claude Code gets `disallowedTools: Write, Edit, NotebookEdit` on an edit-denied role (read-only roles and the orchestrator); OpenCode and Kilo get `mode: subagent` (`primary` for the orchestrator) and `permission: edit: deny` on the same roles. Edit denial does not sandbox shell writes: it removes the edit tools only, and read-only roles keep Bash for inspection; the rendered Permissions section tells them never to write through the shell, and a hard boundary needs the harness's own shell permissions. On OpenCode and Kilo, `general.md` and `explore.md` share their names with the built-in `general` and `explore` subagents and would replace their prompts project-wide, so a default install does not write them; `--with-agents` does, and the replacements stay bounded (`general`, RW within its owned files) or read-only (`explore`). The flow gate refuses the built-in `general` in a typed run either way (a generic agent); with no specialist that fits, dispatch the closest role `dispatch` routes.
+Each rendered agent carries native frontmatter for its harness: Claude Code gets `disallowedTools: Write, Edit, NotebookEdit` on an edit-denied role (read-only roles and the orchestrator); OpenCode and Kilo get `mode: subagent` (`primary` for the orchestrator) and `permission: edit: deny` on the same roles. Edit denial does not sandbox shell writes: it removes the edit tools only, and read-only roles keep Bash for inspection; the rendered Permissions section tells them never to write through the shell, and a hard boundary needs the harness's own shell permissions. On OpenCode and Kilo the `general` role is rendered as `generalist.md` (`name: generalist`, the same charter and permissions): those harnesses ship a built-in `general` subagent, which carries no role and which the flow gate refuses in a typed run, so the package's role takes a name no built-in has and a default install writes it. `dispatch --role general` (or `--role generalist`) prints `generalist` there, the gate's refusals name it, and the gate treats a `generalist` start as the `general` role. `explore.md` shares its name with the built-in `explore` subagent and would replace its prompt project-wide, so a default install does not write it; `--with-agents` does, and the replacement stays read-only. An upgrade removes a `general.md` an earlier install wrote when it is unchanged; a changed one, or the user's own, is kept and named in the install report (it replaces the built-in `general`). Uninstall removes `generalist.md`.
 
 **Install once, for every project — `--global`.** A project install steers one project. `--global`
 takes no `--project`: it writes to the harness's own user-scope configuration, so orchestrate-core
@@ -301,8 +301,8 @@ Same five steps for every harness; only the skills root and the reload differ.
 | --- | --- | --- | --- | --- |
 | Codex | `codex` | `~/.agents/skills` (default) | `AGENTS.md` span, `.agents/skills/orchestrate/SKILL.md`, `~/.codex/prompts/*.md`; no role agents by default (`--with-agents` writes the generic copy under `.agents/agents/`) | new Codex session |
 | Claude / Claude Code | `claude` | `~/.claude/skills` (or symlink it to `~/.agents/skills/orchestrate-core`) | `.claude/commands/*.md`, `CLAUDE.md` gets `@AGENTS.md`, one agent file per role under `.claude/agents/` (none by default when the plugin is enabled; `--with-agents` writes them all, `--no-agents` none) | `/reload` or new session |
-| OpenCode | `opencode` | `~/.config/opencode/skills` | `.opencode/commands/*.md`, one agent file per role under `.opencode/agent/`, except `general` and `explore` by default (`--with-agents` writes them all, `--no-agents` none) | restart `opencode` |
-| Kilo | `kilo` | `~/.kilo/skills` | `.kilo/commands/*.md`, one agent file per role under `.kilo/agent/`, except `general` and `explore` by default (`--with-agents` writes them all, `--no-agents` none) | restart Kilo / `kilo debug skill --pure` to confirm discovery |
+| OpenCode | `opencode` | `~/.config/opencode/skills` | `.opencode/commands/*.md`, one agent file per role under `.opencode/agent/` (the `general` role as `generalist.md`), except `explore` by default (`--with-agents` writes them all, `--no-agents` none) | restart `opencode` |
+| Kilo | `kilo` | `~/.kilo/skills` | `.kilo/commands/*.md`, one agent file per role under `.kilo/agent/` (the `general` role as `generalist.md`), except `explore` by default (`--with-agents` writes them all, `--no-agents` none) | restart Kilo / `kilo debug skill --pure` to confirm discovery |
 
 Several harnesses at once: `--harness codex,claude,opencode,kilo --skills-root ~/.agents/skills`, then make sure each IDE is pointed at that root (Claude Code accepts a personal skill-folder symlink; OpenCode and Kilo need the root enabled in their config).
 
@@ -337,8 +337,8 @@ Generic rules live in `orchestrate-core`; this section only adds or tightens.
 
 - **Codex** reads `AGENTS.md` plus `.agents/skills/*/SKILL.md`; custom prompts install to `$CODEX_HOME/prompts/*.md` — `~/.codex/prompts` unless `CODEX_HOME` is an absolute path inside the home directory — or `--codex-prompts-root <dir>`, for `install --project` and `install --global` alike (Codex marks custom prompts deprecated in favour of skills, so `$orchestrate-core`, the skill named in a prompt, starts the flow as well); subagents dispatch via `spawn_agent`, plans via `update_plan`.
 - **Claude Code** installs `.claude/commands/*.md`, `.claude/agents/*.md` (not when the llm-orchestrator plugin is enabled, which ships them, unless `--with-agents`; never with `--no-agents`), `.claude/skills/*/SKILL.md`, and adds `@AGENTS.md` to `CLAUDE.md`; subagents dispatch via the Agent tool.
-- **OpenCode** installs `.opencode/command(s)/*.md`, `.opencode/agent/*.md` (all but `general` and `explore` unless `--with-agents`; none with `--no-agents`), skills under `~/.config/opencode/skills`; subagents dispatch via the task tool. Sequential Thinking's permission key is `sequentialthinking_sequentialthinking`.
-- **Kilo** installs `.kilo/command(s)/*.md`, `.kilo/agent/*.md` (all but `general` and `explore` unless `--with-agents`; none with `--no-agents`), skills under `~/.kilo/skills`/`.kilo/skills`; Agent Manager worktrees live under `.kilo/worktrees/`. Same Sequential Thinking permission key as OpenCode.
+- **OpenCode** installs `.opencode/command(s)/*.md`, `.opencode/agent/*.md` (the `general` role as `generalist.md`; all but `explore` unless `--with-agents`; none with `--no-agents`), skills under `~/.config/opencode/skills`; subagents dispatch via the task tool. Sequential Thinking's permission key is `sequentialthinking_sequentialthinking`.
+- **Kilo** installs `.kilo/command(s)/*.md`, `.kilo/agent/*.md` (the `general` role as `generalist.md`; all but `explore` unless `--with-agents`; none with `--no-agents`), skills under `~/.kilo/skills`/`.kilo/skills`; Agent Manager worktrees live under `.kilo/worktrees/`. Same Sequential Thinking permission key as OpenCode.
 
 ### Flow adherence
 
@@ -372,9 +372,11 @@ more instructions:
   typed. With no run open, a file change or a command other than reading is refused after the first
   reminder of the prompt; reading and searching stay allowed. In a typed run on Claude Code, an
   `Agent` call with a generic type (`general-purpose`, or none) is refused in favour of a named
-  role. At turn end, a typed run that ends on a plain-text question is sent back once to ask it
+  role; on OpenCode and Kilo so is the built-in `general` (the package's `general` role is the agent `generalist`
+  there, which starts like any role). At turn end, a typed run that ends on a plain-text question is sent back once to ask it
   through the question tool. A mandatory tool reminded and still unused three work calls later
-  holds back changes (reads stay allowed) until it is used — by the main thread or a subagent — or
+  holds back changes (reads stay allowed; on Claude Code so does a file-tool write that lands only in
+  `~/.claude/projects/<project>/memory/`, with no `.`, `..` or symlink on the way) until it is used — by the main thread or a subagent — or
   skipped: by the user's decision, or as unavailable in this session
   (`tools skip <tool> --reason "unavailable: <what failed>"`). A run of several shards whose main
   thread keeps editing four work calls after the dispatch reminder has its edits refused until it
@@ -408,10 +410,10 @@ more instructions:
     noexec on anywhere (`set -n`, `set -o noexec`, also behind `builtin` or `command`, zsh's `setopt noexec` or
     `unsetopt exec`), nor a shell whose stdin has more than one source (several here-strings, a here-string and a
     heredoc or a pipe), nor any command with a here-string written before its command word (`<<<'npm test' bash`,
-    `<<<y npm test`, `<<<x make test`), though what it writes or releases is still read — except when the here-string
-    starts a child shell's `-c` script (`bash -c '<<<x git push'`, `sh -c '<<<x cp a src/b.js'`): the gate takes that
-    script for a here-string on the shell's stdin, so a release or a write by a command in it is not read (a redirect
-    into a file in it still counts). The same holds for the test run that clears a change and the test suite a DEPLOY release waits for.
+    `<<<y npm test`, `<<<x make test`), though what it writes or releases is still read — also when the here-string
+    starts a child shell's `-c` script (`bash -c '<<<x git push'`, `bash -c -- '<<<x git push'`, `sh -c '<<<x cp a src/b.js'`): the gate reads that
+    word both as a here-string on the shell's stdin and as the script, so a release or a write by a command in it counts,
+    and it earns no check. The same holds for the test run that clears a change and the test suite a DEPLOY release waits for.
     After a close was refused because the reviewer ran nothing, a newly started reviewer is accepted even
     if it runs nothing too, and `review.executed` is recorded in `closed_without`; reviewers started
     together do not count for this, and a later change resets it. A script run counts as a change. A child shell
@@ -419,7 +421,7 @@ more instructions:
     is a script run unless the script only changes directory, reads, sets the shell's own options (`set` or `shopt`
     with options only, `export NAME=literal` of a variable that does not change what runs, so not `PATH`, `BASH_ENV`,
     `ENV`, `NODE_OPTIONS`, `LD_*`, `DYLD_*` and the like) and runs tests (one at least), substitutes nothing
-    and redirects only into `/dev/null` or a `.log` / `.out` file. A long option or `BASH_ENV` / `ENV` on it makes it
+    and redirects only into `/dev/null` or a `.log` / `.out` file. A long option other than `norc` and `noprofile` (written with two dashes), or `BASH_ENV` / `ENV` on it, makes it
     one, since either may load other code. A script that only reads (`bash -c 'git status'`) is none either, when no
     startup file may run before it: `sh`, `bash`, `dash`, `ksh` or `mksh`, not a login or interactive shell, and no
     `BASH_ENV`, `ENV` or `ZDOTDIR` anywhere on the line (`bash -lc 'ls'` and `zsh -c 'ls'` are script runs). A shell
@@ -468,7 +470,8 @@ more instructions:
 - **Tool reminders.** The gate records which tool each call uses and reminds once per run when a
   mandatory or recommended one should have been used by now: memory recall and checkpoint
   (`mempalace`), decision checkpoints (`sequentialthinking`), `exa` on a plain web search,
-  `context7` when a dependency changes, `impeccable` on interface code, `serena` after a streak of
+  `context7` when a dependency changes (an `Edit` of package.json that changes only the package's own top-level
+  `version` is none), `impeccable` on interface code, `serena` after a streak of
   plain code searches, `systematic-debugging` on a bug, `test-driven-development` when production
   code is edited, `playwright` on a UI bug, `copywriting` on prose, and
   `verification-before-completion` when the run closes. The rules are data
@@ -658,7 +661,8 @@ more instructions:
   verb (`yarn npm publish`, or `npm` and `pnpm` options that take a value) still make it a release. A command that only
   names the words (`echo git push`) is not one, nor is the text of a heredoc in `$(…)` (the message of
   `git commit -m "$(cat <<'EOF' … EOF )"`): its body is data whatever quotes or parentheses it holds, and only a `$(…)`
-  or backtick in an unquoted body runs. A line that names a release word but cannot be read within the gate's bounds
+  or backtick in an unquoted body runs. Accepted gap: on bash 3.2 (the macOS `/bin/bash`) a `)` inside a heredoc body can close `$(…)`
+  there, and that shell then runs the rest of the body as commands, so a release command following it is hidden from the gate. A line that names a release word but cannot be read within the gate's bounds
   is held as a release: a substitution it cannot read (`${x:-$(…)}`, `$'…'`, `$(…)` in an unquoted heredoc, a heredoc
   in `$(…)` whose delimiter line never comes), a command or verb the line computes (`git $(echo push)`), a script a shell reads from a pipe it cannot see (any source
   but the `echo`, `printf` and `cat <<EOF` forms above; a group or a subshell such as `{ echo 'git push'; echo ls; } | sh`;
@@ -674,9 +678,11 @@ more instructions:
   a change to files it does not name, in a risk area (refused on the main thread of an enforced run; it voids a passed
   review), a source change (refused in an OPS run), and a release (held in a DEPLOY run until a test passes, whether or
   not it names push or publish); never a check, a test run or an orchestrator command. Only reading is stopped: the
-  ledger, the session lock and every other state change run to their end. The hook runs under a 3 s timeout and its
-  command ends in `|| true`, so a killed gate would let the call through: Node's start, this deadline and the session
-  lock's wait (at most 2 s from the hook's start, the reading included) keep the answer inside it. No environment
+  ledger, the session lock and every other state change run to their end. The hook runs under a 10 s timeout (every footprint the
+  package writes: the Claude Code and Codex hook entries, the plugin's `hooks/hooks.json`, the OpenCode and Kilo plugin)
+  and its command ends in `|| true`, so a killed gate would let the call through: Node's start, this deadline and the
+  session lock's wait (at most 2 s from the hook's start, the reading included) keep the answer well inside it, with room
+  for a loaded machine; the internal deadlines are the same as under the earlier 3 s timeout. No environment
   variable, file or payload field changes the deadline. Bounded on their own: the `ps` walk of headless detection
   (800 ms), a git config file (1 MB), the transcript tail (1 MB) and the token usage read at close (1 s, ending 2.5 s
   into the hook). Outside the deadline, the hook still scans some text it was given or found: the dispatch prompt for
@@ -812,6 +818,10 @@ wrote them, so one session's consult neither holds nor settles another's.
 
 Resolution order: default routing → agent default → task-flow phase → complexity → risk floor (upward only) → context rules (the 150K W working-set cap, each seated model's own window and repricing threshold from the registry) → caps (Terra/Sol never above `high`, Fable 5.1 only with `--explicit-fable-5-1`). A runtime inventory (`--inventory`) filters the ranking to models actually exposed in the session.
 
+Every task type also takes `--phase explore`, for the read-only roles `explore`, `route-data-flow-tracer` and `production-telemetry-collector` alone (any other role, or none, is refused; a reviewer is told the phase it reviews in): it routes at RESEARCH source collection's W T0–T1 pair, raised only by the area's non-writing floor (never by complexity), and its `dispatch` pays for a start of the role it names only, counting as no decision, `tdd`, implementation or review phase.
+
+One vocabulary serves `route`, `dispatch`, `strategy decide`, `budget` and the gate's credit (`lib/vocabulary.mjs`): task types, phases, roles, areas and risks in any case, with `-` or `_`; the type spellings `run start` takes (`bugfix`, `fix`, `release`); the common names of a phase where the flow has one (`implement`, `build` and `execute` are FEATURE's `implementation` and BUG_FIX's `fix`; `test` is `tdd`, `regression_test` or `verification`; `re-review`, `Plan / design`, `evidence`, `research`); an option written as `--phase=tdd`; `--area none`; `claude-code` for claude. A dispatch the CLI refuses earns the gate's credit for no start. Every refusal names the accepted values, and an unknown phase lists the flow's phases with the roles each seats. Whoever writes takes the area's implementation floor in every phase (a test, a mechanical step, a verification); a role that cannot write keeps the non-writing floor.
+
 **Routing adapts to what the harness exposes.** Only Claude Code and Codex have a hard-coded ladder. Any other harness or provider — OpenCode, Kilo, `--provider google` — takes each tier's seat from the inventory: the exposed registry models of that tier, cheapest measured `$/task` first, then token price index, under every admission rule. Inventory ids are matched to registry models by rule, never by resemblance: gateway and vendor prefixes (`openrouter/anthropic/claude-opus-5-5`), Bedrock and Vertex forms (`us.anthropic.claude-sonnet-5-v1:0`, `claude-sonnet-5@20260101`), free-tier suffixes (`opencode/muse-spark-1.3-contributor-free`) and dot-versus-dash spellings all resolve, and the row carries the inventory's own id as the one to dispatch. An id that does not reduce to exactly one registry model is listed as **unrated** and never seated. With nothing eligible — or with no ladder and no inventory at all — the result is `blocked: "no eligible model"`, never a quieter tier and never a default to Claude. `--flow` reports that per phase: on a harness with no ladder and no `--inventory`, every phase is `blocked: "no ladder for this harness: pass --inventory (see models discover)"` and the command exits 2; `--provider openai` or `--provider anthropic` selects a ladder explicitly. A flow total is the sum over the dispatches that have a measured `$/task`, and the mean divides by those alone; when any dispatch is unmeasured the total is marked partial (`est_total_partial`) and the cost band is not judged — `cost band not evaluated: N of M dispatches have no measured $/task`.
 
 `models discover --harness <h>` builds that inventory from an active-session snapshot (`--input`), from the harness CLI (`--native`, OpenCode only), or from the harness configuration (`--config`: Claude Code `settings.json`, Codex `config.toml` and its models cache, OpenCode and Kilo config files; `--home <dir>` reads under another directory and overrides `CLAUDE_CONFIG_DIR`, `CODEX_HOME` and `XDG_CONFIG_HOME`, which are honoured otherwise). `--config` reads model and provider ids only — never credentials. A value in a model field is accepted only when it matches a conservative id grammar; a URL, a `user:secret@host` form, a key-shaped segment or a long opaque token is counted (`rejected: <n> value(s) that did not look like a model id`) and never echoed. A settings file or config directory whose real path leaves its root is not followed. It reports every id as `configured`, not `exposed`: a configuration entry does not prove dispatch works, so confirm it against the session before routing on it.
@@ -867,7 +877,7 @@ Prices and measured costs are dated evidence, not live tariffs; refresh `models/
 ### One command before every dispatch
 
 ```bash
-llm-orchestrator dispatch --task-type FEATURE --phase implementation --role backend-fixer --tags api,validation
+llm-orchestrator dispatch --task-type FEATURE --phase implementation --role backend-fixer --area api-crud --tags api,validation
 ```
 
 ```text

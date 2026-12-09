@@ -373,7 +373,7 @@ for (const harness of ['opencode', 'kilo']) {
     const refused = denied(await r.tool('task', { subagent_type: 'general', description: 'build', prompt: 'build it' })) ?? '';
     assert.match(refused, /not a generic agent/, 'the rule is unchanged: `general` is refused');
     assert.doesNotMatch(refused, /when no specialist fits, `general`/);
-    assert.match(refused, /built-in `general` is a generic agent and is refused here/);
+    assert.match(refused, /built-in general agent is generic and refused here/);
   });
 }
 
@@ -422,7 +422,8 @@ test('G12: README and REFERENCE state the default agent exceptions and what --wi
   assert.doesNotMatch(reference, /--with-agents` is still accepted and changes nothing/);
   assert.doesNotMatch(reference, /replace their prompts project-wide\. That is intended/);
   for (const [name, text] of [['REFERENCE', reference], ['README', readme]]) {
-    assert.match(text, /except `general` and `explore`/, `${name}: OpenCode/Kilo leave out general and explore`);
+    assert.match(text, /except `explore`/, `${name}: OpenCode/Kilo leave out explore`);
+    assert.match(text, /the `general` role as `generalist/, `${name}: OpenCode/Kilo write the general role as generalist`);
     assert.match(text, /no role agents by default/, `${name}: Codex gets none`);
     assert.match(text, /plugin is enabled/, `${name}: Claude with the plugin gets none`);
     assert.match(text, /`--with-agents` writes (every one|them all)/, `${name}: --with-agents writes all`);

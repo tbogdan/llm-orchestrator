@@ -5,6 +5,7 @@ import {dirname, resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 
 import {codexHomeDir, defaultSkillsRoot} from '../lib/first-run.mjs';
+import {canonicalHarness, HARNESSES} from '../lib/vocabulary.mjs';
 
 const packageRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -27,6 +28,15 @@ const VALUED_OPTIONS = ['--project', '--harness', '--package-root', '--state-roo
 // instead of a project, and `--home DIR` says where that user scope is.
 const INSTALL_VALUED_OPTIONS = [...VALUED_OPTIONS, '--home'];
 
+/** `--harness a,b` in the one spelling every command uses: `claude-code` and `Claude` are claude. Refused with the list. */
+export function harnessList(value) {
+  return [...new Set(String(value).split(',').map((name) => {
+    const harness = canonicalHarness(name);
+    if (!harness) throw new Error(`Unknown harness: ${name.trim()}. Harnesses: ${HARNESSES.join(', ')} (claude-code is claude)`);
+    return harness;
+  }))];
+}
+
 export function parseOptions(argv, command) {
   const values = {};
   for (let index = 0; index < argv.length; index += 1) {
@@ -43,7 +53,7 @@ export function parseOptions(argv, command) {
       if (!value || value.startsWith('--')) throw new Error(`Missing value for ${argument}`);
       values[argument.slice(2).replaceAll('-', '_')] = value;
       index += 1;
-    } else throw new Error('Unknown option');
+    } else throw new Error(`Unknown option ${argument}`);
   }
   if (values.help) return {help: true};
   if (Boolean(values.project) === Boolean(values.global)) throw new Error(usage(command));
@@ -51,7 +61,7 @@ export function parseOptions(argv, command) {
   // of them at once and a test never reaches the real home.
   const home = values.home ? resolve(values.home) : homedir();
   const stateRoot = values.state_root ?? defaultStateRoot(values.home ? home : null);
-  const harnesses = (values.harness ?? 'codex').split(',');
+  const harnesses = harnessList(values.harness ?? 'codex');
   // Per-harness skill-root defaults (codex/claude/opencode/kilo); a multi-harness
   // request without an explicit root falls back to the shared ~/.agents/skills,
   // and every selected IDE must be pointed at it (see README).
@@ -104,13 +114,13 @@ export function parseInitOptions(argv) {
       if (!value || value.startsWith('--')) throw new Error(`Missing value for ${argument}`);
       values[argument.slice(2).replaceAll('-', '_')] = value;
       index += 1;
-    } else throw new Error('Unknown option');
+    } else throw new Error(`Unknown option ${argument}`);
   }
   if (values.help) return {help: true};
   if (!values.project) throw new Error(initUsage());
   return {
     project: values.project,
-    harnesses: values.harness ? values.harness.split(',') : null,
+    harnesses: values.harness ? harnessList(values.harness) : null,
     packageRoot: values.package_root ?? packageRoot,
     stateRoot: values.state_root ?? defaultStateRoot(),
     skillsRoot: values.skills_root ?? null,

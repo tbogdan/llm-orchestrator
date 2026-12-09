@@ -42,7 +42,9 @@ test('a reviewer that only read and searched has not reviewed', () => {
     ran('llm-orchestrator tools missing'));
   assert.equal(result.end, 'deny:close_incomplete');
   const reason = denialFor('llm-orchestrator', result.output.why, result.output);
-  assert.match(reason, /ran nothing/);
+  // Audit G2: the reviewer may still be running, so the reason says it has run no check yet and to wait for it first.
+  assert.match(reason, /has run no check/);
+  assert.match(reason, /If it is still running, wait for it/);
   assert.match(reason, /one check per original requirement/);
   assert.match(reason, /not read-only/);
   assert.match(reason, /nothing into the project/);
@@ -103,7 +105,7 @@ test('only a reviewer started after a refusal for running nothing is accepted wi
 test('with enforcement off the close records the review as missing and says why', () => {
   const result = play([EDIT, DISPATCH, started(), CLOSE], { noEnforce: true });
   assert.deepEqual(result.history.at(-1).closed_without, ['review']);
-  assert.match(result.output.additionalContext, /ran nothing/);
+  assert.match(result.output.additionalContext, /has run no check/);
 });
 
 test('standard test commands count as a check', () => {

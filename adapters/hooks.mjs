@@ -13,6 +13,13 @@ import { relative, isAbsolute } from 'node:path';
 /** Marks the hook entries this package owns inside a user's hooks JSON. */
 export const FLOW_MARKER = 'orchestrate-core:flow';
 
+/**
+ * Seconds the harness gives one gate call before it kills it. The gate decides well inside its own deadlines (the
+ * 500 ms reading deadline, the session lock's wait); this only keeps a loaded machine's slow Node start from killing an
+ * answer, and a killed gate lets the call through (`|| true`).
+ */
+export const HOOK_TIMEOUT_S = 10;
+
 // SessionStart and UserPromptSubmit both accept model-only `additionalContext` on
 // Claude Code and Codex (their hook references, checked 2026-12-01); the gate uses
 // whichever fires first to get the skill loaded, once per session.
@@ -43,7 +50,7 @@ function gateCommand(cliPath, { projectArg = '' } = {}) {
 
 function hookGroups(command, { matcherAll, questionTool, failures = true }) {
   const groups = {};
-  const hooks = () => [{ type: 'command', command, timeout: 3 }];
+  const hooks = () => [{ type: 'command', command, timeout: HOOK_TIMEOUT_S }];
   for (const event of FLOW_EVENTS) {
     if (event === 'PostToolUseFailure' && !failures) continue;
     const group = { hooks: hooks() };
@@ -217,7 +224,7 @@ const flow = (directory) => {
       const result = spawnSync("node", [CLI, "gate", "--project", directory], {
         input: JSON.stringify({ harness: HARNESS, ...(headless ? { headless: true } : {}), ...payload }),
         encoding: "utf8",
-        timeout: 3000,
+        timeout: ${HOOK_TIMEOUT_S * 1000},
         ...(env ? { env: { ...process.env, ...env } } : {}),
       });
       const text = (result.stdout || "").trim();

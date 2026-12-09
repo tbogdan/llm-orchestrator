@@ -42,7 +42,7 @@ function installOptions(argv) {
 
 try {
   const options = installOptions(process.argv.slice(2));
-  if (options.help) process.stdout.write(`${usage('node bin/install.mjs').replace('[--with-agents]', '[--with-agents | --no-agents]')}\nA project install writes the role agents; --no-agents leaves them out. By default it leaves out general and explore on OpenCode and Kilo (built-ins), all of them for Codex, and all of them for Claude Code when the plugin is enabled; --with-agents writes every one.\n`);
+  if (options.help) process.stdout.write(`${usage('node bin/install.mjs').replace('[--with-agents]', '[--with-agents | --no-agents]')}\nA project install writes the role agents; --no-agents leaves them out. On OpenCode and Kilo the general role is written as generalist (their built-in general is refused by the gate). By default it leaves out explore on OpenCode and Kilo (a built-in), all of them for Codex, and all of them for Claude Code when the plugin is enabled; --with-agents writes every one.\n`);
   else {
     const result = options.apply ? await applyInstallation(options) : await planInstallation(options);
     let claudeSymlink;
@@ -74,11 +74,18 @@ try {
       flowHooks.note = `Codex runs new hooks only after they are trusted: ${CODEX_TRUST_NOTE}`;
       if (trust) flowHooks.codex_untrusted = trust.untrusted;
     }
+    // Other copies of the core in the harness skill roots, with another version than the one installed: named only.
+    const {otherCoreCopies, otherCopiesNote, packageVersion} = await import('../lib/install-health.mjs');
+    const installedVersion = await packageVersion(options.packageRoot);
+    const otherCopies = installedVersion && result.skillsRoot
+      ? await otherCoreCopies({project: options.global ? null : options.project, home: options.home, env: options.env, version: installedVersion, exclude: [join(result.skillsRoot, 'orchestrate-core'), options.packageRoot]})
+      : [];
+    const otherCopiesLine = otherCopiesNote(otherCopies, {version: installedVersion, home: options.home});
     const {ASK_TO_PROBE} = await import('../lib/model-aliases.mjs');
     const nextStep = options.global && options.apply && result.applied_harnesses?.includes('claude')
       ? `so dispatch can say what each model alias runs, ${ASK_TO_PROBE}; install does not run it`
       : undefined;
-    process.stdout.write(`${JSON.stringify({...result, files: result.files?.map(({absolutePath, content, ...file}) => file), ...(claudeSymlink ? {claudeSymlink} : {}), ...(bindings ? {bindings} : {}), ...(engagement ? {engagement} : {}), flow_hooks: flowHooks, ...(nextStep ? {next_step: nextStep} : {})}, null, 2)}\n`);
+    process.stdout.write(`${JSON.stringify({...result, files: result.files?.map(({absolutePath, content, noLinks, ...file}) => file), ...(claudeSymlink ? {claudeSymlink} : {}), ...(bindings ? {bindings} : {}), ...(engagement ? {engagement} : {}), flow_hooks: flowHooks, other_core_copies: otherCopies, ...(otherCopiesLine ? {other_core_copies_note: otherCopiesLine} : {}), ...(nextStep ? {next_step: nextStep} : {})}, null, 2)}\n`);
     // A harness in conflict is skipped and listed under `skipped` with its reason;
     // the exit status is non-zero only when nothing at all could be applied.
     if (result.applicable === false) process.exitCode = 2;

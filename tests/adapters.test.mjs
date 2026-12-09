@@ -4,6 +4,7 @@ import { readFileSync as readRegistryFile } from 'node:fs';
 
 import { renderAdapter } from '../lib/adapter-renderer.mjs';
 import { agentFiles } from '../adapters/agents.mjs';
+import { agentNameFor } from '../lib/roles.mjs';
 
 // The roles the gate counts as a review: they must execute checks.
 const REVIEWERS = ['code-reviewer', 'adversarial-skeptic'];
@@ -192,13 +193,15 @@ test('every rendered agent file has YAML-safe frontmatter: plain id name, JSON-q
     assert.equal(rendered.length, agentRegistry.roles.length);
     for (const role of agentRegistry.roles) {
       const where = `${harness}/${role.id}`;
-      const file = rendered.find(({path}) => path === `agents/${role.id}.md`);
+      // OpenCode and Kilo name the `general` role `generalist`: their built-in `general` is refused by the gate.
+      const name = agentNameFor(role.id, harness);
+      const file = rendered.find(({path}) => path === `agents/${name}.md`);
       assert.ok(file, `no rendered file for ${where}`);
       const {top, nested} = parseFrontmatter(splitFrontmatter(file.content).frontmatter, where);
       const values = Object.fromEntries(top);
       assert.deepEqual(top.slice(0, 2).map(([key]) => key), ['name', 'description'], `${where}: frontmatter opens with name, description`);
       assert.match(values.name, /^[a-z0-9-]+$/, `${where}: name must be a plain id`);
-      assert.equal(values.name, role.id);
+      assert.equal(values.name, name);
       assert.match(values.description, /^".*"$/, `${where}: description must be a double-quoted scalar, got ${values.description}`);
       assert.equal(JSON.parse(values.description), role.description, `${where}: description must round-trip`);
       for (const [key, value] of top.slice(2)) {
@@ -231,7 +234,7 @@ test('Claude agent files deny edit tools to roles whose permission profile does 
 test('OpenCode and Kilo agent files declare subagent/primary mode and deny edit where the profile does', () => {
   for (const harness of ['opencode', 'kilo']) {
     for (const {content, path} of agentFiles('agents', harness)) {
-      const role = agentRegistry.roles.find(({id}) => path === `agents/${id}.md`);
+      const role = agentRegistry.roles.find(({id}) => path === `agents/${agentNameFor(id, harness)}.md`);
       const where = `${harness}/${role.id}`;
       const {top, nested} = parseFrontmatter(splitFrontmatter(content).frontmatter, where);
       const values = Object.fromEntries(top);
@@ -431,6 +434,7 @@ test('README install and agent docs match what the installer writes', () => {
   // G12: the default leaves them out when the plugin ships them; `--with-agents` writes all, `--no-agents` none.
   assert.match(claudeRow, /role agents \(none when the plugin is enabled/);
   assert.match(readme, /`--with-agents` writes every one[^\n]*`--no-agents` none/);
-  assert.match(readme, /built-in `general` and `explore`[^\n]*(replace|override)/i, 'README must document that rendered general/explore override the OpenCode/Kilo built-ins');
+  assert.match(readme, /`explore\.md` shares its name with the built-in `explore`[^\n]*(replace|override)/i, 'README must document that a rendered explore overrides the OpenCode/Kilo built-in');
+  assert.match(readme, /built-in `general` subagent, which carries no role[^\n]*`generalist`/, 'README must document that the general role is generalist on OpenCode/Kilo');
   assert.match(readme, /edit denial does not sandbox shell writes/i, 'README must document that edit denial is not a shell sandbox');
 });

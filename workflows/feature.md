@@ -58,7 +58,7 @@ no clarification is needed).
 | Standard implementation (API CRUD, UI components) | backend-fixer, frontend-fixer | S T2 | `implementation` |
 | Complex state / realtime / native bridge | frontend-specialist | S T3 | `implementation` |
 | Money or security implementation | backend-fixer under the domain floor | X T3 | `implementation` |
-| Mechanical subtasks | worker roles | W T0–T1 | `mechanical` |
+| Mechanical subtasks | code-simplifier | W T0–T1; the area's implementation floor when it names one | `mechanical` |
 | Review | code-reviewer (independent) | S T3; risk floors override upward | `review` |
 | Re-review (verify fixes landed) | code-reviewer | S T1, scoped to the fix range | `re_review` |
 

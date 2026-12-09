@@ -146,28 +146,30 @@ async function demandedRoles() {
   return [...roles].sort();
 }
 const registryFiles = async () => (await readJson('registries/agent-roles.json')).roles.map((role) => `${role.id}.md`).sort();
-const BUILTIN = ['explore', 'general'];
+// OpenCode and Kilo: the `general` role is written as `generalist.md`, a name no built-in has.
+const harnessFiles = async (harness) => (await registryFiles()).map((file) => (['opencode', 'kilo'].includes(harness) && file === 'general.md' ? 'generalist.md' : file)).sort();
+const BUILTIN = ['explore'];
 
 async function enablePlugin(fx) {
   await mkdir(join(fx.project, '.claude'), { recursive: true });
   await writeFile(join(fx.project, '.claude', 'settings.json'), `${JSON.stringify({ enabledPlugins: { 'llm-orchestrator@tbogdan': true } }, null, 2)}\n`);
 }
 
-test('E4 the default install writes no general or explore file over the OpenCode and Kilo built-ins; --with-agents writes every role', async () => {
+test('E4 the default install writes no explore file over the OpenCode and Kilo built-ins, and general as generalist; --with-agents writes every role', async () => {
   for (const harness of ['opencode', 'kilo']) {
     const fx = await fixture();
     const directory = join(fx.project, AGENTS[harness]);
     const first = fx.install(harness);
     assert.equal(first.status, 0, first.stderr);
-    assert.deepEqual(await listed(directory), (await registryFiles()).filter((file) => !['explore.md', 'general.md'].includes(file)), harness);
-    assert.ok(first.report.skipped.some((entry) => entry.target === `${AGENTS[harness]}/general.md` && /built-in/.test(entry.reason)), JSON.stringify(first.report.skipped));
+    assert.deepEqual(await listed(directory), (await harnessFiles(harness)).filter((file) => file !== 'explore.md'), harness);
+    assert.ok(first.report.skipped.some((entry) => entry.target === `${AGENTS[harness]}/explore.md` && /built-in/.test(entry.reason)), JSON.stringify(first.report.skipped));
     const forced = fx.install(harness, ['--with-agents']);
     assert.equal(forced.status, 0, forced.stderr);
-    assert.deepEqual(await listed(directory), await registryFiles(), harness);
+    assert.deepEqual(await listed(directory), await harnessFiles(harness), harness);
     // A later default install keeps the ones asked for, and still owns them.
     const again = fx.install(harness);
     assert.equal(again.status, 0, again.stderr);
-    assert.deepEqual(await listed(directory), await registryFiles(), harness);
+    assert.deepEqual(await listed(directory), await harnessFiles(harness), harness);
     assert.equal(fx.call(['uninstall', '--project', fx.project, '--harness', harness, '--apply']).status, 0);
     assert.deepEqual(await listed(directory), [], harness);
   }
@@ -235,10 +237,10 @@ for (const harness of ['opencode', 'kilo']) {
     assert.equal(fx.install(harness).status, 0);
     const installed = (await listed(join(fx.project, AGENTS[harness]))).map((file) => file.slice(0, -3));
     for (const role of await demandedRoles()) {
-      assert.equal(roleName(role, harness), role, 'asked for by its bare name');
-      assert.ok(installed.includes(role) || BUILTIN.includes(role), `${role} is neither installed nor built in`);
+      assert.equal(roleName(role, harness), role === 'general' ? 'generalist' : role, 'asked for by its bare name (general as generalist)');
+      assert.ok(installed.includes(roleName(role, harness)) || BUILTIN.includes(role), `${role} is neither installed nor built in`);
     }
-    assert.deepEqual((await demandedRoles()).filter((role) => !installed.includes(role)), BUILTIN);
+    assert.deepEqual((await demandedRoles()).filter((role) => !installed.includes(roleName(role, harness))), BUILTIN);
   });
 }
 

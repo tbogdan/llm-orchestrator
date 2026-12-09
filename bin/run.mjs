@@ -34,6 +34,16 @@ async function markRun(action) {
   }
 }
 
+/** On Codex, one warning when the flow hooks are not trusted there (Codex skips them). Never blocks, never writes. */
+async function warnUntrustedCodexHooks() {
+  try {
+    const { codexTrustWarning, inCodexSession } = await import('../lib/install-health.mjs');
+    if (!inCodexSession(process.env)) return;
+    const warning = await codexTrustWarning({ project: process.env.CLAUDE_PROJECT_DIR ?? process.cwd(), home: homedir(), env: process.env });
+    if (warning) process.stderr.write(`${warning}\n`);
+  } catch { /* a warning only */ }
+}
+
 const args = process.argv.slice(2);
 if (args.length === 0 || args.includes('--help') || args.includes('-h')) {
   process.stdout.write(`${USAGE}\n`);
@@ -51,7 +61,10 @@ if (args.length === 0 || args.includes('--help') || args.includes('-h')) {
     // A start of a type that needs more, or a light start of a type that is never small, is told why, ahead of the usage.
     const type = args[0] === 'start' && args.includes('--type') ? canonicalType(args[args.indexOf('--type') + 1]) : null;
     const noun = args.includes('--light') ? { FEATURE: 'A feature', DEPLOY: 'A deploy', INCIDENT: 'An incident', OPS: 'An operation' }[type] : null;
-    if (noun) process.stderr.write(`${noun} has no light run; open \`run start --type ${type} --shards <n>\` instead.\n`);
+    const shardsAt = args.indexOf('--shards');
+    const shards = shardsAt === -1 ? null : String(args[shardsAt + 1] ?? '');
+    if (shards !== null && !/^\d+$/.test(shards.trim())) process.stderr.write(`--shards takes a whole number, the shards the task splits into; got "${shards}".\n`);
+    else if (noun) process.stderr.write(`${noun} has no light run; open \`run start --type ${type} --shards <n>\` instead.\n`);
     else if (type === 'OPS' && !args.includes('--trivial')) {
       const { pre, rollback } = opsLines(args);
       const missing = [pre ? null : '--pre "<the state before the change>"', rollback ? null : '--rollback "<how to undo it>"'].filter(Boolean);
@@ -61,6 +74,7 @@ if (args.length === 0 || args.includes('--help') || args.includes('-h')) {
     process.exitCode = 1;
   } else {
     await markRun(parsed.action);
+    if (parsed.action === 'start') await warnUntrustedCodexHooks();
     process.stdout.write(`${JSON.stringify({ run: parsed.action, ...(parsed.action === 'start' ? { type: parsed.type, trivial: parsed.trivial, shards: parsed.shards, reason: parsed.reason, inline: parsed.inline, ...(parsed.light ? { light: true } : {}), ...(parsed.type === 'OPS' ? { pre: parsed.pre, rollback: parsed.rollback } : {}) } : {}) })}\n`);
   }
 }

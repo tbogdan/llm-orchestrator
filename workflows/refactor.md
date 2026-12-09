@@ -31,8 +31,8 @@ Bounded ≤2-file builder, the `explore` role, traceability analysis where the p
 |---|---|---|---|
 | Analysis + incremental plan | orchestrator, code-simplifier, explore | S T2 | `analysis` |
 | Coverage | test-engineer | S T2 | `verification` |
-| Mechanical steps (moves, scoped extractions) | worker roles | W T0 | `mechanical_steps` |
-| Refactor in money or security areas | domain specialist | S T3 implementation + X T4 review | `review` |
+| Mechanical steps (moves, scoped extractions) | code-simplifier | W T0; the area's implementation floor when it names one | `mechanical_steps` |
+| Refactor in money or security areas | backend-fixer / frontend-fixer (under the area's floor) | X T3 implementation (the area's floor, with `--area`) + X T4 review | `mechanical_steps`, `review` |
 | Review | code-reviewer (independent) | S T3; risk floors override upward | `review` |
 
 ## Gates

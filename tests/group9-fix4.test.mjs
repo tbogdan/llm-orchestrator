@@ -11,7 +11,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import * as gate from '../lib/flow-gate.mjs';
-import { claudeHookGroups, codexHookGroups, opencodePluginFile, pluginHooksFile } from '../adapters/hooks.mjs';
+import { claudeHookGroups, codexHookGroups, HOOK_TIMEOUT_S, opencodePluginFile, pluginHooksFile } from '../adapters/hooks.mjs';
 import { requestPath } from '../lib/request-file.mjs';
 import { skippableIds } from '../lib/tool-use.mjs';
 
@@ -458,40 +458,47 @@ const HOSTILE = {
 };
 
 test('Invariant: for any hook payload the gate answers inside the hook timeout, and what it cannot finish reading is strict', async (t) => {
-  // Every reading path inside the deadline: answered by it, strict when it was not read to the end.
-  // Each time is the quickest of up to three tries: other test files running alongside can slow one, a reading that is
-  // really slow is slow every time.
+  // Each payload is read once: its facts are kept for the end-to-end checks below. The bounds are wide, so a loaded
+  // machine does not fail them: a reading the deadline stops takes the deadline and a little more, a few times that on a
+  // busy machine. What they are for is a reading the deadline does not stop, or one outside it that is not linear: on
+  // these 200 KB to 1 MB payloads that runs for many seconds, past every bound here.
+  const READ_BOUND_MS = READ_DEADLINE_MS * 4;
+  const facts = new Map();
   for (const [name, payload] of Object.entries(HOSTILE)) {
-    let { value, ms } = timed(() => readEvent(payload, OPTIONS));
-    for (let attempt = 1; attempt < 3 && ms >= READ_DEADLINE_MS + 300; attempt += 1) ({ value, ms } = timed(() => readEvent(payload, OPTIONS)));
-    assert.ok(ms < READ_DEADLINE_MS + 300, `${name}: ${ms.toFixed(0)} ms`);
+    const { value, ms } = timed(() => readEvent(payload, OPTIONS));
+    facts.set(name, value);
+    assert.ok(ms < READ_BOUND_MS, `${name}: ${ms.toFixed(0)} ms`);
     if (value.unread && value.kind === 'tool') assertStrict(value, name);
     if (value.unread) assert.notEqual(value.kind, 'tested', `${name}: an unread result is no test run`);
   }
   // The readers outside the deadline are bounded on their own: the ancestor command lines, the git config, the transcript.
   const lines = timed(() => detectHeadless({ env: { CLAUDE_CODE_ENTRYPOINT: 'sdk-cli' }, payload: {}, commandLines: () => [`claude ${'[x '.repeat(300000)}`] }));
-  assert.ok(lines.ms < 300, `headless: ${lines.ms.toFixed(0)} ms`);
+  assert.ok(lines.ms < READ_BOUND_MS, `headless: ${lines.ms.toFixed(0)} ms`);
   const root = await mkdtemp(join(tmpdir(), 'g9f4-config-'));
   t.after(() => rm(root, { recursive: true, force: true }));
   await mkdir(join(root, '.git'));
   await writeFile(join(root, '.git', 'config'), `[alias]\n${`\tx${'-'.repeat(60)} = push ${'\\'.repeat(30)}\n`.repeat(10000)}[${' '.repeat(200000)}x\n`);
   const config = timed(() => gitAliases(root, { home: root, env: {} }));
-  assert.ok(config.ms < 500, `git config: ${config.ms.toFixed(0)} ms`);
-  // End to end through the hook, in a DEPLOY run (strict = held) and on the main thread of a reviewed run (strict = refused).
+  assert.ok(config.ms < READ_BOUND_MS, `git config: ${config.ms.toFixed(0)} ms`);
+  // End to end through the hook, in a DEPLOY run (strict = held) and on the main thread of a reviewed run (strict = refused):
+  // each answer comes well inside the harness's hook timeout (half of it).
   const d = await deploy(t);
   const r = await reviewed(t);
+  const complete = new Map();
   for (const [name, payload] of Object.entries(HOSTILE)) {
+    const seen = facts.get(name);
     for (const s of [d, r]) {
-      let output = null;
-      let ms = Infinity;
-      for (let attempt = 0; attempt < 3 && ms >= 1500; attempt += 1) {
-        const started = performance.now();
-        output = await s.send(payload.hook_event_name, { ...payload, session_id: s.session, cwd: s.root, tool_use_id: `h${Math.random()}` });
-        ms = performance.now() - started;
-      }
-      assert.ok(ms < 1500, `${name}: ${ms.toFixed(0)} ms through the hook`);
-      const seen = readEvent(payload, OPTIONS);
-      if (seen.unread && seen.kind === 'tool' && !seen.isSubagent) assert.match(denied(output) ?? '', /./, `${name}: unread, so refused or held`);
+      const started = performance.now();
+      const output = await s.send(payload.hook_event_name, { ...payload, session_id: s.session, cwd: s.root, tool_use_id: `h${Math.random()}` });
+      const ms = performance.now() - started;
+      assert.ok(ms < HOOK_TIMEOUT_S * 500, `${name}: ${ms.toFixed(0)} ms through the hook`);
+      if (!seen.unread || seen.kind !== 'tool' || seen.isSubagent || denied(output)) continue;
+      // The hook let through a call the timed reading above could not finish. That is right only when the hook's own
+      // reading finished, which a loaded machine can make differ from the one above: then a reading given all the time
+      // it needs must finish too (read at most once per payload, and only here). readEvent caps any deadline at
+      // READ_DEADLINE_MS, so this reading calls readWithin itself, with a minute.
+      if (!complete.has(name)) complete.set(name, readWithin(() => normalizePayload(payload, OPTIONS), 60000));
+      assert.notEqual(complete.get(name).unread, true, `${name}: unread, so refused or held`);
     }
   }
 });

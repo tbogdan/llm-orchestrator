@@ -298,7 +298,9 @@ test('a subagent start nothing routed is denied — with no run, on a trivial ru
   assert.deepEqual(playAll([start(), bash('llm-orchestrator budget spend --tier S --area none'), tool('spawn_agent', { agent_type: 'worker' })]).outputs.at(-1), null, 'budget spend pays too, on Codex as well');
   const child = { ...agent(), isSubagent: true };
   assert.deepEqual(playAll([start(), child]).outputs.at(-1), null, 'a subagent starting its own helper is not the orchestrator dispatching');
-  assert.match(routingDenialFor('node /x/cli.mjs', { noRun: true }), /run start --type <TYPE>.*node \/x\/cli\.mjs dispatch --task-type/s);
+  // With no run there is no type to list phases for: the run first, then this refusal names the dispatch (audit G1).
+  assert.match(routingDenialFor('node /x/cli.mjs', { noRun: true }), /node \/x\/cli\.mjs run start --type <TYPE>.*start it again/s);
+  assert.match(routingDenialFor('node /x/cli.mjs', { taskType: 'FEATURE' }), /node \/x\/cli\.mjs dispatch --task-type FEATURE --phase <phase>.*implementation: backend-fixer/s);
   assert.equal(adherenceSummary(denied.history).denied_dispatches, 2);
 });
 

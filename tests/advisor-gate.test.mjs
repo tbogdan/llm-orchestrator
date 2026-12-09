@@ -11,6 +11,7 @@ import { fileURLToPath } from 'node:url';
 
 import { decide, denialFor, emptySession, handleHook, LIGHT_FILE_LIMIT, normalizePayload } from '../lib/flow-gate.mjs';
 import { skippableIds } from '../lib/tool-use.mjs';
+import { flowPhases } from '../lib/vocabulary.mjs';
 import { readDeliveries } from '../lib/card-delivery.mjs';
 import { LEDGER_DIRECTORY } from '../lib/project-root.mjs';
 import { addStrategy, matchStrategy, recordOutcome, relatedStrategy } from '../lib/strategy-store.mjs';
@@ -27,7 +28,8 @@ const PROMPT = hook('UserPromptSubmit');
 const SKILL = tool('Skill', { skill: 'orchestrate-core' });
 const typed = (type = 'CONFIG') => bash(`llm-orchestrator run start --type ${type} --shards 1`);
 const CLOSE = bash('llm-orchestrator run close');
-const DISPATCH = bash('llm-orchestrator dispatch --task-type CONFIG --area none --phase plan --role advisor');
+// A dispatch the CLI accepts (CONFIG has no `plan` phase: the CLI refuses that one, and the gate credits nothing for it).
+const DISPATCH = bash('llm-orchestrator dispatch --task-type CONFIG --area none --phase change --role advisor');
 const ADD = bash('llm-orchestrator strategy add --task-type CONFIG --phase plan --tags a,b --title t --file c.md');
 const RUN_ADVISOR = bash('llm-orchestrator strategy advisor --packet p.md --harness claude --model m --run');
 const ADVISED = [DISPATCH, call('llm-orchestrator:advisor'), started('llm-orchestrator:advisor')];
@@ -60,7 +62,9 @@ test('a consulted typed run is refused at every close until the card is added', 
     assert.deepEqual(outputs.slice(-2).map(label), [REFUSED, REFUSED], type);
     assert.deepEqual(history, [], type);
     const reason = denialFor('cli', 'close_incomplete', outputs.at(-1));
-    for (const needle of ['cli strategy add', 'cli strategy explored --task-type <TYPE> --phase <phase> --result same', 'cli tools skip strategy', 'returned nothing']) assert.ok(reason.includes(needle), `${needle}: ${reason}`);
+    // The card's command names the run's type and the phases of its flow (audit G1).
+    const phases = `--phase <${flowPhases(type).map((entry) => entry.phase).join('|')}>`;
+    for (const needle of [`cli strategy add --task-type ${type} ${phases}`, `cli strategy explored --task-type ${type} ${phases} --result same`, 'cli tools skip strategy', 'returned nothing']) assert.ok(reason.includes(needle), `${needle}: ${reason}`);
   }
   assert.equal(last(run(...ADVISED, ADD, CLOSE)), null);
   assert.equal(last(run(...ADVISED, bash('llm-orchestrator strategy add --task-type CONFIG --phase plan --tags a,b --title t --file c.md && llm-orchestrator run close'))), null);
@@ -280,7 +284,7 @@ test('a light run that sounds finished at Stop is still asked to close', () => {
   assert.deepEqual([output.kind, output.light], ['close', true]);
 });
 
-const EXPLORE = [bash('llm-orchestrator dispatch --task-type CONFIG --area none --phase plan'), call('llm-orchestrator:explore', { model: 'fable' }), started('llm-orchestrator:explore', 'e1')];
+const EXPLORE = [bash('llm-orchestrator dispatch --task-type CONFIG --area none --phase change'), call('llm-orchestrator:explore', { model: 'fable' }), started('llm-orchestrator:explore', 'e1')];
 const explored = (result) => bash(`llm-orchestrator strategy explored --task-type CONFIG --phase plan --area api-crud --result ${result}`);
 
 test('explored same settles an exploratory consult, never an advisor consult', () => {
@@ -316,7 +320,7 @@ test('the gate reads what strategy explored recorded in the project', async () =
   await send('UserPromptSubmit', {});
   await pre('Skill', { skill: 'orchestrate-core' });
   await sh('llm-orchestrator run start --type CONFIG --shards 1');
-  await sh('llm-orchestrator dispatch --task-type CONFIG --area none --phase plan');
+  await sh('llm-orchestrator dispatch --task-type CONFIG --area none --phase change');
   await pre('Agent', { subagent_type: 'llm-orchestrator:explore', model: 'fable', prompt: 'x' });
   await send('SubagentStart', { agent_id: 'e1', agent_type: 'llm-orchestrator:explore' });
   await sh(command);

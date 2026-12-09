@@ -28,8 +28,8 @@ Incident orchestration workflow, adversarial-skeptic, read-only exploration agen
 
 | Phase | Roles | Pair | `dispatch --phase` |
 |---|---|---|---|
-| Evidence | production-telemetry-collector ×N, route-data-flow-tracer, log specialist, DB/runtime specialist | 4× W/S T1–T2 + S log specialist + S DB/runtime specialist | `evidence`, `specialist_evidence` |
-| Hypothesis / synthesis | synthesizer, adversarial-skeptic | X T3; F T3 only if X finds no solid hypothesis | `synthesis` |
+| Evidence | production-telemetry-collector ×N, route-data-flow-tracer, explore (logs), db-concurrency-specialist (DB and runtime) | 4× W/S T1–T2 + S log specialist + S DB/runtime specialist | `evidence`, `specialist_evidence` |
+| Hypothesis / synthesis | orchestrator, adversarial-skeptic | X T3; F T3 only if X finds no solid hypothesis | `synthesis` |
 | Fix (standard) | backend-fixer / frontend-fixer | S T2 | `fix` |
 | Fix (money, concurrency, security) | db-concurrency-specialist, provider-webhook-specialist | X T3 | `fix` |
 | Regression test | test-engineer | S T2 | `verify` |
