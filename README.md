@@ -58,7 +58,7 @@ wider: 2 agents for a moderate task, up to 4 for a critical one.
 **Cost-effective by default.** Before every subagent starts, one command (`dispatch`) picks its
 model tier, thinking level and model: the cheapest that clears the risk level of that part. It also
 checks whether a saved checklist already covers this kind of work, and records the dispatch against
-the 10% cap for top-tier models. Risk raises the reviewer, not the builder: a one-line change to a
+the 10% cap for top-tier models. When a cheaper model at higher thinking scores the same, or within 2 points (`--score-margin`), as the mapped one, the cheaper seat is taken, except where the work needs judgment or the seat is a review. Risk raises the reviewer, not the builder: a one-line change to a
 refund rule is built cheaply and reviewed by a senior model.
 
 **Top-tier models as consultants.** A frontier model (such as Fable or Astra) is asked for advice at a
@@ -79,6 +79,11 @@ Where reminders were ignored in real sessions, the rule is enforced instead: a s
 until `dispatch` has chosen its model, a run does not open until the skill is loaded, files are not
 changed with no run open or while a mandatory tool is being ignored, and a run does not close
 without its checks and, after a top-tier answer, its strategy card. Cost control is not something you have to ask for.
+
+**Nothing is left unfinished.** Every request, and every gap or bug the agent notices on the way, goes
+on a per-project list of work items (`llm-orchestrator todo`). A new request is checked against the work
+in progress, a session's run does not close and its turn does not end while an item it added is open (every
+session sees the whole list), and what is handed off is reported with its reason ([details](docs/REFERENCE.md#work-items)).
 
 **It adapts to your project.** It reads your languages, frameworks, test commands and the rules in
 your `AGENTS.md`. It tells the agent which MCP servers and skills your project has, so it uses yours

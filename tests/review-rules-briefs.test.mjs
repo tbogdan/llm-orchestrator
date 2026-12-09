@@ -62,10 +62,10 @@ test('D1: the acceptance matrix line is absent for area none', async (t) => {
 });
 
 // ------------------------------------------------------------------ E
-test('E1: a review dispatch says that minor findings after an APPROVE go to the next run', async (t) => {
+test('E1: a review dispatch says that minor findings after an APPROVE go on the todo list', async (t) => {
   const f = await fixture(t);
   const run = f.dispatch([...REVIEW, '--area', 'none']);
   assert.equal(run.status, 0, run.stderr);
-  const lines = linesWith(run.stdout, /APPROVE/, /minor/i, /next (run|round)/i);
+  const lines = linesWith(run.stdout, /APPROVE/, /minor/i, /todo list/i);
   assert.equal(lines.length >= 1, true, `no line says where the nits after an APPROVE go:\n${run.stdout}`);
 });

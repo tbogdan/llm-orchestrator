@@ -176,6 +176,18 @@
         }
       },
       "additionalProperties": false
+    },
+    "review_streak": {
+      "type": "object",
+      "description": "Consecutive review failures: from `escalate_at` BLOCKs in a row the next implementer waits for a re-analysis and the seats step up (registries/routing-matrix.json review_streak); at `user_decides_at` the user decides.",
+      "required": ["rationale", "escalate_at", "user_decides_at", "block_criteria"],
+      "properties": {
+        "rationale": { "type": "string", "minLength": 1 },
+        "escalate_at": { "type": "integer", "minimum": 2 },
+        "user_decides_at": { "type": "integer", "minimum": 3 },
+        "block_criteria": { "type": "string", "minLength": 1 }
+      },
+      "additionalProperties": false
     }
   },
   "additionalProperties": false

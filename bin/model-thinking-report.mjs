@@ -6,8 +6,13 @@ import {fileURLToPath} from 'node:url';
 const root = fileURLToPath(new URL('..', import.meta.url));
 const dataPath = `${root}models/model-thinking-data.json`;
 const reportPath = `${root}models/model-thinking-matrix.md`;
+const topModelsPath = `${root}models/top-models.json`;
+const EFFORT_ORDER = ['none', 'low', 'medium', 'high', 'xhigh', 'max', 'ultra'];
 
-const money = (value) => value === null ? '—' : `$${value.toFixed(2)}`;
+// Cost per task is published to four decimals: print what is there, never fewer than two.
+const usd = (value) => `$${value.toFixed(4).replace(/0{1,2}$/, '')}`;
+const money = (value) => value === null ? '—' : usd(value);
+const versionOf = (data) => `AA ${data.benchmark.version}`;
 const number = (value) => value === null ? '—' : String(value);
 const index = (value) => value === null ? '—' : String(Math.round(value));
 
@@ -23,7 +28,7 @@ function increment(previous, current) {
   const cost = current.cost_usd - previous.cost_usd;
   const multiplier = current.cost_usd / previous.cost_usd;
   const score = current.score - previous.score;
-  return `${cost >= 0 ? '+' : '-'}$${Math.abs(cost).toFixed(2)} (${multiplier.toFixed(2)}×); ${score === 0 ? 'no measured gain at displayed precision' : `${score > 0 ? '+' : ''}${score} score`}`;
+  return `${cost >= 0 ? '+' : '-'}${usd(Math.abs(cost))} (${multiplier.toFixed(2)}×); ${score === 0 ? 'no measured gain at displayed precision' : `${score > 0 ? '+' : ''}${score} score`}`;
 }
 
 function strategy(model, measurement, previous) {
@@ -81,14 +86,14 @@ export function buildAvailableReport(data, inventory, now = new Date()) {
   for (const runtime of snapshotUsable ? inventory.models : []) {
     if (!['exposed', 'verified'].includes(runtime.availability)) { exclusions.push(`${runtime.id} | ${runtime.availability} only`); continue; }
     const model = byId.get(runtime.id);
-    if (!model) { exclusions.push(`${runtime.id} | ${runtime.provider} | ${runtime.efforts.join(', ') || 'no explicitly supported efforts'} | no AA v4.3.2 dataset row`); continue; }
+    if (!model) { exclusions.push(`${runtime.id} | ${runtime.provider} | ${runtime.efforts.join(', ') || 'no explicitly supported efforts'} | no ${versionOf(data)} dataset row`); continue; }
     if (expectedProvider(model) !== canonicalProvider(runtime.provider)) { exclusions.push(`${runtime.id} | provider mismatch (${runtime.provider})`); continue; }
     if (runtime.efforts.length === 0) { exclusions.push(`${runtime.id} | no explicitly supported efforts`); continue; }
     const measurements = new Map(model.measurements.map(([effort, score, cost_usd]) => [effort, {score, cost_usd}]));
     let added = false;
     for (const effort of runtime.efforts) {
       const measurement = measurements.get(effort);
-      if (!measurement) { exclusions.push(`${runtime.id} | ${effort} | no AA v4.3.2 measurement for explicitly exposed effort`); continue; }
+      if (!measurement) { exclusions.push(`${runtime.id} | ${effort} | no ${versionOf(data)} measurement for explicitly exposed effort`); continue; }
       const indices = calculateIndices({...model, ...measurement});
       lines.push(`| ${model.display_name} | \`${model.api_id}\` | ${effort} | ${number(measurement.score)} | ${money(measurement.cost_usd)} | ${index(indices.benchmark_cost_index)} | ${index(indices.token_basket_index)} |`);
       added = true;
@@ -105,28 +110,54 @@ export function buildAvailableReport(data, inventory, now = new Date()) {
 
 const MD_MARKER = '<!-- llm-orchestrator \u00b7 created by Bogdan-Gabriel Torcescu \u00b7 keep this credit when copying or deriving -->';
 
-export function buildReport(data) {
+/**
+ * The registry's cross-version bridge estimates as { modelKey: { effort: estimatedEntry } }. They are not measurements:
+ * the matrix marks them with a leading `~` and never builds an adjacent delta or a reading from them.
+ */
+export function loadEstimates(path = topModelsPath) {
+  const top = JSON.parse(readFileSync(path, 'utf8'));
+  const estimates = {};
+  for (const model of top.models ?? []) if (model.estimated && Object.keys(model.estimated).length > 0) estimates[model.key] = model.estimated;
+  return estimates;
+}
+
+const ESTIMATE_LEGEND = '`~` marks an estimated point, not a measurement: a point Artificial Analysis v4.3.2 scored but v5.0.2 does not is carried to v5.0.2 through bridge models that have a value in both versions at the same effort (est = x v4.3.2 / bridge v4.3.2 × bridge v5.0.2; the bridges of the same provider when there are any, else all; the median of the per-bridge estimates; whole-number score, cost to four decimals). The bridges and their spread are in `models/top-models.json` under `estimated`. An estimate fills no measured cell, moves no tier and is never read as a score.';
+
+export function buildReport(data, estimates = loadEstimates()) {
   const lines = [
     MD_MARKER,
-    '# Model thinking matrix — AA v4.3.2 snapshot',
+    `# Model thinking matrix — ${versionOf(data)} snapshot`,
     '',
     `Observed: ${data.observed_at}. Scores and weighted USD/task costs come from the ${data.benchmark.name} ${data.benchmark.version} snapshot, not live account tariffs or a guarantee of repository outcomes. [Overall leaderboard](${data.benchmark.leaderboard_url}).`,
     '',
     'This report compares measurements. It cannot automatically select a model, establish account availability, or replace security, payment, migration, concurrency, or compatibility review floors.',
     '',
-    ...(data.benchmark.staleness_note ? [`**Benchmark version.** ${data.benchmark.staleness_note}`, ''] : []),
     '## Indices',
     '',
-    `Benchmark cost index: \`100 × observed benchmark cost / $${data.index_baselines.benchmark_cost_usd.toFixed(2)}\`; GPT-5.6 Sol medium is the fixed 100 baseline. Token basket index: \`100 × (input price + 0.25 × output price) / $${data.index_baselines.token_basket.baseline_usd}\`, using a synthetic 1M uncached input + 250K output basket and Sol’s $4/$20 price as 100. The token basket is not a measured task cost.`,
+    `Benchmark cost index: \`100 × observed benchmark cost / $${data.index_baselines.benchmark_cost_usd.toFixed(2)}\`; index 100 is a fixed $${data.index_baselines.benchmark_cost_usd.toFixed(2)} per task, not a model. Token basket index: \`100 × (input price + 0.25 × output price) / $${data.index_baselines.token_basket.baseline_usd}\`, using a synthetic 1M uncached input + 250K output basket, where a $4/$20 price is 100. The token basket is not a measured task cost.`,
     '',
     '## Per-model measurements and adjacent effort deltas',
+    '',
+    ESTIMATE_LEGEND,
     '',
     '| Model | Display name | Effort | Score | USD/task | Benchmark cost index | Token basket index | Adjacent measured delta | Internal reading |',
     '| --- | --- | --- | ---: | ---: | ---: | ---: | --- | --- |'
   ];
   for (const model of data.models) {
     let previous = null;
-    for (const [effort, score, cost_usd] of model.measurements) {
+    const estimated = estimates[model.key] ?? {};
+    // A measured row whose effort carries an estimate shows the estimate, marked; an estimated effort the data has no row for is added after.
+    const rows = model.measurements.map(([effort, score, cost_usd]) => ({effort, score, cost_usd, estimate: score === null ? estimated[effort] ?? null : null}));
+    for (const effort of Object.keys(estimated).sort((a, b) => EFFORT_ORDER.indexOf(a) - EFFORT_ORDER.indexOf(b))) {
+      if (!rows.some((row) => row.effort === effort)) rows.push({effort, score: null, cost_usd: null, estimate: estimated[effort]});
+    }
+    for (const {effort, score, cost_usd, estimate} of rows) {
+      if (estimate) {
+        const indices = calculateIndices({cost_usd: estimate.usd_per_task, ...model});
+        lines.push(`| ${model.key} | ${model.display_name} | ${effort} | ~${estimate.score} | ${estimate.usd_per_task === null ? '—' : `~${usd(estimate.usd_per_task)}`} | ${indices.benchmark_cost_index === null ? '—' : `~${index(indices.benchmark_cost_index)}`} | ${index(indices.token_basket_index)} | — | Estimated, not measured: ${estimate.bridge_count} bridge${estimate.bridge_count === 1 ? '' : 's'} (${estimate.bridges.join(', ')}), score spread ${estimate.spread.score_min}–${estimate.spread.score_max}; never compared with a measured point. |`);
+        previous = null;
+        continue;
+      }
       const current = {effort, score, cost_usd};
       const indices = calculateIndices({...current, ...model});
       lines.push(`| ${model.key} | ${model.display_name} | ${effort} | ${number(score)} | ${money(cost_usd)} | ${index(indices.benchmark_cost_index)} | ${index(indices.token_basket_index)} | ${increment(previous, current)} | ${strategy(model, current, previous)} |`);
@@ -134,7 +165,7 @@ export function buildReport(data) {
     }
   }
   lines.push('', '## Raw token prices', '', '| Model family | Input USD/MTok | Output USD/MTok | Price note |', '| --- | ---: | ---: | --- |');
-  for (const model of data.models) lines.push(`| ${model.display_name} | $${model.input_usd_per_mtok.toFixed(3)} | $${model.output_usd_per_mtok.toFixed(3)} | ${model.price_note ?? 'AA-observed price; not a live account tariff.'} |`);
+  for (const model of data.models) lines.push(`| ${model.display_name} | $${model.input_usd_per_mtok.toFixed(3)} | $${model.output_usd_per_mtok.toFixed(3)} | ${model.price_note ?? 'Not a live account tariff.'} |`);
   lines.push('', '## Availability and API identity', '', '| Model family | Canonical API ID | Availability evidence |', '| --- | --- | --- |');
   for (const model of data.models) {
     const identity = model.api_id === null ? '—' : `\`${model.api_id}\``;
@@ -146,7 +177,7 @@ export function buildReport(data) {
     const notes = [model.measurement_note, model.price_note, model.api_source && `API identity source: ${model.api_source}`, model.price_source && `Price source: ${model.price_source}`].filter(Boolean);
     lines.push(`- [${model.display_name}](${model.source})${notes.length ? ` — ${notes.join(' ')}` : ''}`);
   }
-  lines.push('', 'Missing score or cost values stay `—`; no values are interpolated. Adjacent deltas are emitted only where both consecutive measured tuples are complete. Equal displayed scores mean no measured gain at displayed precision, not proof that the underlying scores are identical. Pareto claims, if made downstream, must stay within one model and the same benchmark settings.');
+  lines.push('', 'Missing score or cost values stay `—`; no values are interpolated, and the only derived values are the `~` bridge points above, which are labelled as such. Adjacent deltas are emitted only where both consecutive measured tuples are complete. Equal displayed scores mean no measured gain at displayed precision, not proof that the underlying scores are identical. Pareto claims, if made downstream, must stay within one model and the same benchmark settings.');
   return `${lines.join('\n')}\n`;
 }
 

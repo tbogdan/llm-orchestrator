@@ -151,7 +151,8 @@ test('a real flow ledger — session file and history lines — validates agains
   assert.deepEqual(validate(ledger.$defs.run, session.run), []);
   await send({ hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command: 'llm-orchestrator run close' }, tool_use_id: 't3' });
   await send({ hook_event_name: 'UserPromptSubmit', prompt_id: 'p2' });
-  await send({ hook_event_name: 'PreToolUse', tool_name: 'Edit', tool_input: { file_path: '/x' }, tool_use_id: 't4' });
+  // A file inside the project: a change outside it needs no run, so it leaves no started-outside-flow line.
+  await send({ hook_event_name: 'PreToolUse', tool_name: 'Edit', tool_input: { file_path: join(project, 'x.js') }, tool_use_id: 't4' });
   await send({ hook_event_name: 'UserPromptSubmit', prompt_id: 'p3' });
   const lines = (await readFile(join(project, '.orchestrator-run', 'history.jsonl'), 'utf8')).trim().split('\n').map((line) => JSON.parse(line));
   assert.equal(lines.length, 2);

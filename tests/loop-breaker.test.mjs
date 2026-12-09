@@ -55,12 +55,15 @@ async function session(t, { request = FIRST } = {}) {
   const pre = (tool_name, tool_input, extra = {}) => send('PreToolUse', { tool_name, tool_input, ...extra });
   const bash = (command, extra) => pre('Bash', { command }, extra);
   const brief = `fix it. The user's request is in ${requestPath(project, 's1')}`;
+  // What a brief names once the decision happened: the callers, the siblings and a regression test. A decision-phase
+  // dispatch alone does not release the breaker; the brief that follows it must carry this (or a plan subagent must have started).
+  const classLevel = ' Class-level step: the callers of totalOf() and every sibling path that rounds a total are cart.mjs and invoice.mjs; one regression test at the invariant, which the reviewer runs.';
   const s = {
-    project, state, send, pre, bash, implementer: null,
+    project, state, send, pre, bash, implementer: null, decided: false,
     prompt: (text) => send('UserPromptSubmit', { prompt: text }),
     async writer() {
       allowed(await bash('llm-orchestrator dispatch --task-type BUG_FIX --area none --phase fix --role backend-fixer'), 'the dispatch');
-      const answer = await pre('Agent', { subagent_type: 'llm-orchestrator:backend-fixer', prompt: brief });
+      const answer = await pre('Agent', { subagent_type: 'llm-orchestrator:backend-fixer', prompt: s.decided ? `${brief}${classLevel}` : brief });
       if (decision(answer) !== 'deny') {
         s.implementer = { agent_id: `impl-${(agents += 1)}`, agent_type: 'llm-orchestrator:backend-fixer' };
         await send('SubagentStart', s.implementer);
@@ -71,7 +74,10 @@ async function session(t, { request = FIRST } = {}) {
     edit: async () => allowed(await pre('Edit', { file_path: join(project, 'src', 'cart.mjs'), old_string: 'a', new_string: 'b' }, s.implementer), 'the writer\'s edit'),
     debug: async () => allowed(await pre('Skill', { skill: 'superpowers:systematic-debugging' }), 'the debugging skill'),
     /** The decision phase of a BUG_FIX run: the hypothesis. */
-    decide: async () => allowed(await bash('llm-orchestrator dispatch --task-type BUG_FIX --area none --phase hypothesis --role backend-fixer'), 'the decision-phase dispatch'),
+    decide: async () => {
+      allowed(await bash('llm-orchestrator dispatch --task-type BUG_FIX --area none --phase hypothesis --role backend-fixer'), 'the decision-phase dispatch');
+      s.decided = true;
+    },
     /** A reviewer that runs `commands` and calls `tools` (name, input); `extra` is added to its brief. */
     async review({ extra = '', commands = ['npm test'], tools = [] } = {}) {
       const agent = { agent_id: `review-${(agents += 1)}`, agent_type: 'llm-orchestrator:code-reviewer' };
@@ -351,10 +357,14 @@ async function ledgerOnlyHeld(t, request = 'add a cart total export to csv') {
   const reviewer = { agent_id: 'review-s2', agent_type: 'llm-orchestrator:code-reviewer' };
   const implementer = { agent_id: 'impl-s2', agent_type: 'llm-orchestrator:backend-fixer' };
   const s2 = {
-    project, send, bash, implementer,
-    start: () => send('PreToolUse', { tool_name: 'Agent', tool_input: { subagent_type: implementer.agent_type, prompt: brief } }),
+    project, send, bash, implementer, decided: false,
+    // After the decision-phase dispatch the brief names the class-level step, as the fix-loop breaker asks.
+    start: () => send('PreToolUse', { tool_name: 'Agent', tool_input: { subagent_type: implementer.agent_type, prompt: s2.decided ? `${brief} Class-level step: every caller and sibling path of the rounding is listed (cart.mjs, invoice.mjs); one regression test at the invariant.` : brief } }),
     debug: async () => allowed(await send('PreToolUse', { tool_name: 'Skill', tool_input: { skill: 'superpowers:systematic-debugging' } }), 'the debugging skill'),
-    decide: async () => allowed(await bash('llm-orchestrator dispatch --task-type BUG_FIX --area none --phase hypothesis --role backend-fixer'), 'the decision-phase dispatch'),
+    decide: async () => {
+      allowed(await bash('llm-orchestrator dispatch --task-type BUG_FIX --area none --phase hypothesis --role backend-fixer'), 'the decision-phase dispatch');
+      s2.decided = true;
+    },
     signal: (kind) => spawnSync(process.execPath, [CLI_FILE, 'signal', '--prompt-kind', kind, '--project', project],
       { encoding: 'utf8', env: { ...cleanEnv(), LLM_ORCHESTRATOR_STATE: state, LLM_ORCHESTRATOR_SESSION: 's2' }, cwd: project }),
     async history() {

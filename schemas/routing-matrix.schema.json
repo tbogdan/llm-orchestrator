@@ -195,6 +195,30 @@
       "additionalProperties": false
     },
     "escalation_rules": { "type": "array", "items": { "type": "string" } },
+    "review_streak": {
+      "type": "object",
+      "description": "The seat steps of consecutive review failures; the thresholds are registries/learning.json review_streak.",
+      "required": ["note", "task_types", "implementer_roles", "steps", "never_tier"],
+      "properties": {
+        "note": { "type": "string" },
+        "task_types": { "type": "array", "minItems": 1, "items": { "type": "string" } },
+        "implementer_roles": { "type": "array", "minItems": 1, "items": { "type": "string", "pattern": "^[a-z0-9-]+$" } },
+        "steps": {
+          "type": "object",
+          "required": ["escalate_at", "user_decides_at"],
+          "additionalProperties": {
+            "type": "object",
+            "properties": {
+              "implementer": { "type": "object", "required": ["tiers", "levels"], "properties": { "tiers": { "type": "integer", "minimum": 0, "maximum": 1 }, "levels": { "type": "integer", "minimum": 0, "maximum": 2 } }, "additionalProperties": false },
+              "test-engineer": { "type": "object", "required": ["tiers", "levels"], "properties": { "tiers": { "type": "integer", "minimum": 0, "maximum": 1 }, "levels": { "type": "integer", "minimum": 0, "maximum": 2 } }, "additionalProperties": false }
+            },
+            "additionalProperties": false
+          }
+        },
+        "never_tier": { "enum": ["F"] }
+      },
+      "additionalProperties": false
+    },
     "fan_out_minimum": {
       "type": "object",
       "required": ["SIMPLE", "MODERATE", "COMPLEX", "CRITICAL"],

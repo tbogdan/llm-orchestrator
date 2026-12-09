@@ -42,9 +42,10 @@ Tools: ${[...new Set(toolUseRules().map((rule) => rule.tool))].join(', ')} (a ca
 "review" and "delegation" are the gate's own checks. In a typed FEATURE, BUG_FIX or REFACTOR run only a skip
 run in the session after the user answered a question waives them, for that run; a stored skip does not. "strategy" is
 the same kind of check, for the strategy card a typed run of any type owes after an advisor or frontier consult, and
-is waived the same way in such a run. "advisor", "tdd", "surface" and "loop_breaker" are waived like "review": the
-consult a dispatch asked for before a subagent writes, the failing test before a FEATURE's implementer, the surface
-the request named, and the debugging skill and decision phase before another fix round. With
+is waived the same way in such a run. "advisor", "tdd", "surface", "loop_breaker" and "review_streak" are waived like
+"review": the consult a dispatch asked for before a subagent writes, the failing test before a FEATURE's implementer,
+the surface the request named, the debugging skill and decision phase before another fix round, and the advisor or
+plan subagent after consecutive review BLOCKs (until the next BLOCK). With
 LLM_ORCHESTRATOR_NO_ENFORCE=1 the gate refuses nothing, and a stored "review" skip silences the review reminder.`;
 
 /**

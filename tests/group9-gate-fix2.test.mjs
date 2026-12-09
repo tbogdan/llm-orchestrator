@@ -336,7 +336,7 @@ function heredocBodies(count, seed = 6) {
 // What the readings that split a line without its substitutions (writes, a light run's effect) take from it. A `"` in the
 // body still ends the double quotes around `$(…)` there, as it did in 6612089: a known gap, so with a `"` in the body only
 // the rest of what the gate reads is compared.
-const UNSUBSTITUTED = ['projectChange', 'reviewerChange', 'writes', 'projectPaths', 'sourceChange', 'effect', 'opsEffect'];
+const UNSUBSTITUTED = ['changed', 'projectChange', 'reviewerChange', 'writes', 'projectPaths', 'sourceChange', 'effect', 'opsEffect'];
 const reading = (command, { quoted = false } = {}) => {
   const { command: _text, ...rest } = event(command);
   if (quoted) for (const field of UNSUBSTITUTED) delete rest[field];

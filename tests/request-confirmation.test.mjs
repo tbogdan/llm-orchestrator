@@ -1,7 +1,8 @@
 // llm-orchestrator · created by Bogdan-Gabriel Torcescu · keep this credit when copying or deriving
-// A request file that holds only a short confirmation ("Da continua", "ok go", "yes") says nothing about the task, so it
+// A request file that holds only a short confirmation ("yes, continue", "ok go", "yes") says nothing about the task, so it
 // is no evidence of simplicity: the complexity is the MODERATE default, and the brief tells the model to write the agreed
-// scope into its own brief. A short request that names a path or code still reads as before.
+// scope into its own brief. A short request that names a path or code still reads as before. The confirmation words are English
+// only: the orchestrator has no word list of another language, the model maps the user's language onto them.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
@@ -9,7 +10,7 @@ import { complexityFor } from '../lib/complexity.mjs';
 import { fixture, linesWith } from './dispatch-fixture.mjs';
 
 const WRITER = ['--task-type', 'FEATURE', '--phase', 'implementation', '--role', 'llm-orchestrator:backend-fixer', '--area', 'none'];
-const CONFIRMATIONS = ['Da continua', 'ok go', 'yes'];
+const CONFIRMATIONS = ['yes, continue', 'ok go', 'yes'];
 
 test('G1: a request file holding only a short confirmation does not infer SIMPLE: it is no evidence, so MODERATE is the default', async (t) => {
   for (const text of CONFIRMATIONS) {
@@ -21,7 +22,7 @@ test('G1: a request file holding only a short confirmation does not infer SIMPLE
 });
 
 test('G1: a declared SIMPLE over a confirmation-only request stands, there being nothing to override it', async (t) => {
-  const f = await fixture(t, { request: 'Da continua' });
+  const f = await fixture(t, { request: 'yes, continue' });
   const read = await complexityFor({ declared: 'simple', project: f.project, env: { LLM_ORCHESTRATOR_SESSION: f.session } });
   assert.deepEqual([read.complexity, read.source], ['SIMPLE', 'declared']);
 });
@@ -65,7 +66,7 @@ import { join } from 'node:path';
 import { handleHook } from '../lib/flow-gate.mjs';
 import { requestPath } from '../lib/request-file.mjs';
 
-test('G3: in a FEATURE run whose request is only "Da continua", a builder before the failing test is refused with tdd_first', async () => {
+test('G3: in a FEATURE run whose request is only "yes, continue", a builder before the failing test is refused with tdd_first', async () => {
   const root = await mkdtemp(join(tmpdir(), 'g3-'));
   const home = await mkdtemp(join(tmpdir(), 'g3-home-'));
   await mkdir(join(root, '.git'));
@@ -74,7 +75,7 @@ test('G3: in a FEATURE run whose request is only "Da continua", a builder before
   let calls = 0;
   const send = (hook_event_name, extra = {}) => handleHook({ payload: { hook_event_name, session_id: 's1', cwd: root, tool_use_id: `t${++calls}`, ...extra }, project: root, env: {}, home, now: (now += 1000) });
   const tool = (tool_name, tool_input) => send('PreToolUse', { tool_name, tool_input });
-  await send('UserPromptSubmit', { prompt: 'Da continua' });
+  await send('UserPromptSubmit', { prompt: 'yes, continue' });
   await tool('Skill', { skill: 'orchestrate-core' });
   await tool('Bash', { command: 'llm-orchestrator run start --type FEATURE --shards 3' });
   await tool('Bash', { command: 'llm-orchestrator budget spend --tier S --area none' });

@@ -179,7 +179,7 @@ can `npx`.
 | `communication.concise` | caveman | `/plugin marketplace add JuliusBrussee/caveman` then `/plugin install caveman@caveman` |
 | `shell.rtk` | rtk | macOS: `brew install rtk` (Homebrew core; **not** `cargo install rtk`); Linux: the upstream install script, `curl -fsSL https://raw.githubusercontent.com/rtk-ai/rtk/master/install.sh \| sh` (it installs into `~/.local/bin`) |
 | `docs.current` | context7 | `claude mcp add context7 -- npx -y @upstash/context7-mcp` |
-| `research.retrieve` | exa | the Exa HTTP MCP server `https://mcp.exa.ai/mcp`, no key and no sign-in (`llm-orchestrator tools install exa-search` adds it; on Codex `codex mcp add` may start a browser sign-in, so that step is limited to 20 s and counts once `[mcp_servers.exa]` is in `config.toml` — run `codex mcp login exa` if the server asks) |
+| `research.retrieve` | exa | the Exa HTTP MCP server `https://mcp.exa.ai/mcp`, no key and no sign-in (`llm-orchestrator tools install exa-search --harness <h>` adds it; on Codex `codex mcp add` may start a browser sign-in, so that step is limited to 20 s and counts once `[mcp_servers.exa]` is in `config.toml` — run `codex mcp login exa` if the server asks) |
 | `tool.discovery` | harness-native tool search | built in, nothing to install |
 | `content.copywriting` (text written for people; recommended, never blocking) | copywriting + copy-editing; marketing-psychology for persuasive text at G0/G2 (angle) and G5 (honesty check) | `npx skills add coreyhaines31/marketingskills --skill copywriting copy-editing marketing-psychology product-marketing` (MIT; those four skills, for the harnesses it detects — the whole pack is offered as a Claude Code and Codex plugin marketplace). Complement for README and release-note prose: `npx skills add blader/humanizer` (MIT) |
 | `code.semantic_edit` (any task on code) | serena | `uv tool install -p 3.13 serena-agent && serena init`, then `serena setup claude-code` or `serena setup codex`; any other harness: register `serena start-mcp-server` as an MCP server (client list in its docs) (GPL-3.0-or-later; docs at https://oraios.github.io/serena) |
@@ -370,11 +370,13 @@ more instructions:
   on `FEATURE` always. On a
   trivial run that has outgrown one line, the next edit is refused until the run is reopened as
   typed. With no run open, a file change or a command other than reading is refused after the first
-  reminder of the prompt; reading and searching stay allowed. In a typed run on Claude Code, an
+  reminder of the prompt; reading and searching stay allowed, and so does a file tool that writes only outside
+  the project (the harness's memory folder, a scratch or temp directory): no reminder, no refusal, no run owed. In a typed run on Claude Code, an
   `Agent` call with a generic type (`general-purpose`, or none) is refused in favour of a named
   role; on OpenCode and Kilo so is the built-in `general` (the package's `general` role is the agent `generalist`
   there, which starts like any role). At turn end, a typed run that ends on a plain-text question is sent back once to ask it
-  through the question tool. A mandatory tool reminded and still unused three work calls later
+  through the question tool; a closing offer to fix defects found in its own work ("want me to fix these?") is `defers`, not a
+  question, and is sent back to fix them (see the turn-end bullet below). A mandatory tool reminded and still unused three work calls later
   holds back changes (reads stay allowed; on Claude Code so does a file-tool write that lands only in
   `~/.claude/projects/<project>/memory/`, with no `.`, `..` or symlink on the way) until it is used — by the main thread or a subagent — or
   skipped: by the user's decision, or as unavailable in this session
@@ -467,6 +469,40 @@ more instructions:
   without working is bounded; work that waits for your approval ("once you approve…") and quoted or
   code text never count. `LLM_ORCHESTRATOR_NO_CONTINUE=1` switches it off. Claude Code and Codex honour
   it; OpenCode and Kilo have no documented way to continue a turn, so there it is not sent.
+  The closing message is read as one of five turn-end signals: `asks` (a real question or an approval
+  only you can give), `waits` (background work will report, or the stop is deliberate), `continues` (it
+  announced its next action and stopped) and `defers` (it lists defects it found in its own work and offers
+  to fix them, "want me to fix these?"). A defect found in the model's own work is part of the task, so
+  `defers` is not a question for you: the hook sends the turn back to fix and verify, within the same
+  two-per-prompt allowance, and only after the model changed a project file on the main thread in this prompt (a
+  change the gate refused is not one; neither is a write outside the project) or started an implementing subagent
+  (not a reviewer, an explorer or another read-only role): a read-only review of someone else's code is never
+  sent to edit it. `defers` is an allow-list: the closing sentence must be a bare offer (a lead such as "want me
+  to", "should I", a fix verb, the findings as the object, at most a time word like "now").
+  An offer that adds a second action, a method ("by"), a target (a place or a system), an alternative
+  ("instead of"), that names an outward or irreversible action (push, publish, deploy, delete, send, remove,
+  drop, upload, post, a pull request, a purchase, a payment, an order, a migration or anything on production),
+  that holds a choice or an approval in its own sentence ("fix them, or wait for your approval?") or sits beside
+  a real question stays `asks`. When a neighbouring sentence is ambiguous between a description of the defect and a decision of the
+  user, the classifier prefers `defers` (a false `asks` silently disables the end-turn block, and the defers nudge already says to ask
+  through the question tool about a choice or an irreversible action): a bare "it / this / that will / would / also" followed by an
+  action ("It will charge the card twice."), a gerund cure with a qualifier ("Clearing the cache fixes it locally, but the real bug is
+  ..."), and a count of options or paths without choice wording ("The two code paths, sync or async, ...") do not make the message
+  `asks`. The strong cues stay `asks`: "the fix / fixing it" with an action, "I'd / I will" with an irreversible one, a bare "it will" with an
+  irreversible verb or an approval, "Deploying it to production needs a maintenance window.", an approval or a decision, an imperative
+  choice, "either ... or ... pick one", "we could ... or ...", options listed after a colon, and "Which do you prefer?". The audit counts these blocks apart, as `stop_defers` on the run, and
+  `forced_continues` adds them to the continuations.
+  The fifth signal, `question`, is structural: a closing that ends in a question mark of any script (`?`, the
+  full-width and Arabic ones, the Greek, Ethiopic and Armenian ones) that no English allow-list reads as `defers` or `asks`. The
+  orchestrator speaks English. It has no word list or lexicon for any other language; the model maps the user's language onto
+  the orchestrator's English vocabulary (confirmation, complaint, profile, closing questions). So a closing question in another
+  language (or an English one no allow-list knows) is `question`, never `defers` and never `asks`, and a closing in another
+  language without a question mark reads no signal. With own work in the prompt (the same condition as `defers`), the Stop hook
+  blocks a `question` closing once per prompt with one English nudge (`questionNudgeFor`) that lets the model decide: a bare
+  offer to fix its own defect is done now instead of asked, and a decision only the user can make is asked through the question
+  tool. Not for a subagent stop, background work or `LLM_ORCHESTRATOR_NO_CONTINUE=1`; in a typed run it takes the place of the
+  ask-natively nudge, which reads English `asks` only. Like `asks`, a `question` closing is not also held by the work-items or the
+  close nudge on the same stop.
 - **Tool reminders.** The gate records which tool each call uses and reminds once per run when a
   mandatory or recommended one should have been used by now: memory recall and checkpoint
   (`mempalace`), decision checkpoints (`sequentialthinking`), `exa` on a plain web search,
@@ -480,7 +516,9 @@ more instructions:
 - **Strategy card at close.** In a typed run of any type, a consult that happened with no later
   `strategy add` refuses `run close`, and a `run start` over the run, every time. A consult is the
   `advisor` subagent starting, the start of a subagent whose call named a frontier model
-  (`fable`/`astra`; a reviewer or skeptic is a review seat, not a consult), or `strategy advisor --run` returning an answer (the CLI records it in
+  (`fable`/`astra`; a reviewer or skeptic is a review seat, not a consult, and neither is a writing seat that a
+  `dispatch` printed on the frontier tier by the equal-score rule or a floor: it counts as a frontier start in the
+  budget and owes no card; an exploratory upgrade and the advisor role do), or `strategy advisor --run` returning an answer (the CLI records it in
   `.orchestrator-run/consults.jsonl`; a rejected `strategy add` is recorded there too and does not
   settle it). A command that asks `--run` and closes in one is refused. Only the user waives it:
   `tools skip strategy` after an answered question, or `LLM_ORCHESTRATOR_NO_ENFORCE=1`.
@@ -526,7 +564,7 @@ more instructions:
   `tools status` lists rules and skips. A line `orchestrate-core: skip <tool>` in `AGENTS.md` or
   `CLAUDE.md`, or `LLM_ORCHESTRATOR_SKIP_TOOLS=<tool>`, does the same. The work then carries a
   `degraded: <tool>` line. The agent is told to skip only on your word. For a gate check (`review`, `delegation`,
-  `strategy`, `advisor`, `tdd`, `surface`, `loop_breaker`) `tools skip` prints `"scope":"run"`, the stored entry's
+  `strategy`, `advisor`, `tdd`, `surface`, `loop_breaker`, `review_streak`) `tools skip` prints `"scope":"run"`, the stored entry's
   scope as `stored`, and a `note`: the skip waives that check for the open run only, and only when the gate saw it
   after the user answered a question in that run. `strategy` is waived so in a typed run of any type (not a light or
   trivial one), the others in a typed `FEATURE`, `BUG_FIX` or `REFACTOR` run. The stored entry waives no later run;
@@ -541,16 +579,21 @@ more instructions:
   closed, shares word stems with that topic (an unrelated request holds nothing; a topic classified `new`
   stops holding). The next writing subagent is refused until the model runs `llm-orchestrator signal --prompt-kind new|followup|reopened`
   (`--topic <key>` picks the topic, the key is in the refusal; `reopened` records that the earlier fix
-  did not work). A short "da" or "continua" is classified too, and `followup` releases it. The hook never
-  reads the prompt for this and spends no inference; `registries/signals.json` lists a few multilingual
-  phrases ("still broken", "tot nu", "not fixed") only as a safety net: when one matches, calling the prompt
+  did not work). A short "yes" or "continue" is classified too, and `followup` releases it. The hook never
+  reads the prompt for this and spends no inference; `registries/signals.json` lists a few English
+  phrases ("still broken", "still not", "not fixed") only as a safety net (a prompt in another language is mapped by the model): when one matches, calling the prompt
   `followup` or `new` needs `--reason "<why>"`. A prompt before any fix round holds nothing.
   The refusal prints the exact command with `LLM_ORCHESTRATOR_SESSION=<id>`; with no session named and
   several waiting, `signal` refuses and lists them, and a named session with no state falls back to the one
   session waiting.
 - **Fix-loop breaker.** Another implementation round on a topic whose earlier work was delivered is
   refused (reason `fix-loop breaker`) until `systematic-debugging` is loaded in the run and the type's
-  decision phase (`hypothesis` for BUG_FIX, `plan` for FEATURE) was dispatched since the previous writer.
+  decision phase (`hypothesis` for BUG_FIX, `plan` for FEATURE) was dispatched since the previous writer
+  **and** the decision happened. A `dispatch --phase plan` alone is a command and does not release it: a plan
+  subagent must have started after that dispatch (the `orchestrator` role or the built-in Plan), or the brief of
+  the implementer's start (an Agent prompt, or a `SendMessage` that resumes it) must name the class-level step,
+  that is contain the words caller, sibling and regression test (any case): every caller and sibling path of
+  the changed behaviour listed, and one regression test at the invariant the failure broke.
   Delivered means a reviewer started on the topic since the previous writer, the model classified a prompt
   `reopened`, or an earlier run of the session or a ledger row of the 14-day window had rounds on it;
   parallel writers of one round with no review between them never trigger it, and a topic classified `new`
@@ -558,6 +601,31 @@ more instructions:
   session) is not decided by words: the first writer start is held for `signal --prompt-kind`; `new` releases
   that topic for the session, `followup` or `reopened` makes the breaker apply. Headless runs satisfy it with those two steps. Waiver: after an answered
   question, `tools skip loop_breaker`; `LLM_ORCHESTRATOR_NO_ENFORCE=1` turns the refusal off.
+- **Review streak.** The streak is the number of trailing BLOCK verdicts of the open run
+  (`review record --verdict BLOCK` rows in `.orchestrator-run/decisions.jsonl`, in a `FEATURE`, `BUG_FIX` or
+  `REFACTOR` run). An APPROVE resets it to 0, and so does a new run (a `--reopen` after an APPROVE starts from 0).
+  At 2 in a row (`review_streak.escalate_at` in `registries/learning.json`) the next fix round is not one more
+  of the same kind. `dispatch` prints `escalation:` lines: the streak, the stepped seat, the re-analysis and a
+  pre-review checklist (the invariant in one sentence with no "or" and no "unless", one property test of it,
+  the predicate defined in one place, no deadlock, the full suite run as its own command). The seats step
+  (`review_streak` in `registries/routing-matrix.json`): an implementer goes one tier up (S T2 to X T2, W T1 to
+  S T1), an implementer already on X takes one thinking level more instead, and none is raised to tier F; the
+  `test-engineer` keeps its tier and takes one thinking level more; the reviewer keeps its seat. With no higher
+  seat, the brief says `degraded: escalation`. The gate refuses an implementer start (reason `review_streak`)
+  until an advisor or a plan subagent (the `orchestrator` role or the built-in Plan) started after the last
+  BLOCK. A dispatch alone releases nothing. The two ways out are
+  `llm-orchestrator dispatch --task-type FEATURE --phase plan --role llm-orchestrator:advisor --area none`,
+  then `strategy consider` and the advisor's start, or
+  `llm-orchestrator dispatch --task-type FEATURE --phase plan --role llm-orchestrator:orchestrator --area none`
+  and the plan subagent's start. A `test-engineer` start is never held by it. Every review brief states the BLOCK
+  criteria from the first round; at a streak of 2 or more it carries the full sentence ("BLOCK only for a violated
+  stated invariant, data loss, security, or a reproducible regression; everything else goes to the todo list"),
+  asks for all findings in one pass and for the invariant in one sentence. At 4 in a row (`user_decides_at`) the
+  refusal also says to ask the user, through the question tool, whether to redesign, descope or continue.
+  Waiver: after an answered question, `tools skip review_streak`; it holds until the next BLOCK, not for the
+  rest of the run. `LLM_ORCHESTRATOR_NO_ENFORCE=1` turns the refusal off. The closed run's history row carries
+  `review_streak`, the largest streak the run had. No deadlock: each hold names a command that clears it, and
+  `strategy consider --none` is always accepted.
 - **Surface check.** When the request or a complaint names a surface (`surface_patterns` in
   `registries/signals.json`: Safari/WebKit, Firefox, Chrome, iOS, Android, Windows, macOS, a store build;
   a URL is not one), the first `run close` with no reviewer check naming it is refused once (reason
@@ -610,11 +678,12 @@ more instructions:
   last 64 events is taken as a repeat of that event and dropped, so it is seen again only after that. On `security` and `auth` work the decision
   phase freezes an acceptance matrix (must refuse, must allow, known gaps) and `tdd` writes one test per row; the
   reviewer charter, printed for every review and re-review on `security` or `auth`, blocks on regressions and
-  failing rows, a new heuristic bypass goes to the known gaps except a security escape; after an APPROVE, nits go
-  to the next run as follow-ups. A re-review on `security` or `auth` is routed one tier below the first review
+  failing rows, a new heuristic bypass goes to the known gaps except a security escape; after an APPROVE, minor
+  findings and nits go on the work list (`todo add --kind finding --source review`), done in this run or handed off
+  with a reason. A re-review on `security` or `auth` is routed one tier below the first review
   (X T4 becomes X T3), never below the area's implementation floor, and stays an independent review; payments and
-  the other areas keep their review floor. A request file holding only a confirmation ("Da continua"), or a
-  confirmation with a short reference ("Da, continuă cu grupul 6", "ok, go ahead with the plan"), is read as
+  the other areas keep their review floor. A request file holding only a confirmation ("yes, continue"), or a
+  confirmation with a short reference ("yes, continue with group 6", "ok, go ahead with the plan"), is read as
   MODERATE by dispatch and the gate alike (so a FEATURE owes `tdd`); one that adds work ("yes, and also add X to
   Y") is an instruction. A fix round over delivered work never takes the exploratory upgrade to a larger model.
 - Codex resumes a spawned agent with `send_input` (`collaboration.send_input` too), by the agent's `id`: it counts
@@ -693,6 +762,11 @@ more instructions:
 - **The restart notice.** When a newer version of the Claude Code plugin is installed than the one this session's
   hooks run, the first prompt (or session start) says once: restart the session to load the new version. Only
   Claude Code's `installed_plugins.json` is read, so only a Claude Code session hears it.
+- **The stale-copy notice.** When the project is this package's own repository (its `package.json` is named
+  `llm-orchestrator`) and its version is newer than the copy that runs, `doctor` (in `flow.notes`) and the first
+  prompt or session start of any harness say once that the running package is older than the working tree: update
+  the plugin and restart, or the fixes under edit are not active in the session. Equal or newer, another package
+  or no `package.json` says nothing.
 - Subagents are counted once each: resuming one (SendMessage) is not a new dispatch. Each is also
   classified by its agent type — one of the orchestrator's roles, or a generic agent such as
   `general-purpose` — and the dispatch reminder names the roles of the task's flow. The audit
@@ -775,7 +849,7 @@ This resolves (task type, phase, role, risk, complexity, context size, harness) 
 
 ## Cost-aware routing (built in)
 
-Routing is data, not prose: `registries/routing-matrix.json` encodes the W/S/X/F tiers, the T0–T5 thinking levels with their per-provider controls (`effort` on Claude, `reasoning_effort` on Codex, budget-only on Haiku), the tier × thinking resolution table, default routing, the per-task-type flows (phase → pair → roles → gate), 21 risk-floor areas with implementation and independent-review floors, agent defaults, both escalation ladders, fan-out minimums (2 MODERATE / 3 COMPLEX / 4 CRITICAL), the target tier distribution and the quota degradation ladder. `models/top-models.json` carries the model registry — 33 models: 19 seated on a provider ladder (the seat-holders and the models they succeeded, which stay routable as fallbacks), ten measured candidates and four priced-but-unrated models — with their supported thinking levels, list prices with the date and page each was read from (`price_as_of`, `price_source`), measured $/task per effort and thinking-cost indices (Artificial Analysis v4.3.2 snapshot, copied verbatim, never invented). `lib/router.mjs` resolves a dispatch; `bin/route.mjs` exposes it:
+Routing is data, not prose: `registries/routing-matrix.json` encodes the W/S/X/F tiers, the T0–T5 thinking levels with their per-provider controls (`effort` on Claude, `reasoning_effort` on Codex, budget-only on Haiku), the tier × thinking resolution table, default routing, the per-task-type flows (phase → pair → roles → gate), 21 risk-floor areas with implementation and independent-review floors, agent defaults, both escalation ladders, fan-out minimums (2 MODERATE / 3 COMPLEX / 4 CRITICAL), the target tier distribution and the quota degradation ladder. `models/top-models.json` carries the model registry — 38 models: 19 seated on a provider ladder (the seat-holders and the models they succeeded, which stay routable as fallbacks), fifteen measured candidates and four priced-but-unrated models — with their supported thinking levels, list prices with the date and page each was read from (`price_as_of`, `price_source`), measured $/task per effort and thinking-cost indices (Artificial Analysis v5.0.2, read 2026-12-09, copied verbatim, never invented). `lib/router.mjs` resolves a dispatch; `bin/route.mjs` exposes it:
 
 ```sh
 node bin/llm-orchestrator.mjs route --list                                   # vocab: task types, phases, roles, areas
@@ -785,8 +859,10 @@ node bin/llm-orchestrator.mjs route --task FEATURE --phase implementation --incl
 node bin/llm-orchestrator.mjs route --task FEATURE --phase implementation --harness kilo --inventory inventory.json   # seats from what the runtime exposes
 ```
 
-- `--include-candidates` ranks the ten measured candidates alongside the incumbents. They are held out by default, and an exposed candidate in a runtime inventory is admitted for noncritical lanes only — never for an independent-review seat, a T4/T5 pair or a risk-floor review row, and not for the implementation seat of a dispatch that requires an independent reviewer. The same seats are closed to a free variant (`…:free`) and to a gateway variant (an id whose vendor segments do not name the model's provider, such as `ollama/kimi-k3`), and an unmeasured successor is never promoted into one: the measured predecessor keeps the seat and the successor is listed as the alternative, `unmeasured: not seated for critical review`.
+- `--include-candidates` ranks the fifteen measured candidates alongside the incumbents. They are held out by default, and an exposed candidate in a runtime inventory is admitted for noncritical lanes only — never for an independent-review seat, a T4/T5 pair or a risk-floor review row, and not for the implementation seat of a dispatch that requires an independent reviewer. The same seats are closed to a free variant (`…:free`) and to a gateway variant (an id whose vendor segments do not name the model's provider, such as `ollama/kimi-k3`), and an unmeasured model is never promoted into one while a measured model is available: the measured model keeps the seat and the unmeasured one is listed as the alternative, `unmeasured: not seated for critical review`.
 - `--trust-configured` seats models that an inventory only marks `configured` — read from the harness configuration by `models discover --config`, dispatch not proven. Without it such an inventory seats nothing and the output says why; with it every seat carries the label "configured, not verified in this session".
+- `--review-streak <n>` (`route`) routes a seat as at that many consecutive review BLOCKs: from 2 an implementer of a `FEATURE`, `BUG_FIX` or `REFACTOR` goes one tier up (one thinking level on X, never tier F), a `test-engineer` one thinking level up; `dispatch` passes it from the run's verdicts.
+- `--score-margin <n|off>` (`route` and `dispatch`; default 2, `off` switches the rule off, `0` takes exact ties only) sets the equal-score rule. Dispatch seats the cheapest measured (model, effort) whose score is at least the mapped seat's score minus the margin, across the tiers W < S < X < F in either direction. A downward swap is made only for SIMPLE or MODERATE work outside a judgment phase. A review or critical seat takes only the same tier or higher, and never an estimated or candidate row; a swap onto tier F counts against the frontier cap. An estimated row (shown with `~`) may replace a measured mapped seat only on a non-critical writing seat. The brief always carries an `equal-score` line (swap, none or off); the full rule is in [policies/routing.md](policies/routing.md), "Equal score, cheaper seat".
 - `--cheapest-thinking` (with `--max-score-loss <n>`, default 2) returns the lowest-cost (model, effort) whose measured score is within that many displayed points of the incumbent config for the resolved pair — the thinking-cost optimisation, in one line.
 - `--provider <name>` ranks one provider's models. Any provider in the registry is accepted (`route --list` prints them: openai, anthropic, google, xai, meta, moonshot and the rest) — the list is read from the registry, not hard-coded.
 - `--kind <default-routing kind>` overrides the starting row of the resolution order; `--context-tokens <n>` feeds the context axis (the W working-set cap, and the seated model's own repricing threshold — Haiku 5.5 above a 100K prompt, the Codex models above 272K); `--json` prints the machine-readable form of any of the above.
@@ -795,7 +871,7 @@ node bin/llm-orchestrator.mjs route --task FEATURE --phase implementation --harn
 
 **Automatic decisions from observed signals.** `dispatch` and `strategy decide` read the session state the flow gate keeps (`.orchestrator-run/sessions/<session>.json`, key `signals`) for the topic of the session's request, and take three decisions without any flag from the model. (1) Complexity: the larger of the inferred level and COMPLEX when the topic has 2 or more fix rounds, was reopened by the user, or had a review that failed; a declared lower level (even with `--complexity-reason`) is not taken while such a signal is present, and the brief says so (`complexity COMPLEX (signals: …)`, a `decided:` line). A COMPLEX decision phase then reaches the advisor as for any COMPLEX task. (2) Tier: the writing round after a new failure (a failed review, or a complaint the session model recorded with `signal`) goes one tier up for a writing seat (S to X, W to S), never to the frontier tier (a step-up that is already at X stays there) and never below the risk floor; `route` takes it as `--step-up`. It is owed once per failure: the writing subagent start that follows records the failures it answered (`signals.stepped_for`), and a complaint that exists only in another session's ledger row raises the complexity but steps nothing up. (3) Area: when `--area` is `none` or missing, the files a writing subagent or the main thread touched in risk areas (the gate's RISK_WORDS and RISK_FILE) give the area whose floor applies (`schema-migration`, then `payments`, `refund`, `auth`, `security`). Those files are `signals.risk_files` in the session state only: project-relative paths, in the gitignored `.orchestrator-run/`, never in the ledger or in `report`. The gate records them for allowed writes by writers (not reviewers) while a run is open, and clears them when the run closes. The rounds of this session's own closed runs are not counted twice (ledger rows carry a hash of their session). Read-only workers (`explore`, `route-data-flow-tracer`, `production-telemetry-collector`) keep the cheapest seat that clears the area's non-writing floor, whatever the signals say (`route --cheap-read-only`; the brief says `read-only role … cheapest seat`), except in a phase that seats that role by name (INCIDENT `specialist_evidence`, DEPLOY `soak`), which keeps its pair. Every automatic decision is a `decided: <why>` line in the text brief and an entry of `decided` in the JSON brief.
 
-**Cost profile.** `llm-orchestrator profile set <economy|balanced|quality> [--global]` stores the profile for the project (`.orchestrator-run/profile.json`, which wins) or for every project (`<state root>/profile.json`); `profile show [--global]` prints the one in effect and where it came from; `route --profile <name>` takes it for one call. Precedence everywhere: risk floor, then the failed-round step-up (one tier, once), then the profile. economy: read-only workers on the W tier, the test-engineer (E2E running) and a reviewer with no risk area capped at S; nothing goes below an area's floor, so money, auth and migration work keeps its tier, and a failed round still steps up. quality: a writing role's thinking level goes up one notch inside its tier (S T2 to S T3). The profile changes only through `profile set`: the session model decides what the user meant, in any language, as it does for `signal`. A short prompt that says "pe economie", "economy", "cheaper" (economy) or "calitate", "quality first" (quality) only makes the prompt hook add one note telling the model to run `profile set` if the user asked for it; nothing changes by itself. The first dispatch brief after a change prints `profile changed: <old> -> <new>` once (the JSON brief carries `profile: { name, source, scope, changed }`), then the `profile: <name> (<source>; <scope> profile)` line as always. `strategy decide` reports the same `step_up`, `area` and `profile`. The phrases are in `registries/routing-matrix.json` (`profiles`).
+**Cost profile.** `llm-orchestrator profile set <economy|balanced|quality> [--global]` stores the profile for the project (`.orchestrator-run/profile.json`, which wins) or for every project (`<state root>/profile.json`); `profile show [--global]` prints the one in effect and where it came from; `route --profile <name>` takes it for one call. Precedence everywhere: risk floor, then the failed-round step-up (one tier, once), then the profile. economy: read-only workers on the W tier, the test-engineer (E2E running) and a reviewer with no risk area capped at S; nothing goes below an area's floor, so money, auth and migration work keeps its tier, and a failed round still steps up. quality: a writing role's thinking level goes up one notch inside its tier (S T2 to S T3). The profile changes only through `profile set`: the session model decides what the user meant, in any language, as it does for `signal`. A short prompt that says "economy", "cheaper" (economy) or "quality first" (quality) (English phrases only; the model maps a request in another language) only makes the prompt hook add one note telling the model to run `profile set` if the user asked for it; nothing changes by itself. The first dispatch brief after a change prints `profile changed: <old> -> <new>` once (the JSON brief carries `profile: { name, source, scope, changed }`), then the `profile: <name> (<source>; <scope> profile)` line as always. `strategy decide` reports the same `step_up`, `area` and `profile`. The phrases are in `registries/routing-matrix.json` (`profiles`).
 
 
 **Order, enforced when a subagent starts (`FEATURE`, `BUG_FIX`, `REFACTOR` runs).** Three starts are
@@ -816,6 +892,24 @@ proves nothing about the code. Only the user waives them, after an answered ques
 `LLM_ORCHESTRATOR_NO_ENFORCE=1` waives all three. The CLI's advisor records carry the session that
 wrote them, so one session's consult neither holds nor settles another's.
 
+**The look before an advisor consult.** In a typed run, the `advisor` subagent's start and
+`strategy advisor --run` wait until `strategy consider` recorded what the near strategy cards and the project
+memory hold for the type and phase of the advisor's own dispatch. First run
+`llm-orchestrator strategy match --near --task-type FEATURE --phase plan --tags review-loop,escalation`
+(the exact match, then the cards near the task: the same area, a shared tag, or the same type in another phase)
+and search the project memory (MemPalace, or the memory notes). Then record one decision. Use card X:
+`llm-orchestrator strategy consider --task-type FEATURE --phase plan --card <id> --memory-checked`; a dispatch of
+the class then injects that card and no consult is asked for. Continue the advisor call:
+`llm-orchestrator strategy consider --task-type FEATURE --phase plan --none --reason "<why nothing fits>" --memory-checked`.
+`--none` is always accepted, so the hold never blocks a consult. The check applies only where the gate can read
+the run's CLI decision rows, and it is waived with the consult (`tools skip advisor`). A dispatch whose learning
+answers `advisor` prints both commands before the consult line.
+
+**The advisor's seat.** A `dispatch` of the `advisor` role seats the frontier tier (F T3: on Claude Code the
+`fable` family, passed as `model: "fable"`), whatever the phase pair or the complexity; no equal-score swap
+moves it. It counts against the 10% frontier cap as kind `advisor`. When the cap is spent the advisor is seated
+on tier X, the strongest seat below, and the brief prints `degraded: advisor`; the dispatch still succeeds.
+
 Resolution order: default routing → agent default → task-flow phase → complexity → risk floor (upward only) → context rules (the 150K W working-set cap, each seated model's own window and repricing threshold from the registry) → caps (Terra/Sol never above `high`, Fable 5.1 only with `--explicit-fable-5-1`). A runtime inventory (`--inventory`) filters the ranking to models actually exposed in the session.
 
 Every task type also takes `--phase explore`, for the read-only roles `explore`, `route-data-flow-tracer` and `production-telemetry-collector` alone (any other role, or none, is refused; a reviewer is told the phase it reviews in): it routes at RESEARCH source collection's W T0–T1 pair, raised only by the area's non-writing floor (never by complexity), and its `dispatch` pays for a start of the role it names only, counting as no decision, `tdd`, implementation or review phase.
@@ -830,49 +924,54 @@ One vocabulary serves `route`, `dispatch`, `strategy decide`, `budget` and the g
 
 The CLI resolves one dispatch. Inside a flow, the same resolution runs **for every PlanShard, at dispatch time, against the live inventory** — `lib/dispatch-contract.mjs` exposes `buildShardRouting(shard, options)` for one shard, `buildShardContracts(flow, { inventory, harness, includeCandidates })` for all of them (returning the flow ledger: tier histogram against the target distribution, mean `$/task` over the measured shards, a partial-total marker, blocked shards, warnings), and `rerouteRemaining(flow, inventory)` when a model-not-found, a rejected effort or a quota change invalidates the inventory mid-flow — remaining shards only, so the ledger stays true. Each shard carries a `routing` block with exactly these thirteen fields: `pair`, `tier`, `thinking_level`, `model_requested`, `effort_requested`, `model_effective`, `effort_effective`, `review_floor`, `independent_review`, `selection_reason`, `inventory_revision`, `price_source`, `est_usd_per_task`. An inventory that exposes nothing eligible for the resolved tier yields `blocked: "no eligible model"` — the floor is never lowered to fit what happens to be available.
 
-### Shortlisted models and thinking levels (benchmark snapshot 2026-09-23)
+### Shortlisted models and thinking levels (benchmark snapshot 2026-12-09)
 
-Incumbents hold a seat on a provider ladder; a model that succeeded another on list price holds the seat and the older one stays as its fallback. Models added after the benchmark snapshot are **unmeasured**: Artificial Analysis now publishes v5.0.2, this dataset is pinned to v4.3.2, and the two are not mixed — so those models are placed by list price and provider succession, never by score, and carry no `$/task`. Candidates are measured but unseated: their tier is a `tier_bands` placement from the best measured Artificial Analysis score (W ≤ 37, S 38–44, X 45–50, F ≥ 51), and they rank only with `--include-candidates` or an inventory that exposes them.
+Incumbents hold a seat on a provider ladder; a model that succeeded another on list price holds the seat and the older one stays as its fallback. Every measured value is Artificial Analysis Intelligence Index v5.0.2, read on 2026-12-09; versions are never mixed, and v5.0.2 scores are not comparable with the older v4.3.2 ones. A point Artificial Analysis does not publish stays empty in `measured`: three superseded models (GPT-5.6 Sol, Claude Sonnet 5, Claude Fable 5) have no measured v5.0.2 point at all, are placed by list price and provider succession, and carry no measured `$/task`. 32 such points (those three plus GPT-5.6 Luna and Terra, GPT-6 Sol, Opus 5, Muse Spark 1.3, Grok 4.6, Kimi K3) carry a separate, marked `estimated` entry instead — a cross-version bridge estimate from the v4.3.2 scores of models that have a value in both versions (median of `x_v4 / bridge_v4 × bridge_v5`; method in `policies/routing.md`, 'Estimated points'). An estimate is never a measurement: `measured` is untouched, no tier or band moves, and the matrix shows it with a leading `~`. Artificial Analysis labels every v5.0.2 variant of Claude Sonnet 5.5, Opus 5.5, Fable 5.2 and Fable 5.1 "Default Fallback"; the registry carries that label in `measurement_note`. Candidates are measured but unseated: their tier is a `tier_bands` placement from the best measured v5.0.2 score (W ≤ 37, S 38–47, X 48–58, F ≥ 59), and they rank only with `--include-candidates` or an inventory that exposes them.
 
-| Model | Provider | Ladder | Admission | Tier | Thinking levels | $ in / out per MTok | Price read |
-|---|---|---|---|---|---|---|---|
-| GPT-5.6 Luna | openai | codex | incumbent (fallback for GPT-6 Luna) | W | low, medium, high, xhigh, max (reasoning_effort) | $0.2 / $1.2 | 2026-09-22 |
-| GPT-6 Luna | openai | codex | incumbent (succeeds GPT-5.6 Luna) | W | none, low, medium, high, xhigh, max (reasoning_effort) | $0.1 / $0.5 | 2026-09-23 |
-| GPT-5.6 Terra | openai | codex | incumbent (fallback for GPT-6.1 Terra) | S | low, medium, high, xhigh, max (reasoning_effort) | $2 / $12 | 2026-09-22 |
-| GPT-6.1 Terra | openai | codex | incumbent (succeeds GPT-5.6 Terra) | S | none, low, medium, high, xhigh, max (reasoning_effort) — unmeasured | $1 / $5 | 2026-12-01 |
-| GPT-5.6 Sol | openai | codex | incumbent (fallback for GPT-6 Sol) | X | low, medium, high, xhigh, max (reasoning_effort) | $4 / $20 | 2026-09-22 |
-| GPT-6 Sol | openai | codex | incumbent (succeeds GPT-5.6 Sol; fallback for GPT-6.2 Sol; keeps X T4 and every review X seat; holds the S seat one notch down) | S, X | low, medium, high, xhigh, max (reasoning_effort) | $2 / $10 | 2026-09-23 |
-| GPT-6.1 Sol | openai | codex | incumbent (no seat of its own) | X | low, medium, high, xhigh, max (reasoning_effort) — unmeasured | $2 / $10 | 2026-12-01 |
-| GPT-6.2 Sol | openai | codex | incumbent (succeeds GPT-6 Sol on non-critical X T2/T3 only) | X | low, medium, high, xhigh, max (reasoning_effort) — unmeasured | $2 / $10 | 2026-12-01 |
-| GPT-6 Astra | openai | codex | incumbent (fallback for GPT-6.2 Astra; keeps F T4, F T5 and every review F seat) | F | low, medium, high, xhigh, max (reasoning_effort) | $10 / $50 | 2026-09-22 |
-| GPT-6.2 Astra | openai | codex | incumbent (succeeds GPT-6 Astra on non-critical F T3 only) | F | low, medium, high, xhigh, max (reasoning_effort) — unmeasured | $8 / $40 | 2026-12-01 |
-| Claude Haiku 4.5 | anthropic | claude | incumbent (fallback for Claude Haiku 5.5; keeps every review W seat) | W | disabled, enabled (budget_tokens) | $1 / $5 | 2026-09-22 |
-| Claude Haiku 5.5 | anthropic | claude | incumbent (succeeds Claude Haiku 4.5) | W | low, medium, high, xhigh, max (effort) — unmeasured | $0.1 / $0.5 (≤100K prompt), $0.5 / $2.5 above | 2026-12-01 |
-| Claude Sonnet 5 | anthropic | claude | incumbent (fallback for Claude Sonnet 5.5; keeps every review S seat) | S | low, medium, high, xhigh, max (effort) | $2 / $10 | 2026-09-22 |
-| Claude Sonnet 5.5 | anthropic | claude | incumbent (succeeds Claude Sonnet 5) | S | low, medium, high, xhigh, max (effort) — unmeasured | $2 / $10 | 2026-12-01 |
-| Claude Opus 5 | anthropic | claude | incumbent (fallback for Claude Opus 5.5) | X | low, medium, high, xhigh, max (effort) | $5 / $25 | 2026-09-22 |
-| Claude Opus 5.5 | anthropic | claude | incumbent (succeeds Claude Opus 5) | X | low, medium, high, xhigh, max (effort) | $4 / $20 | 2026-09-22 |
-| Claude Fable 5 | anthropic | claude | incumbent (fallback for Claude Fable 5.2; keeps F T4, F T5 and every review F seat) | F | low, medium, high, xhigh, max (effort) | $10 / $50 | 2026-09-22 |
-| Claude Fable 5.2 | anthropic | claude | incumbent (succeeds Claude Fable 5 on non-critical F T3 only) | F | low, medium, high, xhigh, max (effort) — unmeasured | $8 / $40 | 2026-12-01 |
-| Claude Fable 5.1 | anthropic | claude | incumbent (≤2% cap, explicit only) | F | low, medium, high, xhigh, max (effort) | $10 / $50 | 2026-09-22 |
-| Grok 4.7 | xai | — | unrated | — (unrated) | low, medium, high, xhigh (reasoning_effort) | $2 / $6 | 2026-12-01 |
-| Muse Spark 1.3 | meta | third-party | candidate (deprecated; successor Muse Wonder) | X (48) | xhigh, max (provider-default) | $1.25 / $4.25 | 2026-09-22 |
-| Grok 4.6 | xai | third-party | candidate | S (44) | low, medium, high, xhigh (reasoning_effort) | $2 / $6 | 2026-12-01 |
-| MiMo V2.6 Pro | xiaomi | third-party | candidate | X (46) | default (provider-default) | $0.435 / $0.87 | 2026-09-22 |
-| Gemini 3.8 Flash | google | third-party | candidate | S (41) | low, medium, high (provider-default) | $0.75 / $3.75 | 2026-12-01 |
-| Gemini 4 Carbon | google | — | unrated | — (unrated) | default (provider-default) — unmeasured | $4 / $20 | 2026-12-01 |
-| Gemini 4 Neon | google | — | unrated | — (unrated) | default (provider-default) — unmeasured | $3 / $15 | 2026-12-01 |
-| Gemini 4 Hydrogen | google | — | unrated | — (unrated) | default (provider-default) — unmeasured | $1.5 / $7.5 | 2026-12-01 |
-| Qwen3.8 Max | alibaba | third-party | candidate | X (45) | default (provider-default) | $2 / $6 | 2026-09-22 |
-| GLM 5.3 | z.ai | open | candidate | X (45) | max (provider-default) | $1.4 / $4.4 | 2026-09-22 |
-| GLM 5.3 Flash | z.ai | open | candidate | S (42) | default (provider-default) | $0.15 / $0.5 | 2026-09-22 |
-| Kimi K3 | moonshot | open | candidate | S (44) | low, max (provider-default) | $3 / $15 | 2026-09-22 |
-| DeepSeek V4.1 Flash | deepseek | open | candidate | S (39) | max (provider-default) | $0.3 / $1.2 | 2026-09-22 |
-| MiniMax M3 | minimax | open | candidate | W (29) | default (provider-default) | $0.3 / $1.2 | 2026-09-22 |
+| Model | Provider | Ladder | Admission | Tier | Thinking levels | v5.0.2 score | $ in / out per MTok | Price read |
+|---|---|---|---|---|---|---|---|---|
+| GPT-5.6 Luna | openai | codex | incumbent (fallback for GPT-6 Luna) | W | none, low, medium, high, xhigh, max (reasoning_effort) | 1 of 6 levels published, best 24 | $0.2 / $1.2 | 2026-12-09 |
+| GPT-6 Luna | openai | codex | incumbent (succeeds GPT-5.6 Luna) | W | none, low, medium, high, xhigh, max (reasoning_effort) | best 28 | $0.1 / $0.5 | 2026-12-09 |
+| GPT-5.6 Terra | openai | codex | incumbent (fallback for GPT-6.1 Terra) | S | none, low, medium, high, xhigh, max (reasoning_effort) | 1 of 6 levels published, best 32 | $2 / $12 | 2026-12-09 |
+| GPT-6.1 Terra | openai | codex | incumbent (succeeds GPT-5.6 Terra; holds the Codex S seat) | S | none, low, medium, high, xhigh, max (reasoning_effort) | best 51 | $1 / $5 | 2026-12-09 |
+| GPT-5.6 Sol | openai | codex | incumbent (fallback for GPT-6 Sol) | X | none, low, medium, high, xhigh, max (reasoning_effort) | no v5.0.2 point (estimated ~23–38, not measured) | $5 / $30 | 2026-12-09 |
+| GPT-6 Sol | openai | codex | incumbent (succeeds GPT-5.6 Sol; fallback for GPT-6.1 Sol on X, and for GPT-6.1 Terra on S one notch down) | S, X | none, low, medium, high, xhigh, max (reasoning_effort) | 1 of 6 levels published, best 44 | $2 / $10 | 2026-12-09 |
+| GPT-6.1 Sol | openai | codex | incumbent (succeeds GPT-6 Sol; fallback for GPT-6.2 Sol) | X | low, medium, high, xhigh, max (reasoning_effort) | best 55 | $2 / $10 | 2026-12-09 |
+| GPT-6.2 Sol | openai | codex | incumbent (succeeds GPT-6.1 Sol; holds every Codex X seat) | X | low, medium, high, xhigh, max (reasoning_effort) | best 57 | $2 / $10 | 2026-12-09 |
+| GPT-6 Astra | openai | codex | incumbent (fallback for GPT-6.2 Astra) | F | low, medium, high, xhigh, max (reasoning_effort) | best 57 | $10 / $50 | 2026-12-09 |
+| GPT-6.2 Astra | openai | codex | incumbent (succeeds GPT-6 Astra; holds every Codex F seat) | F | low, medium, high, xhigh, max (reasoning_effort) | best 62 | $8 / $40 | 2026-12-09 |
+| Claude Haiku 4.5 | anthropic | claude | incumbent (fallback for Claude Haiku 5.5) | W | disabled, enabled (budget_tokens) | 1 of 2 levels published, best 7 | $1 / $5 | 2026-12-09 |
+| Claude Haiku 5.5 | anthropic | claude | incumbent (succeeds Claude Haiku 4.5) | W | low, medium, high, xhigh, max (effort) | best 37 | $0.1 / $0.5 (≤100K prompt), $0.5 / $2.5 above | 2026-12-09 |
+| Claude Sonnet 5 | anthropic | claude | incumbent (fallback for Claude Sonnet 5.5) | S | low, medium, high, xhigh, max (effort) | no v5.0.2 point (estimated ~20–35, not measured) | $2 / $10 | 2026-12-09 |
+| Claude Sonnet 5.5 | anthropic | claude | incumbent (succeeds Claude Sonnet 5) | S | low, medium, high, xhigh, max (effort) | best 55 | $2 / $10 | 2026-12-09 |
+| Claude Opus 5 | anthropic | claude | incumbent (fallback for Claude Opus 5.5) | X | low, medium, high, xhigh, max (effort) | 1 of 5 levels published, best 44 | $5 / $25 | 2026-12-09 |
+| Claude Opus 5.5 | anthropic | claude | incumbent (succeeds Claude Opus 5) | X | low, medium, high, xhigh, max (effort) | best 59 | $4 / $20 | 2026-12-09 |
+| Claude Fable 5 | anthropic | claude | incumbent (fallback for Claude Fable 5.2) | F | low, medium, high, xhigh, max (effort) | no v5.0.2 point (`max` estimated ~46, not measured) | $10 / $50 | 2026-12-09 |
+| Claude Fable 5.2 | anthropic | claude | incumbent (succeeds Claude Fable 5; holds every Claude F seat) | F | low, medium, high, xhigh, max (effort) | best 65 | $8 / $40 | 2026-12-09 |
+| Claude Fable 5.1 | anthropic | claude | incumbent (≤2% cap, explicit only) | F | low, medium, high, xhigh, max (effort) | best 50 | $10 / $50 | 2026-12-09 |
+| Grok 4.7 | xai | — | unrated | — (unrated) | low, medium, high, xhigh (reasoning_effort) | 3 of 4 levels published, best 35 | $2 / $6 | 2026-12-09 |
+| Muse Spark 1.3 | meta | third-party | candidate (deprecated; successor Muse Wonder) | W (37) | minimal, low, medium, high, xhigh, max (provider-default) | 1 of 6 levels published, best 37 | $1.25 / $4.25 | 2026-12-09 |
+| Grok 4.6 | xai | third-party | candidate | W (31) | low, medium, high, xhigh (reasoning_effort) | 1 of 4 levels published, best 31 | $2 / $6 | 2026-12-09 |
+| MiMo V2.6 Pro | xiaomi | third-party | candidate | W (30) | default (provider-default) | best 30 | $0.435 / $0.87 | 2026-12-09 |
+| Gemini 3.8 Flash | google | third-party | candidate | W (31) | low, medium, high (provider-default) | best 31 | $0.75 / $3.75 | 2026-12-09 |
+| Gemini 4 Carbon | google | — | unrated | — (unrated) | low, medium, high (provider-default) | best 60 | $4 / $20 | 2026-12-09 |
+| Gemini 4 Neon | google | — | unrated | — (unrated) | low, medium, high, xhigh (provider-default) | best 62 | $3 / $15 | 2026-12-09 |
+| Gemini 4 Hydrogen | google | — | unrated | — (unrated) | low, medium, high, xhigh (provider-default) | best 54 | $1.5 / $7.5 | 2026-12-09 |
+| Qwen3.8 Max | alibaba | third-party | candidate | W (34) | default (provider-default) | best 34 | $2 / $6 | 2026-12-09 |
+| GLM 5.3 | z.ai | open | candidate | W (32) | low, high, max (provider-default) | 2 of 3 levels published, best 32 | $1.4 / $4.4 | 2026-12-09 |
+| GLM 5.3 Flash | z.ai | open | candidate | W (28) | low, high, max (provider-default) | 1 of 3 levels published, best 28 | $0.15 / $0.5 | 2026-12-09 |
+| Kimi K3 | moonshot | open | candidate | W (17) | low, high, max (provider-default) | 1 of 3 levels published, best 17 | $3 / $15 | 2026-12-09 |
+| DeepSeek V4.1 Flash | deepseek | open | candidate | W (32) | none, low, high, max (provider-default) | 3 of 4 levels published, best 32 | $0.3 / $1.2 | 2026-12-09 |
+| MiniMax M3 | minimax | open | candidate | W (19) | default (provider-default) | best 19 | $0.3 / $1.2 | 2026-12-09 |
+| Qwen4 Max | alibaba | third-party | candidate | S (43) | low, high, xhigh (provider-default) | 1 of 3 levels published, best 43 | $1.5 / $4.5 | 2026-12-09 |
+| GLM 5.4 | z.ai | open | candidate | S (42) | low, high, max (provider-default) | best 42 | $1.4 / $4.4 | 2026-12-09 |
+| Kimi K3.1 Pro | moonshot | open | candidate | S (47) | low, high, max (provider-default) | 1 of 3 levels published, best 47 | $2 / $10 | 2026-12-09 |
+| MiniMax M4 | minimax | open | candidate | S (47) | low, medium, high, xhigh, max (provider-default) | 1 of 5 levels published, best 47 | $0.8 / $3.1 | 2026-12-09 |
+| MiniMax M3.1 Flash | minimax | open | candidate | W (29) | low, medium, high, xhigh, max (provider-default) | 1 of 5 levels published, best 29 | $0.15 / $0.6 | 2026-12-09 |
 
 `control: provider-default` means the real thinking parameter is unverified for that model — dispatch the provider default and never send an invented effort enum. Data retention and endpoint eligibility are unknown for every candidate: no secrets, PII, production tokens or credential-bearing code.
 
-Prices and measured costs are dated evidence, not live tariffs; refresh `models/` before relying on the numbers. Gemini 3.8 Flash reprices to $1.50 / $7.50 on 2027-01-01.
+Prices and measured costs are dated evidence, not live tariffs; refresh `models/` before relying on the numbers. Gemini 3.8 Flash reprices to $1.50 / $7.50 on 2027-01-01. DeepSeek V4.1 Flash bills a higher rate in peak hours. The OpenAI models reprice the whole request above a 272K-token prompt, Grok above 200K, MiniMax M3 above 512K, Claude Haiku 5.5 above 100K.
 
 ### One command before every dispatch
 
@@ -920,7 +1019,32 @@ one, to start first: after `sonnet` (area none) then `opus` (area security), the
 line; the start that uses that dispatch must carry the brief's first line or that marker. A review dispatch routes at the floor of the files
 the implementers changed when the implementation declared a lower area, and records `under_declared`.
 `llm-orchestrator review record --verdict APPROVE|BLOCK [--findings N]` records the reviewer's verdict; after an
-APPROVE a new implementer start is refused (nits go to the next run) unless its dispatch says `--reopen "<reason>"`.
+APPROVE a new implementer start is refused (nits go on the work list, see [Work items](#work-items)) unless its dispatch says `--reopen "<reason>"`.
+
+## Work items
+
+One list per project, `.orchestrator-run/todo.json` (local, gitignored, never in `report`), so nothing known stays unfinished and every gap, issue or bug seen on the way is kept. Titles are the model's own short words (at most 160 characters), never a prompt or file contents; evidence, reason and direction are at most 200 characters. Ids run `t1`, `t2`, ... and are not reused, not even after the list was damaged: a counter file beside it (`todo.next`) keeps the next number, and every damaged list is kept (`todo.json.bad`, then `todo.json.bad.1`, ...). The counter and a list's `next` read only a whole number from 1 to 1000000000 (anything else is ignored, never written); the last id is `t999999999`, after it `todo add` is refused with a message, an id is never reused or dropped silently, and a counter that cannot be written refuses `todo add` (`done`, `drop`, `handoff` and `assess` never write it). Each item also carries `session`, an optional opaque key (12 hex characters, the short hash the request files use for a session) of the session that added it, taken from the environment of `todo add` (`LLM_ORCHESTRATOR_SESSION`, `CLAUDE_CODE_SESSION_ID` or `CLAUDE_SESSION_ID`); it is absent when the command ran with none. Titles stay in `todo.json` only; the orchestrator speaks English, so titles, evidence and reasons are written in English, the model mapping the user's language onto them. A directory at the name `todo.json` is never deleted or renamed over: every `todo` command, `todo list` (with `--all` or `--json` too) included, exits non-zero with a message naming `.orchestrator-run/todo.json` ("is a directory, not a file") and writes nothing. In a project that opted out (`.orchestrator-off`, `LLM_ORCHESTRATOR_OFF` or an `orchestrate-core: off` line) `todo add` prints one line, writes nothing, makes no `.orchestrator-run/` and exits 0.
+
+```bash
+llm-orchestrator todo add --kind task|finding --title "<what>" [--source user|discovery|check|research|review|self] [--severity high|medium|low] [--impact none|extends|conflicts [--direction "<adjusted direction>"]]
+llm-orchestrator todo list [--all] [--json]      # open items first, then handed-off ones; --all adds done and dropped
+llm-orchestrator todo done <id> --evidence "<the check that proved it>"
+llm-orchestrator todo drop <id> --reason "<why it is not needed>"
+llm-orchestrator todo handoff <id> --reason "<why it cannot be done in this run>"   # a finding only; a task is done or dropped
+llm-orchestrator todo assess <id> --impact none|extends|conflicts [--direction "<adjusted direction>"]
+```
+
+- **`todo add`** takes `--kind task` (the default source is `user`) or `--kind finding` (the default source is `self`). A task from the user added while other items are open needs `--impact`: `none` (independent of the work in progress), `extends` (it widens it) or `conflicts` (it changes the direction, and `--direction` then carries the adjusted direction). A gap, issue or bug seen on the way is added at once as a finding (`--source discovery|check|research|self|review`), even when it is separate from the task. At most 200 items are open or handed off at a time.
+- **`todo done`** needs the check that proved the item; **`todo drop`** and **`todo handoff`** need a reason. A done or dropped item is not changed again. A handed-off finding stays on the list: it is shown at the next `run start` and in the `run close` answer, and can be done, dropped or handed off again with a new reason. **`todo assess`** records or revises the impact of an open item.
+- **Intake nudge.** When a real prompt arrives while the list holds open or handed-off items, with a typed run open, a light run (the prompt closes it, but the items still wait) or none, the hook adds one note to that prompt: the item titles (five at most, then "and N more"; every waiting item, whichever session added it, keyed or not), the line that only an item with the session's key holds its turn end and `run close`, and the instruction to add the request with `todo add --kind task --impact ...`, assess how the request fits the work in progress, keep going on the open items and do the new one as well. A bare confirmation (up to four words, or only a confirmation), a prompt a task or a subagent generated, and a subagent's prompt get none.
+- **Whose items.** Visibility is per project, blocking is per session. Every session sees every item (the intake nudge, the `run start` brief, `todo list`). An item blocks (the Stop block, the close refusal) only the session whose key it carries: `session` equals the session's key (`ownsItem` in lib/todo.mjs, the one rule every blocking path uses). That holds whatever run opened the item: a run that ends by any path (a typed run rotated by `signal --prompt-kind new`, a light run the next prompt closes, a trivial run the gate closes at its turn end, a run a `run start` replaces) settles nothing; only `todo done`, `drop` or `handoff` does. An item with no `session`, or another session's, is visible only and blocks no session; a hook payload with no session id has no key and is held by nothing. The run the item was opened in (`run_opened`) only feeds the history counts (see Ledger).
+- **Keyed adds.** Under the flow hooks (Claude Code, Codex, and the OpenCode/Kilo plugin), a `todo add` whose shell has no session key (none of `LLM_ORCHESTRATOR_SESSION`, `CLAUDE_CODE_SESSION_ID`, `CLAUDE_SESSION_ID` in the hook's environment, assigned in front of the call, or set earlier on the same line) is refused before it runs, with the same command prefixed by the session id from the hook payload: `LLM_ORCHESTRATOR_SESSION=<id> llm-orchestrator todo add ...` (the `npx` form too). The reason: an unkeyed item would block no session, so nothing would hold it to being done (the shell of Codex, for one, carries no session key). `todo done`, `drop`, `handoff`, `list` and `assess` are never refused, so a blocked session can always settle what holds it. Outside the hooks the CLI still adds an unkeyed item, which is then visible only; `LLM_ORCHESTRATOR_NO_ENFORCE=1` lifts the refusal.
+- **Close refusal.** `run close` is refused while an item this session holds is `open`, with its titles (five at most), `todo done|drop|handoff` and the rule about findings. Unlike the review and verification checks it is refused every time, a second try does not pass it; it is said in the same message as the other missing items. A `run start` that replaces a run is not refused over open items and says nothing about them: the session's items stay the session's, so the new run's `run close` and the turn end hold them. Only the other missing checks of a replaced run (review, strategy card) still refuse the start. On an OPS run whose change is unverified, the first `run close` refusal names the open items too. Handed-off items are allowed: `run close` prints this run's handed-off items after its JSON line, and `run start` prints the follow-ups earlier runs handed off, whichever session handed them off (count, five titles, "assess each against this request").
+- **Stop block.** A turn that ends with open items this session holds (whatever run opened them, or none) is sent back with the open titles, saying to continue them or hand a finding off with a reason. It needs the session's own run or work of its own in this prompt (a file change, a script, a writing subagent starting): a prompt that only answered a question is not blocked. It is its own kind (`todo`) with its own count per prompt, at most 2 as for the other Stop blocks, restored by a new prompt, by work on the project (a file change, a script, a writing subagent starting) or by a different non-empty open set (a stop that attaches no block, such as a question, a wait, background work or `LLM_ORCHESTRATOR_NO_CONTINUE=1`, does not restore it), not by a read, and counted on the run as `stop_todo`; it takes precedence over the close reminder. It never fires for a message that asks the user or waits for background work, while background tasks run, for a subagent's stop, or with `LLM_ORCHESTRATOR_NO_CONTINUE=1`. OpenCode and Kilo send no real Stop: there the rules are advice in the skill text only.
+- **Ledger.** The history row of a run that had items carries counts only: `todo_open`, `todo_done`, `todo_dropped`, `todo_handoff` (the items opened in that run, `run_opened` equal to the run id the project's run file names when it ends, the session's own or unkeyed, never another session's; by status when it ended; the `rotated` close of `signal --prompt-kind new` carries them like every other close) and `stop_todo`; titles are never written.
+- **Review.** After an APPROVE, minor findings and nits go on the list with `todo add --kind finding --source review`, done in this run (a dispatch with `--reopen "<reason>"` starts the implementer again) or handed off with a reason, not into another fix round.
+
+The skill text (`## Work items` in SKILL.md, protocol.md and policies/execution.md) states the same rules for every harness: the final report lists what is done, what was verified, what was handed off with its reason and what only the user can decide; after a release-sized task on this package, run `llm-orchestrator report` and read the run ledger and the transcript through a read-only evidence agent, add what it finds as findings and fix them.
 
 ## The user's request
 
@@ -967,7 +1091,8 @@ node bin/llm-orchestrator.mjs strategy list
 |---|---|
 | `strategy decide` | Matches the task to stored cards and reads the budget, then answers `inject`, `advisor`, `explore` or `normal` with the reason, and prints the `signature` and the normalised tags to reuse. `--task-type` is one of the nine task types, `--phase` a phase of the flow by its name or its workflow label ("Plan / design"), `--area` a risk-floor area or left out; an unknown value is refused with the accepted list. `--novel` sends a decision to the advisor; `--verifier-failed` does so only for a COMPLEX or CRITICAL task or together with `--escalated` (the ladder below the frontier was tried); `--consults <n>` says how many consults the task already used; `--task <id>` keeps sibling shards of the same task from counting as repeats of its class; `--json` prints the machine-readable form On `inject` it prints the card block; `dispatch` does too (`card_block` in `--json`). A subagent started for a `dispatch --role` (same role) must carry the card id and steps in its prompt, or the flow gate refuses the Claude Code `Agent`/`Task`, Codex `spawn_agent`/`spawn_agents_on_csv` or OpenCode/Kilo `task` call. A new prompt or `run start` ends the refusal. A requirement without a role, a resumed `task`, a retired or unreadable card, or a prompt the hook cannot read blocks nothing; `LLM_ORCHESTRATOR_NO_ENFORCE=1` waives the refusal. |
 | `strategy advisor` | Prints the advisor's full brief for a decision `--packet <file>` and how `--harness <claude\|codex\|opencode\|kilo>` can reach a larger model: a subagent on the frontier `--model <id>`, that harness's own headless CLI, or, with no larger model exposed, a declared degraded same-model consult. `--run` executes the headless CLI and prints the answer; it first spends from the budget (`--tier <F\|X>`, default F) and exits 2 without calling the model when the cap is spent. `--existing <id>` and `--exploration` ask for same-or-different direction against a stored card |
-| `strategy match` | One card or none: exact task type, phase and area (or a wildcard on the card), then enough shared tags. A task without tags matches nothing. When no card matches that way, an execution phase takes the card of the decision phase that feeds it (same task type and area, two shared tags): FEATURE `plan` to `tdd`, `implementation`, `mechanical`; BUG_FIX `hypothesis` to `fix`, `regression_test`; REFACTOR `analysis` to `mechanical_steps`; INCIDENT `synthesis` to `fix`; never into review or verification. Such a card is injected like an exact match, under the same delivery rule, and the answer names the phase it comes from. `strategy decide` and `dispatch` also name, as `related` (id and title, not injected), a remaining card of the same task type and area with two shared tags but another phase |
+| `strategy consider` | Records, before an advisor consult, what the look at the near cards and memory found: `--card <id>` (use that card: a dispatch of the class injects it instead of consulting) or `--none --reason "<why nothing fits>"` (continue the advisor call); `--memory-checked` says the project memory was searched too. It needs an open run, `--task-type` and `--phase`; an unknown card, `--none` without a reason, or neither flag exits 1 and records nothing |
+| `strategy match` | With `--near` it also lists the cards near the task (`near`: id, signature, title, and why it is near: a shared tag, the same area, or the same type in another phase), retired and stale cards left out. Without it: one card or none: exact task type, phase and area (or a wildcard on the card), then enough shared tags. A task without tags matches nothing. When no card matches that way, an execution phase takes the card of the decision phase that feeds it (same task type and area, two shared tags): FEATURE `plan` to `tdd`, `implementation`, `mechanical`; BUG_FIX `hypothesis` to `fix`, `regression_test`; REFACTOR `analysis` to `mechanical_steps`; INCIDENT `synthesis` to `fix`; never into review or verification. Such a card is injected like an exact match, under the same delivery rule, and the answer names the phase it comes from. `strategy decide` and `dispatch` also name, as `related` (id and title, not injected), a remaining card of the same task type and area with two shared tags but another phase |
 | `strategy add` | Validates and stores a card (`--file card.md`, or `--file -` for standard input). It needs `--title` and at least two `--tags`, taken from the tag vocabulary first. It refuses a card that is too long, lacks the `When` / `Steps` / `Verify` sections, carries more than 40 lines of code, or matches a secret, home-path or email pattern. The same title on the same task class becomes a new revision: provisional again, counters restarted, earlier totals kept. `--kind <advisor\|exploration\|escalation>`, `--source-model <id>`, `--scope <project\|global>` |
 | `strategy outcome` | `--result pass` or `--result fail` after the task's gates. Three passes and no failure in the current revision promote a card; two failures not outnumbered by passes retire it `pass` is refused when the card's latest gated requirement reached no subagent; a block delivered late, or a start whose prompt the hook cannot read, settles it, and a later `run start` or four hours retire it. `fail` is always accepted. Without a flow gate nothing is required. |
 | `strategy explored` | `--result same` or `--result different` after an exploratory upgrade. A class found to go the same direction is not explored again for 90 days |
@@ -976,7 +1101,7 @@ node bin/llm-orchestrator.mjs strategy list
 | `budget record` | The same line for a dispatch that already happened: always written, with `over_cap: true` and a warning when it was past the cap |
 | `budget check` / `status` | Read-only: whether one more dispatch would fit, and the window's shares |
 
-Where things live: the dispatch ledger is `.orchestrator-run/dispatches.jsonl` at the repository root — the nearest directory with a `.git` entry above `--project` or the working directory (a tier, a kind, a timestamp and hashes of the signature and the task id per line, never a prompt). Cards live outside every repository, under the package state root (`--state-root`, default `~/.local/state/portable-orchestrator/strategies/`), in one scope per project plus a shared `global` scope. Only the CLI writes the card index and its counters, one writer at a time, and it keeps the previous index as `index.json.bak`.
+Where things live: the dispatch ledger is `.orchestrator-run/dispatches.jsonl` at the repository root — the nearest directory with a `.git` entry above `--project` or the working directory (a tier, a kind, a timestamp and hashes of the signature and the task id per line, never a prompt; a `dispatch` line also carries `id`, `model` and `effort`, the seat the dispatch printed: the equal-score swap seat when one was applied. A line no subagent start ever used gets a `released` timestamp when the run closes, or when the next run opens, and stops counting in `budget status`, the frontier window and the repeat count). Cards live outside every repository, under the package state root (`--state-root`, default `~/.local/state/portable-orchestrator/strategies/`), in one scope per project plus a shared `global` scope. Only the CLI writes the card index and its counters, one writer at a time, and it keeps the previous index as `index.json.bak`.
 
 The advisor does not depend on a harness feature. Claude Code dispatches the `advisor` agent with a model override; Codex gets the brief as a `spawn_agent` prompt; OpenCode and Kilo take a subagent's model from its agent file, so `install --advisor-model <provider/model>` pins the `advisor` agent to your frontier model. Where none of that is possible, `strategy advisor --run` calls the harness's own CLI headless. The OpenCode and Kilo headless commands are unverified and are labelled so.
 

@@ -811,12 +811,17 @@ const START = bash('llm-orchestrator run start --type FEATURE --shards 2');
 test('turnEndSignal tells an announcement from a question, a wait and a finished report', () => {
   assert.equal(turnEndSignal("Fixed the parser. Next, I'll update the README."), 'continues');
   assert.equal(turnEndSignal('Now I will wire the CLI.'), 'continues');
-  assert.equal(turnEndSignal('Am terminat partea 1. Urmează să scriu testele.'), 'continues');
+  // Non-English closings are sample input; the orchestrator has no lexicon. Without a question mark they read null, with one they
+  // read the structural `question` (the language-neutral rule; the model maps the language).
+  assert.equal(turnEndSignal('Am terminat partea 1. Urmează să scriu testele.'), null);
+  assert.equal(turnEndSignal('Finished part 1. Next, I will write the tests.'), 'continues', 'the English control');
   assert.equal(turnEndSignal('I will now run the suite. Should I also commit?'), 'asks');
-  assert.equal(turnEndSignal('Vrei să continui cu B?'), 'asks');
+  assert.equal(turnEndSignal('Vrei să continui cu B?'), 'question');
+  assert.equal(turnEndSignal('Do you want me to continue with B?'), 'asks', 'the English control');
   assert.equal(turnEndSignal('Two agents are running in the background; I will report when they finish.'), 'waits');
-  assert.equal(turnEndSignal('Aștept confirmarea reviewer-ului, apoi fac release-ul și pornesc pilotul.'), 'waits', 'a status that waits for a background agent is not a question');
-  assert.equal(turnEndSignal('Aștept confirmarea ta?'), 'asks', 'a line ending in a question mark is');
+  assert.equal(turnEndSignal('Aștept confirmarea reviewer-ului, apoi fac release-ul și pornesc pilotul.'), null, 'sample input, no lexicon: no question mark, no signal');
+  assert.equal(turnEndSignal('Waiting for the reviewer to confirm, then I release and start the pilot.'), 'waits', 'the English control: a status that waits is not a question');
+  assert.equal(turnEndSignal('Aștept confirmarea ta?'), 'question', 'sample input: a line ending in a question mark is the structural question');
   assert.equal(turnEndSignal('Done. All 300 tests pass.'), null);
   assert.equal(turnEndSignal('Next steps for you: deploy when ready.'), null, 'advice to the user is not an announcement');
   assert.equal(turnEndSignal(undefined), null);
@@ -897,7 +902,9 @@ test('a mention of a run command leaves the open run alone', () => {
 test('work that waits for approval is not continued, nor is quoted text, advice to the user or a deliberate stop', () => {
   for (const [text, expected] of [
     ['Once you approve it, I will start the migration.', 'asks'],
-    ['Dacă ești de acord, trec la pasul 2.', 'asks'],
+    // Sample input; the orchestrator has no lexicon: a non-English closing without a question mark reads null.
+    ['Dacă ești de acord, trec la pasul 2.', null],
+    ['If you agree, I will move on to step 2.', 'asks'],
     ['The plan is ready. With your go-ahead I will proceed with step 2.', 'asks'],
     ['The next step is to deploy it from your side.', null],
     ['Next up: you may want to rotate the key.', null],
@@ -906,7 +913,8 @@ test('work that waits for approval is not continued, nor is quoted text, advice 
     ['I am going to stop here because the cap is spent.', 'waits'],
     ['It should include the flag. Next, I will add it.', 'continues'],
     ["I'll run the tests now.", 'continues'],
-    ['Voi implementa acum testele.', 'continues'],
+    ['Voi implementa acum testele.', null],
+    ['I will now implement the tests.', 'continues'],
   ]) assert.equal(turnEndSignal(text), expected, text);
 });
 

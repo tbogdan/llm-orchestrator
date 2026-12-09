@@ -42,6 +42,12 @@ red suite:
 
 **A red test reported and unfixed = an unfinished task.**
 
+**A defect, gap or open item found in your own work is part of the task.** Fix it and verify the fix
+before the turn ends. Never list it in the final report with an offer ("want me to fix these?",
+"should I repair them now?"): that hands the user work the task already owns. The same holds for a
+red test, a failed check, a finding of your own review and a leftover from an earlier step of the
+same task.
+
 ## Decision Making — Stop Asking, Start Building
 
 Applies to task *scope and execution* questions. It does NOT override the four exceptions in rule 3
@@ -51,6 +57,25 @@ questions are mandatory and go through [questions](questions.md); everything bel
 - "What pages?" = BUILD ALL THAT MAKE SENSE
 - "Do you have API routes?" = GENERATE THEM
 - Missing info = READ CODE first, then decide
+- A defect you found in your own work = FIX IT and verify, in this turn; never offer it as a choice
+
+A final report lists three things: what is done, what was verified, and what only the user can decide
+(an approval, a choice between options, an irreversible or outward action such as push, publish,
+deploy, delete, send, or commit unless it was authorized). Items that need the user are asked through
+the question tool, batched per [questions](questions.md); items you can fix yourself are not asked and
+not offered. On Claude Code the Stop hook classifies a closing offer to fix as `defers` and sends the
+turn back to work, at most twice per prompt and only after you changed a project file in that prompt (a
+change the gate refused is not one) or started an implementing subagent: a read-only review (a reviewer or
+explore subagent, a turn that only read files) is never sent to edit what it reviewed. Only a bare offer
+counts: "want me to fix them?", "should I fix the two remaining defects now?", with at most a
+time word ("now", "right away"). An offer that adds a second action, a method, a target (a place or a system) or an
+alternative, that holds a choice, an approval, or an outward or irreversible action (push, publish, deploy,
+delete, remove, send, a purchase, a payment, a migration on production) stays a question for the user.
+`LLM_ORCHESTRATOR_NO_CONTINUE=1` switches it off. These lists are English: the orchestrator speaks English
+and keeps no word list for another language. A closing question it cannot read (any other language or
+script) is the structural `question` signal: once per prompt, with own work in it, the Stop hook asks you
+to decide which it is (fix your own defect now, or ask a decision that is the user's through the question
+tool). You map the user's language onto the English vocabulary (confirmations, complaints, profile, prompt kinds).
 
 Do not invent new API routes, pages, tests or agents merely because the request is underspecified —
 infer within the supported scope of what the project already does, and state consequential
@@ -68,6 +93,23 @@ BEFORE asking the user:
 **Ask ONLY if all four fail. This should be RARE** — and when it happens, ask through the harness's
 native mechanism, batched with every other open question, per [questions](questions.md).
 
+## Work items
+
+Every task and every finding goes on the project's work list (`llm-orchestrator todo`), so nothing known stays unfinished and nothing noticed is lost. The orchestrator speaks English: write titles, evidence and reasons in English, mapping the user's language onto them.
+
+- **A new request** that arrives while work is open: add it with `llm-orchestrator todo add --kind task --title "<short summary>" --impact none|extends|conflicts`, and assess how it fits the work in progress: `none` (independent), `extends` (it widens the current work) or `conflicts` (it changes the direction; then give the adjusted direction with `--direction "<...>"`). The open items continue while the new one is done as well; a new request never replaces them silently.
+- **A gap, issue or bug seen on the way** (while discovering, checking, researching, reviewing or reading your own work) is added at once as a finding: `llm-orchestrator todo add --kind finding --source discovery|check|research|self|review --title "<what>"`, even when it is separate from the task. Do not only mention it.
+- **Finish an item**: `llm-orchestrator todo done <id> --evidence "<the check that proved it>"`. An item that is not needed is dropped with a reason: `llm-orchestrator todo drop <id> --reason "<why>"`. A finding that cannot be done in this run is handed off with a reason, `llm-orchestrator todo handoff <id> --reason "<why>"`, and reported; a task is done or dropped, never handed off. `todo list` shows what is open.
+- **Visibility is per project, blocking is per session.** Every session sees every item: the gate lists the open items when a request arrives, `run start` lists the handed-off ones, and `todo list` shows them all. An item blocks only the session whose key it carries (`todo add` writes the key from `LLM_ORCHESTRATOR_SESSION`, `CLAUDE_CODE_SESSION_ID` or `CLAUDE_SESSION_ID`): the gate refuses that session's `run close` while the item is open, and blocks its turn when it ends on a finished-sounding message with its own run or own work in that prompt (a question to the user or background work is not blocked; at most two blocks per prompt). This holds whatever run opened the item: a run that ends, is rotated, replaced, or closed as light or trivial settles nothing, and only `todo done`, `drop` or `handoff` does. An item with no key, or another session's, is visible only and blocks nothing. So under the flow hooks a `todo add` with no session key in its environment is refused, with the command to run instead (`LLM_ORCHESTRATOR_SESSION=<id> llm-orchestrator todo add ...`): an unkeyed item would be held by no one. On OpenCode and Kilo the Stop check is advice only; the rules above still apply.
+- **The final report** lists what is done, what was verified and how, what was handed off with its reason, and what only the user can decide.
+- **Two review BLOCKs in a row** are a signal that the approach, not the last fix, is wrong. Do not start
+  another fixer: start an advisor or a plan subagent with every BLOCK finding, write the invariant in one
+  sentence, add one property test of it, keep the predicate in one place, and run the full suite before the
+  next review. Findings that are not a violated invariant, data loss, security or a reproducible regression
+  go to the todo list, not into another round. At four in a row the user decides: redesign, descope or
+  continue.
+- **Self-review**: after a release-sized task on this package, run `llm-orchestrator report` and read the run ledger and the transcript through a read-only evidence agent; add what it finds as findings (`--source self`) and fix them.
+
 ## Violations (Any = Failure)
 
 - "Awaiting confirmation"
@@ -82,6 +124,7 @@ native mechanism, batched with every other open question, per [questions](questi
 - "Confirm if any others" — BUILD ALL THAT MAKE SENSE
 - Ending with a question when you can act
 - Listing remaining work without executing
+- Ending the turn with work items still open, or noticing a gap, issue or bug and not adding it as a finding
 - Asking about technical choices you can make yourself
 
 (The four exceptions in rule 3 — batched minor findings, destructive-action confirmation,

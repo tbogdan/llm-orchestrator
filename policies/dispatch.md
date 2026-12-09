@@ -8,7 +8,9 @@
 prints one brief:
 
 1. **route** — the cheapest tier and thinking level that clear the risk floor, and the model that
-   seats them on this harness;
+   seats them on this harness. When another (model, effort) scores the same, or within `--score-margin`
+   points (default 2), at a lower cost, it takes the seat, in any tier; the brief carries an `equal-score`
+   line saying so (see [routing](routing.md), "Equal score, cheaper seat");
 2. **strategy decide** — inject a strategy card distilled from an earlier run and stay on that
    tier, consult the advisor once, explore an upgrade that is in budget, or run as routed;
 3. **budget spend** — the dispatch recorded under the frontier cap; a refused frontier dispatch
@@ -31,9 +33,9 @@ for a subagent only with `--area <area|none>`, and an invalid value never pays.
 **Enforcement tasks (area `security` or `auth`).** The decision phase freezes an acceptance matrix (must refuse, must allow, known gaps), and the `tdd` brief has the tests written from it, one test per row.
 **Reviewer charter** (a review or re-review on area `security` or `auth`, or any review after a failed one): block on regressions and failing matrix rows; a new heuristic bypass is a known-gap candidate, not a block, except a security escape.
 **A re-review on `security` or `auth`** (`--phase re_review`) checks the fixes of a round the first review already read in full, so it is routed one tier below the first review (X T4 becomes X T3), never below the area's implementation floor, and the reviewer stays independent. The brief's `why` lines say so. Other areas, payments included, keep their review floor.
-**After an APPROVE** every review brief says minor findings (nits) go to the next run as follow-ups, not into another fix round.
+**After an APPROVE** every review brief says minor findings (nits) go on the todo list (`todo add --kind finding --source review`), done in this run or handed off with a reason, not into another fix round.
 **A `SendMessage` that resumes an implementer** after a review or a user complaint is a fix round, held like a restart (fix-loop breaker, decision phase, advisor, `systematic-debugging`) and counted. A resume with no review or complaint since the implementer last started is mid-work: it is no fix round and is not counted. A `SendMessage` resumes a subagent by its id or by the name it was started with. One sent to a reviewer is no review by itself: a reviewer resumed after the last change counts once it executes a check that writes nothing into the project. Codex's `send_input` (by the spawned agent's `id`) counts exactly as a `SendMessage`. A resume by a type several implementers of the run share names none of them and counts no round, except while a fix round is owed: then it is that round, held and counted, with a note. A fix round over delivered work never takes an exploratory upgrade.
-**A confirmation is not a task.** A request file holding only a confirmation ("Da continua"), or a confirmation with a short reference to what it confirms ("Da, continuă cu grupul 6", "ok, go ahead with the plan"), is no evidence of complexity (MODERATE default), and the brief asks for the agreed scope in the subagent's brief. A confirmation that adds work ("yes, and also add X to Y") is an instruction and is read as one.
+**A confirmation is not a task.** A request file holding only a confirmation ("yes, continue"), or a confirmation with a short reference to what it confirms ("yes, continue with group 6", "ok, go ahead with the plan"), is no evidence of complexity (MODERATE default), and the brief asks for the agreed scope in the subagent's brief. A confirmation that adds work ("yes, and also add X to Y") is an instruction and is read as one.
 **An OPS run** (`run start --type OPS --pre "<state before>" --rollback "<how to undo>"`) is the type for ssh, server and deploy work. It is opened with the state it starts from (`--pre`) and the way back (`--rollback`), changes no project source file and no risk-area file (that is a reviewed FEATURE or BUG_FIX run), and closes only after a check command ran after the last change.
 
 Pass the model and thinking level from the brief in the dispatch itself: a subagent does not inherit
@@ -60,6 +62,46 @@ proves nothing about the code. Only the user waives them, after an answered ques
 `tools skip advisor`, `tools skip tdd`, and for (3) `tools skip workflow.systematic_debugging`.
 `LLM_ORCHESTRATOR_NO_ENFORCE=1` waives all three. The CLI's advisor records carry the session that
 wrote them, so one session's consult neither holds nor settles another's.
+
+**Before the advisor is called (any typed run).** The near strategy cards and the project memory are
+looked at, and the outcome is recorded: `llm-orchestrator strategy match --near --task-type FEATURE --phase plan --tags <a,b>`
+(the cards near the task: the same area, a shared tag, the same type in another phase), a MemPalace search or
+the memory notes, then `llm-orchestrator strategy consider --task-type FEATURE --phase plan --card <id> --memory-checked`
+(use card X: a dispatch of the class injects it and skips the consult) or
+`llm-orchestrator strategy consider --task-type FEATURE --phase plan --none --reason "<why nothing fits>" --memory-checked`
+(continue the advisor call). The `advisor` subagent's start and `strategy advisor --run` are refused until a
+`consider` row of the run exists for the type and phase of the advisor's dispatch. `--none` is always accepted,
+so the hold never blocks a consult; it is waived with the consult (`tools skip advisor`). A dispatch whose
+learning answers `advisor` prints both commands.
+
+**The advisor's seat.** `dispatch --role advisor` seats the frontier tier (F T3; on Claude Code the `fable`
+family, passed as `model: "fable"`), whatever the phase pair or the complexity, with no equal-score swap. It
+is a frontier dispatch of kind `advisor`, under the 10% cap. With the cap spent it is seated on tier X and the
+brief prints `degraded: advisor`, which the plan and the final report repeat. The gate accepts the start on
+the printed model and refuses one on a lower model.
+
+**Review streak (`FEATURE`, `BUG_FIX`, `REFACTOR`).** The streak is the number of trailing BLOCK verdicts
+(`review record --verdict BLOCK`) of the open run; an APPROVE, a new run, or a `--reopen` after an APPROVE
+starts it at 0. At 2 the next fix round is not one more of the same kind:
+- The gate refuses an implementer start (`review_streak`) until an advisor or a plan subagent (the
+  `orchestrator` role or the built-in Plan) started after the last BLOCK. A dispatch alone releases nothing.
+  Brief that subagent with every BLOCK finding: it re-analyses the strategy, the fix plan and the checks, and
+  states the invariant in one sentence. A `test-engineer` start is never held.
+- `dispatch` prints `escalation:` lines: the streak, the stepped seat and the pre-review checklist (the
+  invariant in one sentence with no "or" and no "unless"; one property test of it; the predicate defined in one
+  place; no deadlock, every refusal names a command that clears it; the full suite run as its own command).
+- Seats: an implementer goes one tier up (an X seat takes one thinking level more instead; never tier F), the
+  `test-engineer` takes one thinking level more on its tier, and the reviewer keeps its seat. With no higher
+  seat the brief says `degraded: escalation`.
+- Review briefs: every review brief states the BLOCK criteria from round 1. From a streak of 2 they carry
+  "BLOCK only for a violated stated invariant, data loss, security, or a reproducible regression; everything
+  else goes to the todo list", ask for all findings in one pass and for the invariant in one sentence.
+- At 4 in a row the refusal says to ask the user through the question tool: redesign, descope or continue.
+
+No deadlock: the advisor path (`dispatch --role advisor`, `strategy consider`, the start) and the plan path
+(`dispatch --role orchestrator`, the start) both clear it. Only the user waives it, after an answered question:
+`tools skip review_streak`, which holds until the next BLOCK. `LLM_ORCHESTRATOR_NO_ENFORCE=1` turns it off.
+The closed run's history row carries `review_streak`, the largest streak of the run.
 
 **Enforced in a typed `FEATURE`, `BUG_FIX` or `REFACTOR` run.** Subagents make the changes: the
 main thread's edits, shell writes and writing interpreter runs on project files are refused (Claude
@@ -100,8 +142,9 @@ declared with the area of the files the implementers changed. When the declared 
 the real floor, a `decided:` line says so, and the ledger line records `under_declared` (area names only) once a run.
 
 **The reviewer's verdict.** `llm-orchestrator review record --verdict APPROVE|BLOCK [--findings N]` records it (every
-review brief says so). After an APPROVE, a new implementer start in the run is refused: nits after an APPROVE go to
-the next run. After a BLOCK the next round starts as usual.
+review brief says so). After an APPROVE, a new implementer start in the run is refused unless its dispatch says
+`--reopen "<reason>"`: nits after an APPROVE go on the todo list (`todo add --kind finding --source review`), done in
+this run or handed off with a reason. After a BLOCK the next round starts as usual.
 
 ## Clean Session Protocol
 
@@ -163,16 +206,16 @@ external harness limits; project configuration cannot raise them.
     "pair": "S T2",
     "tier": "S",
     "thinking_level": "T2",
-    "model_requested": "claude-sonnet-5",
+    "model_requested": "claude-sonnet-5-5",
     "effort_requested": "medium",
-    "model_effective": "claude-sonnet-5",
+    "model_effective": "claude-sonnet-5-5",
     "effort_effective": "medium",
     "review_floor": "S T3",
     "independent_review": false,
     "selection_reason": "FEATURE/implementation flow phase → S T2",
     "inventory_revision": 7,
-    "price_source": "Artificial Analysis Intelligence Index v4.3.2 (2026-09-22) via models/model-thinking-data.json; list price <provider pricing URL> as of 2026-12-01",
-    "est_usd_per_task": 0.3
+    "price_source": "Artificial Analysis Intelligence Index v5.0.2 (2026-12-09) via models/model-thinking-data.json; list price <provider pricing URL> as of 2026-12-09",
+    "est_usd_per_task": 0.7807
   }
 }
 ```

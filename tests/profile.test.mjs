@@ -123,7 +123,10 @@ test('a prompt phrase adds a note and changes nothing; `profile set` changes it 
   const plain = await send('fix the checkout total rounding in the cart');
   assert.doesNotMatch(plain?.hookSpecificOutput?.additionalContext ?? '', /profile set/, 'an ordinary prompt gets no note');
 
-  const phrased = await send('da, dar mergi pe economie de acum');
+  // Sample input; the orchestrator has no lexicon: a non-English phrase adds no note (the model maps the user's language).
+  const foreign = await send('da, dar mergi pe economie de acum');
+  assert.doesNotMatch(foreign?.hookSpecificOutput?.additionalContext ?? '', /profile set/, 'no profile phrase of another language');
+  const phrased = await send('yes, but switch to economy from now on');
   assert.match(phrased?.hookSpecificOutput?.additionalContext ?? '', /profile set economy/, 'the phrase adds a note that names the command');
   assert.equal(await readFile(profilePath, 'utf8').catch(() => null), null, 'a phrase changes no profile file');
   assert.equal(await readFile(join(f.state, 'profile.json'), 'utf8').catch(() => null), null, 'nor the global one');
@@ -165,9 +168,11 @@ test('quality raises implementation one level', async (t) => {
 // ------------------------------------------------------------------ the pure functions around it
 test('profileFromPrompt recognises the user\'s phrases, in any case, and nothing else', () => {
   const read = need('profileFromPrompt');
-  for (const text of ['pe economie', 'Pe Economie, te rog', 'economie', 'switch to economy', 'make it cheaper']) assert.equal(read(text), 'economy', text);
-  for (const text of ['calitate', 'quality first please', 'Quality first']) assert.equal(read(text), 'quality', text);
-  for (const text of ['fix the checkout total rounding in the cart', 'da, continua', '', null, undefined]) assert.equal(read(text), null, String(text));
+  for (const text of ['economy', 'Economy, please', 'switch to economy', 'make it cheaper']) assert.equal(read(text), 'economy', text);
+  for (const text of ['quality first please', 'Quality first']) assert.equal(read(text), 'quality', text);
+  for (const text of ['fix the checkout total rounding in the cart', 'yes, continue', '', null, undefined]) assert.equal(read(text), null, String(text));
+  // Sample input; the orchestrator has no lexicon: the phrases are English only, the model maps the user's language.
+  for (const text of ['pe economie', 'Pe Economie, te rog', 'economie', 'calitate', 'da, continua']) assert.equal(read(text), null, text);
 });
 
 test('readProfile prefers the project file, then the global file, then balanced', async (t) => {

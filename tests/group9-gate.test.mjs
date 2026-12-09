@@ -244,6 +244,9 @@ async function reviewed(t) {
   await r.send('SubagentStart', { agent_id: 'rev1', agent_type: REVIEWER });
   await r.shell('npm test', { agent_id: 'rev1', agent_type: REVIEWER });
   await r.shell('llm-orchestrator dispatch --task-type FEATURE --phase plan --role llm-orchestrator:orchestrator --area none');
+  // The fix-loop breaker waits for a plan subagent that started after the plan dispatch, not for the dispatch alone.
+  assert.equal(denied(await r.start('orchestrator')), null);
+  await r.send('SubagentStart', { agent_id: 'plan1', agent_type: 'llm-orchestrator:orchestrator' });
   const { run } = await r.state();
   assert.ok(run.reviewed && run.executed, 'the first review passed');
   // The fix round: the implementer is resumed and changes the file again (through Bash, as observed live).

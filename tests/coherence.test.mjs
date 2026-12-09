@@ -335,7 +335,7 @@ test('coherence 9: every CLI flag in README exists in a usage string, and vice v
   const runUsage = read('bin/run.mjs');
   const gateUsage = read('bin/gate.mjs');
   const doctorUsage = read('bin/doctor.mjs').match(/return 'Usage: doctor[^']*'/)[0];
-  const learningUsage = `${read('bin/budget.mjs')}\n${read('bin/strategy.mjs')}\n${read('bin/tools.mjs')}\n${read('bin/dispatch.mjs')}`;
+  const learningUsage = `${read('bin/budget.mjs')}\n${read('bin/strategy.mjs')}\n${read('bin/tools.mjs')}\n${read('bin/dispatch.mjs')}\n${read('bin/todo.mjs')}`;
   const usageText = `${learningUsage}\n${cliOptions}\n${routeUsage}\n${attribution}\n${unified}\n${modelsDiscover}\n${modelsReport}\n${runUsage}\n${gateUsage}\n${doctorUsage}`;
 
   const readmeFlags = new Set([...readme.matchAll(/(?<![\w-])--[a-z][a-z0-9-]+/g)].map((match) => match[0]));
@@ -386,4 +386,15 @@ test('every workflow table names the phases `dispatch --phase` accepts', () => {
     const named = new Set(rows.flatMap((row) => [...row.at(-1).matchAll(/`([a-z_]+)`/g)].map((match) => match[1])));
     assert.deepEqual([...named].sort(), flows[entry.type].phases.map(({ phase }) => phase).sort(), entry.workflow);
   }
+});
+
+test('coherence 11: the review streak names real roles and task types, and its thresholds agree across registries', () => {
+  const roles = new Set(json('registries/agent-roles.json').roles.map((role) => role.id));
+  const matrix = json('registries/routing-matrix.json').review_streak;
+  const learning = json('registries/learning.json').review_streak;
+  for (const role of matrix.implementer_roles) assert.ok(roles.has(role), `review_streak.implementer_roles names ${role}, which is not a role`);
+  for (const type of matrix.task_types) assert.ok(json('registries/routing-matrix.json').task_flows[type], `review_streak.task_types names ${type}, which has no flow`);
+  assert.deepEqual(Object.keys(matrix.steps).sort(), ['escalate_at', 'user_decides_at'], 'the steps are keyed by the learning.json thresholds');
+  assert.ok(learning.escalate_at < learning.user_decides_at, 'the user decides after the escalation, not before');
+  assert.ok(!matrix.implementer_roles.includes('test-engineer') && !matrix.implementer_roles.includes('code-reviewer'), 'the test-engineer and the reviewer are not implementers');
 });

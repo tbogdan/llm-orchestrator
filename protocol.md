@@ -169,6 +169,7 @@ so the routed tier handles the same class of task next time. The rules are in
 | Building a shard whose phase is a decision phase (plan, design, hypothesis, synthesis, analysis), or any shard about to use tier F | `strategy decide` | One action: `inject`, `advisor`, `explore` or `normal`; it prints the signature and the tags |
 | Before every dispatch | `budget spend` | Checks the cap and writes one ledger line in one locked step. Exit 2 on tier F: nothing is written, stay on the routed tier |
 | A dispatch that already happened without a spend | `budget record` | Writes the line whatever the cap says; warns when it was over |
+| Before an advisor consult | `strategy match --near`, then `strategy consider` | The near cards and memory are looked at; `--card <id>` uses a card instead, `--none --reason` continues the advisor call. The advisor's start waits for it |
 | After an exploratory upgrade | `strategy explored` | Same or different direction, kept per task class |
 | After G4 and G5, when a card was used | `strategy outcome` | The card's counters move; status follows |
 | After G4 and G5, when a frontier model was consulted and the task passed | `strategy add` | The advisor's answer is stored as a provisional card |
@@ -176,7 +177,21 @@ so the routed tier handles the same class of task next time. The rules are in
 The cap counts what the orchestrator declares: no hook sees which model a harness ran, so an
 orchestrator that never calls `budget spend` is not capped.
 A matched card or a spent cap never lowers a review floor and never removes an independent reviewer.
+The `advisor` role is seated on tier F; with the cap spent it runs on tier X and says `degraded: advisor`.
+Two consecutive review BLOCKs in a run hold the next implementer until an advisor or a plan subagent started
+after the last BLOCK (`review_streak`; details in [dispatch](policies/dispatch.md)).
 A frontier review that a risk floor requires always runs and is counted.
+
+## Work items
+
+Every task and every finding goes on the project's work list (`llm-orchestrator todo`), so nothing known stays unfinished and nothing noticed is lost. The orchestrator speaks English: write titles, evidence and reasons in English, mapping the user's language onto them.
+
+- **A new request** that arrives while work is open: add it with `llm-orchestrator todo add --kind task --title "<short summary>" --impact none|extends|conflicts`, and assess how it fits the work in progress: `none` (independent), `extends` (it widens the current work) or `conflicts` (it changes the direction; then give the adjusted direction with `--direction "<...>"`). The open items continue while the new one is done as well; a new request never replaces them silently.
+- **A gap, issue or bug seen on the way** (while discovering, checking, researching, reviewing or reading your own work) is added at once as a finding: `llm-orchestrator todo add --kind finding --source discovery|check|research|self|review --title "<what>"`, even when it is separate from the task. Do not only mention it.
+- **Finish an item**: `llm-orchestrator todo done <id> --evidence "<the check that proved it>"`. An item that is not needed is dropped with a reason: `llm-orchestrator todo drop <id> --reason "<why>"`. A finding that cannot be done in this run is handed off with a reason, `llm-orchestrator todo handoff <id> --reason "<why>"`, and reported; a task is done or dropped, never handed off. `todo list` shows what is open.
+- **Visibility is per project, blocking is per session.** Every session sees every item: the gate lists the open items when a request arrives, `run start` lists the handed-off ones, and `todo list` shows them all. An item blocks only the session whose key it carries (`todo add` writes the key from `LLM_ORCHESTRATOR_SESSION`, `CLAUDE_CODE_SESSION_ID` or `CLAUDE_SESSION_ID`): the gate refuses that session's `run close` while the item is open, and blocks its turn when it ends on a finished-sounding message with its own run or own work in that prompt (a question to the user or background work is not blocked; at most two blocks per prompt). This holds whatever run opened the item: a run that ends, is rotated, replaced, or closed as light or trivial settles nothing, and only `todo done`, `drop` or `handoff` does. An item with no key, or another session's, is visible only and blocks nothing. So under the flow hooks a `todo add` with no session key in its environment is refused, with the command to run instead (`LLM_ORCHESTRATOR_SESSION=<id> llm-orchestrator todo add ...`): an unkeyed item would be held by no one. On OpenCode and Kilo the Stop check is advice only; the rules above still apply.
+- **The final report** lists what is done, what was verified and how, what was handed off with its reason, and what only the user can decide.
+- **Self-review**: after a release-sized task on this package, run `llm-orchestrator report` and read the run ledger and the transcript through a read-only evidence agent; add what it finds as findings (`--source self`) and fix them.
 
 ## Harness compatibility
 

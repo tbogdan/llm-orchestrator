@@ -458,7 +458,8 @@ test('N6: hostile inputs up to the caps get the strict answer through bin/gate.m
   await p.shell('llm-orchestrator run start --trivial --type QUESTION');
   await p.shell('llm-orchestrator run close');
   await p.send('Stop', { last_assistant_message: `Plan: ${'a-'.repeat(9500)}` });
-  await p.send('UserPromptSubmit', { prompt: 'Da continua' });
+  // An English confirmation: the orchestrator has no confirmation words of another language (the model maps them).
+  await p.send('UserPromptSubmit', { prompt: 'yes, continue' });
   await p.tool('Skill', { skill: 'orchestrate-core' });
   assert.equal(denied(await p.shell('llm-orchestrator run start --type FEATURE --shards 3')), null);
   assert.match(await readFile(requestPath(p.root, p.session), 'utf8'), /Plan: a-a-/);

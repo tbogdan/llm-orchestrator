@@ -64,7 +64,9 @@ async function session(t, { rounds = 1 } = {}) {
       // Setup: a round on delivered work (a review, a reopened topic) is decided first, as the fix-loop breaker asks: the hypothesis phase.
       allowed(await bash('llm-orchestrator dispatch --task-type BUG_FIX --area none --phase hypothesis --role backend-fixer'), 'the decision-phase dispatch');
       allowed(await bash('llm-orchestrator dispatch --task-type BUG_FIX --area none --phase fix --role backend-fixer'), 'the dispatch');
-      const answer = await pre('Agent', { subagent_type: 'llm-orchestrator:backend-fixer', prompt: brief });
+      // The decision phase dispatched is a command; the brief names the class-level step that the fix-loop breaker waits for.
+      const decided = `${brief} Class-level step: every caller and sibling path of the rounding is listed (cart.mjs, invoice.mjs); one regression test at the invariant.`;
+      const answer = await pre('Agent', { subagent_type: 'llm-orchestrator:backend-fixer', prompt: decided });
       if (decision(answer) !== 'deny') await send('SubagentStart', { agent_id: `impl-${(agents += 1)}`, agent_type: 'llm-orchestrator:backend-fixer' });
       return answer;
     },
@@ -208,7 +210,8 @@ test('signal --topic names the topic and an unknown topic is an error', async (t
 
 // ------------------------------------------------------------------ the phrase list is a safety net, not the detector
 test('followup with a matching safety-net phrase needs --reason', async (t) => {
-  for (const [prompt, kind] of [['still broken, wtf', 'followup'], ['tot nu merge', 'new'], ['it is not fixed', 'followup']]) {
+  // English phrases only: the orchestrator has no complaint words of another language (the model maps the user's language).
+  for (const [prompt, kind] of [['still broken, wtf', 'followup'], ['still not working', 'new'], ['it is not fixed', 'followup']]) {
     const s = await session(t);
     await s.prompt(prompt);
     refused(await s.writer(), prompt, HELD);

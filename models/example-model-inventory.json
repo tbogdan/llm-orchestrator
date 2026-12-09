@@ -21,6 +21,20 @@
       "source": "active collaboration.spawn_agent schema"
     },
     {
+      "id": "gpt-6.1-terra",
+      "provider": "openai",
+      "efforts": [
+        "none",
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max"
+      ],
+      "availability": "exposed",
+      "source": "active collaboration.spawn_agent schema"
+    },
+    {
       "id": "gpt-6-sol",
       "provider": "openai",
       "efforts": [

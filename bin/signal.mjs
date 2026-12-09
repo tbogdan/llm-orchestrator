@@ -14,9 +14,9 @@ import { CLI_COMMAND } from '../lib/harness.mjs';
 
 const KINDS = 'new|followup|reopened';
 export const USAGE = `Usage: llm-orchestrator signal --prompt-kind <${KINDS}> [--topic <key>] [--reason "<text>"] [--project <dir>]
-Classify the user's latest prompt after a fix round, in any language:
+Classify the user's latest prompt after a fix round (in any language: you map it onto these English kinds):
   reopened   the earlier fix did not work or the problem is still there (records a complaint on the topic)
-  followup   it continues, confirms or adds to the same work ("da", "continua", "and the tax line too")
+  followup   it continues, confirms or adds to the same work ("yes", "continue", "and the tax line too")
   new        a different request (a run left open with nothing owed is closed as rotated: open a new one)
 --topic names the topic it attaches to (the key the refusal printed); default: the one with the latest fix round.
 --reason is required to call a prompt followup or new when it matches a phrase the safety net knows as a complaint.`;

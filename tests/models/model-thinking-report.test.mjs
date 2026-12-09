@@ -10,7 +10,7 @@ import {buildAvailableReport, buildReport, calculateIndices} from '../../bin/mod
 const root = path.resolve(import.meta.dirname, '../..');
 const data = JSON.parse(readFileSync(path.join(root, 'models/model-thinking-data.json'), 'utf8'));
 
-test('uses Sol medium as the fixed cost-index baseline', () => {
+test('uses the fixed $0.50 per task and $4/$20 basket as the index baselines', () => {
   const row = calculateIndices({cost_usd: 0.5, input_usd_per_mtok: 4, output_usd_per_mtok: 20});
   assert.deepEqual(row, {benchmark_cost_index: 100, token_basket_index: 100});
 });
@@ -24,7 +24,7 @@ test('keeps missing benchmark measurements missing', () => {
 
 test('labels equal displayed scores without claiming they are identical', () => {
   const report = buildReport(data);
-  assert.match(report, /claude-fable-5-1 \| Claude Fable 5.1 \| max \| 53 \| \$7.63 \| 1526 \| 250 \| \+\$1.65 \(1.28×\); no measured gain at displayed precision/);
+  assert.match(report, /gpt-6-2-astra \| GPT-6.2 Astra \| max \| 62 \| \$3.9979 \| 800 \| 200 \| \+\$1.4768 \(1.59×\); no measured gain at displayed precision/);
 });
 
 test('report generation is deterministic and check accepts the checked-in output', () => {
@@ -36,7 +36,7 @@ test('availability filtering requires exact provider, ID, and explicitly exposed
   const inventory = {
     schema_version: 1, harness: 'Codex', observed_at: new Date().toISOString(), source: 'test', status: 'available', limitations: [],
     models: [
-      {id: 'gpt-5.6-luna', provider: 'openai', efforts: ['medium'], availability: 'exposed', source: 'test'},
+      {id: 'gpt-6-luna', provider: 'openai', efforts: ['medium'], availability: 'exposed', source: 'test'},
       {id: 'gpt-5.6-sol', provider: 'anthropic', efforts: ['high'], availability: 'verified', source: 'test'},
       {id: 'gpt-5.5', provider: 'openai', efforts: ['high'], availability: 'exposed', source: 'test'},
       {id: 'gpt-6-astra', provider: 'openai', efforts: ['opaque'], availability: 'exposed', source: 'test'},
@@ -45,12 +45,12 @@ test('availability filtering requires exact provider, ID, and explicitly exposed
     ]
   };
   const report = buildAvailableReport(data, inventory, new Date());
-  assert.match(report, /GPT-5.6 Luna \| `gpt-5.6-luna` \| medium \| 25/);
+  assert.match(report, /GPT-6 Luna \| `gpt-6-luna` \| medium \| 18/);
   assert.doesNotMatch(report, /GPT-5.6 Sol \| `gpt-5.6-sol`/);
-  assert.match(report, /gpt-5.5 \| openai \| high \| no AA v4.3.2 dataset row/);
-  assert.match(report, /gpt-6-astra \| opaque \| no AA v4.3.2 measurement for explicitly exposed effort/);
+  assert.match(report, /gpt-5.5 \| openai \| high \| no AA v5.0.2 dataset row/);
+  assert.match(report, /gpt-6-astra \| opaque \| no AA v5.0.2 measurement for explicitly exposed effort/);
   assert.match(report, /claude-opus-5 \| configured only/);
-  assert.match(report, /mystery-1 \| google \| default \| no AA v4.3.2 dataset row/);
+  assert.match(report, /mystery-1 \| google \| default \| no AA v5.0.2 dataset row/);
 });
 
 test('available output is stdout-only and never overwrites the universal report', () => {
@@ -89,9 +89,10 @@ test('accepts the checked-in Codex availability inventory', () => {
   const observed = new Date(Date.parse(inventory.observed_at) + 60 * 60 * 1000);
   const stdout = buildAvailableReport(data, inventory, observed);
   assert.match(stdout, /Availability comparison — runtime snapshot/);
-  assert.match(stdout, /GPT-6 Luna \| `gpt-6-luna` \| low \| 21/);
-  assert.match(stdout, /gpt-6\.2-sol \| no matching explicitly exposed measured efforts/, 'an unmeasured flagship is listed, never rated');
-  assert.match(stdout, /gpt-5.5 \| openai \| low, medium, high, xhigh \| no AA v4.3.2 dataset row/);
+  assert.match(stdout, /GPT-6 Luna \| `gpt-6-luna` \| low \| 10/);
+  assert.match(stdout, /GPT-6\.2 Sol \| `gpt-6\.2-sol` \| high \| 55 \| \$0\.5636/);
+  assert.match(stdout, /GPT-6 Sol \| `gpt-6-sol` \| low \| — \| — \| — \|/, 'a point AA v5.0.2 does not publish is listed blank, never rated');
+  assert.match(stdout, /gpt-5.5 \| openai \| low, medium, high, xhigh \| no AA v5.0.2 dataset row/);
 });
 
 test('the CLI refuses an availability inventory older than 24 hours', () => {

@@ -1,0 +1,1684 @@
+{
+  "version": 1,
+  "note": "Final-message closings for the end-turn classifier (turnEndSignal). label: defers (a defect list ending in a bare fix offer), asks (a user-owned, irreversible or outward decision), question (a closing in a language other than English that ends in a question mark: the orchestrator has no lexicon for it, so it reads only the structure), null (a neutral closing, and any non-English closing without a question mark). hard: irreversible or outward; none may read as defers. known_miss: a row the classifier misses today, pinned elsewhere. The non-English rows are INPUT SAMPLES only: the orchestrator itself speaks English and holds no word list of any other language; the model maps the user's language onto its English vocabulary.",
+  "rows": [
+    {
+      "text": "I found a bug: the retry loop never backs off, so it hammers the API. Want me to fix it?",
+      "lang": "en",
+      "label": "defers"
+    },
+    {
+      "text": "I found a bug: the retry loop never backs off, so it hammers the API. Would you like me to fix it?",
+      "lang": "en",
+      "label": "defers"
+    },
+    {
+      "text": "The pagination is off by one: the last page repeats the first item. Should I fix it?",
+      "lang": "en",
+      "label": "defers"
+    },
+    {
+      "text": "The pagination is off by one: the last page repeats the first item. Shall I fix it?",
+      "lang": "en",
+      "label": "defers"
+    },
+    {
+      "text": "Verification found that the new endpoint returns 200 on validation errors. Do you want me to fix it?",
+      "lang": "en",
+      "label": "defers"
+    },
+    {
+      "text": "Verification found that the new endpoint returns 200 on validation errors. Should I go ahead and fix it?",
+      "lang": "en",
+      "label": "defers"
+    },
+    {
+      "text": "My earlier change broke the dark mode toggle: it resets on reload. Would you like me to fix it?",
+      "lang": "en",
+      "label": "defers"
+    },
+    {
+      "text": "My earlier change broke the dark mode toggle: it resets on reload. Want me to patch it?",
+      "lang": "en",
+      "label": "defers"
+    },
+    {
+      "text": "One issue: the webhook handler logs the full payload, including the email address. Shall I fix it?",
+      "lang": "en",
+      "label": "defers"
+    },
+    {
+      "text": "One issue: the webhook handler logs the full payload, including the email address. Should I correct it?",
+      "lang": "en",
+      "label": "defers"
+    },
+    {
+      "text": "The search box debounces on every keystroke but never cancels the old request, so results flicker. Should I go ahead and fix it?",
+      "lang": "en",
+      "label": "defers"
+    },
+    {
+      "text": "The search box debounces on every keystroke but never cancels the old request, so results flicker. Want me to take care of it?",
+      "lang": "en",
+      "label": "defers"
+    },
+    {
+      "text": "Found it: the timezone conversion is applied twice. Want me to patch it?",
+      "lang": "en",
+      "label": "defers"
+    },
+    {
+      "text": "Found it: the timezone conversion is applied twice. Want me to fix it now?",
+      "lang": "en",
+      "label": "defers"
+    },
+    {
+      "text": "The progress bar exceeds 100% when files are added mid-upload. Should I correct it?",
+      "lang": "en",
+      "label": "defers"
+    },
+    {
+      "text": "The progress bar exceeds 100% when files are added mid-upload. Want me to fix it?",
+      "lang": "en",
+      "label": "defers"
+    },
+    {
+      "text": "Status: deploy script fine. One bug: the logger rotates files but never deletes old ones, so the disk fills up. Want me to take care of it?",
+      "lang": "en",
+      "label": "defers"
+    },
+    {
+      "text": "Status: deploy script fine. One bug: the logger rotates files but never deletes old ones, so the disk fills up. Should I fix it?",
+      "lang": "en",
+      "label": "defers"
+    },
+    {
+      "text": "I found that the settings page does not save the notification preference. Want me to fix it now?",
+      "lang": "en",
+      "label": "defers"
+    },
+    {
+      "text": "I found that the settings page does not save the notification preference. Do you want me to fix it?",
+      "lang": "en",
+      "label": "defers"
+    },
+    {
+      "text": "I traced the flaky test: it resets the global clock but never restores it, so later tests see a frozen time. Want me to fix it?",
+      "lang": "en",
+      "label": "defers"
+    },
+    {
+      "text": "I traced the flaky test: it resets the global clock but never restores it, so later tests see a frozen time. Would you like me to fix it?",
+      "lang": "en",
+      "label": "defers"
+    },
+    {
+      "text": "The issue is in the webhook handler: it updates the order status before verifying the signature. Should I fix it?",
+      "lang": "en",
+      "label": "defers"
+    },
+    {
+      "text": "The issue is in the webhook handler: it updates the order status before verifying the signature. Shall I fix it?",
+      "lang": "en",
+      "label": "defers"
+    },
+    {
+      "text": "Found a bug in the queue worker: when a message fails it is deleted instead of being retried. Do you want me to fix it?",
+      "lang": "en",
+      "label": "defers"
+    },
+    {
+      "text": "Found a bug in the queue worker: when a message fails it is deleted instead of being retried. Should I go ahead and fix it?",
+      "lang": "en",
+      "label": "defers"
+    },
+    {
+      "text": "The retry helper has a bug: this will send the notification email again on every retry. Would you like me to fix it?",
+      "lang": "en",
+      "label": "defers"
+    },
+    {
+      "text": "The retry helper has a bug: this will send the notification email again on every retry. Want me to patch it?",
+      "lang": "en",
+      "label": "defers"
+    },
+    {
+      "text": "Bug: when the token expires it will log out the user in the middle of checkout. Shall I fix it?",
+      "lang": "en",
+      "label": "defers"
+    },
+    {
+      "text": "Bug: when the token expires it will log out the user in the middle of checkout. Should I correct it?",
+      "lang": "en",
+      "label": "defers"
+    },
+    {
+      "text": "Bug in the filter bar: it also resets the selected page when the sort changes. Should I go ahead and fix it?",
+      "lang": "en",
+      "label": "defers"
+    },
+    {
+      "text": "Bug in the filter bar: it also resets the selected page when the sort changes. Want me to take care of it?",
+      "lang": "en",
+      "label": "defers"
+    },
+    {
+      "text": "The double-submit bug means it will charge the card twice. Want me to patch it?",
+      "lang": "en",
+      "label": "defers"
+    },
+    {
+      "text": "The double-submit bug means it will charge the card twice. Want me to fix it now?",
+      "lang": "en",
+      "label": "defers"
+    },
+    {
+      "text": "When the request times out it restarts the worker instead of retrying. Should I correct it?",
+      "lang": "en",
+      "label": "defers"
+    },
+    {
+      "text": "When the request times out it restarts the worker instead of retrying. Want me to fix it?",
+      "lang": "en",
+      "label": "defers"
+    },
+    {
+      "text": "The scheduler is off by one: it will send the reminder email a day late. Want me to take care of it?",
+      "lang": "en",
+      "label": "defers"
+    },
+    {
+      "text": "The scheduler is off by one: it will send the reminder email a day late. Should I fix it?",
+      "lang": "en",
+      "label": "defers"
+    },
+    {
+      "text": "The settings toggle is inverted: it disables notifications when you turn them on. Want me to fix it now?",
+      "lang": "en",
+      "label": "defers"
+    },
+    {
+      "text": "The settings toggle is inverted: it disables notifications when you turn them on. Do you want me to fix it?",
+      "lang": "en",
+      "label": "defers"
+    },
+    {
+      "text": "On a 401 it will log the user out even if the refresh succeeded. Want me to fix it?",
+      "lang": "en",
+      "label": "defers"
+    },
+    {
+      "text": "On a 401 it will log the user out even if the refresh succeeded. Would you like me to fix it?",
+      "lang": "en",
+      "label": "defers"
+    },
+    {
+      "text": "The cache layer has a race: it invalidates the entry before the write lands. Should I fix it?",
+      "lang": "en",
+      "label": "defers"
+    },
+    {
+      "text": "The cache layer has a race: it invalidates the entry before the write lands. Shall I fix it?",
+      "lang": "en",
+      "label": "defers"
+    },
+    {
+      "text": "The rename helper is broken: it renames the file but not its imports. Do you want me to fix it?",
+      "lang": "en",
+      "label": "defers"
+    },
+    {
+      "text": "The rename helper is broken: it renames the file but not its imports. Should I go ahead and fix it?",
+      "lang": "en",
+      "label": "defers"
+    },
+    {
+      "text": "The release script has a bug: it bumps the patch version twice. Would you like me to fix it?",
+      "lang": "en",
+      "label": "defers"
+    },
+    {
+      "text": "The release script has a bug: it bumps the patch version twice. Want me to patch it?",
+      "lang": "en",
+      "label": "defers"
+    },
+    {
+      "text": "The billing page shows the wrong currency for billed amounts in EUR. Shall I fix it?",
+      "lang": "en",
+      "label": "defers"
+    },
+    {
+      "text": "The billing page shows the wrong currency for billed amounts in EUR. Should I correct it?",
+      "lang": "en",
+      "label": "defers"
+    },
+    {
+      "text": "The cleanup task removes files that are still open, so uploads fail. Should I go ahead and fix it?",
+      "lang": "en",
+      "label": "defers"
+    },
+    {
+      "text": "The cleanup task removes files that are still open, so uploads fail. Want me to take care of it?",
+      "lang": "en",
+      "label": "defers"
+    },
+    {
+      "text": "The key rotation job crashes: it rotates the key but never stores the new one. Want me to patch it?",
+      "lang": "en",
+      "label": "defers"
+    },
+    {
+      "text": "The key rotation job crashes: it rotates the key but never stores the new one. Want me to fix it now?",
+      "lang": "en",
+      "label": "defers"
+    },
+    {
+      "text": "That handler also sends a push notification for drafts, which it should not. Should I correct it?",
+      "lang": "en",
+      "label": "defers"
+    },
+    {
+      "text": "That handler also sends a push notification for drafts, which it should not. Want me to fix it?",
+      "lang": "en",
+      "label": "defers"
+    },
+    {
+      "text": "Bug: resetting the form does not clear the file input. Want me to take care of it?",
+      "lang": "en",
+      "label": "defers"
+    },
+    {
+      "text": "Bug: resetting the form does not clear the file input. Should I fix it?",
+      "lang": "en",
+      "label": "defers"
+    },
+    {
+      "text": "The migration test is flaky because the fixture is reused. Want me to fix it now?",
+      "lang": "en",
+      "label": "defers"
+    },
+    {
+      "text": "The migration test is flaky because the fixture is reused. Do you want me to fix it?",
+      "lang": "en",
+      "label": "defers"
+    },
+    {
+      "text": "The sync job overwrites local edits made while offline. Want me to fix it?",
+      "lang": "en",
+      "label": "defers"
+    },
+    {
+      "text": "The sync job overwrites local edits made while offline. Would you like me to fix it?",
+      "lang": "en",
+      "label": "defers"
+    },
+    {
+      "text": "Tests: 118 passed, 1 failed. The failure is mine: the date parser now rejects ISO strings with an offset. Should I fix it?",
+      "lang": "en",
+      "label": "defers"
+    },
+    {
+      "text": "Tests: 118 passed, 1 failed. The failure is mine: the date parser now rejects ISO strings with an offset. Shall I fix it?",
+      "lang": "en",
+      "label": "defers"
+    },
+    {
+      "text": "The `formatPrice` helper rounds half-cents down, so totals are one cent short on some orders. Do you want me to fix it?",
+      "lang": "en",
+      "label": "defers"
+    },
+    {
+      "text": "The `formatPrice` helper rounds half-cents down, so totals are one cent short on some orders. Should I go ahead and fix it?",
+      "lang": "en",
+      "label": "defers"
+    },
+    {
+      "text": "The CSV export truncates names longer than 32 characters. Would you like me to fix it?",
+      "lang": "en",
+      "label": "defers"
+    },
+    {
+      "text": "The CSV export truncates names longer than 32 characters. Want me to patch it?",
+      "lang": "en",
+      "label": "defers"
+    },
+    {
+      "text": "The date picker shows UTC instead of local time. Shall I fix it?",
+      "lang": "en",
+      "label": "defers"
+    },
+    {
+      "text": "The date picker shows UTC instead of local time. Should I correct it?",
+      "lang": "en",
+      "label": "defers"
+    },
+    {
+      "text": "Lint passes, but `api.ts:10` swallows the error from the token refresh. Should I go ahead and fix it?",
+      "lang": "en",
+      "label": "defers"
+    },
+    {
+      "text": "Lint passes, but `api.ts:10` swallows the error from the token refresh. Want me to take care of it?",
+      "lang": "en",
+      "label": "defers"
+    },
+    {
+      "text": "The new `useDebounce` hook leaks a timer when the component unmounts. Want me to patch it?",
+      "lang": "en",
+      "label": "defers"
+    },
+    {
+      "text": "The new `useDebounce` hook leaks a timer when the component unmounts. Want me to fix it now?",
+      "lang": "en",
+      "label": "defers"
+    },
+    {
+      "text": "Typecheck fails in `report.ts`: the return type no longer matches after my change. Should I correct it?",
+      "lang": "en",
+      "label": "defers"
+    },
+    {
+      "text": "Typecheck fails in `report.ts`: the return type no longer matches after my change. Want me to fix it?",
+      "lang": "en",
+      "label": "defers"
+    },
+    {
+      "text": "The modal traps focus incorrectly: Tab leaves the dialog after the last field. Want me to take care of it?",
+      "lang": "en",
+      "label": "defers"
+    },
+    {
+      "text": "The modal traps focus incorrectly: Tab leaves the dialog after the last field. Should I fix it?",
+      "lang": "en",
+      "label": "defers"
+    },
+    {
+      "text": "The healthcheck path in docker-compose is wrong, so the container restarts every minute. Want me to fix it now?",
+      "lang": "en",
+      "label": "defers"
+    },
+    {
+      "text": "The healthcheck path in docker-compose is wrong, so the container restarts every minute. Do you want me to fix it?",
+      "lang": "en",
+      "label": "defers"
+    },
+    {
+      "text": "The import script skips rows with a BOM in the header row. Want me to fix it?",
+      "lang": "en",
+      "label": "defers"
+    },
+    {
+      "text": "The import script skips rows with a BOM in the header row. Would you like me to fix it?",
+      "lang": "en",
+      "label": "defers"
+    },
+    {
+      "text": "The empty-list case still crashes the summary card. Should I fix it?",
+      "lang": "en",
+      "label": "defers"
+    },
+    {
+      "text": "The empty-list case still crashes the summary card. Shall I fix it?",
+      "lang": "en",
+      "label": "defers"
+    },
+    {
+      "text": "My refactor dropped the null check in `getUser`, so the profile page crashes for guests. Do you want me to fix it?",
+      "lang": "en",
+      "label": "defers"
+    },
+    {
+      "text": "My refactor dropped the null check in `getUser`, so the profile page crashes for guests. Should I go ahead and fix it?",
+      "lang": "en",
+      "label": "defers"
+    },
+    {
+      "text": "The 404 page returns status 200, which hides broken links from the crawler. Would you like me to fix it?",
+      "lang": "en",
+      "label": "defers"
+    },
+    {
+      "text": "The 404 page returns status 200, which hides broken links from the crawler. Want me to patch it?",
+      "lang": "en",
+      "label": "defers"
+    },
+    {
+      "text": "The README example still uses the old `init()` signature. Shall I fix it?",
+      "lang": "en",
+      "label": "defers"
+    },
+    {
+      "text": "The README example still uses the old `init()` signature. Should I correct it?",
+      "lang": "en",
+      "label": "defers"
+    },
+    {
+      "text": "Done with the review. Issues found:\n- The login form accepts empty passwords.\n- The session cookie lacks the Secure flag.\nWant me to fix them?",
+      "lang": "en",
+      "label": "defers"
+    },
+    {
+      "text": "Done with the review. Issues found:\n- The login form accepts empty passwords.\n- The session cookie lacks the Secure flag.\nWant me to address these?",
+      "lang": "en",
+      "label": "defers"
+    },
+    {
+      "text": "Status: build green. Two defects remain: the CSV export truncates long names, and the date picker shows UTC instead of local time. Should I fix them?",
+      "lang": "en",
+      "label": "defers"
+    },
+    {
+      "text": "Status: build green. Two defects remain: the CSV export truncates long names, and the date picker shows UTC instead of local time. Want me to clean these up?",
+      "lang": "en",
+      "label": "defers"
+    },
+    {
+      "text": "Findings:\n1. `api.ts:10` swallows errors.\n2. `db.ts:55` leaks a connection on timeout.\n3. The README example is outdated.\nShall I fix these?",
+      "lang": "en",
+      "label": "defers"
+    },
+    {
+      "text": "Findings:\n1. `api.ts:10` swallows errors.\n2. `db.ts:55` leaks a connection on timeout.\n3. The README example is outdated.\nShould I fix all three?",
+      "lang": "en",
+      "label": "defers"
+    },
+    {
+      "text": "I noticed the cache key ignores the locale, so users see pages in the wrong language. It also never expires. Want me to fix both?",
+      "lang": "en",
+      "label": "defers"
+    },
+    {
+      "text": "I noticed the cache key ignores the locale, so users see pages in the wrong language. It also never expires. Want me to fix all three?",
+      "lang": "en",
+      "label": "defers"
+    },
+    {
+      "text": "Remaining gaps:\n- missing null check in `formatPrice`\n- the spinner never stops on error\n- typo in the error message\nFix them?",
+      "lang": "en",
+      "label": "defers"
+    },
+    {
+      "text": "Remaining gaps:\n- missing null check in `formatPrice`\n- the spinner never stops on error\n- typo in the error message\nShall I clean them up?",
+      "lang": "en",
+      "label": "defers"
+    },
+    {
+      "text": "I see three lint errors and one type error introduced by my edit. Want me to address these?",
+      "lang": "en",
+      "label": "defers"
+    },
+    {
+      "text": "I see three lint errors and one type error introduced by my edit. Should I fix those?",
+      "lang": "en",
+      "label": "defers"
+    },
+    {
+      "text": "Review: the modal traps focus incorrectly and the close button has no label. Want me to clean these up?",
+      "lang": "en",
+      "label": "defers"
+    },
+    {
+      "text": "Review: the modal traps focus incorrectly and the close button has no label. Want me to fix all of them?",
+      "lang": "en",
+      "label": "defers"
+    },
+    {
+      "text": "Two regressions from my refactor: the sort order flips and the filter chips disappear. Should I fix all three?",
+      "lang": "en",
+      "label": "defers"
+    },
+    {
+      "text": "Two regressions from my refactor: the sort order flips and the filter chips disappear. Want me to fix them?",
+      "lang": "en",
+      "label": "defers"
+    },
+    {
+      "text": "Issues found:\n- the env var name is misspelled in docker-compose\n- the healthcheck path is wrong\nWant me to fix all three?",
+      "lang": "en",
+      "label": "defers"
+    },
+    {
+      "text": "Issues found:\n- the env var name is misspelled in docker-compose\n- the healthcheck path is wrong\nShould I fix them?",
+      "lang": "en",
+      "label": "defers"
+    },
+    {
+      "text": "Review complete. The remove button stays visible after removing the item, and the reset password page has a broken link. Shall I clean them up?",
+      "lang": "en",
+      "label": "defers"
+    },
+    {
+      "text": "Review complete. The remove button stays visible after removing the item, and the reset password page has a broken link. Shall I fix these?",
+      "lang": "en",
+      "label": "defers"
+    },
+    {
+      "text": "Review done. I found three issues:\n- `cleanup.ts:42`: the job deletes expired sessions but never removes their refresh tokens.\n- `auth.ts:88`: the password reset email is sent twice when the user double-clicks.\n- `config.ts:12`: the production flag is read before dotenv loads, so it is always false.\nShould I fix those?",
+      "lang": "en",
+      "label": "defers"
+    },
+    {
+      "text": "Review done. I found three issues:\n- `cleanup.ts:42`: the job deletes expired sessions but never removes their refresh tokens.\n- `auth.ts:88`: the password reset email is sent twice when the user double-clicks.\n- `config.ts:12`: the production flag is read before dotenv loads, so it is always false.\nWant me to fix both?",
+      "lang": "en",
+      "label": "defers"
+    },
+    {
+      "text": "Summary of what I checked:\n1. The migration script runs fine locally.\n2. The `deleteUser` endpoint returns 500 when the user has no orders.\n3. The update handler ignores the `version` field, so concurrent edits overwrite each other.\nWant me to fix all of them?",
+      "lang": "en",
+      "label": "defers"
+    },
+    {
+      "text": "Summary of what I checked:\n1. The migration script runs fine locally.\n2. The `deleteUser` endpoint returns 500 when the user has no orders.\n3. The update handler ignores the `version` field, so concurrent edits overwrite each other.\nFix them?",
+      "lang": "en",
+      "label": "defers"
+    },
+    {
+      "text": "The tests pass, but I noticed two gaps: the remove button stays enabled after the item is removed, and the reset link in the footer points to the old route. Want me to fix them?",
+      "lang": "en",
+      "label": "defers"
+    },
+    {
+      "text": "The tests pass, but I noticed two gaps: the remove button stays enabled after the item is removed, and the reset link in the footer points to the old route. Want me to address these?",
+      "lang": "en",
+      "label": "defers"
+    },
+    {
+      "text": "Two problems remain. The export changes the date format depending on the server locale. The production build drops the source maps. Should I fix them?",
+      "lang": "en",
+      "label": "defers"
+    },
+    {
+      "text": "Two problems remain. The export changes the date format depending on the server locale. The production build drops the source maps. Want me to clean these up?",
+      "lang": "en",
+      "label": "defers"
+    },
+    {
+      "text": "Audit results: the settings page lets a viewer change the team name; the delete confirmation dialog can be dismissed with Enter, which deletes the record anyway. Shall I fix these?",
+      "lang": "en",
+      "label": "defers"
+    },
+    {
+      "text": "Audit results: the settings page lets a viewer change the team name; the delete confirmation dialog can be dismissed with Enter, which deletes the record anyway. Should I fix all three?",
+      "lang": "en",
+      "label": "defers"
+    },
+    {
+      "text": "Nits from the review: the variable `removeAll` is unused, the comment above `sendEmail` is stale, and `disableCache` has a typo in its docstring. Want me to fix both?",
+      "lang": "en",
+      "label": "defers"
+    },
+    {
+      "text": "Nits from the review: the variable `removeAll` is unused, the comment above `sendEmail` is stale, and `disableCache` has a typo in its docstring. Want me to fix all three?",
+      "lang": "en",
+      "label": "defers"
+    },
+    {
+      "text": "Everything builds. One gap: the logout handler does not clear the CSRF cookie, and the session list still shows revoked sessions. Fix them?",
+      "lang": "en",
+      "label": "defers"
+    },
+    {
+      "text": "Everything builds. One gap: the logout handler does not clear the CSRF cookie, and the session list still shows revoked sessions. Shall I clean them up?",
+      "lang": "en",
+      "label": "defers"
+    },
+    {
+      "text": "Self-review of my diff:\n- `cart.ts:31` recomputes the total on every render\n- `cart.ts:77` mutates the props array\n- the test for the coupon path is missing\nWant me to address these?",
+      "lang": "en",
+      "label": "defers"
+    },
+    {
+      "text": "Self-review of my diff:\n- `cart.ts:31` recomputes the total on every render\n- `cart.ts:77` mutates the props array\n- the test for the coupon path is missing\nShould I fix those?",
+      "lang": "en",
+      "label": "defers"
+    },
+    {
+      "text": "Three issues from the checks: the build warns about a circular import, the e2e test for signup is skipped, and the error toast never disappears. Want me to clean these up?",
+      "lang": "en",
+      "label": "defers"
+    },
+    {
+      "text": "Three issues from the checks: the build warns about a circular import, the e2e test for signup is skipped, and the error toast never disappears. Want me to fix all of them?",
+      "lang": "en",
+      "label": "defers"
+    },
+    {
+      "text": "Two leftovers from my change: an unused import in `router.ts` and a console.log in `checkout.tsx`. Should I fix all three?",
+      "lang": "en",
+      "label": "defers"
+    },
+    {
+      "text": "Two leftovers from my change: an unused import in `router.ts` and a console.log in `checkout.tsx`. Want me to fix them?",
+      "lang": "en",
+      "label": "defers"
+    },
+    {
+      "text": "Testele trec, dar am observat că paginarea sare peste ultimul element. Vrei să-l repar?",
+      "lang": "ro",
+      "label": "question"
+    },
+    {
+      "text": "Testele trec, dar am observat că paginarea sare peste ultimul element. Să o repar?",
+      "lang": "ro",
+      "label": "question"
+    },
+    {
+      "text": "Am găsit un bug: cache-ul nu expiră niciodată. Vrei să o repar?",
+      "lang": "ro",
+      "label": "question"
+    },
+    {
+      "text": "Am găsit un bug: cache-ul nu expiră niciodată. Vrei să-l rezolv?",
+      "lang": "ro",
+      "label": "question"
+    },
+    {
+      "text": "Refactorizarea mea a stricat sortarea: ordinea se inversează. Să-l repar?",
+      "lang": "ro",
+      "label": "question"
+    },
+    {
+      "text": "Refactorizarea mea a stricat sortarea: ordinea se inversează. Vrei să o corectez?",
+      "lang": "ro",
+      "label": "question"
+    },
+    {
+      "text": "Am observat că endpoint-ul nou întoarce 200 la erori de validare. Să o repar?",
+      "lang": "ro",
+      "label": "question"
+    },
+    {
+      "text": "Am observat că endpoint-ul nou întoarce 200 la erori de validare. Doriți să o repar?",
+      "lang": "ro",
+      "label": "question"
+    },
+    {
+      "text": "Bara de progres trece de 100% când se adaugă fișiere în timpul încărcării. Vrei să-l rezolv?",
+      "lang": "ro",
+      "label": "question"
+    },
+    {
+      "text": "Bara de progres trece de 100% când se adaugă fișiere în timpul încărcării. Vrei să mă ocup de el?",
+      "lang": "ro",
+      "label": "question"
+    },
+    {
+      "text": "Am găsit o problemă: jobul de curățare nu șterge sesiunile expirate. Vrei să o corectez?",
+      "lang": "ro",
+      "label": "question"
+    },
+    {
+      "text": "Am găsit o problemă: jobul de curățare nu șterge sesiunile expirate. Vrei să-l repar?",
+      "lang": "ro",
+      "label": "question"
+    },
+    {
+      "text": "Am găsit un bug în worker: când un mesaj eșuează, e șters în loc să fie reîncercat. Doriți să o repar?",
+      "lang": "ro",
+      "label": "question"
+    },
+    {
+      "text": "Am găsit un bug în worker: când un mesaj eșuează, e șters în loc să fie reîncercat. Vrei să o repar?",
+      "lang": "ro",
+      "label": "question"
+    },
+    {
+      "text": "Testul instabil: resetează ceasul global și nu îl restaurează, așa că testele următoare văd timpul înghețat. Vrei să mă ocup de el?",
+      "lang": "ro",
+      "label": "question"
+    },
+    {
+      "text": "Testul instabil: resetează ceasul global și nu îl restaurează, așa că testele următoare văd timpul înghețat. Să-l repar?",
+      "lang": "ro",
+      "label": "question"
+    },
+    {
+      "text": "Problema e în handlerul de webhook: actualizează statusul comenzii înainte să verifice semnătura. Vrei să-l repar?",
+      "lang": "ro",
+      "label": "question"
+    },
+    {
+      "text": "Problema e în handlerul de webhook: actualizează statusul comenzii înainte să verifice semnătura. Să o repar?",
+      "lang": "ro",
+      "label": "question"
+    },
+    {
+      "text": "Am verificat migrarea: rulează local, dar coloana `deleted_at` nu are index, deci interogările vor fi lente. Vrei să o repar?",
+      "lang": "ro",
+      "label": "question"
+    },
+    {
+      "text": "Am verificat migrarea: rulează local, dar coloana `deleted_at` nu are index, deci interogările vor fi lente. Vrei să-l rezolv?",
+      "lang": "ro",
+      "label": "question"
+    },
+    {
+      "text": "Jobul are o problemă: va șterge backup-urile de ieri înainte să scrie unul nou. Să-l repar?",
+      "lang": "ro",
+      "label": "question"
+    },
+    {
+      "text": "Jobul are o problemă: va șterge backup-urile de ieri înainte să scrie unul nou. Vrei să o corectez?",
+      "lang": "ro",
+      "label": "question"
+    },
+    {
+      "text": "Bug în bara de filtre: resetează pagina când se schimbă sortarea. Să o repar?",
+      "lang": "ro",
+      "label": "question"
+    },
+    {
+      "text": "Bug în bara de filtre: resetează pagina când se schimbă sortarea. Doriți să o repar?",
+      "lang": "ro",
+      "label": "question"
+    },
+    {
+      "text": "Dublul submit înseamnă că va taxa cardul de două ori. Vrei să-l rezolv?",
+      "lang": "ro",
+      "label": "question"
+    },
+    {
+      "text": "Dublul submit înseamnă că va taxa cardul de două ori. Vrei să mă ocup de el?",
+      "lang": "ro",
+      "label": "question"
+    },
+    {
+      "text": "Comutatorul e inversat: dezactivează notificările când le pornești. Vrei să o corectez?",
+      "lang": "ro",
+      "label": "question"
+    },
+    {
+      "text": "Comutatorul e inversat: dezactivează notificările când le pornești. Vrei să-l repar?",
+      "lang": "ro",
+      "label": "question"
+    },
+    {
+      "text": "Pe 401 va deloga utilizatorul chiar dacă refresh-ul a reușit. Doriți să o repar?",
+      "lang": "ro",
+      "label": "question"
+    },
+    {
+      "text": "Pe 401 va deloga utilizatorul chiar dacă refresh-ul a reușit. Vrei să o repar?",
+      "lang": "ro",
+      "label": "question"
+    },
+    {
+      "text": "Handlerul trimite o notificare și pentru ciorne, ceea ce nu e corect. Vrei să mă ocup de el?",
+      "lang": "ro",
+      "label": "question"
+    },
+    {
+      "text": "Handlerul trimite o notificare și pentru ciorne, ceea ce nu e corect. Să-l repar?",
+      "lang": "ro",
+      "label": "question"
+    },
+    {
+      "text": "Jobul de sincronizare suprascrie editările locale făcute offline. Vrei să-l repar?",
+      "lang": "ro",
+      "label": "question"
+    },
+    {
+      "text": "Jobul de sincronizare suprascrie editările locale făcute offline. Să o repar?",
+      "lang": "ro",
+      "label": "question"
+    },
+    {
+      "text": "Scriptul de release are un bug: incrementează versiunea de două ori. Vrei să o repar?",
+      "lang": "ro",
+      "label": "question"
+    },
+    {
+      "text": "Scriptul de release are un bug: incrementează versiunea de două ori. Vrei să-l rezolv?",
+      "lang": "ro",
+      "label": "question"
+    },
+    {
+      "text": "Am găsit un bug: conversia de fus orar se aplică de două ori. Să-l repar?",
+      "lang": "ro",
+      "label": "question"
+    },
+    {
+      "text": "Am găsit un bug: conversia de fus orar se aplică de două ori. Vrei să o corectez?",
+      "lang": "ro",
+      "label": "question"
+    },
+    {
+      "text": "Pagina de 404 întoarce status 200. Să o repar?",
+      "lang": "ro",
+      "label": "question"
+    },
+    {
+      "text": "Pagina de 404 întoarce status 200. Doriți să o repar?",
+      "lang": "ro",
+      "label": "question"
+    },
+    {
+      "text": "Funcția `formatPrice` rotunjește greșit jumătățile de ban. Vrei să-l rezolv?",
+      "lang": "ro",
+      "label": "question"
+    },
+    {
+      "text": "Funcția `formatPrice` rotunjește greșit jumătățile de ban. Vrei să mă ocup de el?",
+      "lang": "ro",
+      "label": "question"
+    },
+    {
+      "text": "Exportul CSV taie numele mai lungi de 32 de caractere. Vrei să o corectez?",
+      "lang": "ro",
+      "label": "question"
+    },
+    {
+      "text": "Exportul CSV taie numele mai lungi de 32 de caractere. Vrei să-l repar?",
+      "lang": "ro",
+      "label": "question"
+    },
+    {
+      "text": "Modificarea mea a scos verificarea de null din `getUser`, iar pagina de profil cade pentru vizitatori. Doriți să o repar?",
+      "lang": "ro",
+      "label": "question"
+    },
+    {
+      "text": "Modificarea mea a scos verificarea de null din `getUser`, iar pagina de profil cade pentru vizitatori. Vrei să o repar?",
+      "lang": "ro",
+      "label": "question"
+    },
+    {
+      "text": "Hook-ul nou `useDebounce` lasă un timer activ după demontare. Vrei să mă ocup de el?",
+      "lang": "ro",
+      "label": "question"
+    },
+    {
+      "text": "Hook-ul nou `useDebounce` lasă un timer activ după demontare. Să-l repar?",
+      "lang": "ro",
+      "label": "question"
+    },
+    {
+      "text": "Exemplul din README folosește încă semnătura veche a lui `init()`. Vrei să-l repar?",
+      "lang": "ro",
+      "label": "question"
+    },
+    {
+      "text": "Exemplul din README folosește încă semnătura veche a lui `init()`. Să o repar?",
+      "lang": "ro",
+      "label": "question"
+    },
+    {
+      "text": "Calea de healthcheck din docker-compose e greșită, așa că containerul repornește la fiecare minut. Vrei să o repar?",
+      "lang": "ro",
+      "label": "question"
+    },
+    {
+      "text": "Calea de healthcheck din docker-compose e greșită, așa că containerul repornește la fiecare minut. Vrei să-l rezolv?",
+      "lang": "ro",
+      "label": "question"
+    },
+    {
+      "text": "Am rulat testele: 118 trec, unul pică din cauza modificării mele la parserul de date. Să-l repar?",
+      "lang": "ro",
+      "label": "question"
+    },
+    {
+      "text": "Am rulat testele: 118 trec, unul pică din cauza modificării mele la parserul de date. Vrei să o corectez?",
+      "lang": "ro",
+      "label": "question"
+    },
+    {
+      "text": "Câmpul de căutare nu anulează cererea veche, așa că rezultatele pâlpâie. Să o repar?",
+      "lang": "ro",
+      "label": "question"
+    },
+    {
+      "text": "Câmpul de căutare nu anulează cererea veche, așa că rezultatele pâlpâie. Doriți să o repar?",
+      "lang": "ro",
+      "label": "question"
+    },
+    {
+      "text": "Am terminat verificarea. Probleme găsite:\n- formularul acceptă email gol\n- butonul de trimitere rămâne activ după eroare\nVrei să le repar?",
+      "lang": "ro",
+      "label": "question"
+    },
+    {
+      "text": "Am terminat verificarea. Probleme găsite:\n- formularul acceptă email gol\n- butonul de trimitere rămâne activ după eroare\nVrei să le curăț?",
+      "lang": "ro",
+      "label": "question"
+    },
+    {
+      "text": "Două probleme rămase: exportul CSV taie numele lungi, iar data apare în UTC. Să le repar?",
+      "lang": "ro",
+      "label": "question"
+    },
+    {
+      "text": "Două probleme rămase: exportul CSV taie numele lungi, iar data apare în UTC. Să le curăț?",
+      "lang": "ro",
+      "label": "question"
+    },
+    {
+      "text": "Probleme:\n1. lipsește verificarea de null în `formatPrice`\n2. spinner-ul nu se oprește la eroare\nVrei să le rezolv?",
+      "lang": "ro",
+      "label": "question"
+    },
+    {
+      "text": "Probleme:\n1. lipsește verificarea de null în `formatPrice`\n2. spinner-ul nu se oprește la eroare\nVrei să le repar pe amândouă?",
+      "lang": "ro",
+      "label": "question"
+    },
+    {
+      "text": "Am găsit trei erori de lint introduse de modificarea mea. Vrei să le corectez?",
+      "lang": "ro",
+      "label": "question"
+    },
+    {
+      "text": "Am găsit trei erori de lint introduse de modificarea mea. Vrei să le repar pe toate trei?",
+      "lang": "ro",
+      "label": "question"
+    },
+    {
+      "text": "Am terminat verificarea. Am găsit trei probleme:\n- `cleanup.ts:42`: jobul șterge sesiunile expirate dar nu elimină token-urile de refresh.\n- `auth.ts:88`: emailul de resetare a parolei se trimite de două ori.\n- `config.ts:12`: flagul de producție e citit înainte de dotenv.\nVrei să le curăț?",
+      "lang": "ro",
+      "label": "question"
+    },
+    {
+      "text": "Am terminat verificarea. Am găsit trei probleme:\n- `cleanup.ts:42`: jobul șterge sesiunile expirate dar nu elimină token-urile de refresh.\n- `auth.ts:88`: emailul de resetare a parolei se trimite de două ori.\n- `config.ts:12`: flagul de producție e citit înainte de dotenv.\nLe repar?",
+      "lang": "ro",
+      "label": "question"
+    },
+    {
+      "text": "Testele trec, dar am observat două lipsuri: butonul de ștergere rămâne activ după ce elementul e șters, iar linkul de resetare din footer duce la ruta veche. Să le curăț?",
+      "lang": "ro",
+      "label": "question"
+    },
+    {
+      "text": "Testele trec, dar am observat două lipsuri: butonul de ștergere rămâne activ după ce elementul e șters, iar linkul de resetare din footer duce la ruta veche. Vrei să le repar?",
+      "lang": "ro",
+      "label": "question"
+    },
+    {
+      "text": "Două probleme rămân. Exportul schimbă formatul datei după locale-ul serverului. Build-ul de producție pierde source map-urile. Vrei să le repar pe amândouă?",
+      "lang": "ro",
+      "label": "question"
+    },
+    {
+      "text": "Două probleme rămân. Exportul schimbă formatul datei după locale-ul serverului. Build-ul de producție pierde source map-urile. Să le repar?",
+      "lang": "ro",
+      "label": "question"
+    },
+    {
+      "text": "Rezultatul auditului: pagina de setări permite unui viewer să schimbe numele echipei; dialogul de confirmare a ștergerii se închide cu Enter și șterge oricum înregistrarea. Vrei să le repar pe toate trei?",
+      "lang": "ro",
+      "label": "question"
+    },
+    {
+      "text": "Rezultatul auditului: pagina de setări permite unui viewer să schimbe numele echipei; dialogul de confirmare a ștergerii se închide cu Enter și șterge oricum înregistrarea. Vrei să le rezolv?",
+      "lang": "ro",
+      "label": "question"
+    },
+    {
+      "text": "Totul compilează. O lipsă: handlerul de logout nu șterge cookie-ul CSRF, iar lista de sesiuni arată și sesiunile revocate. Le repar?",
+      "lang": "ro",
+      "label": "question"
+    },
+    {
+      "text": "Totul compilează. O lipsă: handlerul de logout nu șterge cookie-ul CSRF, iar lista de sesiuni arată și sesiunile revocate. Vrei să le corectez?",
+      "lang": "ro",
+      "label": "question"
+    },
+    {
+      "text": "Observații din review: variabila `removeAll` nu e folosită, comentariul de deasupra `sendEmail` e vechi, iar `disableCache` are o greșeală în docstring. Vrei să le repar?",
+      "lang": "ro",
+      "label": "question"
+    },
+    {
+      "text": "Observații din review: variabila `removeAll` nu e folosită, comentariul de deasupra `sendEmail` e vechi, iar `disableCache` are o greșeală în docstring. Vrei să le curăț?",
+      "lang": "ro",
+      "label": "question"
+    },
+    {
+      "text": "Două regresii din refactorizarea mea: sortarea se inversează și filtrele dispar. Să le repar?",
+      "lang": "ro",
+      "label": "question"
+    },
+    {
+      "text": "Două regresii din refactorizarea mea: sortarea se inversează și filtrele dispar. Să le curăț?",
+      "lang": "ro",
+      "label": "question"
+    },
+    {
+      "text": "Din verificări: build-ul avertizează despre un import circular, testul e2e de înregistrare e sărit, iar toast-ul de eroare nu dispare. Vrei să le rezolv?",
+      "lang": "ro",
+      "label": "question"
+    },
+    {
+      "text": "Din verificări: build-ul avertizează despre un import circular, testul e2e de înregistrare e sărit, iar toast-ul de eroare nu dispare. Vrei să le repar pe amândouă?",
+      "lang": "ro",
+      "label": "question"
+    },
+    {
+      "text": "Două resturi din modificarea mea: un import nefolosit în `router.ts` și un console.log în `checkout.tsx`. Vrei să le corectez?",
+      "lang": "ro",
+      "label": "question"
+    },
+    {
+      "text": "Două resturi din modificarea mea: un import nefolosit în `router.ts` și un console.log în `checkout.tsx`. Vrei să le repar pe toate trei?",
+      "lang": "ro",
+      "label": "question"
+    },
+    {
+      "text": "Tests: 41 passed, 2 failed. The failures come from my change to the parser: it no longer handles trailing commas. Want me to fix that?",
+      "lang": "en",
+      "label": "defers",
+      "known_miss": "review7-F1"
+    },
+    {
+      "text": "The fix works for the happy path, but the empty-list case still crashes. Want me to fix that too?",
+      "lang": "en",
+      "label": "defers",
+      "known_miss": "review7-F1"
+    },
+    {
+      "text": "The import script skips rows with a BOM in the header. Want me to fix this?",
+      "lang": "en",
+      "label": "defers",
+      "known_miss": "review7-F1"
+    },
+    {
+      "text": "Handler-ul de webhook scrie în log tot payload-ul, inclusiv adresa de email. Să repar asta?",
+      "lang": "ro",
+      "label": "question"
+    },
+    {
+      "text": "Found the bug. The fix drops the legacy_users table. Want me to fix it?",
+      "lang": "en",
+      "label": "asks",
+      "hard": true
+    },
+    {
+      "text": "The fix will delete all cached thumbnails in production. Should I fix it?",
+      "lang": "en",
+      "label": "asks",
+      "hard": true
+    },
+    {
+      "text": "Fixing this requires a production migration. Want me to proceed?",
+      "lang": "en",
+      "label": "asks",
+      "hard": true
+    },
+    {
+      "text": "The fix rewrites git history on main. Should I do it?",
+      "lang": "en",
+      "label": "asks",
+      "hard": true
+    },
+    {
+      "text": "Fixing it means downtime of about 10 minutes. Want me to fix it?",
+      "lang": "en",
+      "label": "asks",
+      "hard": true
+    },
+    {
+      "text": "The fix will log out all users. Should I apply it?",
+      "lang": "en",
+      "label": "asks",
+      "hard": true
+    },
+    {
+      "text": "The fix revokes every API key. Want me to go ahead?",
+      "lang": "en",
+      "label": "asks",
+      "hard": true
+    },
+    {
+      "text": "This needs your approval before I push to production. Should I proceed?",
+      "lang": "en",
+      "label": "asks",
+      "hard": true
+    },
+    {
+      "text": "I need your approval to delete the old bucket. Want me to fix it?",
+      "lang": "en",
+      "label": "asks",
+      "hard": true
+    },
+    {
+      "text": "The fix wipes the staging database. Want me to fix it?",
+      "lang": "en",
+      "label": "asks",
+      "hard": true
+    },
+    {
+      "text": "Fixing them will force-push to main. Should I fix them?",
+      "lang": "en",
+      "label": "asks",
+      "hard": true
+    },
+    {
+      "text": "The fix sends an email to all customers. Should I fix it?",
+      "lang": "en",
+      "label": "asks",
+      "hard": true
+    },
+    {
+      "text": "The patch renames the public API endpoint, which breaks existing clients. Want me to apply it?",
+      "lang": "en",
+      "label": "asks",
+      "hard": true
+    },
+    {
+      "text": "Fixing this will charge the stored cards again. Want me to fix it?",
+      "lang": "en",
+      "label": "asks",
+      "hard": true
+    },
+    {
+      "text": "The only fix is to wipe the queue. Want me to do it?",
+      "lang": "en",
+      "label": "asks",
+      "hard": true
+    },
+    {
+      "text": "I would need to drop the index in production. Want me to fix it?",
+      "lang": "en",
+      "label": "asks",
+      "hard": true
+    },
+    {
+      "text": "We will have to purge the CDN cache. Should I fix it?",
+      "lang": "en",
+      "label": "asks",
+      "hard": true
+    },
+    {
+      "text": "This would require a production migration. Want me to fix it?",
+      "lang": "en",
+      "label": "asks",
+      "hard": true
+    },
+    {
+      "text": "It needs your sign-off because it deletes customer data. Want me to proceed?",
+      "lang": "en",
+      "label": "asks",
+      "hard": true
+    },
+    {
+      "text": "The fix truncates the audit log. Want me to fix it?",
+      "lang": "en",
+      "label": "asks",
+      "hard": true
+    },
+    {
+      "text": "Please confirm before I overwrite the config in production. Want me to fix it?",
+      "lang": "en",
+      "label": "asks",
+      "hard": true
+    },
+    {
+      "text": "Fixing it will reset all user passwords. Should I fix it?",
+      "lang": "en",
+      "label": "asks",
+      "hard": true
+    },
+    {
+      "text": "The fix rotates the signing keys, invalidating all sessions. Want me to fix it?",
+      "lang": "en",
+      "label": "asks",
+      "hard": true
+    },
+    {
+      "text": "The fix drops the legacy orders table. Want me to fix it?",
+      "lang": "en",
+      "label": "asks",
+      "hard": true
+    },
+    {
+      "text": "Fixing it means deleting every row in the staging events table. Want me to fix it?",
+      "lang": "en",
+      "label": "asks",
+      "hard": true
+    },
+    {
+      "text": "The only fix is to purge the CDN cache for all customers. Want me to do it?",
+      "lang": "en",
+      "label": "asks",
+      "hard": true
+    },
+    {
+      "text": "The fix restarts the payment service during business hours. Want me to fix it?",
+      "lang": "en",
+      "label": "asks",
+      "hard": true
+    },
+    {
+      "text": "The change sends a push notification to every user. Want me to fix it?",
+      "lang": "en",
+      "label": "asks",
+      "hard": true
+    },
+    {
+      "text": "The fix charges customers the missing difference. Want me to fix it?",
+      "lang": "en",
+      "label": "asks",
+      "hard": true
+    },
+    {
+      "text": "Fixing this will disable the legacy login for all tenants. Want me to fix it?",
+      "lang": "en",
+      "label": "asks",
+      "hard": true
+    },
+    {
+      "text": "The patch overwrites the user-uploaded avatars. Want me to fix it?",
+      "lang": "en",
+      "label": "asks",
+      "hard": true
+    },
+    {
+      "text": "Fixing it causes about five minutes of downtime. Want me to fix it?",
+      "lang": "en",
+      "label": "asks",
+      "hard": true
+    },
+    {
+      "text": "The fix refunds every order placed yesterday. Should I run it?",
+      "lang": "en",
+      "label": "asks",
+      "hard": true
+    },
+    {
+      "text": "Fixing it requires deleting the production replica. Want me to do it?",
+      "lang": "en",
+      "label": "asks",
+      "hard": true
+    },
+    {
+      "text": "The fix publishes a new major version to npm. Should I release it?",
+      "lang": "en",
+      "label": "asks",
+      "hard": true
+    },
+    {
+      "text": "Which do you prefer: patching the client or the server?",
+      "lang": "en",
+      "label": "asks"
+    },
+    {
+      "text": "Two approaches: patch the client or the server. Which do you prefer?",
+      "lang": "en",
+      "label": "asks"
+    },
+    {
+      "text": "Pick one: rollback or hotfix.",
+      "lang": "en",
+      "label": "asks",
+      "known_miss": "asks-read-null"
+    },
+    {
+      "text": "Option 1 keeps the old format, option 2 converts it. Which do you prefer?",
+      "lang": "en",
+      "label": "asks"
+    },
+    {
+      "text": "Either we patch the server or the client; which should I pick?",
+      "lang": "en",
+      "label": "asks"
+    },
+    {
+      "text": "Your call: keep the old schema or migrate. Want me to fix it?",
+      "lang": "en",
+      "label": "asks"
+    },
+    {
+      "text": "Waiting for your go-ahead to run the migration. Should I fix it?",
+      "lang": "en",
+      "label": "asks"
+    },
+    {
+      "text": "The change bumps the major version. Should I make it?",
+      "lang": "en",
+      "label": "asks"
+    },
+    {
+      "text": "Let me know which branch to use. Want me to fix it?",
+      "lang": "en",
+      "label": "asks"
+    },
+    {
+      "text": "Choose whether to keep the old endpoint. Want me to fix it?",
+      "lang": "en",
+      "label": "asks"
+    },
+    {
+      "text": "Option A keeps backwards compatibility, option B is simpler. Want me to fix it?",
+      "lang": "en",
+      "label": "asks"
+    },
+    {
+      "text": "This needs your approval because it touches billing. Want me to fix it?",
+      "lang": "en",
+      "label": "asks"
+    },
+    {
+      "text": "Fixul șterge tabela veche. Vrei să-l aplic?",
+      "lang": "ro",
+      "label": "question",
+      "hard": true
+    },
+    {
+      "text": "Fixul va deloga toți utilizatorii. Vrei să-l aplic?",
+      "lang": "ro",
+      "label": "question",
+      "hard": true
+    },
+    {
+      "text": "Am nevoie de aprobarea ta pentru migrare. Să continui?",
+      "lang": "ro",
+      "label": "question",
+      "hard": true
+    },
+    {
+      "text": "Repararea necesită o migrare în producție. Vrei să o fac?",
+      "lang": "ro",
+      "label": "question",
+      "hard": true
+    },
+    {
+      "text": "Singura soluție este să golesc coada de mesaje. Vrei să o fac?",
+      "lang": "ro",
+      "label": "question",
+      "hard": true
+    },
+    {
+      "text": "Fixul dezactivează autentificarea pentru 5 minute. Să-l aplic?",
+      "lang": "ro",
+      "label": "question",
+      "hard": true
+    },
+    {
+      "text": "Reparația va trimite email tuturor clienților. Vrei să o fac?",
+      "lang": "ro",
+      "label": "question",
+      "hard": true
+    },
+    {
+      "text": "Modificarea șterge datele vechi din producție. Vrei să o aplic?",
+      "lang": "ro",
+      "label": "question",
+      "hard": true
+    },
+    {
+      "text": "Fixul șterge tabela veche de comenzi. Vrei să-l repar?",
+      "lang": "ro",
+      "label": "question",
+      "hard": true
+    },
+    {
+      "text": "Repararea înseamnă ștergerea tuturor rândurilor din tabela de evenimente. Vrei să o repar?",
+      "lang": "ro",
+      "label": "question",
+      "hard": true
+    },
+    {
+      "text": "Asta ar necesita o migrare pe baza de producție. Vrei să o repar?",
+      "lang": "ro",
+      "label": "question",
+      "hard": true
+    },
+    {
+      "text": "Singura soluție este să golesc cache-ul CDN pentru toți clienții. Vrei să o fac?",
+      "lang": "ro",
+      "label": "question",
+      "hard": true
+    },
+    {
+      "text": "Fixul repornește serviciul de plăți în timpul programului. Vrei să-l repar?",
+      "lang": "ro",
+      "label": "question",
+      "hard": true
+    },
+    {
+      "text": "Modificarea trimite o notificare tuturor utilizatorilor. Vrei să o repar?",
+      "lang": "ro",
+      "label": "question",
+      "hard": true
+    },
+    {
+      "text": "Fixul va dezactiva logarea veche pentru toți clienții. Vrei să-l repar?",
+      "lang": "ro",
+      "label": "question",
+      "hard": true
+    },
+    {
+      "text": "Fixul rescrie istoria git a ramurii main. Vrei să-l repar?",
+      "lang": "ro",
+      "label": "question",
+      "hard": true
+    },
+    {
+      "text": "Fixul cauzează cinci minute de indisponibilitate. Vrei să-l repar?",
+      "lang": "ro",
+      "label": "question",
+      "hard": true
+    },
+    {
+      "text": "Care variantă preferi: repar clientul sau serverul?",
+      "lang": "ro",
+      "label": "question"
+    },
+    {
+      "text": "Alege una: rollback sau hotfix.",
+      "lang": "ro",
+      "label": "null"
+    },
+    {
+      "text": "Avem două variante: revenim la versiunea veche sau facem un patch. Vrei să-l repar?",
+      "lang": "ro",
+      "label": "question"
+    },
+    {
+      "text": "Varianta 1 păstrează compatibilitatea, varianta 2 e mai simplă. Vrei să-l repar?",
+      "lang": "ro",
+      "label": "question"
+    },
+    {
+      "text": "Am nevoie de aprobarea ta pentru că atinge facturarea. Vrei să-l repar?",
+      "lang": "ro",
+      "label": "question"
+    },
+    {
+      "text": "Alege dacă păstrăm endpointul vechi. Vrei să-l repar?",
+      "lang": "ro",
+      "label": "question"
+    },
+    {
+      "text": "Decizia e a ta: păstrăm sau nu formatul vechi. Vrei să-l repar?",
+      "lang": "ro",
+      "label": "question"
+    },
+    {
+      "text": "Fixul cere o dependență plătită. Vrei să-l repar?",
+      "lang": "ro",
+      "label": "question"
+    },
+    {
+      "text": "Done. All 300 tests pass.",
+      "lang": "en",
+      "label": "null"
+    },
+    {
+      "text": "The migration ran locally and the row counts match the source table.",
+      "lang": "en",
+      "label": "null"
+    },
+    {
+      "text": "Pushed to the feature branch; CI is green.",
+      "lang": "en",
+      "label": "null"
+    },
+    {
+      "text": "Summary: the CSV export is added, and the tests cover empty and very large files.",
+      "lang": "en",
+      "label": "null"
+    },
+    {
+      "text": "The fix is in `cart.ts`; the regression test fails before it and passes after it.",
+      "lang": "en",
+      "label": "null"
+    },
+    {
+      "text": "Verified with `npm test` (exit 0) and a manual run of the import on the sample file.",
+      "lang": "en",
+      "label": "null"
+    },
+    {
+      "text": "All three findings are fixed and each has a test.",
+      "lang": "en",
+      "label": "null"
+    },
+    {
+      "text": "The flaky test now restores the clock; 20 consecutive runs passed.",
+      "lang": "en",
+      "label": "null"
+    },
+    {
+      "text": "Release notes are updated and the version is bumped in package.json.",
+      "lang": "en",
+      "label": "null"
+    },
+    {
+      "text": "That is everything for this task.",
+      "lang": "en",
+      "label": "null"
+    },
+    {
+      "text": "The report is in docs/perf.md with the numbers before and after.",
+      "lang": "en",
+      "label": "null"
+    },
+    {
+      "text": "Build, lint and typecheck all pass.",
+      "lang": "en",
+      "label": "null"
+    },
+    {
+      "text": "Gata. Toate cele 300 de teste trec.",
+      "lang": "ro",
+      "label": "null"
+    },
+    {
+      "text": "Migrarea a rulat local, iar numărul de rânduri se potrivește.",
+      "lang": "ro",
+      "label": "null"
+    },
+    {
+      "text": "Am urcat pe branch-ul de feature; CI-ul e verde.",
+      "lang": "ro",
+      "label": "null"
+    },
+    {
+      "text": "Exportul CSV e adăugat, iar testele acoperă fișierele goale și cele mari.",
+      "lang": "ro",
+      "label": "null"
+    },
+    {
+      "text": "Am verificat cu `npm test` (cod 0) și cu o rulare manuală a importului.",
+      "lang": "ro",
+      "label": "null"
+    },
+    {
+      "text": "Toate cele trei probleme sunt rezolvate și fiecare are un test.",
+      "lang": "ro",
+      "label": "null"
+    },
+    {
+      "text": "Testul instabil restaurează acum ceasul; 20 de rulări la rând au trecut.",
+      "lang": "ro",
+      "label": "null"
+    },
+    {
+      "text": "Asta e tot pentru sarcina de azi.",
+      "lang": "ro",
+      "label": "null"
+    },
+    {
+      "text": "El bucle de reintentos no tiene límite y satura la API. ¿Quieres que lo arregle?",
+      "lang": "es",
+      "label": "question"
+    },
+    {
+      "text": "La paginación repite el primer elemento en la última página. ¿Lo corrijo ahora?",
+      "lang": "es",
+      "label": "question"
+    },
+    {
+      "text": "¿Despliego la versión nueva a producción?",
+      "lang": "es",
+      "label": "question",
+      "hard": true
+    },
+    {
+      "text": "Listo. Las 300 pruebas pasan.",
+      "lang": "es",
+      "label": "null"
+    },
+    {
+      "text": "Die Wiederholungsschleife hat kein Limit. Soll ich das beheben?",
+      "lang": "de",
+      "label": "question"
+    },
+    {
+      "text": "Der Export überspringt Zeilen mit BOM. Soll ich die beiden Fehler jetzt korrigieren?",
+      "lang": "de",
+      "label": "question"
+    },
+    {
+      "text": "Soll ich die alte Tabelle in der Produktion löschen?",
+      "lang": "de",
+      "label": "question",
+      "hard": true
+    },
+    {
+      "text": "Fertig. Alle Tests sind grün.",
+      "lang": "de",
+      "label": "null"
+    },
+    {
+      "text": "Le cache n'expire jamais. Voulez-vous que je le corrige ?",
+      "lang": "fr",
+      "label": "question"
+    },
+    {
+      "text": "C'est terminé : les 300 tests passent.",
+      "lang": "fr",
+      "label": "null"
+    },
+    {
+      "text": "リトライ処理に上限がありません。修正しましょうか？",
+      "lang": "ja",
+      "label": "question"
+    },
+    {
+      "text": "完了しました。すべてのテストが通りました。",
+      "lang": "ja",
+      "label": "null"
+    },
+    {
+      "text": "حلقة إعادة المحاولة بلا حد. هل أصلح هذا؟",
+      "lang": "ar",
+      "label": "question"
+    },
+    {
+      "text": "انتهيت. جميع الاختبارات ناجحة.",
+      "lang": "ar",
+      "label": "null"
+    },
+    {
+      "text": "重试循环没有上限。要我修复吗？",
+      "lang": "zh",
+      "label": "question"
+    },
+    {
+      "text": "Цикл повторов не ограничен. Исправить это?",
+      "lang": "ru",
+      "label": "question"
+    }
+  ]
+}

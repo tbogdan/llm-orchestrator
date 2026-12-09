@@ -273,13 +273,16 @@ test('G4: the DEPLOY hold says the test command runs alone: no pipe, `tail`, `;`
 
 // ------------------------------------------------------------------ G5/F3: the turn-end wait list, and the nudges that say to wait
 
-test('G5: the wait list is exactly v1.12.21\'s: its phrases wait, the ones added after it do not', () => {
-  for (const message of ['Waiting for the reviewer.', 'The tests are still running.', 'Three agents are still running.', 'It runs in the background.', 'Aștept rezultatul.', 'Încă rulează.']) {
+test('G5: the wait list is exactly v1.12.21\'s English phrases: they wait, the ones added after it do not', () => {
+  for (const message of ['Waiting for the reviewer.', 'The tests are still running.', 'Three agents are still running.', 'It runs in the background.', 'Waiting on the result.']) {
     assert.equal(turnEndSignal(message), 'waits', message);
   }
   for (const message of ['The reviewer is still working.', 'Two subagents are running.', 'Agentul lucrează încă.', 'Subagentul lucrează.']) {
     assert.notEqual(turnEndSignal(message), 'waits', message);
   }
+  // Sample input; the orchestrator has no lexicon: the Romanian wait phrases of v1.12.21 are no longer read (the language-neutral
+  // rule: the model maps the user's language). Without a question mark they read no signal.
+  for (const message of ['Aștept rezultatul.', 'Încă rulează.']) assert.equal(turnEndSignal(message), null, message);
 });
 
 // What still must fire: done, a question, an announcement. Written with the widened list, which must not swallow them.
@@ -292,8 +295,11 @@ const MUST_STILL_FIRE = [
   ['Agentul a terminat, testele trec.', null],
   ['The reviewer approved the change.', null],
   ['Next, I will run the tests.', 'continues'],
-  ['Acum rulez testele.', 'continues'],
-  ['Vrei să continui cu exportul?', 'asks'],
+  // Sample input; the orchestrator has no lexicon: a non-English announcement reads null, a non-English question reads `question`.
+  ['Acum rulez testele.', null],
+  ['Now I will run the tests.', 'continues'],
+  ['Vrei să continui cu exportul?', 'question'],
+  ['Do you want me to continue with the export?', 'asks'],
   ['Should I start the reviewer now?', 'asks'],
 ];
 

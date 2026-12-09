@@ -328,11 +328,13 @@ async function proposalSession(t, prompt) {
 }
 
 test('G7-9: a run whose prompts are only a confirmation keeps the last assistant proposal in the request file, before the confirmation', async (t) => {
-  const r = await proposalSession(t, 'Da continua');
+  // The confirmation is English: the orchestrator has no confirmation words of another language (the model maps them). The
+  // proposal stays a sample input in another language; the orchestrator has no lexicon.
+  const r = await proposalSession(t, 'Yes, continue');
   const text = await r.request();
   assert.ok(text.includes(PROPOSAL), `the request file holds the proposal:\n${text}`);
-  assert.ok(text.includes('Da continua'), 'and the confirmation');
-  assert.ok(text.indexOf(PROPOSAL) < text.indexOf('Da continua'), 'the proposal comes first');
+  assert.ok(text.includes('Yes, continue'), 'and the confirmation');
+  assert.ok(text.indexOf(PROPOSAL) < text.indexOf('Yes, continue'), 'the proposal comes first');
 });
 
 test('G7-9: a request that is not a confirmation is written as it was, without the proposal', async (t) => {

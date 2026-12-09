@@ -1,0 +1,2154 @@
+[
+ {
+  "key": "claude-haiku-5-5",
+  "provider": "anthropic",
+  "api_id": "claude-haiku-5-5",
+  "release_date": "2026-10-07",
+  "context_window": 1000000,
+  "max_output_tokens": 128000,
+  "effort_levels": [
+   "low",
+   "medium",
+   "high",
+   "xhigh",
+   "max"
+  ],
+  "price": {
+   "input": 0.1,
+   "output": 0.5,
+   "cache_read": 0.01,
+   "cache_write": 0.125,
+   "source": "https://platform.claude.com/docs/en/about-claude/pricing",
+   "as_of": "2026-12-09"
+  },
+  "measured": {
+   "low": {
+    "score": 18.62,
+    "usd_per_task": 0.0438,
+    "source": "https://artificialanalysis.ai/models/claude-haiku-5-5"
+   },
+   "medium": {
+    "score": 24.6,
+    "usd_per_task": 0.0918,
+    "source": "https://artificialanalysis.ai/models/claude-haiku-5-5"
+   },
+   "high": {
+    "score": 29.98,
+    "usd_per_task": 0.1586,
+    "source": "https://artificialanalysis.ai/models/claude-haiku-5-5"
+   },
+   "xhigh": {
+    "score": 34.59,
+    "usd_per_task": 0.2484,
+    "source": "https://artificialanalysis.ai/models/claude-haiku-5-5"
+   },
+   "max": {
+    "score": 36.54,
+    "usd_per_task": 0.411,
+    "source": "https://artificialanalysis.ai/models/claude-haiku-5-5"
+   }
+  },
+  "sources": {
+   "api_id": "https://platform.claude.com/docs/en/models/haiku-5-5/overview",
+   "release_date": "https://platform.claude.com/docs/en/models/haiku-5-5/overview",
+   "context_window": "https://platform.claude.com/docs/en/models/haiku-5-5/overview",
+   "max_output_tokens": "https://platform.claude.com/docs/en/models/haiku-5-5/overview",
+   "effort_levels": "https://platform.claude.com/docs/en/build-with-claude/effort",
+   "as_of": "2026-12-09"
+  },
+  "notes": "cache_write is the 5-minute write; 1-hour write 0.20. Prompts over 100,000 tokens: input 0.50, output 2.50, cache read 0.05, 5m write 0.625, 1h write 1.00. Default effort medium."
+ },
+ {
+  "key": "claude-sonnet-5-5",
+  "provider": "anthropic",
+  "api_id": "claude-sonnet-5-5",
+  "release_date": "2026-09-28",
+  "context_window": 1000000,
+  "max_output_tokens": 128000,
+  "effort_levels": [
+   "low",
+   "medium",
+   "high",
+   "xhigh",
+   "max"
+  ],
+  "price": {
+   "input": 2,
+   "output": 10,
+   "cache_read": 0.1,
+   "cache_write": 2.5,
+   "source": "https://platform.claude.com/docs/en/about-claude/pricing",
+   "as_of": "2026-12-09"
+  },
+  "measured": {
+   "low": {
+    "score": 25.6,
+    "usd_per_task": 0.5113,
+    "source": "https://artificialanalysis.ai/models/claude-sonnet-5-5"
+   },
+   "medium": {
+    "score": 30.87,
+    "usd_per_task": 0.7807,
+    "source": "https://artificialanalysis.ai/models/claude-sonnet-5-5"
+   },
+   "high": {
+    "score": 41.48,
+    "usd_per_task": 1.6361,
+    "source": "https://artificialanalysis.ai/models/claude-sonnet-5-5"
+   },
+   "xhigh": {
+    "score": 49.87,
+    "usd_per_task": 4.092,
+    "source": "https://artificialanalysis.ai/models/claude-sonnet-5-5"
+   },
+   "max": {
+    "score": 54.73,
+    "usd_per_task": 10.0206,
+    "source": "https://artificialanalysis.ai/models/claude-sonnet-5-5"
+   }
+  },
+  "sources": {
+   "api_id": "https://platform.claude.com/docs/en/models/sonnet-5-5/overview",
+   "release_date": "https://platform.claude.com/docs/en/models/sonnet-5-5/overview",
+   "context_window": "https://platform.claude.com/docs/en/models/sonnet-5-5/overview",
+   "max_output_tokens": "https://platform.claude.com/docs/en/models/sonnet-5-5/overview",
+   "effort_levels": "https://platform.claude.com/docs/en/build-with-claude/effort",
+   "as_of": "2026-12-09"
+  },
+  "notes": "cache_write is the 5-minute write; 1-hour write 4. Default effort high. AA labels these variants 'Default Fallback'."
+ },
+ {
+  "key": "claude-sonnet-5",
+  "provider": "anthropic",
+  "api_id": "claude-sonnet-5",
+  "release_date": "2026-06-30",
+  "context_window": 1000000,
+  "max_output_tokens": 128000,
+  "effort_levels": [
+   "low",
+   "medium",
+   "high",
+   "xhigh",
+   "max"
+  ],
+  "price": {
+   "input": 2,
+   "output": 10,
+   "cache_read": 0.2,
+   "cache_write": 2.5,
+   "source": "https://platform.claude.com/docs/en/about-claude/pricing",
+   "as_of": "2026-12-09"
+  },
+  "measured": {
+   "low": {
+    "score": null,
+    "usd_per_task": null,
+    "source": "https://artificialanalysis.ai/models/claude-sonnet-5"
+   },
+   "medium": {
+    "score": null,
+    "usd_per_task": null,
+    "source": "https://artificialanalysis.ai/models/claude-sonnet-5"
+   },
+   "high": {
+    "score": null,
+    "usd_per_task": null,
+    "source": "https://artificialanalysis.ai/models/claude-sonnet-5"
+   },
+   "xhigh": {
+    "score": null,
+    "usd_per_task": null,
+    "source": "https://artificialanalysis.ai/models/claude-sonnet-5"
+   },
+   "max": {
+    "score": null,
+    "usd_per_task": null,
+    "source": "https://artificialanalysis.ai/models/claude-sonnet-5"
+   }
+  },
+  "sources": {
+   "api_id": "https://platform.claude.com/docs/en/models/sonnet-5/overview",
+   "release_date": "https://platform.claude.com/docs/en/models/sonnet-5/overview",
+   "context_window": "https://platform.claude.com/docs/en/models/sonnet-5/overview",
+   "max_output_tokens": "https://platform.claude.com/docs/en/models/sonnet-5/overview",
+   "effort_levels": "https://platform.claude.com/docs/en/build-with-claude/effort",
+   "as_of": "2026-12-09"
+  },
+  "notes": "cache_write is the 5-minute write; 1-hour write 4. Legacy. AA has no v5.0.2 index or cost for any effort; marked deprecated, successor Sonnet 5.5."
+ },
+ {
+  "key": "claude-opus-5-5",
+  "provider": "anthropic",
+  "api_id": "claude-opus-5-5",
+  "release_date": "2026-09-22",
+  "context_window": 1000000,
+  "max_output_tokens": 128000,
+  "effort_levels": [
+   "low",
+   "medium",
+   "high",
+   "xhigh",
+   "max"
+  ],
+  "price": {
+   "input": 4,
+   "output": 20,
+   "cache_read": 0.2,
+   "cache_write": 5,
+   "source": "https://platform.claude.com/docs/en/about-claude/pricing",
+   "as_of": "2026-12-09"
+  },
+  "measured": {
+   "low": {
+    "score": 34.75,
+    "usd_per_task": 0.9755,
+    "source": "https://artificialanalysis.ai/models/claude-opus-5-5"
+   },
+   "medium": {
+    "score": 48.26,
+    "usd_per_task": 2.4511,
+    "source": "https://artificialanalysis.ai/models/claude-opus-5-5"
+   },
+   "high": {
+    "score": 51.79,
+    "usd_per_task": 3.4647,
+    "source": "https://artificialanalysis.ai/models/claude-opus-5-5"
+   },
+   "xhigh": {
+    "score": 57.52,
+    "usd_per_task": 6.0472,
+    "source": "https://artificialanalysis.ai/models/claude-opus-5-5"
+   },
+   "max": {
+    "score": 59.12,
+    "usd_per_task": 10.0364,
+    "source": "https://artificialanalysis.ai/models/claude-opus-5-5"
+   }
+  },
+  "sources": {
+   "api_id": "https://platform.claude.com/docs/en/models/opus-5-5/overview",
+   "release_date": "https://platform.claude.com/docs/en/models/opus-5-5/overview",
+   "context_window": "https://platform.claude.com/docs/en/models/opus-5-5/overview",
+   "max_output_tokens": "https://platform.claude.com/docs/en/models/opus-5-5/overview",
+   "effort_levels": "https://platform.claude.com/docs/en/build-with-claude/effort",
+   "as_of": "2026-12-09"
+  },
+  "notes": "cache_write is the 5-minute write; 1-hour write 8. Default effort medium. AA labels these variants 'Default Fallback'."
+ },
+ {
+  "key": "claude-opus-5",
+  "provider": "anthropic",
+  "api_id": "claude-opus-5",
+  "release_date": "2026-07-24",
+  "context_window": 1000000,
+  "max_output_tokens": 128000,
+  "effort_levels": [
+   "low",
+   "medium",
+   "high",
+   "xhigh",
+   "max"
+  ],
+  "price": {
+   "input": 5,
+   "output": 25,
+   "cache_read": 0.5,
+   "cache_write": 6.25,
+   "source": "https://platform.claude.com/docs/en/about-claude/pricing",
+   "as_of": "2026-12-09"
+  },
+  "measured": {
+   "low": {
+    "score": null,
+    "usd_per_task": null,
+    "source": "https://artificialanalysis.ai/models/claude-opus-5"
+   },
+   "medium": {
+    "score": null,
+    "usd_per_task": null,
+    "source": "https://artificialanalysis.ai/models/claude-opus-5"
+   },
+   "high": {
+    "score": null,
+    "usd_per_task": null,
+    "source": "https://artificialanalysis.ai/models/claude-opus-5"
+   },
+   "xhigh": {
+    "score": null,
+    "usd_per_task": null,
+    "source": "https://artificialanalysis.ai/models/claude-opus-5"
+   },
+   "max": {
+    "score": 44.16,
+    "usd_per_task": 11.8215,
+    "source": "https://artificialanalysis.ai/models/claude-opus-5"
+   }
+  },
+  "sources": {
+   "api_id": "https://platform.claude.com/docs/en/models/opus-5/overview",
+   "release_date": "https://platform.claude.com/docs/en/models/opus-5/overview",
+   "context_window": "https://platform.claude.com/docs/en/models/opus-5/overview",
+   "max_output_tokens": "https://platform.claude.com/docs/en/models/opus-5/overview",
+   "effort_levels": "https://platform.claude.com/docs/en/build-with-claude/effort",
+   "as_of": "2026-12-09"
+  },
+  "notes": "cache_write is the 5-minute write; 1-hour write 10. Legacy. AA publishes v5.0.2 only for max; deprecated, successor Opus 5.5."
+ },
+ {
+  "key": "claude-fable-5-2",
+  "provider": "anthropic",
+  "api_id": "claude-fable-5-2",
+  "release_date": "2026-11-09",
+  "context_window": 1000000,
+  "max_output_tokens": 128000,
+  "effort_levels": [
+   "low",
+   "medium",
+   "high",
+   "xhigh",
+   "max"
+  ],
+  "price": {
+   "input": 8,
+   "output": 40,
+   "cache_read": 0.2,
+   "cache_write": 10,
+   "source": "https://platform.claude.com/docs/en/about-claude/pricing",
+   "as_of": "2026-12-09"
+  },
+  "measured": {
+   "low": {
+    "score": 53.89,
+    "usd_per_task": 3.0972,
+    "source": "https://artificialanalysis.ai/models/claude-fable-5-2"
+   },
+   "medium": {
+    "score": 56.32,
+    "usd_per_task": 3.8026,
+    "source": "https://artificialanalysis.ai/models/claude-fable-5-2"
+   },
+   "high": {
+    "score": 61.87,
+    "usd_per_task": 9.0784,
+    "source": "https://artificialanalysis.ai/models/claude-fable-5-2"
+   },
+   "xhigh": {
+    "score": 62.22,
+    "usd_per_task": 14.8286,
+    "source": "https://artificialanalysis.ai/models/claude-fable-5-2"
+   },
+   "max": {
+    "score": 64.77,
+    "usd_per_task": 26.5386,
+    "source": "https://artificialanalysis.ai/models/claude-fable-5-2"
+   }
+  },
+  "sources": {
+   "api_id": "https://platform.claude.com/docs/en/models/fable-5-2/overview",
+   "release_date": "https://platform.claude.com/docs/en/models/fable-5-2/overview",
+   "context_window": "https://platform.claude.com/docs/en/models/fable-5-2/overview",
+   "max_output_tokens": "https://platform.claude.com/docs/en/models/fable-5-2/overview",
+   "effort_levels": "https://platform.claude.com/docs/en/build-with-claude/effort",
+   "as_of": "2026-12-09"
+  },
+  "notes": "cache_write is the 5-minute write; 1-hour write 16. Default effort high. AA labels these variants 'Default Fallback'."
+ },
+ {
+  "key": "claude-fable-5-1",
+  "provider": "anthropic",
+  "api_id": "claude-fable-5-1",
+  "release_date": "2026-09-01",
+  "context_window": 1000000,
+  "max_output_tokens": 128000,
+  "effort_levels": [
+   "low",
+   "medium",
+   "high",
+   "xhigh",
+   "max"
+  ],
+  "price": {
+   "input": 10,
+   "output": 50,
+   "cache_read": 0.25,
+   "cache_write": 12.5,
+   "source": "https://platform.claude.com/docs/en/about-claude/pricing",
+   "as_of": "2026-12-09"
+  },
+  "measured": {
+   "low": {
+    "score": 38.68,
+    "usd_per_task": 4.4711,
+    "source": "https://artificialanalysis.ai/models/claude-fable-5-1"
+   },
+   "medium": {
+    "score": 43.22,
+    "usd_per_task": 5.5643,
+    "source": "https://artificialanalysis.ai/models/claude-fable-5-1"
+   },
+   "high": {
+    "score": 47.17,
+    "usd_per_task": 7.54,
+    "source": "https://artificialanalysis.ai/models/claude-fable-5-1"
+   },
+   "xhigh": {
+    "score": 50.04,
+    "usd_per_task": 10.8475,
+    "source": "https://artificialanalysis.ai/models/claude-fable-5-1"
+   },
+   "max": {
+    "score": 49.28,
+    "usd_per_task": 12.994,
+    "source": "https://artificialanalysis.ai/models/claude-fable-5-1"
+   }
+  },
+  "sources": {
+   "api_id": "https://platform.claude.com/docs/en/models/fable-5-1/overview",
+   "release_date": "https://platform.claude.com/docs/en/models/fable-5-1/overview",
+   "context_window": "https://platform.claude.com/docs/en/models/fable-5-1/overview",
+   "max_output_tokens": "https://platform.claude.com/docs/en/models/fable-5-1/overview",
+   "effort_levels": "https://platform.claude.com/docs/en/build-with-claude/effort",
+   "as_of": "2026-12-09"
+  },
+  "notes": "cache_write is the 5-minute write; 1-hour write 20. Legacy; AA deprecated, successor Fable 5.2. Published xhigh score is above max. AA labels these variants 'Default Fallback'."
+ },
+ {
+  "key": "claude-fable-5",
+  "provider": "anthropic",
+  "api_id": "claude-fable-5",
+  "release_date": "2026-06-09",
+  "context_window": 1000000,
+  "max_output_tokens": 128000,
+  "effort_levels": [
+   "low",
+   "medium",
+   "high",
+   "xhigh",
+   "max"
+  ],
+  "price": {
+   "input": 10,
+   "output": 50,
+   "cache_read": 1.0,
+   "cache_write": 12.5,
+   "source": "https://platform.claude.com/docs/en/about-claude/pricing",
+   "as_of": "2026-12-09"
+  },
+  "measured": {
+   "low": {
+    "score": null,
+    "usd_per_task": null,
+    "source": "https://artificialanalysis.ai/models/claude-fable-5"
+   },
+   "medium": {
+    "score": null,
+    "usd_per_task": null,
+    "source": "https://artificialanalysis.ai/models/claude-fable-5"
+   },
+   "high": {
+    "score": null,
+    "usd_per_task": null,
+    "source": "https://artificialanalysis.ai/models/claude-fable-5"
+   },
+   "xhigh": {
+    "score": null,
+    "usd_per_task": null,
+    "source": "https://artificialanalysis.ai/models/claude-fable-5"
+   },
+   "max": {
+    "score": null,
+    "usd_per_task": null,
+    "source": "https://artificialanalysis.ai/models/claude-fable-5"
+   }
+  },
+  "sources": {
+   "api_id": "https://platform.claude.com/docs/en/models/fable-5/overview",
+   "release_date": "https://platform.claude.com/docs/en/models/fable-5/overview",
+   "context_window": "https://platform.claude.com/docs/en/models/fable-5/overview",
+   "max_output_tokens": "https://platform.claude.com/docs/en/models/fable-5/overview",
+   "effort_levels": "https://platform.claude.com/docs/en/build-with-claude/effort",
+   "as_of": "2026-12-09"
+  },
+  "notes": "cache_write is the 5-minute write; 1-hour write 20. Legacy. AA lists one variant (max, 'Opus 4.8 Fallback') with no v5.0.2 index or cost."
+ },
+ {
+  "key": "claude-haiku-4-5",
+  "provider": "anthropic",
+  "api_id": "claude-haiku-4-5-20251001",
+  "release_date": "2025-10-15",
+  "context_window": 200000,
+  "max_output_tokens": 64000,
+  "effort_levels": null,
+  "price": {
+   "input": 1,
+   "output": 5,
+   "cache_read": 0.1,
+   "cache_write": 1.25,
+   "source": "https://platform.claude.com/docs/en/about-claude/pricing",
+   "as_of": "2026-12-09"
+  },
+  "measured": {
+   "reasoning": {
+    "score": 7.43,
+    "usd_per_task": 0.5318,
+    "source": "https://artificialanalysis.ai/models/claude-4-5-haiku"
+   }
+  },
+  "sources": {
+   "api_id": "https://platform.claude.com/docs/en/models/haiku-4-5/overview",
+   "release_date": "https://platform.claude.com/docs/en/models/haiku-4-5/overview",
+   "context_window": "https://platform.claude.com/docs/en/models/haiku-4-5/overview",
+   "max_output_tokens": "https://platform.claude.com/docs/en/models/haiku-4-5/overview",
+   "effort_levels": "https://platform.claude.com/docs/en/models/haiku-4-5/overview",
+   "as_of": "2026-12-09"
+  },
+  "notes": "cache_write is the 5-minute write; 1-hour write 2. Effort parameter not supported (manual extended thinking), so effort_levels is null; AA measures 'reasoning'. AA slug is claude-4-5-haiku; deprecated, successor Haiku 5.5."
+ },
+ {
+  "key": "gpt-6-2-astra",
+  "provider": "openai",
+  "api_id": "gpt-6.2-astra",
+  "release_date": "2026-11-17",
+  "context_window": 1050000,
+  "max_output_tokens": 128000,
+  "effort_levels": [
+   "low",
+   "medium",
+   "high",
+   "xhigh",
+   "max"
+  ],
+  "price": {
+   "input": 8,
+   "output": 40,
+   "cache_read": 0.4,
+   "cache_write": 10,
+   "source": "https://developers.openai.com/api/docs/pricing",
+   "as_of": "2026-12-09"
+  },
+  "measured": {
+   "low": {
+    "score": 45.65,
+    "usd_per_task": 0.6617,
+    "source": "https://artificialanalysis.ai/models/gpt-6-2-astra"
+   },
+   "medium": {
+    "score": 57.05,
+    "usd_per_task": 1.6177,
+    "source": "https://artificialanalysis.ai/models/gpt-6-2-astra"
+   },
+   "high": {
+    "score": 60.29,
+    "usd_per_task": 2.0739,
+    "source": "https://artificialanalysis.ai/models/gpt-6-2-astra"
+   },
+   "xhigh": {
+    "score": 61.76,
+    "usd_per_task": 2.5211,
+    "source": "https://artificialanalysis.ai/models/gpt-6-2-astra"
+   },
+   "max": {
+    "score": 62.19,
+    "usd_per_task": 3.9979,
+    "source": "https://artificialanalysis.ai/models/gpt-6-2-astra"
+   }
+  },
+  "sources": {
+   "api_id": "https://developers.openai.com/api/docs/models/gpt-6.2-astra",
+   "release_date": "https://artificialanalysis.ai/models/gpt-6-2-astra",
+   "context_window": "https://developers.openai.com/api/docs/models/gpt-6.2-astra",
+   "max_output_tokens": "https://developers.openai.com/api/docs/models/gpt-6.2-astra",
+   "effort_levels": "https://artificialanalysis.ai/models/gpt-6-2-astra",
+   "as_of": "2026-12-09"
+  },
+  "notes": "cache_write is the 30-minute write. Over 272K input tokens: input 16, output 60, cache read 0.80, write 20. OpenAI publishes no level list for 6.2, only that 'none' is rejected; the five levels are the ones AA measured."
+ },
+ {
+  "key": "gpt-6-2-sol",
+  "provider": "openai",
+  "api_id": "gpt-6.2-sol",
+  "release_date": "2026-11-17",
+  "context_window": 1050000,
+  "max_output_tokens": 128000,
+  "effort_levels": [
+   "low",
+   "medium",
+   "high",
+   "xhigh",
+   "max"
+  ],
+  "price": {
+   "input": 2,
+   "output": 10,
+   "cache_read": 0.1,
+   "cache_write": 2.5,
+   "source": "https://developers.openai.com/api/docs/pricing",
+   "as_of": "2026-12-09"
+  },
+  "measured": {
+   "low": {
+    "score": 40.55,
+    "usd_per_task": 0.1836,
+    "source": "https://artificialanalysis.ai/models/gpt-6-2-sol"
+   },
+   "medium": {
+    "score": 52.43,
+    "usd_per_task": 0.4061,
+    "source": "https://artificialanalysis.ai/models/gpt-6-2-sol"
+   },
+   "high": {
+    "score": 54.84,
+    "usd_per_task": 0.5636,
+    "source": "https://artificialanalysis.ai/models/gpt-6-2-sol"
+   },
+   "xhigh": {
+    "score": 55.63,
+    "usd_per_task": 0.648,
+    "source": "https://artificialanalysis.ai/models/gpt-6-2-sol"
+   },
+   "max": {
+    "score": 57.26,
+    "usd_per_task": 1.0144,
+    "source": "https://artificialanalysis.ai/models/gpt-6-2-sol"
+   }
+  },
+  "sources": {
+   "api_id": "https://developers.openai.com/api/docs/models/gpt-6.2-sol",
+   "release_date": "https://artificialanalysis.ai/models/gpt-6-2-sol",
+   "context_window": "https://developers.openai.com/api/docs/models/gpt-6.2-sol",
+   "max_output_tokens": "https://developers.openai.com/api/docs/models/gpt-6.2-sol",
+   "effort_levels": "https://artificialanalysis.ai/models/gpt-6-2-sol",
+   "as_of": "2026-12-09"
+  },
+  "notes": "cache_write is the 30-minute write. Over 272K input tokens: input 4, output 15, cache read 0.20, write 5. OpenAI publishes no level list for 6.2, only that 'none' is rejected; the five levels are the ones AA measured."
+ },
+ {
+  "key": "gpt-6-1-terra",
+  "provider": "openai",
+  "api_id": "gpt-6.1-terra",
+  "release_date": "2026-10-26",
+  "context_window": 1050000,
+  "max_output_tokens": 128000,
+  "effort_levels": [
+   "none",
+   "low",
+   "medium",
+   "high",
+   "xhigh",
+   "max"
+  ],
+  "price": {
+   "input": 1,
+   "output": 5,
+   "cache_read": 0.05,
+   "cache_write": 1.25,
+   "source": "https://developers.openai.com/api/docs/pricing",
+   "as_of": "2026-12-09"
+  },
+  "measured": {
+   "none": {
+    "score": 30.47,
+    "usd_per_task": 0.2259,
+    "source": "https://artificialanalysis.ai/models/gpt-6-1-terra"
+   },
+   "low": {
+    "score": 29.42,
+    "usd_per_task": 0.0713,
+    "source": "https://artificialanalysis.ai/models/gpt-6-1-terra"
+   },
+   "medium": {
+    "score": 38.11,
+    "usd_per_task": 0.1688,
+    "source": "https://artificialanalysis.ai/models/gpt-6-1-terra"
+   },
+   "high": {
+    "score": 42.54,
+    "usd_per_task": 0.2593,
+    "source": "https://artificialanalysis.ai/models/gpt-6-1-terra"
+   },
+   "xhigh": {
+    "score": 45.25,
+    "usd_per_task": 0.4007,
+    "source": "https://artificialanalysis.ai/models/gpt-6-1-terra"
+   },
+   "max": {
+    "score": 51.39,
+    "usd_per_task": 0.9611,
+    "source": "https://artificialanalysis.ai/models/gpt-6-1-terra"
+   }
+  },
+  "sources": {
+   "api_id": "https://developers.openai.com/api/docs/models/gpt-6.1-terra",
+   "release_date": "https://artificialanalysis.ai/models/gpt-6-1-terra",
+   "context_window": "https://developers.openai.com/api/docs/models/gpt-6.1-terra",
+   "max_output_tokens": "https://developers.openai.com/api/docs/models/gpt-6.1-terra",
+   "effort_levels": "https://developers.openai.com/api/docs/models/gpt-6.1-terra",
+   "as_of": "2026-12-09"
+  },
+  "notes": "cache_write is the 30-minute write. Over 272K input tokens: input 2, output 7.50, cache read 0.10, write 2.50. Default effort medium."
+ },
+ {
+  "key": "gpt-6-1-sol",
+  "provider": "openai",
+  "api_id": "gpt-6.1-sol",
+  "release_date": "2026-09-29",
+  "context_window": 1050000,
+  "max_output_tokens": 128000,
+  "effort_levels": [
+   "low",
+   "medium",
+   "high",
+   "xhigh",
+   "max"
+  ],
+  "price": {
+   "input": 2,
+   "output": 10,
+   "cache_read": 0.1,
+   "cache_write": 2.5,
+   "source": "https://developers.openai.com/api/docs/pricing",
+   "as_of": "2026-12-09"
+  },
+  "measured": {
+   "low": {
+    "score": 34.8,
+    "usd_per_task": 0.1615,
+    "source": "https://artificialanalysis.ai/models/gpt-6-1-sol"
+   },
+   "medium": {
+    "score": 46.35,
+    "usd_per_task": 0.3594,
+    "source": "https://artificialanalysis.ai/models/gpt-6-1-sol"
+   },
+   "high": {
+    "score": 50.28,
+    "usd_per_task": 0.591,
+    "source": "https://artificialanalysis.ai/models/gpt-6-1-sol"
+   },
+   "xhigh": {
+    "score": 52.41,
+    "usd_per_task": 0.764,
+    "source": "https://artificialanalysis.ai/models/gpt-6-1-sol"
+   },
+   "max": {
+    "score": 54.66,
+    "usd_per_task": 1.2721,
+    "source": "https://artificialanalysis.ai/models/gpt-6-1-sol"
+   }
+  },
+  "sources": {
+   "api_id": "https://developers.openai.com/api/docs/models/gpt-6.1-sol",
+   "release_date": "https://artificialanalysis.ai/models/gpt-6-1-sol",
+   "context_window": "https://developers.openai.com/api/docs/models/gpt-6.1-sol",
+   "max_output_tokens": "https://developers.openai.com/api/docs/models/gpt-6.1-sol",
+   "effort_levels": "https://developers.openai.com/api/docs/models/gpt-6.1-sol",
+   "as_of": "2026-12-09"
+  },
+  "notes": "cache_write is the 30-minute write. Over 272K input tokens: input 4, output 15, cache read 0.20, write 5. AA deprecated, successor GPT-6.2 Sol. Default medium."
+ },
+ {
+  "key": "gpt-6-astra",
+  "provider": "openai",
+  "api_id": "gpt-6-astra",
+  "release_date": "2026-09-03",
+  "context_window": 1050000,
+  "max_output_tokens": 128000,
+  "effort_levels": [
+   "low",
+   "medium",
+   "high",
+   "xhigh",
+   "max"
+  ],
+  "price": {
+   "input": 10,
+   "output": 50,
+   "cache_read": 1.0,
+   "cache_write": 12.5,
+   "source": "https://developers.openai.com/api/docs/pricing",
+   "as_of": "2026-12-09"
+  },
+  "measured": {
+   "low": {
+    "score": 43.49,
+    "usd_per_task": 1.4237,
+    "source": "https://artificialanalysis.ai/models/gpt-6-astra"
+   },
+   "medium": {
+    "score": 51.71,
+    "usd_per_task": 2.7324,
+    "source": "https://artificialanalysis.ai/models/gpt-6-astra"
+   },
+   "high": {
+    "score": 54.9,
+    "usd_per_task": 3.2386,
+    "source": "https://artificialanalysis.ai/models/gpt-6-astra"
+   },
+   "xhigh": {
+    "score": 55.36,
+    "usd_per_task": 3.6589,
+    "source": "https://artificialanalysis.ai/models/gpt-6-astra"
+   },
+   "max": {
+    "score": 56.85,
+    "usd_per_task": 6.2447,
+    "source": "https://artificialanalysis.ai/models/gpt-6-astra"
+   }
+  },
+  "sources": {
+   "api_id": "https://developers.openai.com/api/docs/models/gpt-6-astra",
+   "release_date": "https://artificialanalysis.ai/models/gpt-6-astra",
+   "context_window": "https://developers.openai.com/api/docs/models/gpt-6-astra",
+   "max_output_tokens": "https://developers.openai.com/api/docs/models/gpt-6-astra",
+   "effort_levels": "https://developers.openai.com/api/docs/models/gpt-6-astra",
+   "as_of": "2026-12-09"
+  },
+  "notes": "cache_write is the 30-minute write. Over 272K input tokens: input 20, output 75, cache read 2, write 25. AA deprecated, successor GPT-6.2 Astra."
+ },
+ {
+  "key": "gpt-6-sol",
+  "provider": "openai",
+  "api_id": "gpt-6-sol",
+  "release_date": "2026-09-22",
+  "context_window": 1050000,
+  "max_output_tokens": 128000,
+  "effort_levels": [
+   "none",
+   "low",
+   "medium",
+   "high",
+   "xhigh",
+   "max"
+  ],
+  "price": {
+   "input": 2,
+   "output": 10,
+   "cache_read": 0.2,
+   "cache_write": 2.5,
+   "source": "https://developers.openai.com/api/docs/pricing",
+   "as_of": "2026-12-09"
+  },
+  "measured": {
+   "none": {
+    "score": null,
+    "usd_per_task": null,
+    "source": "https://artificialanalysis.ai/models/gpt-6-sol"
+   },
+   "low": {
+    "score": null,
+    "usd_per_task": null,
+    "source": "https://artificialanalysis.ai/models/gpt-6-sol"
+   },
+   "medium": {
+    "score": null,
+    "usd_per_task": null,
+    "source": "https://artificialanalysis.ai/models/gpt-6-sol"
+   },
+   "high": {
+    "score": null,
+    "usd_per_task": null,
+    "source": "https://artificialanalysis.ai/models/gpt-6-sol"
+   },
+   "xhigh": {
+    "score": null,
+    "usd_per_task": null,
+    "source": "https://artificialanalysis.ai/models/gpt-6-sol"
+   },
+   "max": {
+    "score": 44.1,
+    "usd_per_task": 2.4658,
+    "source": "https://artificialanalysis.ai/models/gpt-6-sol"
+   }
+  },
+  "sources": {
+   "api_id": "https://developers.openai.com/api/docs/models/gpt-6-sol",
+   "release_date": "https://artificialanalysis.ai/models/gpt-6-sol",
+   "context_window": "https://developers.openai.com/api/docs/models/gpt-6-sol",
+   "max_output_tokens": "https://developers.openai.com/api/docs/models/gpt-6-sol",
+   "effort_levels": "https://developers.openai.com/api/docs/models/gpt-6-sol",
+   "as_of": "2026-12-09"
+  },
+  "notes": "cache_write is the 30-minute write. Over 272K input tokens: input 4, output 15, cache read 0.40, write 5. AA publishes v5.0.2 only for max; deprecated, successor GPT-6.1 Sol."
+ },
+ {
+  "key": "gpt-6-luna",
+  "provider": "openai",
+  "api_id": "gpt-6-luna",
+  "release_date": "2026-09-22",
+  "context_window": 1050000,
+  "max_output_tokens": 128000,
+  "effort_levels": [
+   "none",
+   "low",
+   "medium",
+   "high",
+   "xhigh",
+   "max"
+  ],
+  "price": {
+   "input": 0.1,
+   "output": 0.5,
+   "cache_read": 0.01,
+   "cache_write": 0.125,
+   "source": "https://developers.openai.com/api/docs/pricing",
+   "as_of": "2026-12-09"
+  },
+  "measured": {
+   "none": {
+    "score": 9.44,
+    "usd_per_task": 0.0714,
+    "source": "https://artificialanalysis.ai/models/gpt-6-luna"
+   },
+   "low": {
+    "score": 9.67,
+    "usd_per_task": 0.0051,
+    "source": "https://artificialanalysis.ai/models/gpt-6-luna"
+   },
+   "medium": {
+    "score": 18.45,
+    "usd_per_task": 0.0422,
+    "source": "https://artificialanalysis.ai/models/gpt-6-luna"
+   },
+   "high": {
+    "score": 21.48,
+    "usd_per_task": 0.0729,
+    "source": "https://artificialanalysis.ai/models/gpt-6-luna"
+   },
+   "xhigh": {
+    "score": 23.45,
+    "usd_per_task": 0.1041,
+    "source": "https://artificialanalysis.ai/models/gpt-6-luna"
+   },
+   "max": {
+    "score": 27.86,
+    "usd_per_task": 0.152,
+    "source": "https://artificialanalysis.ai/models/gpt-6-luna"
+   }
+  },
+  "sources": {
+   "api_id": "https://developers.openai.com/api/docs/models/gpt-6-luna",
+   "release_date": "https://artificialanalysis.ai/models/gpt-6-luna",
+   "context_window": "https://developers.openai.com/api/docs/models/gpt-6-luna",
+   "max_output_tokens": "https://developers.openai.com/api/docs/models/gpt-6-luna",
+   "effort_levels": "https://developers.openai.com/api/docs/models/gpt-6-luna",
+   "as_of": "2026-12-09"
+  },
+  "notes": "cache_write is the 30-minute write. Over 272K input tokens: input 0.20, output 0.75, cache read 0.02, write 0.25. Default effort medium."
+ },
+ {
+  "key": "gpt-5-6-sol",
+  "provider": "openai",
+  "api_id": "gpt-5.6-sol",
+  "release_date": "2026-07-09",
+  "context_window": 1050000,
+  "max_output_tokens": 128000,
+  "effort_levels": [
+   "none",
+   "low",
+   "medium",
+   "high",
+   "xhigh",
+   "max"
+  ],
+  "price": {
+   "input": 5,
+   "output": 30,
+   "cache_read": 0.5,
+   "cache_write": 6.25,
+   "source": "https://developers.openai.com/api/docs/pricing",
+   "as_of": "2026-12-09"
+  },
+  "measured": {
+   "none": {
+    "score": null,
+    "usd_per_task": null,
+    "source": "https://artificialanalysis.ai/models/gpt-5-6-sol"
+   },
+   "low": {
+    "score": null,
+    "usd_per_task": null,
+    "source": "https://artificialanalysis.ai/models/gpt-5-6-sol"
+   },
+   "medium": {
+    "score": null,
+    "usd_per_task": null,
+    "source": "https://artificialanalysis.ai/models/gpt-5-6-sol"
+   },
+   "high": {
+    "score": null,
+    "usd_per_task": null,
+    "source": "https://artificialanalysis.ai/models/gpt-5-6-sol"
+   },
+   "xhigh": {
+    "score": null,
+    "usd_per_task": null,
+    "source": "https://artificialanalysis.ai/models/gpt-5-6-sol"
+   },
+   "max": {
+    "score": null,
+    "usd_per_task": null,
+    "source": "https://artificialanalysis.ai/models/gpt-5-6-sol"
+   }
+  },
+  "sources": {
+   "api_id": "https://developers.openai.com/api/docs/models/gpt-5.6-sol",
+   "release_date": "https://artificialanalysis.ai/models/gpt-5-6-sol",
+   "context_window": "https://developers.openai.com/api/docs/models/gpt-5.6-sol",
+   "max_output_tokens": "https://developers.openai.com/api/docs/models/gpt-5.6-sol",
+   "effort_levels": "https://developers.openai.com/api/docs/models/gpt-5.6-sol",
+   "as_of": "2026-12-09"
+  },
+  "notes": "cache_write is the 30-minute write. Over 272K input tokens: input 10, output 45, cache read 1, write 12.50. AA has no v5.0.2 index or cost for any effort; deprecated, successor GPT-6 Sol."
+ },
+ {
+  "key": "gpt-5-6-terra",
+  "provider": "openai",
+  "api_id": "gpt-5.6-terra",
+  "release_date": "2026-07-09",
+  "context_window": 1050000,
+  "max_output_tokens": 128000,
+  "effort_levels": [
+   "none",
+   "low",
+   "medium",
+   "high",
+   "xhigh",
+   "max"
+  ],
+  "price": {
+   "input": 2,
+   "output": 12,
+   "cache_read": 0.2,
+   "cache_write": 2.5,
+   "source": "https://developers.openai.com/api/docs/pricing",
+   "as_of": "2026-12-09"
+  },
+  "measured": {
+   "none": {
+    "score": null,
+    "usd_per_task": null,
+    "source": "https://artificialanalysis.ai/models/gpt-5-6-terra"
+   },
+   "low": {
+    "score": null,
+    "usd_per_task": null,
+    "source": "https://artificialanalysis.ai/models/gpt-5-6-terra"
+   },
+   "medium": {
+    "score": null,
+    "usd_per_task": null,
+    "source": "https://artificialanalysis.ai/models/gpt-5-6-terra"
+   },
+   "high": {
+    "score": null,
+    "usd_per_task": null,
+    "source": "https://artificialanalysis.ai/models/gpt-5-6-terra"
+   },
+   "xhigh": {
+    "score": null,
+    "usd_per_task": null,
+    "source": "https://artificialanalysis.ai/models/gpt-5-6-terra"
+   },
+   "max": {
+    "score": 32.24,
+    "usd_per_task": 3.7349,
+    "source": "https://artificialanalysis.ai/models/gpt-5-6-terra"
+   }
+  },
+  "sources": {
+   "api_id": "https://developers.openai.com/api/docs/models/gpt-5.6-terra",
+   "release_date": "https://artificialanalysis.ai/models/gpt-5-6-terra",
+   "context_window": "https://developers.openai.com/api/docs/models/gpt-5.6-terra",
+   "max_output_tokens": "https://developers.openai.com/api/docs/models/gpt-5.6-terra",
+   "effort_levels": "https://developers.openai.com/api/docs/models/gpt-5.6-terra",
+   "as_of": "2026-12-09"
+  },
+  "notes": "cache_write is the 30-minute write. Over 272K input tokens: input 4, output 18, cache read 0.40, write 5. AA publishes v5.0.2 only for max; deprecated."
+ },
+ {
+  "key": "gpt-5-6-luna",
+  "provider": "openai",
+  "api_id": "gpt-5.6-luna",
+  "release_date": "2026-07-09",
+  "context_window": 1050000,
+  "max_output_tokens": 128000,
+  "effort_levels": [
+   "none",
+   "low",
+   "medium",
+   "high",
+   "xhigh",
+   "max"
+  ],
+  "price": {
+   "input": 0.2,
+   "output": 1.2,
+   "cache_read": 0.02,
+   "cache_write": 0.25,
+   "source": "https://developers.openai.com/api/docs/pricing",
+   "as_of": "2026-12-09"
+  },
+  "measured": {
+   "none": {
+    "score": null,
+    "usd_per_task": null,
+    "source": "https://artificialanalysis.ai/models/gpt-5-6-luna"
+   },
+   "low": {
+    "score": null,
+    "usd_per_task": null,
+    "source": "https://artificialanalysis.ai/models/gpt-5-6-luna"
+   },
+   "medium": {
+    "score": null,
+    "usd_per_task": null,
+    "source": "https://artificialanalysis.ai/models/gpt-5-6-luna"
+   },
+   "high": {
+    "score": null,
+    "usd_per_task": null,
+    "source": "https://artificialanalysis.ai/models/gpt-5-6-luna"
+   },
+   "xhigh": {
+    "score": null,
+    "usd_per_task": null,
+    "source": "https://artificialanalysis.ai/models/gpt-5-6-luna"
+   },
+   "max": {
+    "score": 23.79,
+    "usd_per_task": 0.3313,
+    "source": "https://artificialanalysis.ai/models/gpt-5-6-luna"
+   }
+  },
+  "sources": {
+   "api_id": "https://developers.openai.com/api/docs/models/gpt-5.6-luna",
+   "release_date": "https://artificialanalysis.ai/models/gpt-5-6-luna",
+   "context_window": "https://developers.openai.com/api/docs/models/gpt-5.6-luna",
+   "max_output_tokens": "https://developers.openai.com/api/docs/models/gpt-5.6-luna",
+   "effort_levels": "https://developers.openai.com/api/docs/models/gpt-5.6-luna",
+   "as_of": "2026-12-09"
+  },
+  "notes": "cache_write is the 30-minute write. Over 272K input tokens: input 0.40, output 1.80, cache read 0.04, write 0.50. AA publishes v5.0.2 only for max; deprecated."
+ },
+ {
+  "key": "gemini-3-8-flash",
+  "provider": "google",
+  "api_id": "gemini-3.8-flash",
+  "release_date": "2026-09-02",
+  "context_window": 1048576,
+  "max_output_tokens": 65536,
+  "effort_levels": [
+   "low",
+   "medium",
+   "high"
+  ],
+  "price": {
+   "input": 0.75,
+   "output": 3.75,
+   "cache_read": 0.075,
+   "cache_write": null,
+   "source": "https://aistudio.google.com/docs/pricing",
+   "as_of": "2026-12-09"
+  },
+  "measured": {
+   "low": {
+    "score": 22.5,
+    "usd_per_task": null,
+    "source": "https://artificialanalysis.ai/models/gemini-3-8-flash"
+   },
+   "medium": {
+    "score": 30.08,
+    "usd_per_task": 2.6064,
+    "source": "https://artificialanalysis.ai/models/gemini-3-8-flash"
+   },
+   "high": {
+    "score": 30.7,
+    "usd_per_task": 3.0217,
+    "source": "https://artificialanalysis.ai/models/gemini-3-8-flash"
+   }
+  },
+  "sources": {
+   "api_id": "https://aistudio.google.com/docs/models/gemini-3.8-flash",
+   "release_date": "https://aistudio.google.com/docs/changelog",
+   "context_window": "https://aistudio.google.com/docs/models/gemini-3.8-flash",
+   "max_output_tokens": "https://aistudio.google.com/docs/models/gemini-3.8-flash",
+   "effort_levels": "https://aistudio.google.com/docs/models/gemini-3.8-flash",
+   "as_of": "2026-12-09"
+  },
+  "notes": "Price through 2026-12-31; from 2027-01-01 input 1.50, output 7.50, cache read 0.15 (plus cache storage fee). AA cost per task not published for low. AA deprecated, successor Gemini 4 Hydrogen."
+ },
+ {
+  "key": "gemini-4-carbon",
+  "provider": "google",
+  "api_id": "gemini-4-carbon",
+  "release_date": "2026-11-10",
+  "context_window": 1048576,
+  "max_output_tokens": 65536,
+  "effort_levels": [
+   "low",
+   "medium",
+   "high"
+  ],
+  "price": {
+   "input": 4,
+   "output": 20,
+   "cache_read": 0.2,
+   "cache_write": null,
+   "source": "https://aistudio.google.com/docs/pricing",
+   "as_of": "2026-12-09"
+  },
+  "measured": {
+   "low": {
+    "score": 54.17,
+    "usd_per_task": 7.1866,
+    "source": "https://artificialanalysis.ai/models/gemini-4-carbon"
+   },
+   "medium": {
+    "score": 58.36,
+    "usd_per_task": 6.5858,
+    "source": "https://artificialanalysis.ai/models/gemini-4-carbon"
+   },
+   "high": {
+    "score": 60.13,
+    "usd_per_task": 7.7555,
+    "source": "https://artificialanalysis.ai/models/gemini-4-carbon"
+   }
+  },
+  "sources": {
+   "api_id": "https://aistudio.google.com/docs/models/gemini-4-carbon",
+   "release_date": "https://aistudio.google.com/docs/changelog",
+   "context_window": "https://aistudio.google.com/docs/models/gemini-4-carbon",
+   "max_output_tokens": "https://aistudio.google.com/docs/models/gemini-4-carbon",
+   "effort_levels": "https://aistudio.google.com/docs/models/gemini-4-carbon",
+   "as_of": "2026-12-09"
+  },
+  "notes": "Max output is the synchronous default; up to 1,048,576 with long decode. Context window is shared by input and output. Introductory pricing ended 2026-11-30. Batch/Flex 2/10/0.10. Default medium. Published low cost per task is above medium."
+ },
+ {
+  "key": "gemini-4-neon",
+  "provider": "google",
+  "api_id": "gemini-4-neon",
+  "release_date": "2026-11-18",
+  "context_window": 1048576,
+  "max_output_tokens": 65536,
+  "effort_levels": [
+   "low",
+   "medium",
+   "high",
+   "xhigh"
+  ],
+  "price": {
+   "input": 3,
+   "output": 15,
+   "cache_read": 0.15,
+   "cache_write": null,
+   "source": "https://aistudio.google.com/docs/pricing",
+   "as_of": "2026-12-09"
+  },
+  "measured": {
+   "low": {
+    "score": 44.08,
+    "usd_per_task": 0.8819,
+    "source": "https://artificialanalysis.ai/models/gemini-4-neon"
+   },
+   "medium": {
+    "score": 54.91,
+    "usd_per_task": 1.9046,
+    "source": "https://artificialanalysis.ai/models/gemini-4-neon"
+   },
+   "high": {
+    "score": 59.82,
+    "usd_per_task": 3.7427,
+    "source": "https://artificialanalysis.ai/models/gemini-4-neon"
+   },
+   "xhigh": {
+    "score": 61.55,
+    "usd_per_task": 6.4448,
+    "source": "https://artificialanalysis.ai/models/gemini-4-neon"
+   }
+  },
+  "sources": {
+   "api_id": "https://aistudio.google.com/docs/models/gemini-4-neon",
+   "release_date": "https://aistudio.google.com/docs/changelog",
+   "context_window": "https://aistudio.google.com/docs/models/gemini-4-neon",
+   "max_output_tokens": "https://aistudio.google.com/docs/models/gemini-4-neon",
+   "effort_levels": "https://aistudio.google.com/docs/models/gemini-4-neon",
+   "as_of": "2026-12-09"
+  },
+  "notes": "Max output is the synchronous default; up to 1,048,576 with long decode. Context window is shared by input and output. Default high."
+ },
+ {
+  "key": "gemini-4-hydrogen",
+  "provider": "google",
+  "api_id": "gemini-4-hydrogen",
+  "release_date": "2026-11-12",
+  "context_window": 1048576,
+  "max_output_tokens": 65536,
+  "effort_levels": [
+   "low",
+   "medium",
+   "high",
+   "xhigh"
+  ],
+  "price": {
+   "input": 1.5,
+   "output": 7.5,
+   "cache_read": 0.075,
+   "cache_write": null,
+   "source": "https://aistudio.google.com/docs/pricing",
+   "as_of": "2026-12-09"
+  },
+  "measured": {
+   "low": {
+    "score": 26.89,
+    "usd_per_task": 0.3674,
+    "source": "https://artificialanalysis.ai/models/gemini-4-hydrogen"
+   },
+   "medium": {
+    "score": 41.13,
+    "usd_per_task": 0.798,
+    "source": "https://artificialanalysis.ai/models/gemini-4-hydrogen"
+   },
+   "high": {
+    "score": 50.99,
+    "usd_per_task": 1.8733,
+    "source": "https://artificialanalysis.ai/models/gemini-4-hydrogen"
+   },
+   "xhigh": {
+    "score": 54.07,
+    "usd_per_task": 3.1602,
+    "source": "https://artificialanalysis.ai/models/gemini-4-hydrogen"
+   }
+  },
+  "sources": {
+   "api_id": "https://aistudio.google.com/docs/models/gemini-4-hydrogen",
+   "release_date": "https://aistudio.google.com/docs/changelog",
+   "context_window": "https://aistudio.google.com/docs/models/gemini-4-hydrogen",
+   "max_output_tokens": "https://aistudio.google.com/docs/models/gemini-4-hydrogen",
+   "effort_levels": "https://aistudio.google.com/docs/models/gemini-4-hydrogen",
+   "as_of": "2026-12-09"
+  },
+  "notes": "Max output is the synchronous default; up to 1,048,576 with long decode. Context window is shared by input and output. Default high."
+ },
+ {
+  "key": "grok-4-6",
+  "provider": "xai",
+  "api_id": "grok-4.6",
+  "release_date": "2026-08-12",
+  "context_window": 500000,
+  "max_output_tokens": null,
+  "effort_levels": [
+   "low",
+   "medium",
+   "high",
+   "xhigh"
+  ],
+  "price": {
+   "input": 2,
+   "output": 6,
+   "cache_read": 0.5,
+   "cache_write": null,
+   "source": "https://docs.grok.com/developers/models",
+   "as_of": "2026-12-09"
+  },
+  "measured": {
+   "low": {
+    "score": null,
+    "usd_per_task": null,
+    "source": "https://artificialanalysis.ai/models/grok-4-6"
+   },
+   "medium": {
+    "score": null,
+    "usd_per_task": null,
+    "source": "https://artificialanalysis.ai/models/grok-4-6"
+   },
+   "high": {
+    "score": null,
+    "usd_per_task": null,
+    "source": "https://artificialanalysis.ai/models/grok-4-6"
+   },
+   "xhigh": {
+    "score": 31.03,
+    "usd_per_task": 4.68,
+    "source": "https://artificialanalysis.ai/models/grok-4-6"
+   }
+  },
+  "sources": {
+   "api_id": "https://docs.grok.com/developers/models",
+   "release_date": "https://artificialanalysis.ai/models/grok-4-6",
+   "context_window": "https://docs.grok.com/developers/models",
+   "effort_levels": "https://docs.grok.com/developers/model-capabilities/text/reasoning",
+   "as_of": "2026-12-09"
+  },
+  "notes": "At or above 200k prompt tokens: input 4, output 12, cache read 1. Default effort high. AA publishes v5.0.2 only for xhigh; deprecated, successor Grok 4.7."
+ },
+ {
+  "key": "grok-4-7",
+  "provider": "xai",
+  "api_id": "grok-4.7",
+  "release_date": "2026-09-21",
+  "context_window": 500000,
+  "max_output_tokens": null,
+  "effort_levels": [
+   "low",
+   "medium",
+   "high",
+   "xhigh"
+  ],
+  "price": {
+   "input": 2,
+   "output": 6,
+   "cache_read": 0.5,
+   "cache_write": null,
+   "source": "https://docs.grok.com/developers/models",
+   "as_of": "2026-12-09"
+  },
+  "measured": {
+   "low": {
+    "score": 31.13,
+    "usd_per_task": 2.9222,
+    "source": "https://artificialanalysis.ai/models/grok-4-7"
+   },
+   "medium": {
+    "score": null,
+    "usd_per_task": null,
+    "source": "https://artificialanalysis.ai/models/grok-4-7"
+   },
+   "high": {
+    "score": 35.18,
+    "usd_per_task": 6.1836,
+    "source": "https://artificialanalysis.ai/models/grok-4-7"
+   },
+   "xhigh": {
+    "score": 35.37,
+    "usd_per_task": 7.7715,
+    "source": "https://artificialanalysis.ai/models/grok-4-7"
+   }
+  },
+  "sources": {
+   "api_id": "https://docs.grok.com/developers/models",
+   "release_date": "https://artificialanalysis.ai/models/grok-4-7",
+   "context_window": "https://docs.grok.com/developers/models",
+   "effort_levels": "https://docs.grok.com/developers/model-capabilities/text/reasoning",
+   "as_of": "2026-12-09"
+  },
+  "notes": "At or above 200k prompt tokens: input 4, output 12, cache read 1. Default effort high. AA does not list medium."
+ },
+ {
+  "key": "muse-spark-1-3",
+  "provider": "meta",
+  "api_id": "muse-spark-1.3",
+  "release_date": "2026-09-02",
+  "context_window": 1048576,
+  "max_output_tokens": null,
+  "effort_levels": [
+   "minimal",
+   "low",
+   "medium",
+   "high",
+   "xhigh",
+   "max"
+  ],
+  "price": {
+   "input": 1.25,
+   "output": 4.25,
+   "cache_read": 0.15,
+   "cache_write": null,
+   "source": "https://dev.meta.ai/docs/pricing-rate-limits",
+   "as_of": "2026-12-09"
+  },
+  "measured": {
+   "minimal": {
+    "score": null,
+    "usd_per_task": null,
+    "source": "https://artificialanalysis.ai/models/muse-spark-1-3"
+   },
+   "low": {
+    "score": null,
+    "usd_per_task": null,
+    "source": "https://artificialanalysis.ai/models/muse-spark-1-3"
+   },
+   "medium": {
+    "score": null,
+    "usd_per_task": null,
+    "source": "https://artificialanalysis.ai/models/muse-spark-1-3"
+   },
+   "high": {
+    "score": null,
+    "usd_per_task": null,
+    "source": "https://artificialanalysis.ai/models/muse-spark-1-3"
+   },
+   "xhigh": {
+    "score": null,
+    "usd_per_task": null,
+    "source": "https://artificialanalysis.ai/models/muse-spark-1-3"
+   },
+   "max": {
+    "score": 36.62,
+    "usd_per_task": 2.3858,
+    "source": "https://artificialanalysis.ai/models/muse-spark-1-3"
+   }
+  },
+  "sources": {
+   "api_id": "https://dev.meta.ai/docs/models",
+   "release_date": "https://artificialanalysis.ai/models/muse-spark-1-3",
+   "context_window": "https://dev.meta.ai/docs/models",
+   "effort_levels": "https://dev.meta.ai/docs/reasoning",
+   "as_of": "2026-12-09"
+  },
+  "notes": "Default high. muse-spark-1.3-contributor: 0.10/0.20/0.002 (content may train Meta models; no max). AA deprecated, successor Muse Wonder. 'Muse Spark Open' is a different AA model."
+ },
+ {
+  "key": "mimo-v2-6-pro",
+  "provider": "xiaomi",
+  "api_id": "mimo-v2.6-pro",
+  "release_date": "2026-09-21",
+  "context_window": 1000000,
+  "max_output_tokens": 128000,
+  "effort_levels": [
+   "none",
+   "default"
+  ],
+  "price": {
+   "input": 0.435,
+   "output": 0.87,
+   "cache_read": 0.0036,
+   "cache_write": null,
+   "source": "https://mimo.mi.com/docs/en-US/price/pay-as-you-go",
+   "as_of": "2026-12-09"
+  },
+  "measured": {
+   "none": {
+    "score": null,
+    "usd_per_task": null,
+    "source": "https://artificialanalysis.ai/models/mimo-v2-6-pro"
+   },
+   "default": {
+    "score": 29.94,
+    "usd_per_task": 0.2572,
+    "source": "https://artificialanalysis.ai/models/mimo-v2-6-pro"
+   }
+  },
+  "sources": {
+   "api_id": "https://mimo.mi.com/docs/en-US/price/pay-as-you-go",
+   "release_date": "https://artificialanalysis.ai/models/mimo-v2-6-pro",
+   "context_window": "https://mimo.mi.com/docs/en-US/quick-start/summary/model",
+   "max_output_tokens": "https://mimo.mi.com/docs/en-US/quick-start/summary/model",
+   "effort_levels": "https://mimo.mi.com/docs/en-US/quick-start/usage-guide/text-generation/deep-thinking",
+   "as_of": "2026-12-09"
+  },
+  "notes": "Thinking is only enabled (default) or disabled; 'default' = AA's single reasoning variant. Docs state '1M' and '128K'."
+ },
+ {
+  "key": "qwen4-max",
+  "provider": "alibaba",
+  "api_id": "qwen4-max",
+  "release_date": "2026-11-16",
+  "context_window": 1000000,
+  "max_output_tokens": 131072,
+  "effort_levels": [
+   "low",
+   "high",
+   "xhigh"
+  ],
+  "price": {
+   "input": 1.5,
+   "output": 4.5,
+   "cache_read": null,
+   "cache_write": null,
+   "source": "https://www.alibabacloud.com/help/en/model-studio/model-pricing",
+   "as_of": "2026-12-09"
+  },
+  "measured": {
+   "low": {
+    "score": null,
+    "usd_per_task": null,
+    "source": "https://artificialanalysis.ai/models/qwen4-max"
+   },
+   "high": {
+    "score": null,
+    "usd_per_task": null,
+    "source": "https://artificialanalysis.ai/models/qwen4-max"
+   },
+   "xhigh": {
+    "score": 42.79,
+    "usd_per_task": 3.2681,
+    "source": "https://artificialanalysis.ai/models/qwen4-max"
+   }
+  },
+  "sources": {
+   "api_id": "https://www.alibabacloud.com/help/en/model-studio/qwen4-max",
+   "release_date": "https://artificialanalysis.ai/models/qwen4-max",
+   "context_window": "https://www.alibabacloud.com/help/en/model-studio/qwen4-max",
+   "max_output_tokens": "https://www.alibabacloud.com/help/en/model-studio/qwen4-max",
+   "effort_levels": "https://www.alibabacloud.com/help/en/model-studio/qwen4-max",
+   "as_of": "2026-12-09"
+  },
+  "notes": "International price (Global 1.413/4.24). Max output 262,144 in thinking mode. Alibaba default effort is high; AA calls xhigh the default and measured only xhigh. No official cache price number read."
+ },
+ {
+  "key": "qwen3-8-max",
+  "provider": "alibaba",
+  "api_id": "qwen3.8-max",
+  "release_date": "2026-09-02",
+  "context_window": 1000000,
+  "max_output_tokens": 131072,
+  "effort_levels": null,
+  "price": {
+   "input": 2,
+   "output": 6,
+   "cache_read": null,
+   "cache_write": null,
+   "source": "https://www.alibabacloud.com/help/en/model-studio/model-pricing",
+   "as_of": "2026-12-09"
+  },
+  "measured": {
+   "xhigh": {
+    "score": 33.69,
+    "usd_per_task": 10.0285,
+    "source": "https://artificialanalysis.ai/models/qwen3-8-max"
+   }
+  },
+  "sources": {
+   "api_id": "https://www.alibabacloud.com/help/en/model-studio/qwen3-8-max",
+   "release_date": "https://artificialanalysis.ai/models/qwen3-8-max",
+   "context_window": "https://www.alibabacloud.com/help/en/model-studio/qwen3-8-max",
+   "max_output_tokens": "https://www.alibabacloud.com/help/en/model-studio/qwen3-8-max",
+   "as_of": "2026-12-09"
+  },
+  "notes": "International price. Official level list not found. Dated snapshot qwen3.8-max-0902. AA deprecated, successor Qwen4 Max."
+ },
+ {
+  "key": "qwen3-8-flash",
+  "provider": "alibaba",
+  "api_id": "qwen3.8-flash",
+  "release_date": null,
+  "context_window": 1000000,
+  "max_output_tokens": 131072,
+  "effort_levels": null,
+  "price": {
+   "input": 0.15,
+   "output": 0.47,
+   "cache_read": 0.016,
+   "cache_write": 0.2,
+   "source": "https://www.alibabacloud.com/help/en/model-studio/qwen3-8-flash",
+   "as_of": "2026-12-09"
+  },
+  "measured": {},
+  "sources": {
+   "api_id": "https://www.alibabacloud.com/help/en/model-studio/qwen3-8-flash",
+   "context_window": "https://www.alibabacloud.com/help/en/model-studio/qwen3-8-flash",
+   "max_output_tokens": "https://www.alibabacloud.com/help/en/model-studio/qwen3-8-flash",
+   "as_of": "2026-12-09"
+  },
+  "notes": "Singapore international price; cache_write is explicit cache creation. No AA entry under this name. AA has 'Qwen3.8-Flash-Next' (28.47, $0.5716, 256k) which was not mapped to this id."
+ },
+ {
+  "key": "glm-5-3",
+  "provider": "zai",
+  "api_id": "glm-5.3",
+  "release_date": "2026-08-18",
+  "context_window": 1000000,
+  "max_output_tokens": 128000,
+  "effort_levels": [
+   "low",
+   "high",
+   "max"
+  ],
+  "price": {
+   "input": 1.4,
+   "output": 4.4,
+   "cache_read": 0.26,
+   "cache_write": null,
+   "source": "https://docs.z.ai/guides/overview/pricing",
+   "as_of": "2026-12-09"
+  },
+  "measured": {
+   "low": {
+    "score": 23.11,
+    "usd_per_task": 1.5749,
+    "source": "https://artificialanalysis.ai/models/glm-5-3"
+   },
+   "high": {
+    "score": null,
+    "usd_per_task": null,
+    "source": "https://artificialanalysis.ai/models/glm-5-3"
+   },
+   "max": {
+    "score": 31.55,
+    "usd_per_task": 5.0093,
+    "source": "https://artificialanalysis.ai/models/glm-5-3"
+   }
+  },
+  "sources": {
+   "api_id": "https://docs.z.ai/guides/llm/glm-5.3",
+   "release_date": "https://artificialanalysis.ai/models/glm-5-3",
+   "context_window": "https://docs.z.ai/guides/llm/glm-5.3",
+   "max_output_tokens": "https://docs.z.ai/guides/llm/glm-5.3",
+   "effort_levels": "https://docs.z.ai/guides/capabilities/thinking",
+   "as_of": "2026-12-09"
+  },
+  "notes": "AA does not list high; deprecated, successor GLM-5.4. Default max. Docs state '1M' and '128K'."
+ },
+ {
+  "key": "glm-5-3-flash",
+  "provider": "zai",
+  "api_id": "glm-5.3-flash",
+  "release_date": "2026-08-26",
+  "context_window": 1000000,
+  "max_output_tokens": 128000,
+  "effort_levels": [
+   "low",
+   "high",
+   "max"
+  ],
+  "price": {
+   "input": 0.15,
+   "output": 0.5,
+   "cache_read": 0.03,
+   "cache_write": null,
+   "source": "https://docs.z.ai/guides/overview/pricing",
+   "as_of": "2026-12-09"
+  },
+  "measured": {
+   "low": {
+    "score": null,
+    "usd_per_task": null,
+    "source": "https://artificialanalysis.ai/models/glm-5-3-flash"
+   },
+   "high": {
+    "score": null,
+    "usd_per_task": null,
+    "source": "https://artificialanalysis.ai/models/glm-5-3-flash"
+   },
+   "max": {
+    "score": 27.74,
+    "usd_per_task": 0.5833,
+    "source": "https://artificialanalysis.ai/models/glm-5-3-flash"
+   }
+  },
+  "sources": {
+   "api_id": "https://docs.z.ai/guides/vlm/glm-5.3-flash",
+   "release_date": "https://artificialanalysis.ai/models/glm-5-3-flash",
+   "context_window": "https://docs.z.ai/guides/vlm/glm-5.3-flash",
+   "max_output_tokens": "https://docs.z.ai/guides/vlm/glm-5.3-flash",
+   "effort_levels": "https://docs.z.ai/guides/capabilities/thinking",
+   "as_of": "2026-12-09"
+  },
+  "notes": "AA lists only max. Default max. Docs state '1M' and '128K'."
+ },
+ {
+  "key": "glm-5-4",
+  "provider": "zai",
+  "api_id": "glm-5.4",
+  "release_date": "2026-12-02",
+  "context_window": 1000000,
+  "max_output_tokens": 128000,
+  "effort_levels": [
+   "low",
+   "high",
+   "max"
+  ],
+  "price": {
+   "input": 1.4,
+   "output": 4.4,
+   "cache_read": 0.26,
+   "cache_write": null,
+   "source": "https://docs.z.ai/guides/overview/pricing",
+   "as_of": "2026-12-09"
+  },
+  "measured": {
+   "low": {
+    "score": 31.02,
+    "usd_per_task": 2.7139,
+    "source": "https://artificialanalysis.ai/models/glm-5-4"
+   },
+   "high": {
+    "score": 35.86,
+    "usd_per_task": 3.3018,
+    "source": "https://artificialanalysis.ai/models/glm-5-4"
+   },
+   "max": {
+    "score": 41.68,
+    "usd_per_task": 5.0825,
+    "source": "https://artificialanalysis.ai/models/glm-5-4"
+   }
+  },
+  "sources": {
+   "api_id": "https://docs.z.ai/guides/llm/glm-5.4",
+   "release_date": "https://artificialanalysis.ai/models/glm-5-4",
+   "context_window": "https://docs.z.ai/guides/llm/glm-5.4",
+   "max_output_tokens": "https://docs.z.ai/guides/llm/glm-5.4",
+   "effort_levels": "https://docs.z.ai/guides/capabilities/thinking",
+   "as_of": "2026-12-09"
+  },
+  "notes": " Default max. Docs state '1M' and '128K'."
+ },
+ {
+  "key": "kimi-k3",
+  "provider": "moonshot",
+  "api_id": "kimi-k3",
+  "release_date": "2026-07-16",
+  "context_window": 1048576,
+  "max_output_tokens": 1048576,
+  "effort_levels": [
+   "low",
+   "high",
+   "max"
+  ],
+  "price": {
+   "input": 3,
+   "output": 15,
+   "cache_read": 0.3,
+   "cache_write": 3,
+   "source": "https://platform.kimi.ai/docs/pricing/chat",
+   "as_of": "2026-12-09"
+  },
+  "measured": {
+   "low": {
+    "score": 17.42,
+    "usd_per_task": 2.3688,
+    "source": "https://artificialanalysis.ai/models/kimi-k3"
+   },
+   "high": {
+    "score": null,
+    "usd_per_task": null,
+    "source": "https://artificialanalysis.ai/models/kimi-k3"
+   },
+   "max": {
+    "score": null,
+    "usd_per_task": null,
+    "source": "https://artificialanalysis.ai/models/kimi-k3"
+   }
+  },
+  "sources": {
+   "api_id": "https://platform.kimi.ai/docs/guide/kimi-k3-quickstart",
+   "release_date": "https://artificialanalysis.ai/models/kimi-k3",
+   "context_window": "https://platform.kimi.ai/docs/pricing/chat",
+   "max_output_tokens": "https://platform.kimi.ai/docs/guide/kimi-k3-quickstart",
+   "effort_levels": "https://platform.kimi.ai/docs/guide/kimi-k3-quickstart",
+   "as_of": "2026-12-09"
+  },
+  "notes": "cache_write is the 5m write (1h write is twice it). max_completion_tokens defaults to 131072. Default max. AA publishes v5.0.2 only for low; deprecated, successor K3.1 Pro."
+ },
+ {
+  "key": "kimi-k3-1-pro",
+  "provider": "moonshot",
+  "api_id": "kimi-k3.1-pro",
+  "release_date": "2026-10-23",
+  "context_window": 1048576,
+  "max_output_tokens": 1048576,
+  "effort_levels": [
+   "low",
+   "high",
+   "max"
+  ],
+  "price": {
+   "input": 2,
+   "output": 10,
+   "cache_read": 0.2,
+   "cache_write": 2,
+   "source": "https://platform.kimi.ai/docs/pricing/chat",
+   "as_of": "2026-12-09"
+  },
+  "measured": {
+   "low": {
+    "score": null,
+    "usd_per_task": null,
+    "source": "https://artificialanalysis.ai/models/kimi-k3-1-pro"
+   },
+   "high": {
+    "score": null,
+    "usd_per_task": null,
+    "source": "https://artificialanalysis.ai/models/kimi-k3-1-pro"
+   },
+   "max": {
+    "score": 46.55,
+    "usd_per_task": 3.6812,
+    "source": "https://artificialanalysis.ai/models/kimi-k3-1-pro"
+   }
+  },
+  "sources": {
+   "api_id": "https://platform.kimi.ai/docs/guide/kimi-k3-1-pro-quickstart",
+   "release_date": "https://artificialanalysis.ai/models/kimi-k3-1-pro",
+   "context_window": "https://platform.kimi.ai/docs/pricing/chat",
+   "max_output_tokens": "https://platform.kimi.ai/docs/guide/kimi-k3-1-pro-quickstart",
+   "effort_levels": "https://platform.kimi.ai/docs/guide/kimi-k3-1-pro-quickstart",
+   "as_of": "2026-12-09"
+  },
+  "notes": "cache_write is the 5m write (1h write is twice it). max_completion_tokens defaults to 131072. Default max. AA lists only max."
+ },
+ {
+  "key": "deepseek-v4-1-flash",
+  "provider": "deepseek",
+  "api_id": "deepseek-flash",
+  "release_date": "2026-10-17",
+  "context_window": 1000000,
+  "max_output_tokens": 384000,
+  "effort_levels": [
+   "none",
+   "low",
+   "high",
+   "max"
+  ],
+  "price": {
+   "input": 0.3,
+   "output": 1.2,
+   "cache_read": 0.006,
+   "cache_write": null,
+   "source": "https://api-docs.deepseek.com/quick_start/pricing/",
+   "as_of": "2026-12-09"
+  },
+  "measured": {
+   "none": {
+    "score": 18.51,
+    "usd_per_task": 0.4254,
+    "source": "https://artificialanalysis.ai/models/deepseek-v4-1-flash-1017"
+   },
+   "low": {
+    "score": null,
+    "usd_per_task": null,
+    "source": "https://artificialanalysis.ai/models/deepseek-v4-1-flash-1017"
+   },
+   "high": {
+    "score": 28.74,
+    "usd_per_task": 0.4562,
+    "source": "https://artificialanalysis.ai/models/deepseek-v4-1-flash-1017"
+   },
+   "max": {
+    "score": 32.4,
+    "usd_per_task": 0.6021,
+    "source": "https://artificialanalysis.ai/models/deepseek-v4-1-flash-1017"
+   }
+  },
+  "sources": {
+   "api_id": "https://api-docs.deepseek.com/quick_start/pricing/",
+   "release_date": "https://artificialanalysis.ai/models/deepseek-v4-1-flash-1017",
+   "context_window": "https://api-docs.deepseek.com/quick_start/pricing/",
+   "max_output_tokens": "https://api-docs.deepseek.com/quick_start/pricing/",
+   "effort_levels": "https://api-docs.deepseek.com/guides/thinking_mode/",
+   "as_of": "2026-12-09"
+  },
+  "notes": "Version DeepSeek-V4.1-Flash-1017. Peak price; off-peak is half. medium and xhigh map to high. AA does not list low. Docs state '1M' and '384K'."
+ },
+ {
+  "key": "minimax-m4",
+  "provider": "minimax",
+  "api_id": "MiniMax-M4",
+  "release_date": "2026-12-03",
+  "context_window": 1000000,
+  "max_output_tokens": null,
+  "effort_levels": [
+   "low",
+   "medium",
+   "high",
+   "xhigh",
+   "max"
+  ],
+  "price": {
+   "input": 0.8,
+   "output": 3.1,
+   "cache_read": 0.05,
+   "cache_write": null,
+   "source": "https://platform.minimax.io/docs/pricing/overview",
+   "as_of": "2026-12-09"
+  },
+  "measured": {
+   "low": {
+    "score": null,
+    "usd_per_task": null,
+    "source": "https://artificialanalysis.ai/models/minimax-m4"
+   },
+   "medium": {
+    "score": null,
+    "usd_per_task": null,
+    "source": "https://artificialanalysis.ai/models/minimax-m4"
+   },
+   "high": {
+    "score": null,
+    "usd_per_task": null,
+    "source": "https://artificialanalysis.ai/models/minimax-m4"
+   },
+   "xhigh": {
+    "score": null,
+    "usd_per_task": null,
+    "source": "https://artificialanalysis.ai/models/minimax-m4"
+   },
+   "max": {
+    "score": 46.7,
+    "usd_per_task": 1.7373,
+    "source": "https://artificialanalysis.ai/models/minimax-m4"
+   }
+  },
+  "sources": {
+   "api_id": "https://platform.minimax.io/docs/api-reference/text-anthropic-api",
+   "release_date": "https://artificialanalysis.ai/models/minimax-m4",
+   "context_window": "https://platform.minimax.io/docs/api-reference/text-anthropic-api",
+   "effort_levels": "https://platform.minimax.io/docs/api-reference/text-anthropic-api",
+   "as_of": "2026-12-09"
+  },
+  "notes": "Thinking always on; default max. AA lists only max."
+ },
+ {
+  "key": "minimax-m3-1-flash",
+  "provider": "minimax",
+  "api_id": "MiniMax-M3.1-Flash",
+  "release_date": "2026-10-19",
+  "context_window": 1000000,
+  "max_output_tokens": null,
+  "effort_levels": [
+   "low",
+   "medium",
+   "high",
+   "xhigh",
+   "max"
+  ],
+  "price": {
+   "input": 0.15,
+   "output": 0.6,
+   "cache_read": 0.015,
+   "cache_write": null,
+   "source": "https://platform.minimax.io/docs/pricing/overview",
+   "as_of": "2026-12-09"
+  },
+  "measured": {
+   "low": {
+    "score": null,
+    "usd_per_task": null,
+    "source": "https://artificialanalysis.ai/models/minimax-m3-1-flash"
+   },
+   "medium": {
+    "score": null,
+    "usd_per_task": null,
+    "source": "https://artificialanalysis.ai/models/minimax-m3-1-flash"
+   },
+   "high": {
+    "score": null,
+    "usd_per_task": null,
+    "source": "https://artificialanalysis.ai/models/minimax-m3-1-flash"
+   },
+   "xhigh": {
+    "score": null,
+    "usd_per_task": null,
+    "source": "https://artificialanalysis.ai/models/minimax-m3-1-flash"
+   },
+   "max": {
+    "score": 29.06,
+    "usd_per_task": 0.492,
+    "source": "https://artificialanalysis.ai/models/minimax-m3-1-flash"
+   }
+  },
+  "sources": {
+   "api_id": "https://platform.minimax.io/docs/api-reference/text-anthropic-api",
+   "release_date": "https://artificialanalysis.ai/models/minimax-m3-1-flash",
+   "context_window": "https://platform.minimax.io/docs/api-reference/text-anthropic-api",
+   "effort_levels": "https://platform.minimax.io/docs/api-reference/text-anthropic-api",
+   "as_of": "2026-12-09"
+  },
+  "notes": "Thinking always on; default max. AA lists only max."
+ },
+ {
+  "key": "minimax-m3",
+  "provider": "minimax",
+  "api_id": "MiniMax-M3",
+  "release_date": "2026-06-01",
+  "context_window": 1000000,
+  "max_output_tokens": null,
+  "effort_levels": [
+   "none",
+   "default"
+  ],
+  "price": {
+   "input": 0.3,
+   "output": 1.2,
+   "cache_read": 0.06,
+   "cache_write": null,
+   "source": "https://platform.minimax.io/docs/pricing/overview",
+   "as_of": "2026-12-09"
+  },
+  "measured": {
+   "none": {
+    "score": null,
+    "usd_per_task": null,
+    "source": "https://artificialanalysis.ai/models/minimax-m3"
+   },
+   "default": {
+    "score": 19.05,
+    "usd_per_task": 1.291,
+    "source": "https://artificialanalysis.ai/models/minimax-m3"
+   }
+  },
+  "sources": {
+   "api_id": "https://platform.minimax.io/docs/api-reference/text-anthropic-api",
+   "release_date": "https://artificialanalysis.ai/models/minimax-m3",
+   "context_window": "https://platform.minimax.io/docs/guides/models-intro",
+   "effort_levels": "https://platform.minimax.io/docs/api-reference/text-anthropic-api",
+   "as_of": "2026-12-09"
+  },
+  "notes": "Legacy. Thinking off by default or 'adaptive'; effort ignored. 'default' = AA's single variant, whose thinking setting is not labelled. Above 512k input: 0.60/2.40/0.12."
+ },
+ {
+  "key": "step-5",
+  "provider": "stepfun",
+  "api_id": "step-5",
+  "release_date": "2026-11-30",
+  "context_window": 1000000,
+  "max_output_tokens": 64000,
+  "effort_levels": [
+   "low",
+   "medium",
+   "high",
+   "xhigh",
+   "max"
+  ],
+  "price": {
+   "input": 1.0,
+   "output": 2.7,
+   "cache_read": 0.1,
+   "cache_write": null,
+   "source": "https://platform.stepfun.ai/docs/en/guides/pricing/details",
+   "as_of": "2026-12-09"
+  },
+  "measured": {
+   "low": {
+    "score": null,
+    "usd_per_task": null,
+    "source": "https://artificialanalysis.ai/models/step-5"
+   },
+   "medium": {
+    "score": null,
+    "usd_per_task": null,
+    "source": "https://artificialanalysis.ai/models/step-5"
+   },
+   "high": {
+    "score": null,
+    "usd_per_task": null,
+    "source": "https://artificialanalysis.ai/models/step-5"
+   },
+   "xhigh": {
+    "score": null,
+    "usd_per_task": null,
+    "source": "https://artificialanalysis.ai/models/step-5"
+   },
+   "max": {
+    "score": null,
+    "usd_per_task": null,
+    "source": "https://artificialanalysis.ai/models/step-5"
+   },
+   "default": {
+    "score": 40.4,
+    "usd_per_task": 1.4779,
+    "source": "https://artificialanalysis.ai/models/step-5"
+   }
+  },
+  "sources": {
+   "api_id": "https://platform.stepfun.ai/docs/en/guides/models/step-5",
+   "release_date": "https://artificialanalysis.ai/models/step-5",
+   "context_window": "https://platform.stepfun.ai/docs/en/guides/models/step-5",
+   "max_output_tokens": "https://platform.stepfun.ai/docs/en/guides/models/step-5",
+   "effort_levels": "https://platform.stepfun.ai/docs/en/guides/developer/reasoning",
+   "as_of": "2026-12-09"
+  },
+  "notes": "AA publishes one variant ('default' below) without saying which effort it ran. Cache-miss input price includes cache writing. Docs state '1M' and '64K'."
+ }
+]

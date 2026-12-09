@@ -251,6 +251,9 @@ async function twoFixers(t) {
   assert.equal(denied(await r.start('code-reviewer')), null);
   await r.send('SubagentStart', { agent_id: 'rev1', agent_type: 'llm-orchestrator:code-reviewer' });
   await r.shell('llm-orchestrator dispatch --task-type FEATURE --phase plan --role llm-orchestrator:orchestrator --area none');
+  // The fix-loop breaker waits for a plan subagent that started after the plan dispatch, not for the dispatch alone.
+  assert.equal(denied(await r.start('orchestrator')), null);
+  await r.send('SubagentStart', { agent_id: 'plan1', agent_type: 'llm-orchestrator:orchestrator' });
   return r;
 }
 

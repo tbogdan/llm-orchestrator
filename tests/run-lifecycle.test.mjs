@@ -105,7 +105,7 @@ test('a prompt on another topic only asks for the classification; `signal --prom
 });
 
 test('followup and reopened never rotate, and a complaint in another language is not rotated without the classification', async (t) => {
-  for (const [text, kind] of [[OTHER, 'followup'], [OTHER, 'reopened'], ['Das Ergebnis ist immer noch falsch, bitte prüfen', 'reopened']]) {
+  for (const [text, kind] of [[OTHER, 'followup'], [OTHER, 'reopened'], /* sample input; the orchestrator has no lexicon */ ['Das Ergebnis ist immer noch falsch, bitte prüfen', 'reopened']]) {
     const s = await session(t);
     const answer = await s.prompt(text);
     assert.doesNotMatch(said(answer), /rotated/i, text);
@@ -125,8 +125,9 @@ test('a longer message that adds to the same topic does not rotate', async (t) =
   assert.deepEqual(await s.history(), []);
 });
 
-test('"da" / "continua" and other confirmations of four words or fewer never rotate', async (t) => {
-  for (const text of ['da', 'continua', 'da, continua', 'ok do the same', 'ship it to staging']) {
+// The confirmations are English: the orchestrator has no confirmation words of another language (the model maps them).
+test('"yes" / "continue" and other confirmations of four words or fewer never rotate', async (t) => {
+  for (const text of ['yes', 'continue', 'yes, continue', 'ok do the same', 'ship it to staging']) {
     const s = await session(t);
     const answer = await s.prompt(text);
     assert.doesNotMatch(said(answer), /rotated/i, `"${text}"`);
@@ -135,8 +136,8 @@ test('"da" / "continua" and other confirmations of four words or fewer never rot
   }
 });
 
-test('"da, and do X" is a new request when X is a new topic, and so is a short message naming a new file', async (t) => {
-  for (const text of ['da, si fa invoice renderer billing emails', 'da, fix src/billing/invoice.mjs']) {
+test('"yes, and do X" is a new request when X is a new topic, and so is a short message naming a new file', async (t) => {
+  for (const text of ['yes, and do invoice renderer billing emails', 'yes, fix src/billing/invoice.mjs']) {
     const s = await session(t);
     const answer = await s.prompt(text);
     assert.match(said(answer), /signal --prompt-kind new/, `"${text}"`);
@@ -164,9 +165,9 @@ test('a run that owes a review is not rotated; one note asks to close it first',
 test('a run open longer than 8 hours gets one note', async (t) => {
   const s = await session(t);
   s.advance(HOUR);
-  assert.doesNotMatch(said(await s.prompt('da')), /hours/i, 'an hour in, nothing');
+  assert.doesNotMatch(said(await s.prompt('yes')), /hours/i, 'an hour in, nothing');
   s.advance(9 * HOUR);
-  const note = said(await s.prompt('continua'));
+  const note = said(await s.prompt('continue'));
   assert.match(note, /hours/i, 'the note says how long it has been open');
   assert.match(note, /run close/, 'and says what to do');
   assert.doesNotMatch(said(await s.prompt('ok')), /hours/i, 'once only');

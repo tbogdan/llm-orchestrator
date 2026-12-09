@@ -264,6 +264,10 @@ async function flowReport(root, harness, home, env) {
   const otherCopies = await otherCoreCopies({ project: root, home, env, version });
   const copiesNote = otherCopiesNote(otherCopies, { version, home });
   if (copiesNote) notes.push(copiesNote);
+  // This package's own repository: the session may run an older installed copy than the tree under edit.
+  const { staleTreeNotice } = await import('../lib/version-notice.mjs');
+  const treeNote = await staleTreeNotice(root);
+  if (treeNote) notes.push(treeNote);
   if (doubleFiring.length > 0) notes.push(`flow hooks fire twice: the llm-orchestrator Claude Code plugin is enabled and its hooks are also installed in ${doubleFiring.slice(1).join(' and ')}; run install again without --flow-hooks (it withdraws the copy), or disable the plugin`);
   return {
     hooks: { installed: hooksOn, double_firing: doubleFiring, source: installed ? target.path : viaPlugin ? 'claude plugin' : globalHooks ? `~/${globalTarget.hooks.path}` : null, ...(codexHooks ? { codex_untrusted: codexHooks.untrusted } : {}) },

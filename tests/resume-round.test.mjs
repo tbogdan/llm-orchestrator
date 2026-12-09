@@ -56,6 +56,9 @@ async function delivered({ name = null } = {}) {
   await send('SubagentStart', { agent_id: 'rev1', agent_type: 'llm-orchestrator:code-reviewer' });
   // The decision phase of a FEATURE (the plan) was dispatched after the first round: only the debugging skill is left owed.
   await shell('llm-orchestrator dispatch --task-type FEATURE --phase plan --role llm-orchestrator:orchestrator --area none');
+  // The dispatch alone is a command: the fix-loop breaker waits for a plan subagent that started after it.
+  assert.equal(denied(await start('orchestrator')), null, 'the plan subagent starts');
+  await send('SubagentStart', { agent_id: 'plan1', agent_type: 'llm-orchestrator:orchestrator' });
   return { root, send, tool, shell, state, start, resume: (to) => tool('SendMessage', { to, message: 'one more case fails: fix it', summary: 'fix the failing case' }) };
 }
 
@@ -190,6 +193,8 @@ test('RR2: a resume by name, then by id, with no review between, counts once; a 
   await b.start('code-reviewer');
   await b.send('SubagentStart', { agent_id: 'rev2', agent_type: 'llm-orchestrator:code-reviewer' });
   await b.shell('llm-orchestrator dispatch --task-type FEATURE --phase plan --role llm-orchestrator:orchestrator --area none');
+  assert.equal(denied(await b.start('orchestrator')), null, 'the plan subagent starts');
+  await b.send('SubagentStart', { agent_id: 'plan2', agent_type: 'llm-orchestrator:orchestrator' });
   assert.equal(denied(await b.resume('fixer')), null);
   assert.equal((await b.state()).run.implementer_starts, start + 2, 'after a new review the resume is a round');
 });

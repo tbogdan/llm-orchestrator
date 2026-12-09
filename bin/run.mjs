@@ -10,8 +10,10 @@
 import { homedir } from 'node:os';
 
 import { closeRunTask, openRunTask } from '../lib/budget.mjs';
-import { canonicalType, INLINE_REASON, NO_INLINE_TYPES, opsLines, parseRunArgs, projectEngagement, TASK_TYPES } from '../lib/flow-gate.mjs';
+import { currentRun, releaseUnstarted } from '../lib/decisions.mjs';
+import { canonicalType, followUpNoteFor, handedOffNoteFor, INLINE_REASON, NO_INLINE_TYPES, opsLines, parseRunArgs, projectEngagement, TASK_TYPES } from '../lib/flow-gate.mjs';
 import { samePath } from '../lib/project-root.mjs';
+import { handoffItems } from '../lib/todo.mjs';
 
 const USAGE = `Usage: llm-orchestrator run start --type <${TASK_TYPES.join('|')}> [--shards N] [--inline "stateful:<what>"]
        llm-orchestrator run start --type OPS --shards N --pre "<state before>" --rollback "<how to undo>"   (ssh, server, deploy and cost work)
@@ -23,14 +25,38 @@ refuses close until a reviewer started after the last change, refuses --trivial 
 and refuses --inline for FEATURE and BUG_FIX. An OPS run needs --pre and --rollback, refuses edits to project
 source files (use FEATURE or BUG_FIX for those) and closes only after a command ran since the last change.`;
 
-/** The run's task id for the dispatch ledger. Best effort: a read-only project still opens and closes runs. */
+/**
+ * The run's task id for the dispatch ledger. Best effort: a read-only project still opens and closes runs.
+ * Returns what the answer says of the work items: the findings earlier runs handed off (a start), or the ones this run
+ * handed off (a close, read before the run's id goes). Nothing when the list cannot be read.
+ */
 async function markRun(action) {
+  let note = null;
   try {
     const { root, state } = await projectEngagement(process.env.CLAUDE_PROJECT_DIR ?? process.cwd());
+    if (state !== 'opted_out') note = await todoNote(root, action);
+    // The dispatches of the run that ends here (a close, or a start that replaces it) which no subagent ever started stop
+    // counting in the budget window: they reserved nothing. A failure here never blocks the run command.
+    await releaseUnstarted(root).catch(() => 0);
     if (action === 'close') await closeRunTask(root);
     else if (state !== 'opted_out' && !(await samePath(root, homedir()))) await openRunTask(root);
   } catch (error) {
     process.stderr.write(`note: the run's task id was not ${action === 'close' ? 'removed' : 'written'}: ${error.message}\n`);
+  }
+  return note;
+}
+
+/** The note about the work items that follows the JSON line: follow-ups at a start, this run's handoffs at a close. */
+async function todoNote(root, action) {
+  try {
+    const handed = await handoffItems(root);
+    if (action === 'start') return handed.length > 0 ? followUpNoteFor('llm-orchestrator', handed) : null;
+    const run = await currentRun(root).catch(() => null);
+    // Handed off in this run, whichever run opened the item (`run_closed` holds the run of the last handoff).
+    const mine = run ? handed.filter((item) => item.run_closed === run) : [];
+    return mine.length > 0 ? handedOffNoteFor(mine) : null;
+  } catch {
+    return null;
   }
 }
 
@@ -73,8 +99,9 @@ if (args.length === 0 || args.includes('--help') || args.includes('-h')) {
     process.stderr.write(`${USAGE}\n`);
     process.exitCode = 1;
   } else {
-    await markRun(parsed.action);
+    const note = await markRun(parsed.action);
     if (parsed.action === 'start') await warnUntrustedCodexHooks();
     process.stdout.write(`${JSON.stringify({ run: parsed.action, ...(parsed.action === 'start' ? { type: parsed.type, trivial: parsed.trivial, shards: parsed.shards, reason: parsed.reason, inline: parsed.inline, ...(parsed.light ? { light: true } : {}), ...(parsed.type === 'OPS' ? { pre: parsed.pre, rollback: parsed.rollback } : {}) } : {}) })}\n`);
+    if (note) process.stdout.write(`${note}\n`);
   }
 }

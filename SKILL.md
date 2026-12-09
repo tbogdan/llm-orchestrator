@@ -174,6 +174,22 @@ implementer over work already done waits for `systematic-debugging`, loaded by t
 with the reproduction on real objects in its prompt. The user waives the first two:
 `tools skip advisor|tdd`. Details: [dispatch](policies/dispatch.md).
 
+**Before an advisor consult.** Look at what is known first:
+`llm-orchestrator strategy match --near --task-type FEATURE --phase plan --tags <a,b>` lists the cards near
+the task, and the project memory (MemPalace, or the memory notes) is searched. Record the decision with `strategy consider`: `--card <id>`
+(use that card) or `--none --reason "<why nothing fits>"` (continue the advisor call). The advisor's start
+and `strategy advisor --run` wait for it; `--none` is always accepted. The advisor role is seated on the
+frontier tier (on Claude Code pass `model: "fable"`); with the frontier cap spent it runs on tier X and the
+plan and the final report say `degraded: advisor`.
+
+**Review streak.** Two review BLOCKs in a row in a run (an APPROVE or a new run resets the count) stop the
+next implementer until an advisor or a plan subagent started after the last BLOCK: re-analyse the strategy,
+the fix plan and the checks, with every BLOCK finding in the brief. A dispatch alone releases nothing. The
+fixers' seats step up one tier (one thinking level on X, never tier F), the dispatch prints `escalation:`
+lines and a pre-review checklist, and review briefs carry the BLOCK criteria. At four in a row, ask the user
+through the question tool whether to redesign, descope or continue. Only the user waives the hold, until the
+next BLOCK: `tools skip review_streak`.
+
 ### When a mandatory item is not installed (portability rule)
 
 1. **State the gap FIRST**, before any work: name the missing mandatory item and the phase it
@@ -204,6 +220,17 @@ reviewer has run a check after the last change.
 starts each configured recommended MCP server and says which one does not answer (a server the repository's config
 defines or changes, in the project or above it, only with `--trust-project`). A project install writes the role agents the gate dispatches to;
 `--no-agents` leaves them out.
+
+## Work items
+
+Every task and every finding goes on the project's work list (`llm-orchestrator todo`), so nothing known stays unfinished and nothing noticed is lost. The orchestrator speaks English: write titles, evidence and reasons in English, mapping the user's language onto them.
+
+- **A new request** that arrives while work is open: add it with `llm-orchestrator todo add --kind task --title "<short summary>" --impact none|extends|conflicts`, and assess how it fits the work in progress: `none` (independent), `extends` (it widens the current work) or `conflicts` (it changes the direction; then give the adjusted direction with `--direction "<...>"`). The open items continue while the new one is done as well; a new request never replaces them silently.
+- **A gap, issue or bug seen on the way** (while discovering, checking, researching, reviewing or reading your own work) is added at once as a finding: `llm-orchestrator todo add --kind finding --source discovery|check|research|self|review --title "<what>"`, even when it is separate from the task. Do not only mention it.
+- **Finish an item**: `llm-orchestrator todo done <id> --evidence "<the check that proved it>"`. An item that is not needed is dropped with a reason: `llm-orchestrator todo drop <id> --reason "<why>"`. A finding that cannot be done in this run is handed off with a reason, `llm-orchestrator todo handoff <id> --reason "<why>"`, and reported; a task is done or dropped, never handed off. `todo list` shows what is open.
+- **Visibility is per project, blocking is per session.** Every session sees every item: the gate lists the open items when a request arrives, `run start` lists the handed-off ones, and `todo list` shows them all. An item blocks only the session whose key it carries (`todo add` writes the key from `LLM_ORCHESTRATOR_SESSION`, `CLAUDE_CODE_SESSION_ID` or `CLAUDE_SESSION_ID`): the gate refuses that session's `run close` while the item is open, and blocks its turn when it ends on a finished-sounding message with its own run or own work in that prompt (a question to the user or background work is not blocked; at most two blocks per prompt). This holds whatever run opened the item: a run that ends, is rotated, replaced, or closed as light or trivial settles nothing, and only `todo done`, `drop` or `handoff` does. An item with no key, or another session's, is visible only and blocks nothing. So under the flow hooks a `todo add` with no session key in its environment is refused, with the command to run instead (`LLM_ORCHESTRATOR_SESSION=<id> llm-orchestrator todo add ...`): an unkeyed item would be held by no one. On OpenCode and Kilo the Stop check is advice only; the rules above still apply.
+- **The final report** lists what is done, what was verified and how, what was handed off with its reason, and what only the user can decide.
+- **Self-review**: after a release-sized task on this package, run `llm-orchestrator report` and read the run ledger and the transcript through a read-only evidence agent; add what it finds as findings (`--source self`) and fix them.
 
 ## Which policy to read, when
 

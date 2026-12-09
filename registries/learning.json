@@ -229,5 +229,11 @@
     "simple": { "max_bytes": 1500, "max_interfaces": 1, "max_code_blocks": 1, "max_edge_cases": 1 },
     "complex": { "min_signals": 2, "needs_one_of": ["interfaces", "code_blocks"], "bytes": 8000, "interfaces": 4, "code_blocks": 4, "edge_cases": 6 },
     "gate": { "decision_phase": { "FEATURE": "plan", "BUG_FIX": "hypothesis", "REFACTOR": "analysis" }, "complexities": ["COMPLEX", "CRITICAL"] }
+  },
+  "review_streak": {
+    "rationale": "Consecutive review BLOCKs of one run mean the fix plan, not the fixer's effort, is what fails: another round of the same kind repeats the last one. The streak is the count of trailing `verdict: BLOCK` rows of the open run in .orchestrator-run/decisions.jsonl (`review record --verdict BLOCK`); an APPROVE, a new run, or a --reopen after an APPROVE starts it at 0. At `escalate_at` the next implementer start waits for a re-analysis (an advisor or a plan subagent that started after the last BLOCK) and the dispatch steps the seats up (registries/routing-matrix.json review_streak); at `user_decides_at` the user decides, through the question tool, whether to redesign, descope or continue. Only the user waives the hold (`tools skip review_streak`), and the waiver stands until the next BLOCK.",
+    "escalate_at": 2,
+    "user_decides_at": 4,
+    "block_criteria": "BLOCK only for a violated stated invariant, data loss, security, or a reproducible regression; everything else goes to the todo list"
   }
 }

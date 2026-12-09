@@ -14,14 +14,14 @@
     "S": {
       "name": "standard",
       "responsibility": "Default software-engineering model: normal implementation, frontend/backend, moderate debugging, tests, reasonable multi-file refactors, codebase analysis, tool use.",
-      "incumbents": {"claude": "claude-sonnet-5-5", "codex": "gpt-6-sol"},
-      "fallbacks": {"claude": ["claude-sonnet-5"], "codex": ["gpt-6.1-terra", "gpt-5.6-terra"]}
+      "incumbents": {"claude": "claude-sonnet-5-5", "codex": "gpt-6.1-terra"},
+      "fallbacks": {"claude": ["claude-sonnet-5"], "codex": ["gpt-6-sol", "gpt-5.6-terra"]}
     },
     "X": {
       "name": "senior",
       "responsibility": "Hard debugging, architecture, concurrency, migrations, security, auth, payments, billing, backwards compatibility, critical code review, many invariants.",
       "incumbents": {"claude": "claude-opus-5-5", "codex": "gpt-6.2-sol"},
-      "fallbacks": {"claude": ["claude-opus-5"], "codex": ["gpt-6-sol", "gpt-5.6-sol", "gpt-6.1-sol"]}
+      "fallbacks": {"claude": ["claude-opus-5"], "codex": ["gpt-6.1-sol", "gpt-6-sol", "gpt-5.6-sol"]}
     },
     "F": {
       "name": "frontier",
@@ -69,7 +69,7 @@
       "use": "Frontier-only; can over-think simple tasks — diminishing returns.",
       "claude_effort": "max",
       "codex_reasoning_effort": "max",
-      "codex_note": "Astra `max` only; not available on gpt-5.6.",
+      "codex_note": "Astra `max` only; not available on Terra or Sol.",
       "haiku_budget": "not available — escalate to S instead of inflating the budget"
     }
   },
@@ -97,11 +97,11 @@
   },
   "resolution": {
     "W T0-T1": {
-      "claude": {"model": "claude-haiku-5-5", "effort": "low", "critical_seat": {"model": "claude-haiku-4-5", "effort": null}},
+      "claude": {"model": "claude-haiku-5-5", "effort": "low"},
       "codex": {"model": "gpt-6-luna", "effort": "low"}
     },
     "W T2": {
-      "claude": {"model": "claude-haiku-5-5", "effort": "medium", "critical_seat": {"model": "claude-haiku-4-5", "effort": "enabled"}},
+      "claude": {"model": "claude-haiku-5-5", "effort": "medium"},
       "codex": {"model": "gpt-6-luna", "effort": "medium"}
     },
     "W T3": {
@@ -110,40 +110,40 @@
       "codex": {"model": "gpt-6-luna", "effort": "xhigh", "alternate_effort": "max"}
     },
     "S T1": {
-      "claude": {"model": "claude-sonnet-5-5", "effort": "low", "critical_seat": {"model": "claude-sonnet-5", "effort": "low"}},
-      "codex": {"model": "gpt-6-sol", "effort": "low"}
+      "claude": {"model": "claude-sonnet-5-5", "effort": "low"},
+      "codex": {"model": "gpt-6.1-terra", "effort": "low"}
     },
     "S T2": {
-      "claude": {"model": "claude-sonnet-5-5", "effort": "medium", "critical_seat": {"model": "claude-sonnet-5", "effort": "medium"}},
-      "codex": {"model": "gpt-6-sol", "effort": "low"}
+      "claude": {"model": "claude-sonnet-5-5", "effort": "medium"},
+      "codex": {"model": "gpt-6.1-terra", "effort": "medium"}
     },
     "S T3": {
-      "claude": {"model": "claude-sonnet-5-5", "effort": "high", "critical_seat": {"model": "claude-sonnet-5", "effort": "high"}},
-      "codex": {"model": "gpt-6-sol", "effort": "medium"}
+      "claude": {"model": "claude-sonnet-5-5", "effort": "high"},
+      "codex": {"model": "gpt-6.1-terra", "effort": "high"}
     },
     "X T2": {
       "claude": {"model": "claude-opus-5-5", "effort": "medium"},
-      "codex": {"model": "gpt-6.2-sol", "effort": "medium", "critical_seat": {"model": "gpt-6-sol", "effort": "medium"}}
+      "codex": {"model": "gpt-6.2-sol", "effort": "medium"}
     },
     "X T3": {
       "claude": {"model": "claude-opus-5-5", "effort": "high"},
-      "codex": {"model": "gpt-6.2-sol", "effort": "high", "critical_seat": {"model": "gpt-6-sol", "effort": "high"}}
+      "codex": {"model": "gpt-6.2-sol", "effort": "high"}
     },
     "X T4": {
       "claude": {"model": "claude-opus-5-5", "effort": "xhigh"},
-      "codex": {"model": "gpt-6-sol", "effort": "high", "independent_second_reviewer": {"model": "gpt-6-sol", "effort": "high"}, "alternative": {"model": "gpt-6.2-sol", "effort": "high", "reason": "unmeasured: not seated for critical review"}}
+      "codex": {"model": "gpt-6.2-sol", "effort": "high", "independent_second_reviewer": {"model": "gpt-6.2-sol", "effort": "high"}}
     },
     "F T3": {
-      "claude": {"model": "claude-fable-5-2", "effort": "high", "critical_seat": {"model": "claude-fable-5", "effort": "high"}, "note": "The unmeasured successor holds the non-critical F T3 seat only; a review or independent-review F T3 seat keeps Fable 5."},
-      "codex": {"model": "gpt-6.2-astra", "effort": "high", "critical_seat": {"model": "gpt-6-astra", "effort": "high"}, "note": "The unmeasured successor holds the non-critical F T3 seat only; a review or independent-review F T3 seat keeps GPT-6 Astra."}
+      "claude": {"model": "claude-fable-5-2", "effort": "high"},
+      "codex": {"model": "gpt-6.2-astra", "effort": "high"}
     },
     "F T4": {
-      "claude": {"model": "claude-fable-5", "effort": "xhigh", "alternative": {"model": "claude-fable-5-2", "effort": "xhigh", "reason": "unmeasured: not seated for critical review"}},
-      "codex": {"model": "gpt-6-astra", "effort": "xhigh", "alternative": {"model": "gpt-6.2-astra", "effort": "xhigh", "reason": "unmeasured: not seated for critical review"}}
+      "claude": {"model": "claude-fable-5-2", "effort": "xhigh"},
+      "codex": {"model": "gpt-6.2-astra", "effort": "xhigh"}
     },
     "F T5": {
-      "claude": {"model": "claude-fable-5", "effort": "max", "note": "Essentially never. Fable 5.1 only under the ≤2% cap.", "alternative": {"model": "claude-fable-5-2", "effort": "max", "reason": "unmeasured: not seated for critical review"}},
-      "codex": {"model": "gpt-6-astra", "effort": "max", "note": "Essentially never.", "alternative": {"model": "gpt-6.2-astra", "effort": "max", "reason": "unmeasured: not seated for critical review"}}
+      "claude": {"model": "claude-fable-5-2", "effort": "max", "note": "Essentially never. Fable 5.1 only under the ≤2% cap."},
+      "codex": {"model": "gpt-6.2-astra", "effort": "max", "note": "Essentially never."}
     }
   },
   "pair_normalization": {
@@ -316,8 +316,8 @@
       {"model": "claude-opus-5-5", "effort": "high"},
       {"model": "claude-opus-5-5", "effort": "xhigh"},
       {"model": "claude-fable-5-2", "effort": "high"},
-      {"model": "claude-fable-5", "effort": "xhigh", "note": "T4/T5 keep the measured model; Fable 5.2 is unmeasured and is the alternative."},
-      {"model": "claude-fable-5", "effort": "max"},
+      {"model": "claude-fable-5-2", "effort": "xhigh"},
+      {"model": "claude-fable-5-2", "effort": "max"},
       {"model": "claude-fable-5-1", "effort": "high", "requires_explicit_flag": true, "note": "≤2% cap, explicit request or documented Fable 5 F-T4 failure only."}
     ],
     "codex": [
@@ -325,13 +325,14 @@
       {"model": "gpt-6-luna", "effort": "medium"},
       {"model": "gpt-6-luna", "effort": "xhigh"},
       {"model": "gpt-6-luna", "effort": "max"},
-      {"model": "gpt-6-sol", "effort": "low"},
-      {"model": "gpt-6-sol", "effort": "medium"},
+      {"model": "gpt-6.1-terra", "effort": "low"},
+      {"model": "gpt-6.1-terra", "effort": "medium"},
+      {"model": "gpt-6.1-terra", "effort": "high"},
       {"model": "gpt-6.2-sol", "effort": "high"},
-      {"model": "gpt-6-sol", "effort": "high", "independent_second_reviewer": true, "note": "X T4 keeps the measured model; GPT-6.2 Sol is unmeasured and is the alternative."},
+      {"model": "gpt-6.2-sol", "effort": "high", "independent_second_reviewer": true},
       {"model": "gpt-6.2-astra", "effort": "high"},
-      {"model": "gpt-6-astra", "effort": "xhigh", "note": "T4/T5 keep the measured model; GPT-6.2 Astra is unmeasured and is the alternative."},
-      {"model": "gpt-6-astra", "effort": "max", "note": "Essentially never."}
+      {"model": "gpt-6.2-astra", "effort": "xhigh"},
+      {"model": "gpt-6.2-astra", "effort": "max", "note": "Essentially never."}
     ]
   },
   "escalation_rules": [
@@ -342,6 +343,16 @@
     "Never use a retry policy to lower a required implementation or review floor.",
     "Refusal loop: a weaker subagent that explicitly refuses a task as beyond its capability is re-dispatched one tier up at the same thinking level."
   ],
+  "review_streak": {
+    "note": "Consecutive review BLOCKs of a run (registries/learning.json review_streak: the thresholds and how a streak resets). From each threshold, a dispatch of these task types steps the seat it would have had at streak 0: `tiers` moves the tier up (W to S, S to X), and on an X or F seat it raises thinking one level instead; `levels` raises thinking inside the tier. The frontier tier is never reached by this rule, and a level step that would leave the tier is not taken. With no higher seat the dispatch says `degraded: escalation` and keeps the seat. Reviewers and every role not listed keep their seat.",
+    "task_types": ["FEATURE", "BUG_FIX", "REFACTOR"],
+    "implementer_roles": ["backend-fixer", "frontend-fixer", "frontend-specialist", "general", "code-simplifier"],
+    "steps": {
+      "escalate_at": { "implementer": { "tiers": 1, "levels": 0 }, "test-engineer": { "tiers": 0, "levels": 1 } },
+      "user_decides_at": { "implementer": { "tiers": 1, "levels": 1 }, "test-engineer": { "tiers": 0, "levels": 1 } }
+    },
+    "never_tier": "F"
+  },
   "fan_out_minimum": {
     "SIMPLE": 1,
     "MODERATE": 2,
@@ -409,8 +420,8 @@
     "default": "balanced",
     "prompt_max_words": 30,
     "prompt_phrases": {
-      "economy": ["pe economie", "economie", "economy", "cheaper"],
-      "quality": ["calitate", "quality first"]
+      "economy": ["economy", "cheaper"],
+      "quality": ["quality first"]
     }
   },
   "dispatch_metadata_fields": [

@@ -6,7 +6,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const here = dirname(fileURLToPath(import.meta.url));
 
-const HELP = `llm-orchestrator <install|uninstall|doctor|render|route|models|run|dispatch|budget|strategy|tools|gate|check|init|help> [options]
+const HELP = `llm-orchestrator <install|uninstall|doctor|render|route|models|run|dispatch|budget|strategy|todo|tools|gate|check|init|help> [options]
 
   install      Install the orchestration core + harness adapters into a project.
   uninstall    Remove only the files this package installed.
@@ -19,6 +19,7 @@ const HELP = `llm-orchestrator <install|uninstall|doctor|render|route|models|run
   review       The reviewer's verdict for the open run: "review record --verdict APPROVE|BLOCK [--findings N]".
   budget       Dispatch ledger and frontier cap: "budget spend" / "check" / "status".
   strategy     Distilled strategy cards: "strategy decide" / "advisor" / "add" / "outcome".
+  todo         Work items: "todo add" / "list" / "done" / "drop" / "handoff" / "assess"; nothing stays unfinished.
   tools        Tool-use reminders and declined tools: "tools status" / "skip" / "unskip".
   signal       Classify the user's latest prompt after a fix round: "signal --prompt-kind new|followup|reopened [--topic <key>] [--reason <text>]".
   report       Rounds per topic and tokens per model from the ledger: "report [--project <dir>]".
@@ -154,6 +155,9 @@ async function main() {
       return;
     case 'strategy':
       await forward('strategy.mjs', rest);
+      return;
+    case 'todo':
+      await forward('todo.mjs', rest);
       return;
     case 'tools':
       await forward('tools.mjs', rest);

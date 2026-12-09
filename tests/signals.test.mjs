@@ -125,12 +125,15 @@ test('recordRound and signalsFor are pure: the input state is not changed', () =
   assert.notEqual(after, before);
 });
 
-test('the registry keeps phrases only as a multilingual safety net: multi-word, no bare common words', () => {
-  assert.ok(Array.isArray(REGISTRY.complaint_patterns) && REGISTRY.complaint_patterns.length >= 7);
+test('the registry keeps English phrases only as a safety net: multi-word, no bare common words', () => {
+  // The two Romanian phrases of the earlier list are gone (the language-neutral rule): five English phrases remain.
+  assert.ok(Array.isArray(REGISTRY.complaint_patterns) && REGISTRY.complaint_patterns.length >= 5);
   for (const phrase of REGISTRY.complaint_patterns) {
     if (phrase !== 'wtf') assert.ok(phrase.trim().split(/\s+/).length >= 2, `"${phrase}" is a single word`);
   }
-  for (const word of ['tot nu', 'nu merge', 'still broken', 'still not', 'not fixed', 'again broken', 'wtf']) assert.ok(REGISTRY.complaint_patterns.includes(word), word);
+  for (const word of ['still broken', 'still not', 'not fixed', 'again broken', 'wtf']) assert.ok(REGISTRY.complaint_patterns.includes(word), word);
+  // Sample input; the orchestrator has no lexicon: no phrase of another language is a pattern.
+  for (const word of ['tot nu', 'nu merge']) assert.ok(!REGISTRY.complaint_patterns.includes(word), word);
   for (const bare of ['iar', 'still', 'again', 'da', 'ok']) assert.ok(!REGISTRY.complaint_patterns.includes(bare), `bare "${bare}" must not be a pattern`);
 });
 
@@ -139,5 +142,7 @@ test('the registry carries the thresholds the functions read', () => {
   assert.equal(REGISTRY.stem_overlap, 0.4);
   assert.equal(REGISTRY.window_days, 14);
   assert.equal(REGISTRY.confirmation_max_words, 4);
-  for (const word of ['da', 'continua', 'yes']) assert.ok(REGISTRY.confirmation_words.includes(word), word);
+  for (const word of ['yes', 'continue', 'ok', 'go']) assert.ok(REGISTRY.confirmation_words.includes(word), word);
+  // Sample input; the orchestrator has no lexicon: confirmation words are English only (the model maps the user's language).
+  for (const word of ['da', 'continua']) assert.ok(!REGISTRY.confirmation_words.includes(word), word);
 });

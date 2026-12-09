@@ -20,6 +20,11 @@ qualifies:
 Everything else on the Violations list in [execution](execution.md) stays forbidden. A technical
 choice you can make yourself is not a question.
 
+"Should I fix what I found?" is not a question the user owns: a defect, gap or open item found in
+your own work is fixed and verified before the turn ends, not offered (see "Decision Making" in
+[execution](execution.md)). Row 2 covers findings marked minor, concern or out of scope, not
+defects in the work you were asked to deliver.
+
 ## The batching rule
 
 **One question object per decision point, one call, all questions inside it.** Collect every open

@@ -1,0 +1,334 @@
+{
+  "claude-4-5-haiku": {
+    "enabled": {
+      "score": 17,
+      "usd_per_task": 0.21
+    }
+  },
+  "claude-fable-5": {
+    "max": {
+      "score": 50,
+      "usd_per_task": 8.75
+    }
+  },
+  "claude-fable-5-1": {
+    "low": {
+      "score": 47,
+      "usd_per_task": 2.37
+    },
+    "medium": {
+      "score": 49,
+      "usd_per_task": 2.98
+    },
+    "high": {
+      "score": 51,
+      "usd_per_task": 3.91
+    },
+    "xhigh": {
+      "score": 53,
+      "usd_per_task": 5.98
+    },
+    "max": {
+      "score": 53,
+      "usd_per_task": 7.63
+    }
+  },
+  "claude-opus-5": {
+    "low": {
+      "score": 39,
+      "usd_per_task": 1.1
+    },
+    "medium": {
+      "score": 45,
+      "usd_per_task": 2.19
+    },
+    "high": {
+      "score": 48,
+      "usd_per_task": 3.61
+    },
+    "xhigh": {
+      "score": 50,
+      "usd_per_task": 4.88
+    },
+    "max": {
+      "score": 51,
+      "usd_per_task": 5.86
+    }
+  },
+  "claude-opus-5-5": {
+    "low": {
+      "score": 42,
+      "usd_per_task": 0.55
+    },
+    "medium": {
+      "score": 51,
+      "usd_per_task": 1.34
+    },
+    "high": {
+      "score": 54,
+      "usd_per_task": 1.82
+    },
+    "xhigh": {
+      "score": 56,
+      "usd_per_task": 3.46
+    },
+    "max": {
+      "score": 58,
+      "usd_per_task": 5.98
+    }
+  },
+  "claude-sonnet-5": {
+    "low": {
+      "score": 24,
+      "usd_per_task": 0.51
+    },
+    "medium": {
+      "score": 28,
+      "usd_per_task": 1
+    },
+    "high": {
+      "score": 32,
+      "usd_per_task": 1.79
+    },
+    "xhigh": {
+      "score": 34,
+      "usd_per_task": 2.87
+    },
+    "max": {
+      "score": 38,
+      "usd_per_task": 5.09
+    }
+  },
+  "deepseek-v4-1-flash": {
+    "max": {
+      "score": 39,
+      "usd_per_task": 0.27
+    }
+  },
+  "gemini-3-8-flash": {
+    "low": {
+      "score": 33,
+      "usd_per_task": null
+    },
+    "medium": {
+      "score": 40,
+      "usd_per_task": 0.93
+    },
+    "high": {
+      "score": 41,
+      "usd_per_task": 1.24
+    }
+  },
+  "glm-5-3": {
+    "max": {
+      "score": 45,
+      "usd_per_task": 2.01
+    }
+  },
+  "glm-5-3-flash": {
+    "default": {
+      "score": 42,
+      "usd_per_task": 0.25
+    }
+  },
+  "gpt-5-6-luna": {
+    "low": {
+      "score": 21,
+      "usd_per_task": 0.01
+    },
+    "medium": {
+      "score": 25,
+      "usd_per_task": 0.02
+    },
+    "high": {
+      "score": 32,
+      "usd_per_task": 0.04
+    },
+    "xhigh": {
+      "score": 35,
+      "usd_per_task": 0.09
+    },
+    "max": {
+      "score": 37,
+      "usd_per_task": 0.18
+    }
+  },
+  "gpt-5-6-sol": {
+    "low": {
+      "score": 33,
+      "usd_per_task": 0.26
+    },
+    "medium": {
+      "score": 39,
+      "usd_per_task": 0.5
+    },
+    "high": {
+      "score": 42,
+      "usd_per_task": 0.81
+    },
+    "xhigh": {
+      "score": 44,
+      "usd_per_task": 1.18
+    },
+    "max": {
+      "score": 47,
+      "usd_per_task": 1.99
+    }
+  },
+  "gpt-5-6-terra": {
+    "low": {
+      "score": 27,
+      "usd_per_task": 0.14
+    },
+    "medium": {
+      "score": 30,
+      "usd_per_task": 0.18
+    },
+    "high": {
+      "score": 34,
+      "usd_per_task": 0.34
+    },
+    "xhigh": {
+      "score": 38,
+      "usd_per_task": 0.63
+    },
+    "max": {
+      "score": 42,
+      "usd_per_task": 1.4
+    }
+  },
+  "gpt-6-astra": {
+    "low": {
+      "score": 46,
+      "usd_per_task": 0.82
+    },
+    "medium": {
+      "score": 50,
+      "usd_per_task": 1.54
+    },
+    "high": {
+      "score": 51,
+      "usd_per_task": 1.73
+    },
+    "xhigh": {
+      "score": 52,
+      "usd_per_task": 2.31
+    },
+    "max": {
+      "score": 53,
+      "usd_per_task": 3.26
+    }
+  },
+  "gpt-6-luna": {
+    "low": {
+      "score": 21,
+      "usd_per_task": 0.0045
+    },
+    "medium": {
+      "score": 29,
+      "usd_per_task": 0.02
+    },
+    "high": {
+      "score": 32,
+      "usd_per_task": 0.03
+    },
+    "xhigh": {
+      "score": 34,
+      "usd_per_task": 0.04
+    },
+    "max": {
+      "score": 37,
+      "usd_per_task": 0.07
+    }
+  },
+  "gpt-6-sol": {
+    "low": {
+      "score": 34,
+      "usd_per_task": 0.13
+    },
+    "medium": {
+      "score": 40,
+      "usd_per_task": 0.25
+    },
+    "high": {
+      "score": 43,
+      "usd_per_task": 0.37
+    },
+    "xhigh": {
+      "score": 44,
+      "usd_per_task": 0.53
+    },
+    "max": {
+      "score": 48,
+      "usd_per_task": 1.06
+    }
+  },
+  "grok-4-6": {
+    "low": {
+      "score": 35,
+      "usd_per_task": 0.48
+    },
+    "medium": {
+      "score": 43,
+      "usd_per_task": 1.5
+    },
+    "high": {
+      "score": 44,
+      "usd_per_task": 1.86
+    },
+    "xhigh": {
+      "score": 44,
+      "usd_per_task": 2.32
+    }
+  },
+  "grok-4-7": {
+    "high": {
+      "score": 46,
+      "usd_per_task": 2.73
+    },
+    "xhigh": {
+      "score": 46,
+      "usd_per_task": 3.74
+    }
+  },
+  "kimi-k3": {
+    "max": {
+      "score": 44,
+      "usd_per_task": 2
+    }
+  },
+  "mimo-v2-6-pro": {
+    "default": {
+      "score": 46,
+      "usd_per_task": 0.13
+    }
+  },
+  "minimax-m3": {
+    "default": {
+      "score": 29,
+      "usd_per_task": 0.51
+    }
+  },
+  "muse-spark-1-3": {
+    "xhigh": {
+      "score": 45,
+      "usd_per_task": 1.37
+    },
+    "max": {
+      "score": 48,
+      "usd_per_task": 1.6
+    }
+  },
+  "qwen3-8-max": {
+    "default": {
+      "score": 45,
+      "usd_per_task": 5.41
+    }
+  },
+  "step-5": {
+    "default": {
+      "score": 44,
+      "usd_per_task": 0.72
+    }
+  }
+}

@@ -29,9 +29,11 @@ happened, whatever the cap says, and warns when it was over. "check" only reads:
 without it, the id of the open run ("run start" until "run close") is used.
 The project is the repository root above --project (default: the current directory).
 "spend" also writes the deviations a dispatch declared (dispatch passes them): --declined FROM:TO with --decline-reason TEXT
-(an upgrade declined), --reopen-reason TEXT (approved work reopened), --under-declared DECLARED:REAL (an area set too low).`;
+(an upgrade declined), --reopen-reason TEXT (approved work reopened), --under-declared DECLARED:REAL (an area set too low).
+It also writes which seat the line dispatched: --model and --effort (\`-\` when unknown), and --id, the dispatch id that ties the line to
+the start that used it (a dispatch no subagent ever started is released when the run closes).`;
 
-const VALUED = ['--tier', '--kind', '--area', '--signature', '--task', '--project', '--complexity', '--complexity-reason', '--declined', '--decline-reason', '--reopen-reason', '--under-declared'];
+const VALUED = ['--tier', '--kind', '--area', '--signature', '--task', '--project', '--complexity', '--complexity-reason', '--declined', '--decline-reason', '--reopen-reason', '--under-declared', '--id', '--model', '--effort'];
 
 function parse(args) {
   const [action, ...rest] = args;

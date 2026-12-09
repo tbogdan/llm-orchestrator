@@ -30,34 +30,35 @@ test('both registries carry the attribution marker as the first key', () => {
   }
 });
 
-test('the registry is exactly 33 models: 23 non-candidates (19 seated, 4 unrated) and 10 measured candidates', () => {
+test('the registry is exactly 38 models: 23 non-candidates (19 seated, 4 unrated) and 15 measured candidates', () => {
   // 19 seated incumbents: the seat-holders plus the models they succeeded, which stay
   // routable as fallbacks (Haiku 4.5, Sonnet 5, Opus 5, Fable 5, GPT-5.6 Luna/Terra/Sol,
   // GPT-6 Sol on X, GPT-6 Astra) and GPT-6.1 Sol, which holds no seat of its own.
   // 4 unrated: Grok 4.7 and the three Gemini 4 models — priced, never seated.
   const top = loadTopModels();
-  assert.equal(top.models.length, 33);
+  assert.equal(top.models.length, 38);
   assert.equal(top.models.filter((model) => model.admission === 'incumbent').length, 23);
   assert.deepEqual(
     top.models.filter((model) => model.tier === null).map((model) => model.key).sort(),
     ['gemini-4-carbon', 'gemini-4-hydrogen', 'gemini-4-neon', 'grok-4-7'],
   );
   for (const model of top.models.filter((entry) => entry.tier === null)) assert.deepEqual(model.eligible_tiers, [], `${model.key} is unrated and must hold no tier`);
-  // Models added after the benchmark snapshot carry no score: nothing measured, every level declared unmeasured.
+  // Models AA v5.0.2 publishes no point for carry no score: nothing measured, every level declared unmeasured.
+  // On v5.0.2 these are three superseded models; every successor and the Gemini 4 family are measured.
   const unmeasured = top.models.filter((model) => Object.keys(model.measured).length === 0).map((model) => model.key).sort();
-  assert.deepEqual(unmeasured, ['claude-fable-5-2', 'claude-haiku-5-5', 'claude-sonnet-5-5', 'gemini-4-carbon', 'gemini-4-hydrogen', 'gemini-4-neon', 'gpt-6-1-sol', 'gpt-6-1-terra', 'gpt-6-2-astra', 'gpt-6-2-sol']);
+  assert.deepEqual(unmeasured, ['claude-fable-5', 'claude-sonnet-5', 'gpt-5-6-sol']);
   for (const key of unmeasured) {
     const model = top.models.find((entry) => entry.key === key);
     assert.deepEqual(model.thinking.unmeasured_levels, model.thinking.levels, `${key} must declare every level unmeasured`);
     assert.deepEqual(model.indices, { thinking_cost_index: {}, marginal_thinking: {} }, `${key} must carry no index`);
   }
-  assert.equal(top.measurement_source.version, 'v4.3.2', 'measured values stay on the pinned benchmark version');
-  assert.equal(top.measurement_source.current_version, 'v5.0.2');
-  assert.match(top.measurement_source.staleness_note, /one major version behind/);
-  assert.equal(top.models.filter((model) => model.admission === 'candidate').length, 10);
+  assert.equal(top.measurement_source.version, 'v5.0.2', 'every measured value is on one benchmark version');
+  assert.equal(top.measurement_source.current_version, undefined, 'the registry is on the current version: no second version is named');
+  assert.equal(top.measurement_source.staleness_note, undefined);
+  assert.equal(top.models.filter((model) => model.admission === 'candidate').length, 15);
   assert.deepEqual(
     top.models.filter((model) => model.admission === 'candidate').map((model) => model.key).sort(),
-    ['deepseek-v4-1-flash', 'gemini-3-8-flash', 'glm-5-3', 'glm-5-3-flash', 'grok-4-6', 'kimi-k3', 'mimo-v2-6-pro', 'minimax-m3', 'muse-spark-1-3', 'qwen3-8-max'],
+    ['deepseek-v4-1-flash', 'gemini-3-8-flash', 'glm-5-3', 'glm-5-3-flash', 'glm-5-4', 'grok-4-6', 'kimi-k3', 'kimi-k3-1-pro', 'mimo-v2-6-pro', 'minimax-m3', 'minimax-m3-1-flash', 'minimax-m4', 'muse-spark-1-3', 'qwen3-8-max', 'qwen4-max'],
   );
   for (const model of top.models) {
     assert.ok(['codex', 'claude', 'open', 'third-party', null].includes(model.ladder), `${model.key} has an unknown ladder`);
@@ -83,11 +84,12 @@ test('candidate tiers come from the documented score bands, never from a display
   }
 });
 
-test('thinking_cost_index is anchored on Sol `medium` = 100 and marginal steps are ratios of measured points', () => {
+test('thinking_cost_index is 100 × $/task ÷ the fixed $0.50 baseline and marginal steps are ratios of measured points', () => {
+  // The baseline is a fixed reference cost. On AA v4.3.2 it was GPT-5.6 Sol `medium`; v5.0.2 publishes no point for
+  // that model, so no model is pinned to 100 and the index is checked against the formula alone.
   const top = loadTopModels();
-  const sol = top.models.find((model) => model.key === 'gpt-5-6-sol');
-  assert.equal(sol.indices.thinking_cost_index.medium, 100);
-  assert.equal(sol.measured.medium.usd_per_task, 0.5);
+  assert.equal(readJson('models/model-thinking-data.json').index_baselines.benchmark_cost_usd, 0.5);
+  assert.ok(top.models.some((model) => Object.values(model.indices.thinking_cost_index).some((index) => typeof index === 'number')), 'the formula check below is not vacuous');
   for (const model of top.models) {
     for (const [effort, index] of Object.entries(model.indices.thinking_cost_index)) {
       const cost = model.measured[effort].usd_per_task;
@@ -137,7 +139,7 @@ test('every pair used by the matrix has a resolution row and every measured poin
     }
     covered += 1;
   }
-  assert.equal(covered, 33, 'byte-equality must cover all 33 registry models');
+  assert.equal(covered, 38, 'byte-equality must cover all 38 registry models');
 });
 
 test('agent-roles default tiers are full pairs and agree with the routing matrix', () => {
@@ -229,7 +231,7 @@ test('Terra and Sol are never ranked above `high` at any pair', () => {
     }
   }
   const x4 = rankModels({ pair: 'X T4', provider: 'openai' });
-  assert.equal(x4[0].model, 'gpt-6-sol', 'X T4 keeps the measured model; the unmeasured GPT-6.2 Sol is the alternative');
+  assert.equal(x4[0].model, 'gpt-6-2-sol', 'X T4 seats GPT-6.2 Sol: measured on AA v5.0.2 at `high` 55 @ $0.5636');
   assert.equal(x4[0].effort, 'high');
   assert.match(x4[0].cap_notes.join(' '), /independent second reviewer/);
 });
@@ -254,8 +256,12 @@ test('unrated models never take a tier seat and dominated configs are labelled',
   const haiku = rankModels({ pair: 'W T2', provider: 'anthropic' }).find((entry) => entry.model === 'claude-4-5-haiku');
   assert.ok(haiku, 'Haiku 4.5 stays ranked as the Claude W fallback');
   assert.equal(haiku.dominated, true, 'every measured Haiku point is beaten by a cheaper, higher-scoring Luna config');
-  const luna = rankModels({ pair: 'W T3', provider: 'openai' })[0];
+  // AA v5.0.2: Luna `low` (10 @ $0.0051) and `medium` (18 @ $0.0422) are on the efficient frontier; Luna `xhigh`
+  // (23 @ $0.1041) is not — GPT-6.1 Terra `low` (29 @ $0.0713) is cheaper and stronger.
+  const luna = rankModels({ pair: 'W T2', provider: 'openai' })[0];
+  assert.equal(luna.model, 'gpt-6-luna');
   assert.equal(luna.dominated, false);
+  assert.equal(rankModels({ pair: 'W T3', provider: 'openai' })[0].dominated, true, 'the W T3 seat is a dominated config on v5.0.2, and is labelled');
 });
 
 test('ranking is cheapest-measured-first and carries prices for unmeasured configs', () => {
@@ -304,9 +310,11 @@ test('candidates are held out of every default ranking and admitted only when as
   for (const row of held) assert.match(row.excluded_reason, /--include-candidates/);
 
   const included = admittedModels(rankModels({ pair: 'S T2', includeCandidates: true }));
-  assert.ok(included.some((row) => row.model === 'glm-5-3-flash'), 'GLM 5.3 Flash is an S-band candidate');
-  assert.equal(included.find((row) => row.model === 'glm-5-3-flash').admission, 'candidate');
-  assert.equal(included.find((row) => row.model === 'glm-5-3-flash').thinking_cost_index, 50);
+  assert.ok(included.some((row) => row.model === 'glm-5-4'), 'GLM 5.4 is an S-band candidate (best v5.0.2 score 42)');
+  assert.equal(included.find((row) => row.model === 'glm-5-4').admission, 'candidate');
+  assert.equal(included.find((row) => row.model === 'glm-5-4').effort, 'high');
+  assert.equal(included.find((row) => row.model === 'glm-5-4').thinking_cost_index, 660.36);
+  assert.ok(!included.some((row) => row.model === 'glm-5-3-flash'), 'GLM 5.3 Flash is a W-band candidate on v5.0.2 (best score 28)');
 });
 
 test('a candidate is never admitted to a T4 pair, an independent-review seat or a review row', () => {
@@ -330,26 +338,29 @@ test('a candidate is never admitted to a T4 pair, an independent-review seat or 
   assert.match(explain(review), /Candidates \(not admitted by default\)/);
 });
 
-test('an exposed candidate in the runtime inventory is admitted on S T2 but still not on X T4', () => {
+test('an exposed candidate in the runtime inventory is admitted on a noncritical lane but never on a critical seat', () => {
+  // AA v5.0.2 bands: GLM 5.4 is an S candidate, MiMo-V2.6-Pro a W candidate; no candidate reaches the X band.
   const inventory = {
     schema_version: 1,
     harness: 'opencode',
     models: [
-      { id: 'glm-5-3-flash', provider: 'z.ai', efforts: ['default'], availability: 'exposed' },
+      { id: 'glm-5-4', provider: 'z.ai', efforts: ['low', 'high', 'max'], availability: 'exposed' },
       { id: 'mimo-v2.6-pro', provider: 'xiaomi', efforts: ['default'], availability: 'verified' },
       { id: 'gpt-5.6-terra', provider: 'openai', efforts: ['low', 'medium', 'high'], availability: 'verified' },
       { id: 'gpt-5.6-sol', provider: 'openai', efforts: ['medium', 'high'], availability: 'verified' },
     ],
   };
   const s2 = admittedModels(rankModels({ pair: 'S T2', inventory }));
-  assert.ok(s2.some((row) => row.model === 'glm-5-3-flash'), 'exposure admits a candidate on a noncritical lane without the flag');
+  assert.ok(s2.some((row) => row.model === 'glm-5-4'), 'exposure admits a candidate on a noncritical lane without the flag');
 
-  const x2 = admittedModels(rankModels({ pair: 'X T2', inventory }));
-  assert.ok(x2.some((row) => row.model === 'mimo-v2-6-pro'));
+  const w2 = admittedModels(rankModels({ pair: 'W T2', inventory }));
+  assert.ok(w2.some((row) => row.model === 'mimo-v2-6-pro'));
 
-  const x4 = rankModels({ pair: 'X T4', inventory });
-  assert.ok(!admittedModels(x4).some((row) => row.model === 'mimo-v2-6-pro'), 'exposure never buys a critical-review seat');
-  assert.equal(x4.find((row) => row.model === 'mimo-v2-6-pro').excluded_reason, 'candidate: not admitted for critical review');
+  const review = rankModels({ pair: 'S T2', inventory, reviewSeat: true });
+  assert.ok(!admittedModels(review).some((row) => row.model === 'glm-5-4'), 'exposure never buys a critical-review seat');
+  assert.equal(review.find((row) => row.model === 'glm-5-4').excluded_reason, 'candidate: not admitted for critical review');
+  const candidateKeys = new Set(loadTopModels().models.filter((model) => model.admission === 'candidate').map((model) => model.key));
+  assert.ok(!admittedModels(rankModels({ pair: 'X T4', inventory })).some((row) => candidateKeys.has(row.model)));
 });
 
 // ---------------------------------------------------------------------------
@@ -358,30 +369,34 @@ test('an exposed candidate in the runtime inventory is admitted on S T2 but stil
 test('cheapestThinkingFor buys the cheapest thinking within the score budget', () => {
   const w = cheapestThinkingFor('W T3');
   assert.equal(w.model, 'gpt-6-luna');
-  // Baseline is the W T3 resolution row, GPT-6 Luna `xhigh` (34 @ $0.04). Its `high`
-  // (32 @ $0.03) is exactly 2 points down — inside the default budget.
+  // Baseline is the W T3 resolution row, GPT-6 Luna `xhigh` (23 @ $0.1041 on AA v5.0.2). Its `high`
+  // (21 @ $0.0729) is exactly 2 points down — inside the default budget.
   assert.equal(w.baseline.effort, 'xhigh');
   assert.equal(w.effort, 'high', 'Luna `high` is 2 points below the W T3 baseline — inside the default 2-point budget');
   assert.equal(w.max_score_loss, 2);
   assert.equal(w.score_loss, 2);
-  assert.equal(w.thinking_cost_index, 6);
+  assert.equal(w.thinking_cost_index, 14.58);
 
   const loose = cheapestThinkingFor('W T3', { maxScoreLoss: 5 });
-  assert.equal(loose.effort, 'medium', 'a 5-point budget reaches the cheaper Luna `medium`');
+  assert.equal(loose.effort, 'medium', 'a 5-point budget reaches the cheaper Luna `medium` (18 @ $0.0422)');
   assert.ok(loose.est_usd_per_task < w.est_usd_per_task);
 
   const incumbentOnly = cheapestThinkingFor('S T3');
-  assert.equal(incumbentOnly.model, 'gpt-6-sol', 'GPT-6 Sol holds the Codex S seat at `medium`');
-  assert.equal(incumbentOnly.effort, 'medium');
+  assert.equal(incumbentOnly.model, 'gpt-6-1-terra', 'GPT-6.1 Terra holds the Codex S seat at `high` (43 @ $0.2593)');
+  assert.equal(incumbentOnly.effort, 'high');
   assert.equal(incumbentOnly.admission, 'incumbent');
 
+  // A candidate may displace the incumbent only when it is no more expensive and scores within the budget.
+  // On AA v5.0.2 no S candidate does: the cheapest measured S candidate point is GLM 5.4 `high`, 36 @ $3.3018.
   const withCandidates = cheapestThinkingFor('S T3', { includeCandidates: true });
-  assert.equal(withCandidates.model, 'glm-5-3-flash');
-  assert.equal(withCandidates.admission, 'candidate');
-  // Same $0.25 per task as Sol `medium`, 42 vs 40: a candidate may displace the
-  // incumbent only when it is no more expensive and strictly better.
-  assert.ok(withCandidates.est_usd_per_task <= incumbentOnly.est_usd_per_task);
-  assert.ok(withCandidates.score > incumbentOnly.score, 'at equal cost the candidate must score higher');
+  assert.equal(withCandidates.model, 'gpt-6-1-terra');
+  assert.equal(withCandidates.admission, 'incumbent');
+  for (const pair of Object.keys(loadMatrix().resolution)) {
+    const plain = cheapestThinkingFor(pair);
+    const opened = cheapestThinkingFor(pair, { includeCandidates: true });
+    if (!plain || !opened || opened.admission !== 'candidate') continue;
+    assert.ok(opened.est_usd_per_task <= plain.est_usd_per_task, `${pair}: a candidate displaced the incumbent at a higher cost`);
+  }
   assert.match(explain(withCandidates), /Cheapest thinking for S T3/);
 
   assert.equal(cheapestThinkingFor('X T4', { includeCandidates: true }).admission, 'incumbent', 'no candidate at a T4 seat, cheap or not');
@@ -432,9 +447,9 @@ test('CLI prints parseable JSON for a classified dispatch', () => {
   assert.equal(payload.review_floor, 'X T4');
   assert.equal(payload.independent_review, true);
   // A dispatch that needs an independent reviewer is a critical seat: the measured model keeps it.
-  assert.equal(payload.ranked_models[0].model, 'gpt-6-sol');
-  const unmeasured = payload.ranked_models.findIndex((row) => row.model === 'gpt-6-2-sol');
-  assert.ok(unmeasured > payload.ranked_models.findIndex((row) => row.model === 'gpt-5-6-sol'), 'every measured X model ranks ahead of the unmeasured one');
+  assert.equal(payload.ranked_models[0].model, 'gpt-6-2-sol');
+  const unmeasured = payload.ranked_models.findIndex((row) => row.model === 'gpt-5-6-sol');
+  assert.ok(unmeasured > payload.ranked_models.findIndex((row) => row.model === 'gpt-6-1-sol'), 'every model measured at this effort ranks ahead of the unmeasured GPT-5.6 Sol');
 });
 
 test('CLI --flow estimates a whole flow and --list enumerates the vocabulary', () => {
@@ -451,15 +466,16 @@ test('CLI --flow estimates a whole flow and --list enumerates the vocabulary', (
   assert.match(list.stdout, /Risk-floor areas:/);
 });
 
-test('CLI --list prints all 33 models with tier, admission and thinking levels', () => {
+test('CLI --list prints all 38 models with tier, admission and thinking levels', () => {
   const list = spawnSync(process.execPath, [CLI, '--list'], { encoding: 'utf8' });
   assert.equal(list.status, 0, list.stderr);
-  assert.match(list.stdout, /Models \(33\) — key \| tier \| admission \| thinking levels:/);
+  assert.match(list.stdout, /Models \(38\) — key \| tier \| admission \| thinking levels:/);
   assert.match(list.stdout, /^Providers: .*google.*meta.*xai/m);
   const rows = list.stdout.split('\n').filter((line) => /^ {2}[a-z0-9-]+ \| (W|S|X|F|—) \| (incumbent|candidate) \| /.test(line));
-  assert.equal(rows.length, 33);
-  assert.equal(rows.filter((line) => line.includes('| candidate |')).length, 10);
-  assert.ok(rows.some((line) => line.startsWith('  glm-5-3-flash | S | candidate | default')));
+  assert.equal(rows.length, 38);
+  assert.equal(rows.filter((line) => line.includes('| candidate |')).length, 15);
+  assert.ok(rows.some((line) => line.startsWith('  glm-5-3-flash | W | candidate | low, high, max')));
+  assert.ok(rows.some((line) => line.startsWith('  glm-5-4 | S | candidate | low, high, max')));
 });
 
 test('CLI --include-candidates and --cheapest-thinking change the ranking, never the review seat', () => {
@@ -493,57 +509,73 @@ test('CLI exits 1 with usage on bad arguments', () => {
   }
 });
 
+/** The registry's own estimated $/task of a (model, effort), read from models/top-models.json; null when it has none. */
+const estimatedUsd = (key, effort) => readJson('models/top-models.json').models.find((model) => model.key === key)?.estimated?.[effort]?.usd_per_task ?? null;
+/** A row seated on an estimated point: flagged, and its figure is the registry's estimate, not a measured one. */
+function assertEstimatedRow(row, message) {
+  const figure = estimatedUsd(row.model, row.effort);
+  assert.notEqual(figure, null, `${message}: the registry has an estimated ${row.model} ${row.effort} point`);
+  assert.equal(row.estimated, true, message);
+  assert.equal(row.est_usd_per_task, figure, `${message}: the figure is the registry's estimate`);
+}
+
 test('Claude Opus 5.5 succeeds Opus 5 on price, with Opus 5 as the fallback', () => {
-  // X T3 on Claude. Opus 5.5 is now measured at every effort (high 54 @ $1.82 vs
-  // Opus 5 48 @ $3.61), so it leads on cost alone; succession still names it.
+  // X T3 on Claude, AA v5.0.2. Opus 5.5 `high` is 52 @ $3.4647. Opus 5 has one v5.0.2 point (`max`),
+  // so its `high` is a labelled cross-version estimate, never a measured figure; succession names Opus 5.5 and keeps Opus 5 behind it.
   const rows = admittedModels(rankModels({ pair: 'X T3', provider: 'anthropic' }));
   assert.equal(rows[0].model, 'claude-opus-5-5');
   assert.equal(rows[0].effort, 'high');
-  assert.equal(rows[0].est_usd_per_task, 1.82);
+  assert.equal(rows[0].est_usd_per_task, 3.4647);
   assert.ok(rows[0].cap_notes.some((note) => note.includes('succeeds claude-opus-5')));
   assert.equal(rows[1].model, 'claude-opus-5', 'Opus 5 must stay directly behind as the fallback');
-  assert.equal(rows[1].est_usd_per_task, 3.61);
+  assertEstimatedRow(rows[1], 'Opus 5 `high` is unpublished on v5.0.2: its figure is the registry estimate, labelled, never a measured one');
 
-  // A harness that does not expose Opus 5.5 falls back to Opus 5, measured.
+  // A harness that does not expose Opus 5.5 falls back to Opus 5.
   const inventory = { models: [{ id: 'claude-opus-5', efforts: ['high', 'xhigh'], availability: 'exposed' }] };
   const fallback = admittedModels(rankModels({ pair: 'X T3', provider: 'anthropic', inventory }));
   assert.equal(fallback[0].model, 'claude-opus-5');
-  assert.equal(fallback[0].est_usd_per_task, 3.61);
+  assertEstimatedRow(fallback[0], 'the Opus 5 fallback seat is an estimated point');
 });
 
-test('GPT-6.2 Sol takes the Codex X seat by price succession; GPT-6 Sol, GPT-5.6 Sol and Luna keep their places behind it', () => {
+test('GPT-6.2 Sol holds the Codex X seat, measured; GPT-6.1 Sol, GPT-6 Sol, GPT-5.6 Sol and Luna keep their places behind it', () => {
   const x = admittedModels(rankModels({ pair: 'X T3', provider: 'openai' }));
   assert.equal(x[0].model, 'gpt-6-2-sol');
-  assert.equal(x[0].est_usd_per_task, null, 'unmeasured: ranked on list-price succession, never on an estimate');
-  assert.ok(x[0].cap_notes.some((note) => note.includes('succeeds gpt-6-sol') && note.includes('cache-read price unpublished')));
-  assert.equal(x[1].model, 'gpt-6-sol', 'GPT-6 Sol stays directly behind as the measured fallback');
-  assert.equal(x[1].est_usd_per_task, 0.37);
-  assert.ok(x.some((row) => row.model === 'gpt-5-6-sol'), 'GPT-5.6 Sol stays routable');
-  assert.equal(x.at(-1).model, 'gpt-6-1-sol', 'GPT-6.1 Sol supersedes nothing: unmeasured, it ranks behind every measured X model');
-  assert.ok(!admittedModels(rankModels({ pair: 'S T2', provider: 'openai' })).some((row) => row.model === 'gpt-6-2-sol'), 'an unmeasured model takes no score-matched S seat');
+  assert.equal(x[0].est_usd_per_task, 0.5636, 'AA v5.0.2: GPT-6.2 Sol `high` is 55 @ $0.5636');
+  assert.ok(x[0].cap_notes.some((note) => note.includes('succeeds gpt-6-1-sol')));
+  assert.equal(x[1].model, 'gpt-6-1-sol', 'GPT-6.1 Sol stays directly behind as the measured fallback');
+  assert.equal(x[1].est_usd_per_task, 0.591);
+  assert.ok(x.some((row) => row.model === 'gpt-6-sol'), 'GPT-6 Sol stays routable');
+  assert.equal(x.at(-1).model, 'gpt-5-6-sol', 'GPT-5.6 Sol has no v5.0.2 point: it ranks behind every other X model');
+  assertEstimatedRow(x.at(-1), 'GPT-5.6 Sol carries only an estimated point');
+  assert.ok(x.slice(0, 2).every((row) => row.estimated !== true), 'GPT-6.2 Sol and GPT-6.1 Sol are measured rows');
+  assert.ok(!admittedModels(rankModels({ pair: 'S T2', provider: 'openai' })).some((row) => row.model === 'gpt-6-2-sol'), 'GPT-6.2 Sol holds no S tier seat in the ranking');
   const w = admittedModels(rankModels({ pair: 'W T2', provider: 'openai' }));
   assert.equal(w[0].model, 'gpt-6-luna');
   const inventory = { models: [{ id: 'gpt-5.6-sol', efforts: ['high'], availability: 'exposed' }] };
   assert.equal(admittedModels(rankModels({ pair: 'X T3', provider: 'openai', inventory }))[0].model, 'gpt-5-6-sol', 'an inventory without GPT-6 Sol falls back');
 });
 
-test('GPT-6 Sol also holds the Codex S seat, one effort notch down; Terra is the S fallback', () => {
-  // On S, Sol runs one notch below the generic mapping so it is score-matched to
-  // Terra, not over-provisioned: at every S pair it is both cheaper and stronger.
-  const expected = { 'S T1': ['low', 0.13, 34], 'S T2': ['low', 0.13, 34], 'S T3': ['medium', 0.25, 40] };
+test('GPT-6.1 Terra holds the Codex S seat; GPT-6 Sol and GPT-5.6 Terra are the S fallbacks', () => {
+  // AA v5.0.2 measures GPT-6.1 Terra at every effort. GPT-6 Sol (one point, `max`) and GPT-5.6 Terra (one point,
+  // `max`) have no measured S config, so they rank behind it on a labelled estimated point.
+  const expected = { 'S T1': ['low', 0.0713, 29], 'S T2': ['medium', 0.1688, 38], 'S T3': ['high', 0.2593, 43] };
   for (const [pair, [effort, usd, score]] of Object.entries(expected)) {
     const rows = admittedModels(rankModels({ pair, provider: 'openai' }));
-    assert.equal(rows[0].model, 'gpt-6-sol', pair);
+    assert.equal(rows[0].model, 'gpt-6-1-terra', pair);
     assert.equal(rows[0].effort, effort, pair);
     assert.equal(rows[0].est_usd_per_task, usd, pair);
     assert.equal(rows[0].score, score, pair);
-    const terra = rows.find((row) => row.model === 'gpt-5-6-terra');
-    assert.ok(terra, `${pair}: Terra stays routable as the S fallback`);
-    assert.ok(terra.est_usd_per_task > usd && terra.score <= score, `${pair}: Sol must dominate Terra, not just undercut it`);
+    for (const key of ['gpt-6-sol', 'gpt-5-6-terra']) {
+      const fallback = rows.find((row) => row.model === key);
+      assert.ok(fallback, `${pair}: ${key} stays routable as an S fallback`);
+      assertEstimatedRow(fallback, `${pair}: ${key} has no measured S config on v5.0.2`);
+    }
   }
+  // On S, GPT-6 Sol still runs one notch below the generic mapping.
+  assert.equal(admittedModels(rankModels({ pair: 'S T3', provider: 'openai' })).find((row) => row.model === 'gpt-6-sol').effort, 'medium');
   const inventory = { models: [{ id: 'gpt-5.6-terra', efforts: ['low', 'medium', 'high'], availability: 'exposed' }] };
   assert.equal(admittedModels(rankModels({ pair: 'S T2', provider: 'openai', inventory }))[0].model, 'gpt-5-6-terra');
-  // Its home seat is untouched: X T3 is still Sol `high`.
+  // The X seat is untouched: X T3 runs at `high`.
   assert.equal(admittedModels(rankModels({ pair: 'X T3', provider: 'openai' }))[0].effort, 'high');
 });
 
@@ -620,14 +652,16 @@ test('a row matched through the inventory carries the inventory id as its dispat
 test('any registry provider is a valid filter, and the CLI documents the list from the registry', () => {
   const providers = registryProviders();
   for (const provider of ['openai', 'anthropic', 'google', 'xai', 'meta', 'moonshot']) assert.ok(providers.includes(provider), `${provider} missing`);
-  const google = rankModels({ pair: 'S T2', provider: 'google', includeCandidates: true });
+  // Gemini 3.8 Flash and Grok 4.6 are W-band candidates on AA v5.0.2.
+  const google = rankModels({ pair: 'W T2', provider: 'google', includeCandidates: true });
   assert.ok(google.length > 0 && google.every((row) => row.provider === 'google'));
-  assert.deepEqual(rankModels({ pair: 'S T2', provider: 'x.ai', includeCandidates: true }).map((row) => row.model), rankModels({ pair: 'S T2', provider: 'xai', includeCandidates: true }).map((row) => row.model));
-  assert.ok(rankModels({ pair: 'S T2', provider: 'XAI', includeCandidates: true }).length > 0);
+  assert.deepEqual(rankModels({ pair: 'W T2', provider: 'x.ai', includeCandidates: true }).map((row) => row.model), rankModels({ pair: 'W T2', provider: 'xai', includeCandidates: true }).map((row) => row.model));
+  assert.ok(rankModels({ pair: 'W T2', provider: 'XAI', includeCandidates: true }).length > 0);
 
-  const ok = spawnSync(process.execPath, [CLI, '--task', 'FEATURE', '--phase', 'implementation', '--provider', 'google', '--include-candidates', '--json'], { encoding: 'utf8' });
+  const ok = spawnSync(process.execPath, [CLI, '--task', 'FEATURE', '--phase', 'mechanical', '--provider', 'google', '--include-candidates', '--json'], { encoding: 'utf8' });
   assert.equal(ok.status, 0, ok.stderr);
-  assert.ok(JSON.parse(ok.stdout).ranked_models.every((row) => row.provider === 'google'));
+  const googleRows = JSON.parse(ok.stdout).ranked_models;
+  assert.ok(googleRows.length > 0 && googleRows.every((row) => row.provider === 'google'));
   const bad = spawnSync(process.execPath, [CLI, '--task', 'FEATURE', '--phase', 'implementation', '--provider', 'nope'], { encoding: 'utf8' });
   assert.equal(bad.status, 1);
   assert.match(bad.stderr, /Unknown provider: nope/);
@@ -764,12 +798,12 @@ test('every registry model carries dated price provenance', () => {
 });
 
 test('inventoryLadder derives one seat per pair from the exposed models, and leaves an empty tier empty', () => {
-  const inventory = { models: [exposed('openrouter/openai/gpt-6-luna'), exposed('opencode/glm-5.3-flash-free'), exposed('kilo/anthropic/claude-opus-5-5'), exposed('google/gemini-4-neon')] };
+  const inventory = { models: [exposed('openrouter/openai/gpt-6-luna'), exposed('opencode/glm-5.4-free'), exposed('kilo/anthropic/claude-opus-5-5'), exposed('google/gemini-4-neon')] };
   const ladder = inventoryLadder({ harness: 'kilo', inventory });
   assert.deepEqual(Object.keys(ladder), Object.keys(loadMatrix().resolution));
   assert.equal(ladder['W T2'].api_id, 'openrouter/openai/gpt-6-luna');
   assert.equal(ladder['W T2'].model, 'gpt-6-luna');
-  assert.equal(ladder['S T2'].key, 'glm-5-3-flash');
+  assert.equal(ladder['S T2'].key, 'glm-5-4');
   assert.equal(ladder['S T2'].admission, 'candidate');
   assert.equal(ladder['X T4'].api_id, 'kilo/anthropic/claude-opus-5-5');
   assert.equal(ladder['X T4'].effort, 'xhigh');
@@ -805,7 +839,7 @@ test('the schemas stay strict about the shapes they opened', () => {
   // A resolution seat is a closed shape: model, effort, and the named critical-seat / alternative entries.
   assert.ok(mutateMatrix((matrix) => { delete matrix.resolution['X T4'].codex.effort; }).some((error) => /resolution\.X T4\.codex: missing required key effort/.test(error)));
   assert.ok(mutateMatrix((matrix) => { matrix.resolution['X T4'].codex.fallback = 'gpt-6.2-sol'; }).some((error) => /unexpected key fallback/.test(error)));
-  assert.ok(mutateMatrix((matrix) => { delete matrix.resolution['X T4'].codex.alternative.reason; }).some((error) => /alternative: missing required key reason/.test(error)));
+  assert.ok(mutateMatrix((matrix) => { matrix.resolution['X T4'].codex.alternative = { model: 'gpt-6.1-sol', effort: 'high' }; }).some((error) => /alternative: missing required key reason/.test(error)));
   assert.ok(mutateMatrix((matrix) => { matrix.resolution['F T3'].claude.critical_seat = { model: 'claude-fable-5' }; }).some((error) => /critical_seat: missing required key effort/.test(error)));
 });
 
@@ -860,44 +894,58 @@ test('an unmeasured successor never takes a review, independent-review or T4/T5 
   assert.equal(run.status, 0, run.stderr);
   const payload = JSON.parse(run.stdout);
   assert.equal(payload.review_floor, 'X T4');
-  assert.equal(payload.ranked_review_models[0].model, 'gpt-6-sol');
+  // AA v5.0.2 measures GPT-6.2 Sol (`high` 55 @ $0.5636): it is the measured seat-holder. GPT-5.6 Sol is the unmeasured one.
+  assert.equal(payload.ranked_review_models[0].model, 'gpt-6-2-sol');
   assert.equal(payload.ranked_review_models[0].effort, 'high');
-  assert.equal(payload.ranked_review_models[0].score, 43);
-  assert.equal(payload.ranked_models[0].model, 'gpt-6-sol', 'the review phase itself is a review seat');
-  const alternative = payload.ranked_review_models.find((row) => row.model === 'gpt-6-2-sol');
-  assert.equal(alternative.excluded_reason, null, 'the successor stays listed as the alternative');
+  assert.equal(payload.ranked_review_models[0].score, 55);
+  assert.equal(payload.ranked_models[0].model, 'gpt-6-2-sol', 'the review phase itself is a review seat');
+  const alternative = payload.ranked_review_models.find((row) => row.model === 'gpt-5-6-sol');
+  assert.equal(alternative.excluded_reason, null, 'the unmeasured model stays listed as the alternative');
   assert.ok(alternative.cap_notes.some((note) => note.startsWith('unmeasured: not seated for critical review')));
-  assert.equal(loadMatrix().resolution['X T4'].codex.model, 'gpt-6-sol');
-  assert.equal(loadMatrix().resolution['X T4'].codex.independent_second_reviewer.model, 'gpt-6-sol');
+  assert.equal(loadMatrix().resolution['X T4'].codex.model, 'gpt-6.2-sol');
+  assert.equal(loadMatrix().resolution['X T4'].codex.independent_second_reviewer.model, 'gpt-6.2-sol');
 });
 
-test('the F seats: the unmeasured successor holds only the non-critical F T3 seat, and says so', () => {
+test('the F seats: measured successors hold every seat; an unmeasured successor holds only the non-critical F T3 seat, and says so', () => {
   const seat = (pair, provider, options = {}) => admittedModels(rankModels({ pair, provider, ...options }))[0];
+  // AA v5.0.2 measures Fable 5.2 and GPT-6.2 Astra at every effort, so they hold the critical seats too.
   const table = [
     ['F T3', 'anthropic', {}, 'claude-fable-5-2', 'high'],
     ['F T3', 'openai', {}, 'gpt-6-2-astra', 'high'],
-    ['F T3', 'anthropic', { reviewSeat: true }, 'claude-fable-5', 'high'],
-    ['F T3', 'openai', { reviewSeat: true }, 'gpt-6-astra', 'high'],
-    ['F T3', 'anthropic', { independentReview: true }, 'claude-fable-5', 'high'],
-    ['F T3', 'openai', { independentReview: true }, 'gpt-6-astra', 'high'],
-    ['F T4', 'anthropic', {}, 'claude-fable-5', 'xhigh'],
-    ['F T4', 'openai', {}, 'gpt-6-astra', 'xhigh'],
+    ['F T3', 'anthropic', { reviewSeat: true }, 'claude-fable-5-2', 'high'],
+    ['F T3', 'openai', { reviewSeat: true }, 'gpt-6-2-astra', 'high'],
+    ['F T3', 'anthropic', { independentReview: true }, 'claude-fable-5-2', 'high'],
+    ['F T3', 'openai', { independentReview: true }, 'gpt-6-2-astra', 'high'],
+    ['F T4', 'anthropic', {}, 'claude-fable-5-2', 'xhigh'],
+    ['F T4', 'openai', {}, 'gpt-6-2-astra', 'xhigh'],
     ['X T4', 'anthropic', {}, 'claude-opus-5-5', 'xhigh'],
-    ['X T4', 'openai', {}, 'gpt-6-sol', 'high'],
+    ['X T4', 'openai', {}, 'gpt-6-2-sol', 'high'],
   ];
   for (const [pair, provider, options, model, effort] of table) {
     const row = seat(pair, provider, options);
     assert.equal(row.model, model, `${pair} ${provider} ${JSON.stringify(options)}`);
     assert.equal(row.effort, effort, `${pair} ${provider} ${JSON.stringify(options)}`);
   }
-  for (const provider of ['anthropic', 'openai']) {
-    assert.match(seat('F T3', provider).cap_notes.join(' '), /unmeasured successor: seated on this non-critical seat only/);
+  // No v5.0.2 successor is unmeasured, so the rule is checked on a registry copy in which GPT-6.2 Astra has no point.
+  const topModels = cloneTop((top) => {
+    const astra = top.models.find((model) => model.key === 'gpt-6-2-astra');
+    astra.measured = {};
+    astra.thinking.unmeasured_levels = [...astra.thinking.levels];
+    astra.indices = { thinking_cost_index: {}, marginal_thinking: {} };
+  });
+  const plain = seat('F T3', 'openai', { topModels });
+  assert.equal(plain.model, 'gpt-6-2-astra');
+  assert.match(plain.cap_notes.join(' '), /unmeasured successor: seated on this non-critical seat only/);
+  for (const [pair, options, effort] of [['F T3', { reviewSeat: true }, 'high'], ['F T3', { independentReview: true }, 'high'], ['F T4', {}, 'xhigh']]) {
+    const row = seat(pair, 'openai', { ...options, topModels });
+    assert.equal(row.model, 'gpt-6-astra', `${pair} ${JSON.stringify(options)}: the measured predecessor keeps the critical seat`);
+    assert.equal(row.effort, effort);
   }
   // The advisor role's pair is the non-critical F T3 seat.
   assert.equal(classify({ role: 'advisor' }).pair, 'F T3');
-  // Predecessor absent from the inventory: the unmeasured model is the only option and is labelled, not hidden.
-  const only = admittedModels(rankModels({ pair: 'X T4', provider: 'openai', inventory: { models: [exposed('gpt-6.2-sol', { efforts: ['high'] })] } }))[0];
-  assert.equal(only.model, 'gpt-6-2-sol');
+  // Only an unmeasured model in the inventory: it is the only option and is labelled, not hidden.
+  const only = admittedModels(rankModels({ pair: 'X T4', provider: 'openai', inventory: { models: [exposed('gpt-5.6-sol', { efforts: ['high'] })] } }))[0];
+  assert.equal(only.model, 'gpt-5-6-sol');
   assert.match(only.cap_notes.join(' '), /unmeasured: no measured model is available for this critical seat/);
 });
 
@@ -938,7 +986,7 @@ test('only a valid calendar date is stripped from a model id', () => {
 test('a review or challenge phase is a review seat in a flow estimate and in a shard routing', async () => {
   const { buildShardRouting } = await import('../lib/dispatch-contract.mjs');
   const inventory = { revision: 5, models: [exposed('google/gemini-3.8-flash', { efforts: ['low', 'medium', 'high'] })] };
-  assert.equal(admittedModels(rankModels({ pair: 'S T3', inventory }))[0].model, 'gemini-3-8-flash', 'the candidate is exposed and routable off a review seat');
+  assert.equal(admittedModels(rankModels({ pair: 'W T3', inventory }))[0].model, 'gemini-3-8-flash', 'the candidate is exposed and routable off a review seat (W band on AA v5.0.2)');
   const flow = estimateFlow('REVIEW', 'MODERATE', null, { harness: 'opencode', inventory });
   for (const phase of flow.phases) {
     assert.equal(phase.model, null, `${phase.phase} seats a candidate`);
@@ -954,17 +1002,35 @@ test('a review or challenge phase is a review seat in a flow estimate and in a s
 });
 
 test('a flow total is the measured sum, the mean divides by measured dispatches, and the band is not judged on a partial total', () => {
-  const claude = estimateFlow('FEATURE', 'MODERATE', null, { harness: 'claude' });
+  // AA v5.0.2 measures every Claude seat-holder except Sonnet 5, which carries only labelled cross-version estimates:
+  // an inventory that exposes Sonnet 5 and Haiku 5.5 seats Sonnet 5 on estimated points (plan, review, re_review) and
+  // Haiku 5.5 on measured ones (`low` is $0.0438, `medium` $0.0918). An estimated phase keeps its figure, labelled, and
+  // is left out of the total, the measured count and the mean.
+  const inventory = { revision: 9, models: [exposed('claude-sonnet-5'), exposed('claude-haiku-5-5')] };
+  const claude = estimateFlow('FEATURE', 'MODERATE', null, { harness: 'claude', inventory });
   assert.equal(claude.dispatches, 9);
   const review = claude.phases.find((phase) => phase.phase === 'review');
-  assert.equal(review.model, 'claude-sonnet-5', 'the review seat keeps the measured model');
-  assert.equal(review.est_usd_per_task, 1.79);
-  assert.equal(claude.est_total_usd, 1.79);
+  assert.equal(review.model, 'claude-sonnet-5');
+  assert.equal(review.estimated, true, 'a phase seated on an estimated point says so');
+  assert.equal(review.est_usd_per_task, estimatedUsd(review.model, review.effort), 'an estimated seat keeps the registry estimate as its figure');
+  const mechanical = claude.phases.find((phase) => phase.phase === 'mechanical');
+  assert.equal(mechanical.model, 'claude-haiku-5-5');
+  assert.notEqual(mechanical.estimated, true, 'a measured phase is not flagged estimated');
+  assert.equal(mechanical.est_usd_per_task, 0.0438);
+  const measuredPhases = claude.phases.filter((phase) => phase.estimated !== true);
+  assert.ok(claude.phases.some((phase) => phase.estimated === true) && measuredPhases.length > 0);
+  const measuredDispatches = measuredPhases.reduce((sum, phase) => sum + phase.dispatches, 0);
+  const measuredSum = Number(measuredPhases.reduce((sum, phase) => sum + phase.est_usd_phase, 0).toFixed(4));
+  assert.equal(claude.est_total_usd, measuredSum, 'the total is the sum of the measured phases only');
+  assert.equal(claude.est_total_usd, 0.4548);
   assert.equal(claude.est_total_partial, true);
-  assert.equal(claude.measured_dispatches, 1);
-  assert.equal(claude.mean_usd_per_task, 1.79, 'one measured dispatch: the mean is not diluted by the eight unmeasured ones');
-  assert.deepEqual(claude.warnings.filter((warning) => /cost band|mean \$/.test(warning)), ['cost band not evaluated: 8 of 9 dispatches have no measured $/task']);
-  assert.match(explain(claude), /estimated total \$1\.79 \(partial: 1 of 9 dispatches measured\)/);
+  assert.equal(claude.measured_dispatches, measuredDispatches);
+  assert.equal(claude.measured_dispatches, 6);
+  assert.equal(claude.mean_usd_per_task, Number((measuredSum / measuredDispatches).toFixed(4)), 'the mean divides by the measured dispatches, not by the three estimated ones');
+  assert.deepEqual(claude.warnings.filter((warning) => /cost band|mean \$/.test(warning)), ['cost band not evaluated: 3 of 9 dispatches have no measured $/task']);
+  assert.match(explain(claude), /estimated total \$0\.45 \(partial: 6 of 9 dispatches measured\)/);
+  const measured = estimateFlow('FEATURE', 'MODERATE', null, { harness: 'claude' });
+  assert.equal(measured.est_total_partial, false, 'with no inventory every Claude seat-holder is measured on AA v5.0.2');
 
   for (const type of Object.keys(loadMatrix().task_flows)) {
     const flow = estimateFlow(type, 'MODERATE', null, { harness: 'claude' });
@@ -1044,7 +1110,7 @@ test('effort `none` is reachable on a real registry model at the T0 end of W T0-
   const row = admittedModels(rankModels({ pair: 'W T0-T1', provider: 'openai', inventory: onlyNone }))[0];
   assert.equal(row.model, 'gpt-6-luna');
   assert.equal(row.effort, 'none');
-  assert.equal(row.est_usd_per_task, null, '`none` is unmeasured: nothing is borrowed from `low`');
+  assert.equal(row.est_usd_per_task, 0.0714, 'AA v5.0.2 publishes `none` (9 @ $0.0714): its own point, nothing borrowed from `low` ($0.0051)');
   assert.match(row.cap_notes.join(' '), /T0 expressed as `none`/);
   assert.equal(admittedModels(rankModels({ pair: 'W T2', provider: 'openai', inventory: onlyNone })).length, 0, '`none` never stands in for a thinking level above T0');
   assert.equal(admittedModels(rankModels({ pair: 'W T0-T1', provider: 'openai', inventory: { models: [exposed('gpt-6-luna', { efforts: ['none', 'low'] })] } }))[0].effort, 'low', '`low` stays the default');
@@ -1070,7 +1136,7 @@ test('the published helpers keep their contracts: ladderFor, pairKey, cheapestFo
   assert.equal(pairKey('W', 'T0'), 'W T0-T1');
   assert.equal(pairKey('S', 'T4'), 'X T4');
   assert.throws(() => pairKey('Z', 'T1'), /No resolution row/);
-  assert.equal(cheapestFor('X T4', { provider: 'openai' }).model, 'gpt-6-sol');
+  assert.equal(cheapestFor('X T4', { provider: 'openai' }).model, 'gpt-6-2-sol');
   assert.equal(cheapestFor('W T3', { provider: 'anthropic' }), null);
   assert.equal(router.classify, classify);
   assert.equal(router.cheapestFor, cheapestFor);
@@ -1130,7 +1196,7 @@ test('review seats: the floor decides the model, a re-review stays cheap until a
   const seat = (input) => { const result = classify({ task_type: 'FEATURE', harness: 'claude', ...input }); return [result.pair, result.resolution.model]; };
   assert.deepEqual(seat({ phase: 'review', area: 'auth' }), ['X T4', 'claude-opus-5-5']);
   assert.deepEqual(seat({ phase: 'review', area: 'business-logic' }), ['X T3', 'claude-opus-5-5']);
-  assert.deepEqual(seat({ phase: 'review', area: 'major-architecture' }), ['F T3', 'claude-fable-5']);
+  assert.deepEqual(seat({ phase: 'review', area: 'major-architecture' }), ['F T3', 'claude-fable-5-2']);
   assert.deepEqual(seat({ phase: 're_review' }), ['S T1', 'claude-sonnet-5-5']);
   assert.deepEqual(seat({ phase: 're_review', area: 'payments' }), ['X T4', 'claude-opus-5-5']);
   assert.equal(classify({ task_type: 'FEATURE', phase: 're_review', area: 'text' }).pair, 'S T2');
@@ -1196,7 +1262,9 @@ test('a role that cannot write takes the non-writing floor, in a writing phase a
       for (const id of [role, `llm-orchestrator:${role}`]) {
         const base = classify({ role: id }).pair;
         assert.equal(classify({ role: id, area }).pair, maxPair(base, 'S T3'), `${area} ${id}: no phase`);
-        assert.equal(classify({ task_type: 'BUG_FIX', phase: 'fix', role: id, area }).pair, maxPair('S T2', 'S T3'), `${area} ${id}: fix`);
+        // E2: the advisor keeps its frontier seat whatever the phase pair (tests/advisor-seat.test.mjs); every other read-only role takes the phase pair.
+        const phased = role === 'advisor' ? own('advisor') : 'S T2';
+        assert.equal(classify({ task_type: 'BUG_FIX', phase: 'fix', role: id, area }).pair, maxPair(phased, 'S T3'), `${area} ${id}: fix`);
       }
     }
     for (const role of writers) {

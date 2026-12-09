@@ -156,9 +156,12 @@ async function reviewed(b, area = 'none') {
   await b.send('SubagentStart', { agent_id: 'rev1', agent_type: ROLE('code-reviewer') });
   return review.brief;
 }
-/** What is owed before the next implementer round besides the decision under test: the plan dispatch and the debugging skill. */
+/** What is owed before the next implementer round besides the decision under test: the plan (dispatched and started) and the debugging skill. */
 async function readyForNextRound(b) {
   await b.dispatch(PLAN);
+  // A plan dispatch alone is a command: the fix-loop breaker waits for a plan subagent that started after it.
+  assert.equal(denied(await b.start('orchestrator')), null, 'the plan subagent starts');
+  await b.send('SubagentStart', { agent_id: 'plan1', agent_type: ROLE('orchestrator') });
   await b.tool('Skill', { skill: 'superpowers:systematic-debugging' });
 }
 
@@ -192,7 +195,7 @@ test('G7-12a: dispatch --decline-upgrade routes to the tier below the step-up, r
 test('G7-12b: the gate refuses a subagent start whose Agent model differs from the model the last dispatch of the role printed', async (t) => {
   const b = await bench(t);
   await b.open();
-  const { brief } = await b.dispatch(TDD);
+  const { brief } = await b.dispatch([...TDD, '--score-margin', 'off']);
   assert.equal(brief.dispatch.agent_model, 'sonnet', 'baseline: a test-engineer is routed to S T2');
   const reason = denied(await b.start('test-engineer', { model: 'opus' }));
   assert.ok(reason, 'a start on opus where sonnet was printed is refused');
@@ -216,10 +219,10 @@ test('G7-12d: after a declined upgrade the declined tier starts, the upgraded mo
   const b = await delivered(t);
   await reviewed(b);
   await readyForNextRound(b);
-  const plain = JSON.parse(b.cli(['dispatch', ...IMPLEMENT(), '--harness', 'claude', '--json', '--dry-run', '--project', b.root]).stdout);
+  const plain = JSON.parse(b.cli(['dispatch', ...IMPLEMENT(), '--score-margin', 'off', '--harness', 'claude', '--json', '--dry-run', '--project', b.root]).stdout);
   assert.equal(plain.dispatch.tier, 'X', 'baseline: the round after a review steps up from S T2 to X');
   assert.equal(plain.dispatch.agent_model, 'opus');
-  const asked = await b.dispatch([...IMPLEMENT(), '--decline-upgrade', 'the next case is a one-line constant, no upgrade needed']);
+  const asked = await b.dispatch([...IMPLEMENT(), '--score-margin', 'off', '--decline-upgrade', 'the next case is a one-line constant, no upgrade needed']);
   assert.equal(asked.run.status, 0, `dispatch --decline-upgrade exited ${asked.run.status}: ${asked.run.stderr}`);
   assert.equal(asked.brief.dispatch.tier, 'S', 'the round after the review would step up to X; declined, it stays on S');
   assert.equal(asked.brief.dispatch.agent_model, 'sonnet');
@@ -276,14 +279,14 @@ test('G7-14b: a review dispatch on a security area tells the reviewer or the mai
   assert.equal(linesWith(run.stdout, /review record/, /APPROVE/, /BLOCK/).length >= 1, true, 'it names both verdicts');
 });
 
-test('G7-14c: after an APPROVE a new implementer start in the run is refused: nits go to the next run', async (t) => {
+test('G7-14c: after an APPROVE a new implementer start in the run is refused: nits go on the todo list', async (t) => {
   const b = await delivered(t);
   await reviewed(b);
   const record = await b.command(['review', 'record', '--verdict', 'APPROVE', '--findings', '1']);
   await readyForNextRound(b);
   await b.dispatch(IMPLEMENT());
   const reason = denied(await b.start('backend-fixer'));
-  assert.match(reason ?? '', /nits after an APPROVE go to the next run/, `the start after an APPROVE: ${reason}`);
+  assert.match(reason ?? '', /nits after an APPROVE go on the todo list/i, `the start after an APPROVE: ${reason}`);
   assert.equal(record.status, 0, `review record exited ${record.status}: ${record.stderr.split('\n')[0]}`);
 });
 
@@ -358,7 +361,7 @@ async function briefed(t) {
   await b.open();
   const brief = join(b.root, 'brief.md');
   await writeFile(brief, BRIEF);
-  const { run } = await b.dispatch([...TDD, '--brief-file', brief], { json: false });
+  const { run } = await b.dispatch([...TDD, '--score-margin', 'off', '--brief-file', brief], { json: false });
   b.printed['test-engineer'] = 'sonnet';
   return { b, run, marker: linesWith(run.stdout, /marker/i)[0] ?? null };
 }

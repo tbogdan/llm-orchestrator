@@ -90,7 +90,7 @@ test('a declared lower complexity with a reason is ignored when the topic was re
 
 test('the round after a failed review steps up one tier (S T3 to X T3) and only once', async (t) => {
   const failed = await fixture(t, { signals: roundsOf(FAILED_REVIEW) });
-  const brief = dispatch(failed, FIX);
+  const brief = dispatch(failed, [...FIX, '--score-margin', 'off']);
   assert.equal(tierOf(brief), 'X T3', 'COMPLEX seats S T3; the failed review steps it up to X T3');
   assert.equal(brief.dispatch.agent_model, 'opus');
   // Two failed reviews are still one step: never straight to the frontier tier.
