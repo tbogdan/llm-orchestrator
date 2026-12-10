@@ -151,7 +151,7 @@ An APPROVE with findings sends each finding to the work-item list (`llm-orchestr
 money run when a dispatch named a money area (`payments`, `in-app-purchase`, `store-billing`, `refund`, `entitlement`),
 when a writer changed a path with a word of the money table (payment, billing, checkout, invoice, subscription, webhook,
 purchase with their forms and compounds; pay, paypal, iap, vat, stripe, trial, tax, refund, paywall, chargeback, payout,
-coupon, entitlement, receipt as exact forms; any case; test, docs,
+coupon, entitlement, receipt as exact forms; the pairs pricing+table and ledger+balance; any case; test, docs,
 vendored and generated paths aside), or a path of `money.paths` in `.orchestrator/done.json`. Its `run close`
 is refused until the user answered the question, asked through the question tool after the last money change: "This change
 touches money. Run an end-to-end test in a local sandbox that simulates production (payment provider test mode, webhooks,

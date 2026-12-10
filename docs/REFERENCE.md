@@ -431,7 +431,7 @@ more instructions:
     runs a script that cannot be read: a script run and a change whose files are unknown. What the script writes is read as the line's own writes. A reviewer's own writing code does not when every
     path is a literal outside the project or comes from a temp-dir API, and nothing else in it can
     change a file. Any later change clears that. A `run start` over a run with unreviewed changes is
-    judged the same way.
+    judged the same way, and so is a script run (see "Script runs and the review").
     Remaining hole: the gate cannot tell that a reviewer finished, so a reviewer started after that refusal is accepted at once, even while it or an earlier one is still running.
   - `--trivial` and `--light` do not replace the run, and creating `.orchestrator-off` from the main
     thread is refused.
@@ -828,6 +828,111 @@ more instructions:
 remembered until `--flow-hooks` turns them back on. `uninstall` removes exactly the marked entries
 and restores the rest of each file as it was.
 
+### Script runs and the review
+
+An interpreter run (`python3 tools/report.py`, `php -r …`, `node -e …`) may write files the line does not name, so in a
+typed `FEATURE`, `BUG_FIX` or `REFACTOR` run every script run is a change at its start, and a passed review owes a new one.
+One case keeps the review. The invariant: **a passed review survives an inline-code call only when the gate saw identical
+files before that call started and after it had ended.**
+
+- **Which calls.** An allowlist: a call qualifies only when everything it runs is on the line, and anything the list does
+  not name is a script run like any other (it owes a review, and the user is asked to waive it).
+  - *One interpreter:* `python`/`python3`, `php` or `node`, as the first word of its command, by its bare name or under
+    `/usr`, `/opt` or `/bin`. Never `ruby`, `perl`, `deno`, `bun`, a script file (`python3 tools/x.py`), a module
+    (`python3 -m …`) or an interpreter at a project path (`./python3`, `.venv/bin/python`).
+  - *Options that load nothing:* Python `-c`, `-`, `-I`, `-B`, `-u`, `-E`, `-s`, `-S`, `-q`, `-W <action>`; PHP `-r`, `-n`,
+    `-d memory_limit=…|error_reporting=…|display_errors=…`; Node `-e`, `-p`, `-pe`, their long forms (eval, print) and
+    the input-type option. Any other option disqualifies (`node -r` and the other preloads, `php -d auto_prepend_file=…`,
+    `php -c`, `python3 -X`), before the code or, for Node and PHP, after it.
+  - *Code on the line:* after `-c`, `-r`, `-e`/`-p`, or the interpreter's own single heredoc with no other `<` on the
+    line. Code piped or redirected in from a file (`cat x.py | python3`, `python3 - < x.py`) and a here-string do not
+    qualify.
+  - *Code the shell leaves as written:* no `$` and no backtick outside single quotes anywhere on the line (`-c "$CODE"`,
+    `"print('$HOME')"`), nor in a heredoc whose delimiter is not quoted; `<<'EOF'` with a `$` in its body is fine, as is
+    `\$` in double quotes. No unquoted `*`, `?`, `[`, `(`, `)` or `#`.
+  - *Nothing set on the line:* no variable assignment and no environment prefix, on any command (`PYTHONPATH=… python3`,
+    `NODE_OPTIONS=… node`, `X=1; …`, `env`, `export`), and no `sudo`, `command`, `exec`, `eval`, `source` or `alias`.
+  - *Imports from a list.* Python: `json`, `re`, `sys`, `os`, `os.path`, `pathlib`, `csv`, `collections`,
+    `collections.abc`, `math`, `datetime`, `itertools`, `glob`, `hashlib`, `io`, `textwrap`, `shutil`, `functools`,
+    `string`, `copy`, `difflib`, `base64`, `uuid`, `time`, `argparse`, `ast`, each import a whole statement
+    `import A[ as x][, …]` or `from A import names|*` (an `import` that is anything else disqualifies: relative, continued
+    over lines, inside a string). Node: every `require` is `require('[node:]fs|fs/promises|path|util|crypto')` with the name
+    as a literal, and every `import`, `import(…)` and `from` names one of the same. PHP: no `include`, `require`,
+    `include_once`, `require_once` or `dl(`.
+  - *No word that loads or starts what the line does not show,* read as text with case folded on the whole line:
+    `daemon…`, `ctypes`, `fiddle`, `ffi`, `dlopen`, `getattr`, `importlib`, `__import__`, `mail` (not `email`), `cluster`,
+    `worker_threads`, `worker`, `inspector`, `mainModule`, `process.binding`, and `eval(` or `compile(` called by its bare
+    name (`re.compile(` and `ast.literal_eval(` are fine); in Python code also a dunder (`__class__`), a private attribute
+    (`._x`), `vars(`, `globals(`, `locals(`, `setattr(`, `Formatter`, `get_field`, `modules`, `import_module`, `sys.path` and
+    `path.insert(`/`append(`/`extend(`; in Node code `eval`, `Function`, `constructor`, `globalThis`, `getBuiltinModule`,
+    `createRequire`, `fetch`; in PHP code a name with `socket`, `sockopen` or `_connect` in it and the `imap_`, `ftp_`,
+    `ssh2_` and `ldap_` functions. Code with a character outside printable ASCII does not qualify (Python folds
+    look-alike letters into names).
+  - *The rest, as before:* every other command on the line a `cd` or one that reads (`| head`, `cat x |`). No lone `&`
+    anywhere, quoted or not (`&&`, `2>&1`, `&>` and `|&` are not one), and no word that starts a process, read as text
+    with case folded on the line and its code: `nohup`, `setsid`, `disown`, `coproc`, `subprocess`, `popen`, `fork`,
+    `spawn`, `exec`, `system`, `shell_exec`, `passthru`, `proc_open`, `child_process`, `thread`, `multiprocessing`,
+    `pcntl`, backticks, `$(…)`, a pipe opened as a file. Not a call that reaches past the work tree (below, and a
+    `/dev/tcp` redirect), releases, runs in the background (`run_in_background`), has no call id, or comes from a reviewer.
+- **How.** The call's Pre marks the change as any script run does. When the call qualifies and the run was clean before
+  it (nothing changed and no writing subagent started, or its review passed), the gate also takes a snapshot of the git
+  work trees and keeps one slot with the review state from before the call. That call's own Post, when it succeeded, came
+  back in the foreground and carries the same call id, takes the snapshot again: identical files put the review back (the
+  hook says the files are unchanged, and the close's history row carries `review_kept_by: "snapshot"`); different files
+  leave the change, and the next refusal names the first differing file. When only `.md`, `.txt`, `.mdx` or `.rst` files
+  differ it says so and has the agent recommend skipping as it asks; nothing is skipped without the user's answer.
+- **What drops the slot.** Any other change, a second script call before the first ended, and a reviewer's executed
+  check. A Post that never comes, a failed call, a call moved to the background (`backgroundTaskId`) and the end of
+  another call leave the change. The end of every script call that does not put the review back is a change again, so a
+  reviewer that started or checked while it ran does not answer for it. There is no new refusal: every refusal is the
+  ordinary "owes review", settled by a reviewer's executed check or the user's waiver.
+- **What reaches past the work tree.** No file shows it, so it never qualifies: `git push`, `npm publish`, a deploy or a
+  migration (`flask db upgrade`, `dotnet ef database update`, `python -m alembic`, `artisan tinker`), `ssh`, `scp`,
+  `kubectl`, `docker exec`, `docker push`, a database client or restore (`psql`, `pg_restore`, `mongorestore`), `rsync`
+  to a remote, `aws` and `gh` commands that change something, a production deploy with `vercel`, `twine upload`, a `curl`/`wget` that sends
+  or writes; in code on the line, a process, the network (`fetch(`, `urllib`, `requests`, an HTTP client, a socket), a
+  database (`PDO`, `mysqli`, a driver or an ORM) or a removed directory tree (`shutil.rmtree`).
+- **What is read.** Per work tree: tracked and untracked files, individually ignored files (`.env`), executable bits,
+  assume-unchanged and skip-worktree files, `.git/config`, `.git/info/exclude` and the hooks. The reading runs nothing the
+  repository configures: every filter driver git knows for the tree (the `filter.*` keys of `git config`, whatever file or
+  variable sets them) is turned off for it (`-c filter.<name>.clean= -c filter.<name>.process= -c
+  filter.<name>.required=false`) and files are hashed as they are, with no filter (`hash-object`); a driver whose name has an `=` in it, a listing that fails, or a nested
+  repository with a checked-out repository of its own leaves no snapshot. Roots are the project, the
+  trees the run wrote into and those the line names by an absolute or `..` path. A project that is a subdirectory of a
+  repository is read as that whole repository. Only hashes and paths are stored, and nothing is written into the
+  repository. No snapshot (no git, a dirty nested repository, more than 20000 files, git failing or slower than the hook
+  allows, a line naming more than 40 paths or 6 work trees) leaves the change.
+- **Limits.** Ignored directories (`dist/`, `node_modules/`) are not read. A write to a path the code computes outside the
+  roots read is not seen. A project file that shadows a standard-library module is loaded in its place and runs unread:
+  `python3 -c` looks in the directory it stands in first, so `import csv` beside a `csv.py` runs that file. The lists
+  read text: code that builds a name from pieces to reach a call none of them shows (a computed member in JavaScript, a
+  variable function in PHP) is not recognised, nor is what the interpreter loads from the environment the session
+  already has (`PYTHONPATH`, `NODE_OPTIONS`, a `php.ini`). `DEPLOY`, `INCIDENT` and `OPS` runs keep no snapshot, and a
+  DEPLOY run's passed test is voided by any script run whatever the files say.
+
+### The gate's state files
+
+No tool writes the files the gate and the package commands keep in `.orchestrator-run/`, on any thread, with or without
+a run: `sessions/`, every `*.jsonl`, `tool-skips.json`, `impact.json`, `profile.json`, `profile-announced.json`,
+`todo.json` (with its `todo.json.bad*` copies and `todo.next`), `prompts-*.json`, `request-*.md`, `proposal-*.md` and
+`run-task`. Edit tools, patches, and shell or code writes whose target the line names are refused, including `truncate`,
+`dd of=`, `ln`, `install`, `rsync`, `unlink` and `shred`. A line that removes or replaces the whole directory is refused
+too: `rm` or `mv` of `.orchestrator-run`, a copy over it, a `find` rooted in it with `-delete` or `-exec`, and a forced
+`git clean` of ignored files (`-x`, `-X`) that reaches it. The directory ignores itself, so a plain `git clean -fd`
+leaves it alone; add `-e .orchestrator-run` to a `git clean -fdx` (with `-X`, name the paths to clean instead). Reading
+the files and the package commands that write them stay allowed, and a note of your own in that directory is not a state
+file.
+
+Only the user resets the ledger: they remove `.orchestrator-run` themselves, in their own terminal, with no session
+working in the project. An agent never does; the refusal says so.
+
+Limits: a write to a path a script computes is not seen; a `find` rooted above the directory (`find . -name "*.json"
+-delete`) is not read; `touch` is not refused, since it changes no content.
+
+A hold on the run's changes (an unused mandatory tool, an undispatched plan) does not stop a file tool that writes outside
+the project, such as a scratch file or a note; the harness's own folders (`~/.claude`, `~/.codex`) stay held, except the
+memory folder.
+
 ### Uninstall
 
 ```sh
@@ -1081,7 +1186,12 @@ every close attempt until it is settled, each named with the command that settle
   paypal, iap, vat, stripe, trial, tax, refund, paywall, chargeback, payout, coupon, entitlement and receipt match their exact
   forms only (`ApplePay`, `IAPManager`, `VATRate`, `PayPal`, `ChargeBack` are money; `PayloadParser`, `StripedTable`,
   `pinstripe`, `taxonomy`, `trialogue` are not). `pricing` and `ledger` are not words on purpose (a pricing page is UI and
-  marketing copy, a ledger often accounting or a log): a project lists its own such paths in `money.paths`. A path is read up to
+  marketing copy, a ledger often accounting or a log): only the pairs pricing with table (`PricingTable`,
+  `pricing/table/Row.tsx`) and ledger with balance (`ledger/Balance.ts`) are money. The two words of a pair stand in one
+  path segment, or the first in a directory and the second in its direct child: `components/table/PricingPage.tsx` is not
+  money. A project lists its own such paths in `money.paths`. A `tools skip impact|e2e` counts only after the user answered
+  a question that named it: "impact map" or `tools skip impact` for the first (the word "impact" alone names nothing),
+  "end-to-end" or "e2e" for the second. A path is read up to
   4096 characters and each segment up to 255, so the time stays bounded whatever a call names. Only the path relative to the project root is
   read, split at separators, digits, `camelCase` and `UPPERCase` runs. Generated, vendored, test and documentation paths are
   not read for words (`node_modules`, `vendor`, `dist`, `build`, `coverage`, `tests`, `test`, `spec`, `__tests__`, `fixtures`,

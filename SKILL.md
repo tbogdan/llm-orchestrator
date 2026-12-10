@@ -153,7 +153,17 @@ Never skip a tool on your own judgment. Details: [capabilities](policies/capabil
 **Enforced in a typed `FEATURE`, `BUG_FIX` or `REFACTOR` run.** The main thread changes no project
 file (Claude Code, Codex): `dispatch --phase <implementation|fix|mechanical_steps>`, then the named
 role makes the change. `run close`, or a new `run start` over the run, is refused every time until a
-reviewer started or resumed after the last change ran a test or script. `--trivial` and `--light` do not replace the run, and until
+reviewer started or resumed after the last change ran a test or script. A script run is a change;
+only inline code on an allowlist keeps a passed review, when the git work trees are identical before
+the call and after it ended: `python3 -c`, `php -r`, `node -e` or a quoted heredoc, with no option
+that loads anything, no `$` or backtick the shell expands, no variable or environment set on the
+line, imports from the standard library only (a literal `require('node:fs')`, no `include`), nothing
+started in the background, nothing that reaches a server, a database or the network. Anything else,
+a script file included, still owes a review: ask the user. The refusal names a file that differs.
+Not seen: ignored directories, and a project file that shadows a standard-library module (`csv.py`)
+(the list and its limits: [the reference](docs/REFERENCE.md#script-runs-and-the-review)).
+No tool writes the gate's state files in `.orchestrator-run/`, and only the user removes that directory.
+`--trivial` and `--light` do not replace the run, and until
 the user's next prompt no weaker run follows it unless its review passed. Only the user waives:
 `LLM_ORCHESTRATOR_NO_ENFORCE=1`, or `tools skip review|delegation` once they answered a question in
 the run (asking is not enough). With nobody to answer, leave the run open.
