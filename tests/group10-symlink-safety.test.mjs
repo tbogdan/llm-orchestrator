@@ -171,8 +171,8 @@ for (const harness of HARNESSES) {
 
   test(`F2 must stay kept: ${harness} — a global install never overwrites, links through, or removes what it did not write`, async (t) => {
     const cases = [
-      ['the user\'s own generalist.md', async (fx, dir) => { await put(join(dir, 'generalist.md'), 'mine\n'); return { files: [join(dir, 'generalist.md')], links: [] }; }, /not written by this installer/],
-      ['an identical generalist.md the package never recorded', async (fx, dir) => { await put(join(dir, 'generalist.md'), render(harness, 'generalist')); return { files: [join(dir, 'generalist.md')], links: [] }; }, /not written by this installer/],
+      ['the user\'s own generalist.md', async (_fx, dir) => { await put(join(dir, 'generalist.md'), 'mine\n'); return { files: [join(dir, 'generalist.md')], links: [] }; }, /not written by this installer/],
+      ['an identical generalist.md the package never recorded', async (_fx, dir) => { await put(join(dir, 'generalist.md'), render(harness, 'generalist')); return { files: [join(dir, 'generalist.md')], links: [] }; }, /not written by this installer/],
       ['generalist.md as a link to the user\'s file', async (fx, dir) => {
         const real = join(fx.home, 'dotfiles', 'generalist.md');
         await put(real, 'my linked agent\n');

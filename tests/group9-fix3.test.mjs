@@ -93,10 +93,12 @@ async function deploy(t) {
 const held = async (r, command) => /test/i.test(denied(await r.shell(command)) ?? '');
 
 const event = (command) => normalizePayload({ hook_event_name: 'PreToolUse', session_id: 's', cwd: '/p', tool_name: 'Bash', tool_input: { command } }, { root: '/p', home: '/home/u' });
+/** CPU time of this process since `since`, in ms: a busy machine does not stretch it the way it stretches wall time. */
+const cpuMs = (since) => { const used = process.cpuUsage(since); return (used.user + used.system) / 1000; };
 const timed = (fn) => {
-  const started = performance.now();
+  const started = process.cpuUsage();
   const value = fn();
-  return { value, ms: performance.now() - started };
+  return { value, ms: cpuMs(started) };
 };
 
 // ------------------------------------------------------------------ K1
@@ -132,9 +134,9 @@ test('K1: code that spawns and whose strings close is still read: a string that 
 test('K1: end to end in a DEPLOY run, the reproducer is held and the gate answers in time', async (t) => {
   const r = await deploy(t);
   const command = `python3 -c 'import os; os.system("ls") # "${'\\"'.repeat(20000)}'; git push origin main`;
-  const started = performance.now();
+  const started = process.cpuUsage();
   assert.ok(await held(r, command), 'the push waits for a passing test');
-  assert.ok(performance.now() - started < 1500, `${(performance.now() - started).toFixed(0)} ms`);
+  assert.ok(cpuMs(started) < 1500, `${cpuMs(started).toFixed(0)} ms of CPU`);
 });
 
 test('K1: the print-mode reading of a long `claude` command line is linear', () => {

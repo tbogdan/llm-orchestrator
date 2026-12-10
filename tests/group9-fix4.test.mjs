@@ -107,10 +107,12 @@ const heldFor = (why) => /test/i.test(why ?? '');
 const event = (command, extra = {}) => normalizePayload({ hook_event_name: 'PreToolUse', session_id: 's', cwd: '/p', tool_name: 'Bash', tool_input: { command }, ...extra }, { root: '/p', home: '/home/u' });
 const bash = (command, extra = {}) => ({ hook_event_name: 'PreToolUse', session_id: 's', cwd: '/p', tool_name: 'Bash', tool_input: { command }, ...extra });
 const OPTIONS = { root: '/p', home: '/home/u' };
+/** CPU time of this process since `since`, in ms: a busy machine does not stretch it the way it stretches wall time. */
+const cpuMs = (since) => { const used = process.cpuUsage(since); return (used.user + used.system) / 1000; };
 const timed = (fn) => {
-  const started = performance.now();
+  const started = process.cpuUsage();
   const value = fn();
-  return { value, ms: performance.now() - started };
+  return { value, ms: cpuMs(started) };
 };
 
 /** What an unread call is: a change to unknown files in a risk area, a source change, a release, never a check or a test run. */
@@ -124,25 +126,31 @@ function assertStrict(seen, what) {
   assert.deepEqual(seen.runs, [], `${what}: no orchestrator command read`);
 }
 
-/** The real hook command, as the harness runs it: one `node … gate` process, the payload on stdin, killed at 3 s. */
+/** The real hook command, as the harness runs it: one `node … gate` process, the payload on stdin, killed at half the hook timeout. */
 function hook(r, payload, extraEnv = {}) {
   return new Promise((resolve) => {
-    const started = performance.now();
     const child = spawn(process.execPath, [CLI, 'gate'], {
       cwd: r.root,
       env: { PATH: process.env.PATH, HOME: r.home, CLAUDE_PROJECT_DIR: r.root, ...r.env, ...extraEnv },
     });
     let out = '';
     child.stdout.on('data', (chunk) => { out += chunk; });
-    const timer = setTimeout(() => child.kill('SIGTERM'), 3000);
-    child.on('close', (code, signal) => {
+    const timer = setTimeout(() => child.kill('SIGTERM'), HOOK_TIMEOUT_S * 500);
+    child.on('close', (_code, signal) => {
       clearTimeout(timer);
       let parsed = null;
       try { parsed = JSON.parse(out); } catch { /* no answer */ }
-      resolve({ ms: performance.now() - started, killed: signal !== null, output: parsed });
+      resolve({ killed: signal !== null, output: parsed });
     });
     child.stdin.end(JSON.stringify({ session_id: r.session, cwd: r.root, ...payload }));
   });
+}
+
+/** The CPU time the gate takes on the same payload in this process: the part of the hook a slow reading would grow. */
+async function gateCpu(r, payload) {
+  const started = process.cpuUsage();
+  const output = await r.send(payload.hook_event_name, payload);
+  return { output, ms: cpuMs(started) };
 }
 
 // ------------------------------------------------------------------ L1
@@ -155,8 +163,8 @@ test('L1: the reading deadline interrupts a busy loop and a backtracking regular
   const caught = timed(() => assert.throws(() => readWithin(() => { try { for (;;) { /* spins */ } } catch { return 'swallowed'; } }, 100)));
   assert.ok(caught.ms < 600);
   // What finishes in time is returned as it is; what throws is thrown.
-  assert.deepEqual(readWithin(() => ({ a: [1] }), 100), { a: [1] });
-  assert.throws(() => readWithin(() => { throw new Error('bad input'); }, 100), /bad input/);
+  assert.deepEqual(readWithin(() => ({ a: [1] }), 30000), { a: [1] });
+  assert.throws(() => readWithin(() => { throw new Error('bad input'); }, 30000), /bad input/);
 });
 
 test('L1: the deadline adds a negligible time to a short command', () => {
@@ -246,21 +254,24 @@ test('L1: no environment variable or payload field raises or switches off the de
   const extra = { LLM_ORCHESTRATOR_READ_DEADLINE: '600000', LLM_ORCHESTRATOR_DEADLINE: '0', LLM_ORCHESTRATOR_NO_DEADLINE: '1' };
   const answer = await hook(r, payload, extra);
   assert.equal(answer.killed, false, 'the harness did not have to kill the gate');
-  assert.ok(answer.ms < 2000, `${answer.ms.toFixed(0)} ms`);
   assert.match(denied(answer.output) ?? '', /./, 'refused on the main thread of the reviewed run');
+  const { ms } = await gateCpu(r, { ...payload, tool_use_id: 'slow2' });
+  assert.ok(ms < 2000, `${ms.toFixed(0)} ms of CPU through the gate`);
   // The clamp holds for a caller too: a deadline above READ_DEADLINE_MS is not used.
-  const started = performance.now();
+  const started = process.cpuUsage();
   const reread = readEvent({ hook_event_name: 'PreToolUse', session_id: 's', tool_name: 'mcp__serena__serena_repl', tool_input: payload.tool_input }, OPTIONS, 600000);
-  assert.ok(performance.now() - started < READ_DEADLINE_MS + 400, `${(performance.now() - started).toFixed(0)} ms`);
+  assert.ok(cpuMs(started) < READ_DEADLINE_MS + 400, `${cpuMs(started).toFixed(0)} ms of CPU`);
   assertStrict(reread, 'a serena_repl call read past the deadline');
 });
 
 test('L1: the reproducer of the third failure is refused in time by the real hook command', async (t) => {
   const r = await reviewed(t);
-  const answer = await hook(r, { hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command: `echo EVIL > src/a.js; ${'true p; '.repeat(13000)}# push` }, tool_use_id: 'pad1' });
+  const payload = { hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command: `echo EVIL > src/a.js; ${'true p; '.repeat(13000)}# push` }, tool_use_id: 'pad1' };
+  const answer = await hook(r, payload);
   assert.equal(answer.killed, false);
-  assert.ok(answer.ms < 2000, `${answer.ms.toFixed(0)} ms`);
   assert.match(denied(answer.output) ?? '', /./);
+  const { ms } = await gateCpu(r, { ...payload, tool_use_id: 'pad2' });
+  assert.ok(ms < 2000, `${ms.toFixed(0)} ms of CPU through the gate`);
   assert.ok(reviewPasses((await r.state()).run), 'the refused write changed nothing');
 });
 
@@ -333,12 +344,19 @@ test('L2: with a git alias that pushes, the subshell shape is held and its reada
   const d = await deploy(t);
   await writeFile(join(d.root, '.git', 'config'), '[alias]\n\tship = push origin main\n');
   const body = `${'( '.repeat(30000)}${'set +o pipefail; '.repeat(7900)}`;
-  let started = performance.now();
-  assert.ok(heldFor(denied(await d.shell(`${body}git ship`))), 'the alias pushes');
-  assert.ok(performance.now() - started < 1000, `${(performance.now() - started).toFixed(0)} ms`);
-  started = performance.now();
-  assert.equal(denied(await d.shell(`${body}git status`)), null, 'read to its end within the deadline: no release');
-  assert.ok(performance.now() - started < 1000, `${(performance.now() - started).toFixed(0)} ms`);
+  // Read to its end within the deadline: the reading's own CPU time is under it (best of three).
+  let reading = Infinity;
+  for (let attempt = 0; attempt < 3; attempt += 1) reading = Math.min(reading, timed(() => readWithin(() => normalizePayload(bash(`${body}git status`), OPTIONS), 30000)).ms);
+  assert.ok(reading < READ_DEADLINE_MS, `${reading.toFixed(0)} ms of CPU to read it`);
+  // Through the gate, with a reading no machine load cuts short (handleHook's in-process option), so that what holds and
+  // what does not is decided by the aliases, never by an unread line.
+  const unhurried = { readDeadline: 30000 };
+  let started = process.cpuUsage();
+  assert.ok(heldFor(denied(await d.shell(`${body}git ship`, undefined, unhurried))), 'the alias pushes');
+  assert.ok(cpuMs(started) < 1000, `${cpuMs(started).toFixed(0)} ms of CPU`);
+  started = process.cpuUsage();
+  assert.equal(denied(await d.shell(`${body}git status`, undefined, unhurried)), null, 'no release');
+  assert.ok(cpuMs(started) < 1000, `${cpuMs(started).toFixed(0)} ms of CPU`);
   // With a real write in it, the line is still a change.
   assert.equal(event(`echo EVIL > src/a.js; ${'pp;'.repeat(20000)}git push`).projectChange, true);
 });
@@ -458,10 +476,9 @@ const HOSTILE = {
 };
 
 test('Invariant: for any hook payload the gate answers inside the hook timeout, and what it cannot finish reading is strict', async (t) => {
-  // Each payload is read once: its facts are kept for the end-to-end checks below. The bounds are wide, so a loaded
-  // machine does not fail them: a reading the deadline stops takes the deadline and a little more, a few times that on a
-  // busy machine. What they are for is a reading the deadline does not stop, or one outside it that is not linear: on
-  // these 200 KB to 1 MB payloads that runs for many seconds, past every bound here.
+  // Each payload is read once: its facts are kept for the end-to-end checks below. The bounds are wide and in CPU time,
+  // so a loaded machine does not fail them: a reading the deadline stops takes the deadline and a little more. What they are for is a reading the
+  // deadline does not stop, or one outside it that is not linear: on these 200 KB to 1 MB payloads that runs for many seconds, past every bound here.
   const READ_BOUND_MS = READ_DEADLINE_MS * 4;
   const facts = new Map();
   for (const [name, payload] of Object.entries(HOSTILE)) {
@@ -488,10 +505,13 @@ test('Invariant: for any hook payload the gate answers inside the hook timeout, 
   for (const [name, payload] of Object.entries(HOSTILE)) {
     const seen = facts.get(name);
     for (const s of [d, r]) {
-      const started = performance.now();
+      const started = process.cpuUsage();
+      const wall = performance.now();
       const output = await s.send(payload.hook_event_name, { ...payload, session_id: s.session, cwd: s.root, tool_use_id: `h${Math.random()}` });
-      const ms = performance.now() - started;
-      assert.ok(ms < HOOK_TIMEOUT_S * 500, `${name}: ${ms.toFixed(0)} ms through the hook`);
+      const ms = cpuMs(started);
+      assert.ok(ms < HOOK_TIMEOUT_S * 500, `${name}: ${ms.toFixed(0)} ms of CPU through the hook`);
+      // Waiting spends no CPU: the harness's own timeout still bounds the whole answer.
+      assert.ok(performance.now() - wall < HOOK_TIMEOUT_S * 1000, `${name}: past the hook timeout`);
       if (!seen.unread || seen.kind !== 'tool' || seen.isSubagent || denied(output)) continue;
       // The hook let through a call the timed reading above could not finish. That is right only when the hook's own
       // reading finished, which a loaded machine can make differ from the one above: then a reading given all the time

@@ -34,7 +34,8 @@ Skipping the core does not make the work merely worse — it makes it invalid.
    added once known). A task too small for the flow is declared, not skipped:
    `... run start --trivial "<reason>"`.
 5. **Build the flow with PlanShards** — phases, parallel groups, dependencies, gates, per-shard
-   ownership and `max_iterations`. See [dispatch](policies/dispatch.md).
+   ownership and `max_iterations`. Size a shard so one subagent finishes it in well under 80 tool
+   calls; split larger work into more shards. See [dispatch](policies/dispatch.md).
 6. **Route every shard, then dispatch** — model and thinking level are chosen **per shard, at
    dispatch time, against the live inventory**, never once per task: each PlanShard carries a
    `routing` block (`pair`, `tier`, `thinking_level`, `model_requested`, `effort_requested`,
@@ -153,7 +154,19 @@ Never skip a tool on your own judgment. Details: [capabilities](policies/capabil
 **Enforced in a typed `FEATURE`, `BUG_FIX` or `REFACTOR` run.** The main thread changes no project
 file (Claude Code, Codex): `dispatch --phase <implementation|fix|mechanical_steps>`, then the named
 role makes the change. `run close`, or a new `run start` over the run, is refused every time until a
-reviewer started or resumed after the last change ran a test or script. `--trivial` and `--light` do not replace the run, and until
+reviewer started or resumed after the last change ran a test or script. A script run is a change;
+only inline code on an allowlist keeps a passed review, when the git work trees are identical before
+the call and after it ended: `python3 -c`, `php -r`, `node -e` or a quoted heredoc, with no option
+that loads anything, no `$` or backtick the shell expands, no variable or environment set on the
+line, imports from the standard library only (a literal `require('node:fs')`, no `include`), nothing
+started in the background, nothing that reaches a server, a database or the network; PHP calls only
+listed functions (no `$f(`, `->`, `::`, `new`, callback by name, URL). Anything else,
+a script file included, still owes a review: ask the user. The refusal names a file that differs.
+Not seen: ignored directories, and a project file that shadows a standard-library module (`csv.py`)
+(the list and its limits: [the reference](docs/REFERENCE.md#script-runs-and-the-review)).
+No tool writes the gate's state files in `.orchestrator-run/`, and only the user removes that directory;
+interpreter code naming `.orchestrator-run` (any case) is refused: read the state with `cat` or `jq`.
+`--trivial` and `--light` do not replace the run, and until
 the user's next prompt no weaker run follows it unless its review passed. Only the user waives:
 `LLM_ORCHESTRATOR_NO_ENFORCE=1`, or `tools skip review|delegation` once they answered a question in
 the run (asking is not enough). With nobody to answer, leave the run open.
@@ -236,7 +249,7 @@ Every task and every finding goes on the project's work list (`llm-orchestrator 
 
 A task is done when every surface it reaches is done and verified, not when the first one works. Before the final report:
 
-- [ ] **Impact map settled.** Before `run close` of a typed FEATURE, BUG_FIX, REFACTOR or DEPLOY run, give every surface the change may reach (desktop apps, mobile apps, the site, the API, the stores) a verdict: `llm-orchestrator impact set --surface <name> --verdict changed|unaffected|deferred` (`unaffected` and `deferred` need `--reason`; `deferred` needs `--owner user|assistant`), or `llm-orchestrator impact none --reason "<why>"` for a change with one surface. When the project has `.orchestrator/done.json`, every surface it lists needs its own verdict and `run start` prints what done means for each; the gate refuses the close until then.
+- [ ] **Impact map settled.** Before `run close` of a typed FEATURE, BUG_FIX, REFACTOR or DEPLOY run, give every surface the change may reach (desktop apps, mobile apps, the site, the API, the stores) a verdict: `llm-orchestrator impact set --surface <name> --verdict changed|unaffected|deferred` (`unaffected` and `deferred` need `--reason`; `deferred` needs `--owner user|assistant`), or `llm-orchestrator impact none --reason "<why>"` for a change with one surface. When the project has `.orchestrator/done.json`, every surface it lists needs its own verdict and `run start` prints what done means for each; the gate refuses the close until then. Only the user waives the map or the end-to-end question: `tools skip impact|e2e` after they answered a question, or `LLM_ORCHESTRATOR_SKIP_TOOLS` set before the harness starts, which the gate reads from the hook's own environment at the session's first hook event and again at `run start` (a later change, a settings file or a command the assistant writes is ignored).
 - [ ] **Findings on the list.** Every finding of a review, the nits of an APPROVE included, is a work item (`llm-orchestrator todo add --kind finding --source review --title "<finding>"`) that holds the close until it is done, dropped with a reason, or handed off with a reason and an owner; the gate refuses the close while an APPROVE's findings outnumber the run's finding items.
 - [ ] **Money asks about end-to-end.** A run that changed money code (payments, billing, checkout, invoices, subscriptions, webhooks, purchases, trials, VAT) or dispatched a money area asks the user through the question tool whether to run an end-to-end test in a local sandbox that simulates production, then records the answer with `llm-orchestrator e2e --answer yes|no`; a yes is a work item held to the sandbox minimum of [dispatch](policies/dispatch.md).
 - [ ] **No completion words while assistant-owned work is open.** Say what is left instead.

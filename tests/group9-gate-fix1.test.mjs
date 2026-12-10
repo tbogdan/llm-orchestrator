@@ -175,16 +175,18 @@ const nested = (count, levels = 4) => {
   const names = ['A', 'B', 'C', 'D', 'E', 'F'].slice(0, levels);
   return [...names.map((name) => `${'sh;'.repeat(count)}sh <<${name}`), 'echo push', ...[...names].reverse(), 'git push origin main'].join('\n');
 };
+/** CPU time of this process since `since`, in ms: a busy machine does not stretch it the way it stretches wall time. */
+const cpuMs = (since) => { const used = process.cpuUsage(since); return (used.user + used.system) / 1000; };
 const timed = (command) => {
-  const start = performance.now();
+  const start = process.cpuUsage();
   const result = event(command);
-  return { ms: performance.now() - start, releases: result.releases };
+  return { ms: cpuMs(start), releases: result.releases };
 };
 
 test('G3: nested heredocs fed to many bare shells are read in bounded time, and the push after them is a release', () => {
   for (const command of [nested(41), nested(200, 6), `${'sh;'.repeat(3000)} sh <<X\n${'git status # push\n'.repeat(3000)}X\ngit push origin main`]) {
     const { ms, releases } = timed(command);
-    assert.ok(ms < 1000, `read in ${Math.round(ms)} ms (${command.length} bytes)`);
+    assert.ok(ms < 1000, `read in ${Math.round(ms)} ms of CPU (${command.length} bytes)`);
     assert.equal(releases, true, 'the line pushes');
   }
   // A 200 KB line of the shapes that grew the work: still well under a second.

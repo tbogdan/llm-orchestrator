@@ -180,7 +180,8 @@ async function session(t, { optOut = false } = {}) {
   for (const directory of [join(root, '.git'), home, state]) await mkdir(directory, { recursive: true });
   if (optOut) await writeFile(join(root, '.orchestrator-off'), '');
   let now = Date.now();
-  const tick = () => (now = Math.max(Date.now(), now + 1));
+  // A call in the same millisecond as the one before waits for the next, so that the clock is never ahead of the one the CLI reads.
+  const tick = () => { while (Date.now() <= now); return (now = Date.now()); };
   let calls = 0;
   const send = (hook_event_name, extra = {}) => handleHook({ payload: { hook_event_name, session_id: 's1', cwd: root, tool_use_id: `t${++calls}`, prompt_id: `p${++calls}`, ...extra }, project: root, env: { LLM_ORCHESTRATOR_STATE: state }, home, now: tick() });
   const tool = (tool_name, tool_input, extra = {}) => send('PreToolUse', { tool_name, tool_input, ...extra });

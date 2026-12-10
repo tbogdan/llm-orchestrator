@@ -128,7 +128,7 @@ function fillings(command, text, { type, harness }) {
   });
   // The phase and the role of a dispatch go together: one filling per listed pair, the other choices cycled beside it.
   const count = Math.max(...choices.map((options) => options.length));
-  return Array.from({ length: count }, (_, index) => command.words.map((word, at) => {
+  return Array.from({ length: count }, (_, index) => command.words.map((_word, at) => {
     const options = choices[at];
     return options[Math.min(index, options.length - 1)];
   }));

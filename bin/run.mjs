@@ -51,7 +51,9 @@ async function markRun(action) {
 async function todoNote(root, action) {
   try {
     const handed = await handoffItems(root);
-    if (action === 'start') return handed.length > 0 ? followUpNoteFor('llm-orchestrator', handed) : null;
+    if (action === 'start') {
+      return handed.length > 0 ? followUpNoteFor('llm-orchestrator', handed, sessionOfEnv()) : null;
+    }
     const run = await currentRun(root).catch(() => null);
     // Handed off in this run, whichever run opened the item (`run_closed` holds the run of the last handoff).
     const mine = run ? handed.filter((item) => item.run_closed === run) : [];

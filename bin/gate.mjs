@@ -17,6 +17,8 @@ const CLI = `node "${join(dirname(fileURLToPath(import.meta.url)), 'llm-orchestr
 const MAX_INPUT_BYTES = 1024 * 1024;
 // A word every test runner the gate counts carries (`npm test`, `node --test`, `pytest`, `go test`, `jest`…).
 const TESTS_WORD = /test|jest|mocha|rspec|phpunit|unittest|tox|nox/i;
+// A word every interpreter the gate follows to its end carries.
+const INTERPRETER_WORD = /python|php|node|ruby|perl|deno|bun/i;
 
 async function readStdin() {
   const chunks = [];
@@ -48,11 +50,16 @@ try {
       // A hook installed for one harness names it; Codex SessionStart carries nothing that says so.
       const at = args.indexOf('--harness');
       if (at !== -1 && args[at + 1] && typeof payload.harness !== 'string') payload.harness = args[at + 1];
-      // A shell call's result matters only when the line ran tests (a DEPLOY run's release waits for them): any other
-      // returns before the gate is loaded, so the hook on every Bash call stays cheap.
+      // A shell call's result matters only when the line ran tests (a DEPLOY run's release waits for them) or an
+      // interpreter (its end may keep a passed review, or be a change): any other returns before the gate is loaded, so
+      // the hook on every Bash call stays cheap.
       const after = payload.hook_event_name === 'PostToolUse' || payload.hook_event_name === 'PostToolUseFailure';
       const command = typeof payload.tool_input?.command === 'string' ? payload.tool_input.command : Array.isArray(payload.tool_input?.command) ? payload.tool_input.command.join(' ') : '';
-      if (after && /^(bash|shell|exec_command|local_shell)$/i.test(String(payload.tool_name ?? '')) && !TESTS_WORD.test(command)) process.exit(0);
+      if (after && /^(bash|shell|exec_command|local_shell)$/i.test(String(payload.tool_name ?? ''))) {
+        // Read as the shell reads the words (`py''thon3`, `n\pm t''est` run the same programs): `mentions`.
+        const { mentions } = await import('../lib/shell-mentions.mjs');
+        if (!mentions(command, TESTS_WORD) && !mentions(command, INTERPRETER_WORD)) process.exit(0);
+      }
       const { handleHook } = await import('../lib/flow-gate.mjs');
       const output = await handleHook({ payload, project: projectFrom(args, payload), cli: CLI });
       if (output) process.stdout.write(`${JSON.stringify(output)}\n`);

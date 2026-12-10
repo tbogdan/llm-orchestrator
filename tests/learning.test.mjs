@@ -75,6 +75,9 @@ const cliAsync = (args, options = {}) => new Promise((resolve) => {
   child.stdout.on('data', (chunk) => { stdout += chunk; });
   child.stderr.on('data', (chunk) => { stderr += chunk; });
   child.on('close', (status) => resolve({ status, stdout, stderr }));
+  // A call that reads no input (`strategy outcome`) may exit before the empty input reaches it: the closed pipe is no error
+  // of the call, and its exit status still says how it ended.
+  child.stdin.on('error', () => {});
   child.stdin.end(options.input ?? '');
 });
 

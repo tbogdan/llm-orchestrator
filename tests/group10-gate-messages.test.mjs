@@ -319,15 +319,24 @@ test('G6: the short-flow end prints the tdd dispatch with its area', () => {
   for (const why of ['files', 'complexity', 'area', 'risk']) assert.match(shortFlowEndedFor('cli', why), /dispatch --task-type FEATURE --phase tdd --role test-engineer --area <area\|none>/);
 });
 
-// ------------------------------------------------------------------ G7: a wrapped run start is not seen
+// ------------------------------------------------------------------ G7: a wrapped run start
 
-test('G7: the refusal after a wrapped run start says to run it as written', async (t) => {
+test('G7: a run start inside `timeout`, `nice` or `bash -c` opens the run, as the shell runs it', async (t) => {
   for (const wrap of [(c) => `timeout 60 ${c}`, (c) => `nice ${c}`, (c) => `bash -lc '${c}'`]) {
     const r = await rig(t, { request: 'Fix the off-by-one in src/page.mjs pagination.' });
     await r.shell(wrap('llm-orchestrator run start --light --type BUG_FIX'));
     await r.tool('Write', { file_path: join(r.root, 'src/page.mjs'), content: 'x' });
+    assert.equal(denied(await r.tool('Write', { file_path: join(r.root, 'src/page.mjs'), content: 'y' })) ?? null, null, wrap('X'));
+  }
+});
+
+test('G7: the refusal after a run start the gate does not see says to run it as written', async (t) => {
+  for (const wrap of [(c) => `sudo ${c}`, (c) => `echo '${c}' | bash`, (c) => `echo x | xargs ${c}`]) {
+    const r = await rig(t, { request: 'Fix the off-by-one in src/page.mjs pagination.' });
+    await r.shell(wrap('llm-orchestrator run start --light --type BUG_FIX'));
+    await r.tool('Write', { file_path: join(r.root, 'src/page.mjs'), content: 'x' });
     const text = denied(await r.tool('Write', { file_path: join(r.root, 'src/page.mjs'), content: 'y' })) ?? '';
-    assert.match(text, /not inside `timeout`, `nice` or `bash -c`/, wrap('X'));
+    assert.match(text, /not behind `sudo` or `xargs`, on another host, or piped into a shell/, wrap('X'));
   }
 });
 

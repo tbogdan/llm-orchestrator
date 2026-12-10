@@ -24,7 +24,6 @@ const denied = (output) => (output?.hookSpecificOutput?.permissionDecision === '
 const said = (output) => output?.hookSpecificOutput?.additionalContext ?? '';
 const hashOf = (value) => createHash('sha256').update(value).digest('hex').slice(0, 12);
 const FIXER = 'llm-orchestrator:backend-fixer';
-const DEBUGGING = { skill: 'superpowers:systematic-debugging' };
 
 /** A request that reads MODERATE: two interfaces, a few kilobytes. A SIMPLE one owes no failing test first. */
 const MODERATE = (() => {

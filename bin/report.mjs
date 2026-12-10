@@ -54,9 +54,29 @@ export function renderReport(rows, { project = '', dispatches = [] } = {}) {
   const models = Object.entries(tokens);
   if (models.length === 0) lines.push('  none recorded');
   for (const [model, used] of models) lines.push(`  ${model}  input ${used.input}  output ${used.output}  cache_read ${used.cache_read}`);
+  lines.push('', 'Subagents per shard (from each SubagentStop; a field its transcript did not give is not available)');
+  const shards = rows.flatMap((row) => (Array.isArray(row.shards) ? row.shards.map((shard) => ({ ...shard, task_type: row.task_type })) : []));
+  if (shards.length === 0) lines.push('  none recorded');
+  for (const shard of shards.slice(-SHARDS_SHOWN)) lines.push(`  ${shardLine(shard)}`);
+  if (shards.some((shard) => shard.large)) lines.push(`  A shard over ${LARGE_SHARD_CALLS} tool calls is too large for one subagent: split such work into smaller shards.`);
   lines.push('', 'Declared deviations (dispatch ledger)');
   lines.push(...(deviations.length === 0 ? ['  none recorded'] : deviations));
   return lines.join('\n');
+}
+
+// The last shards listed, and the tool calls past which a shard is noted (lib/flow-gate.mjs records `large`).
+const SHARDS_SHOWN = 50;
+const LARGE_SHARD_CALLS = 80;
+
+/** One shard: its role, then tool calls, tokens and duration, each `not available` when the run did not record it. */
+function shardLine(shard) {
+  const tokens = Object.values(shard.tokens ?? {});
+  const used = tokens.length > 0
+    ? `input ${tokens.reduce((total, entry) => total + (entry.input ?? 0), 0)} output ${tokens.reduce((total, entry) => total + (entry.output ?? 0), 0)} cache_read ${tokens.reduce((total, entry) => total + (entry.cache_read ?? 0), 0)}`
+    : 'not available';
+  const calls = Number.isInteger(shard.tool_calls) ? String(shard.tool_calls) : 'not available';
+  const duration = Number.isFinite(shard.duration_ms) ? `${Math.round(shard.duration_ms / 1000)}s` : 'not available';
+  return `${shard.task_type ?? '-'}  ${shard.role ?? 'unknown role'}  tool calls ${calls}  tokens ${used}  duration ${duration}${shard.large ? `  (over ${LARGE_SHARD_CALLS} tool calls)` : ''}`;
 }
 
 /** The deviations dispatches declared (.orchestrator-run/dispatches.jsonl): what the router said, what ran instead, and why. */

@@ -100,7 +100,7 @@ test('a new item carries kind, source, title, status open, no run and its timest
 });
 
 test('a new item records the run that was open when it was added', async (t) => {
-  const { todo, project, open, finding } = await bench(t);
+  const { open, finding } = await bench(t);
   const run = await open();
   assert.ok(run, 'a run is open');
   assert.equal((await finding()).run_opened, run);
@@ -243,7 +243,7 @@ test('impact extends and impact none are recorded without a direction', async (t
 });
 
 test('a finding needs no impact while other items are open', async (t) => {
-  const { project, todo, finding } = await bench(t);
+  const { finding } = await bench(t);
   await finding('one');
   assert.equal((await finding('two')).id, 't2');
 });
@@ -676,7 +676,7 @@ async function spoil(project, tail = '\n{{ torn write') {
 const badFiles = async (project) => (await readdir(join(project, LEDGER))).filter((name) => name.startsWith('todo.json.bad'));
 
 test('F5: after a corrupt todo.json the next item continues the numbering (t4 after t1..t3), it does not restart at t1', async (t) => {
-  const { project, todo, finding } = await bench(t);
+  const { project, finding } = await bench(t);
   await finding('one');
   await finding('two');
   await finding('three');
@@ -695,7 +695,7 @@ test('F5: the numbering also continues after items were done and then the file w
 });
 
 test('F5: a second corruption does not overwrite the bytes kept from the first: both stay in the ledger', async (t) => {
-  const { project, todo, finding } = await bench(t);
+  const { project, finding } = await bench(t);
   await finding('one');
   await spoil(project, '\nFIRST-DAMAGE');
   await finding('after the first');

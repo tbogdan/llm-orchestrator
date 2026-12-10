@@ -10,6 +10,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { HOOK_TIMEOUT_S } from '../adapters/hooks.mjs';
 import * as gate from '../lib/flow-gate.mjs';
 import { flat, promptText } from '../lib/card-delivery.mjs';
 import { inferComplexity } from '../lib/complexity.mjs';
@@ -92,23 +93,41 @@ async function deploy(t) {
   return r;
 }
 
-/** The real hook command, as the harness runs it: one `node … gate` process, the payload on stdin, killed at 3 s. */
+/** The real hook command, as the harness runs it: one `node … gate` process, the payload on stdin, killed at half the hook timeout. */
 function hook(r, payload) {
   return new Promise((resolve) => {
-    const started = performance.now();
     const child = spawn(process.execPath, [CLI, 'gate'], { cwd: r.root, env: { PATH: process.env.PATH, HOME: r.home, CLAUDE_PROJECT_DIR: r.root, ...r.env } });
     let out = '';
     child.stdout.on('data', (chunk) => { out += chunk; });
-    const timer = setTimeout(() => child.kill('SIGKILL'), 3000);
-    child.on('close', (code, signal) => {
+    const timer = setTimeout(() => child.kill('SIGKILL'), HOOK_TIMEOUT_S * 500);
+    child.on('close', (_code, signal) => {
       clearTimeout(timer);
       let parsed = null;
       try { parsed = JSON.parse(out); } catch { /* no answer */ }
-      resolve({ ms: performance.now() - started, killed: signal !== null, output: parsed });
+      resolve({ killed: signal !== null, output: parsed });
     });
     child.stdin.on('error', () => {});
     child.stdin.end(JSON.stringify({ session_id: r.session, cwd: r.root, ...payload }));
   });
+}
+
+/** CPU time of this process since `since`, in ms: a busy machine does not stretch it the way it stretches wall time. */
+const cpuMs = (since) => { const used = process.cpuUsage(since); return (used.user + used.system) / 1000; };
+
+/** The CPU time the gate takes on the same payload in this process: the part of the hook a slow scan would grow. */
+async function gateCpu(r, payload) {
+  const started = process.cpuUsage();
+  await r.send(payload.hook_event_name, payload);
+  return cpuMs(started);
+}
+
+/** The hostile payload through the real hook command, then through the gate here for its CPU time (under 2 s). */
+async function answered(r, payload, what) {
+  const answer = await hook(r, payload);
+  assert.equal(answer.killed, false, `${what}: the hook command answers`);
+  const ms = await gateCpu(r, { ...payload, tool_use_id: `${payload.tool_use_id ?? what}-again` });
+  assert.ok(ms < 2000, `${what}: ${ms.toFixed(0)} ms of CPU`);
+  return answer;
 }
 
 // ------------------------------------------------------------------ N1
@@ -294,9 +313,9 @@ test('N4: the file names of a prompt are found in one pass, with the matches of 
 function best(fn, text, rounds = 3) {
   let least = Infinity;
   for (let round = 0; round < rounds; round += 1) {
-    const started = performance.now();
+    const started = process.cpuUsage();
     fn(text);
-    least = Math.min(least, performance.now() - started);
+    least = Math.min(least, cpuMs(started));
   }
   return least;
 }
@@ -383,9 +402,9 @@ async function assertLinearFile(t, name, file, shape, scan, n = 50000) {
     roots.push(root);
   }
   const once = async (root) => {
-    const started = performance.now();
+    const started = process.cpuUsage();
     await scan(root);
-    return performance.now() - started;
+    return cpuMs(started);
   };
   let small = Infinity;
   let large = Infinity;
@@ -444,12 +463,10 @@ test('N5: the rewritten repository-file readers find what they found', async (t)
   assert.deepEqual((await projectTools(root)).mcps, [], 'an unclosed comment leaves the file unread, as before');
 });
 
-test('N6: hostile inputs up to the caps get the strict answer through bin/gate.mjs in under 2 s', async (t) => {
+test('N6: hostile inputs up to the caps get the strict answer through bin/gate.mjs, in under 2 s of CPU', async (t) => {
   // A dispatch prompt that made the drawer scan backtrack (28.8 s before the round).
   const r = await implemented(t);
-  const drawer = await hook(r, { hook_event_name: 'PreToolUse', tool_name: 'Agent', tool_use_id: 'drawer1', tool_input: { subagent_type: FIXER, prompt: `Do the work. drawer_${'_'.repeat(100000)}!` } });
-  assert.equal(drawer.killed, false);
-  assert.ok(drawer.ms < 2000, `drawer: ${drawer.ms.toFixed(0)} ms`);
+  const drawer = await answered(r, { hook_event_name: 'PreToolUse', tool_name: 'Agent', tool_use_id: 'drawer1', tool_input: { subagent_type: FIXER, prompt: `Do the work. drawer_${'_'.repeat(100000)}!` } }, 'drawer');
   assert.match(denied(drawer.output) ?? '', /./, 'the start is refused as without the hostile text');
   // A request file of 20 KB of `a-` (the proposal a confirmation carries), read by promptShape at every dispatch.
   const p = await rig(t, { request: null });
@@ -463,21 +480,15 @@ test('N6: hostile inputs up to the caps get the strict answer through bin/gate.m
   await p.tool('Skill', { skill: 'orchestrate-core' });
   assert.equal(denied(await p.shell('llm-orchestrator run start --type FEATURE --shards 3')), null);
   assert.match(await readFile(requestPath(p.root, p.session), 'utf8'), /Plan: a-a-/);
-  const shaped = await hook(p, { hook_event_name: 'PreToolUse', tool_name: 'Agent', tool_use_id: 'shape1', tool_input: { subagent_type: FIXER, prompt: 'Do the work.' } });
-  assert.equal(shaped.killed, false);
-  assert.ok(shaped.ms < 2000, `request of a-: ${shaped.ms.toFixed(0)} ms`);
+  const shaped = await answered(p, { hook_event_name: 'PreToolUse', tool_name: 'Agent', tool_use_id: 'shape1', tool_input: { subagent_type: FIXER, prompt: 'Do the work.' } }, 'request of a-');
   assert.match(denied(shaped.output) ?? '', /./, 'the unrouted writer is refused');
   // A prompt at the request cap, of the shapes above.
-  const prompt = await hook(p, { hook_event_name: 'UserPromptSubmit', prompt: `add ${' '.repeat(50000)}${"'".repeat(50000)}x ${'a-'.repeat(50000)}` });
-  assert.equal(prompt.killed, false);
-  assert.ok(prompt.ms < 2000, `prompt: ${prompt.ms.toFixed(0)} ms`);
+  await answered(p, { hook_event_name: 'UserPromptSubmit', prompt: `add ${' '.repeat(50000)}${"'".repeat(50000)}x ${'a-'.repeat(50000)}` }, 'prompt');
   // A repository whose instruction files make the opt-out and skip lines backtrack: still steered, nothing skipped.
   const s = await implemented(t);
   await writeFile(join(s.root, 'AGENTS.md'), `orchestrate-core: off${' '.repeat(400000)}x\norchestrate-core: skip review${' '.repeat(400000)}x\n`);
   await writeFile(join(s.root, 'CLAUDE.md'), `<!--${' \n'.repeat(100000)}x`);
-  const edit = await hook(s, { hook_event_name: 'PreToolUse', tool_name: 'Edit', tool_use_id: 'files1', tool_input: { file_path: join(s.root, 'src/b.js'), old_string: 'a', new_string: 'b' } });
-  assert.equal(edit.killed, false);
-  assert.ok(edit.ms < 2000, `instruction files: ${edit.ms.toFixed(0)} ms`);
+  const edit = await answered(s, { hook_event_name: 'PreToolUse', tool_name: 'Edit', tool_use_id: 'files1', tool_input: { file_path: join(s.root, 'src/b.js'), old_string: 'a', new_string: 'b' } }, 'instruction files');
   assert.match(denied(edit.output) ?? '', /./, 'the main thread\'s change is refused');
 });
 

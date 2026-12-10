@@ -228,7 +228,7 @@ example below spells the clone form, and the npm form is identical minus the `no
 
 `--package-root <dir>` (where the package's own files are read from) and `--state-root <dir>` (where the installation manifest is kept; defaults to `$XDG_STATE_HOME/portable-orchestrator` or `~/.local/state/portable-orchestrator`) exist on `install`, `uninstall` and `init` for testing and for non-standard layouts — you normally leave both alone.
 
-Multiple harnesses may share one explicitly enabled skill root using a comma-separated `--harness` value; when you don't pass `--skills-root` in that case it defaults to the shared `~/.agents/skills`, and *you* must ensure every selected harness is actually pointed at that root (see "Several harnesses at once" below). A project install also renders one agent file per role in `registries/agent-roles.json` under the per-harness agent directory (`.claude/agents/`, `.opencode/agent/`, `.kilo/agent/`): the flow gate has a subagent make every change, so the roles must exist. By default it leaves out three sets: `explore` on OpenCode and Kilo (it would replace those harnesses' built-in `explore` subagent; there the `general` role is written as `generalist`, a name no built-in has), every role agent for Codex (it has no native agent files), and every role agent for Claude Code when the llm-orchestrator plugin is enabled (the plugin ships them). `--with-agents` writes every one, those included (for Codex the generic copy under `.agents/agents/`); `--no-agents` writes none. A global install writes no agent files. Add `--link-claude` to have the installer create the `~/.claude/skills/orchestrate-core -> <skills-root>/orchestrate-core` symlink itself when Claude is one of several harnesses sharing a non-default root (idempotent; it never replaces a real directory). Restart/reload a session whose skill catalog is cached.
+Multiple harnesses may share one explicitly enabled skill root using a comma-separated `--harness` value; when you don't pass `--skills-root` in that case it defaults to the shared `~/.agents/skills`, and *you* must ensure every selected harness is actually pointed at that root (see "Several harnesses at once" below). A project install also renders one agent file per role in `registries/agent-roles.json` under the per-harness agent directory (`.claude/agents/`, `.opencode/agent/`, `.kilo/agent/`): the flow gate has a subagent make every change, so the roles must exist. By default it leaves out three sets: `explore` on OpenCode and Kilo (it would replace those harnesses' built-in `explore` subagent; there the `general` role is written as `generalist`, a name no built-in has), every role agent for Codex (it has no native agent files), and every role agent for Claude Code when the llm-orchestrator plugin is enabled (the plugin ships them). `--with-agents` writes every one, those included (for Codex the generic copy under `.agents/agents/`); `--no-agents` writes none. A global install writes one agent file, on OpenCode and Kilo only: generalist.md. It is not written when the agent folder or the file is itself a symbolic link. Add `--link-claude` to have the installer create the `~/.claude/skills/orchestrate-core -> <skills-root>/orchestrate-core` symlink itself when Claude is one of several harnesses sharing a non-default root (idempotent; it never replaces a real directory). Restart/reload a session whose skill catalog is cached.
 
 Each rendered agent carries native frontmatter for its harness: Claude Code gets `disallowedTools: Write, Edit, NotebookEdit` on an edit-denied role (read-only roles and the orchestrator); OpenCode and Kilo get `mode: subagent` (`primary` for the orchestrator) and `permission: edit: deny` on the same roles. Edit denial does not sandbox shell writes: it removes the edit tools only, and read-only roles keep Bash for inspection; the rendered Permissions section tells them never to write through the shell, and a hard boundary needs the harness's own shell permissions. On OpenCode and Kilo the `general` role is rendered as `generalist.md` (`name: generalist`, the same charter and permissions): those harnesses ship a built-in `general` subagent, which carries no role and which the flow gate refuses in a typed run, so the package's role takes a name no built-in has and a default install writes it. `dispatch --role general` (or `--role generalist`) prints `generalist` there, the gate's refusals name it, and the gate treats a `generalist` start as the `general` role. `explore.md` shares its name with the built-in `explore` subagent and would replace its prompt project-wide, so a default install does not write it; `--with-agents` does, and the replacement stays read-only. An upgrade removes a `general.md` an earlier install wrote when it is unchanged; a changed one, or the user's own, is kept and named in the install report (it replaces the built-in `general`). Uninstall removes `generalist.md`.
 
@@ -262,9 +262,10 @@ spans, hook groups and files — for the harnesses named, or all of them when `-
 and listed under `skipped`; the harnesses without one are applied (`applied_harnesses`), and the
 exit status is non-zero only when nothing could be applied. Move the file away and run the command
 again to add the skipped harness. `--no-flow-hooks` installs the instruction spans alone, but it
-applies to the whole install, not to one harness. A symbolic link of your own (a dotfile manager's
-`~/.claude`, a linked `CLAUDE.md`) is written through, never replaced, as long as it resolves to a
-regular file or directory inside the install root; one that leaves it is a conflict. A global
+applies to the whole install, not to one harness. A linked instruction or settings file of your own (CLAUDE.md, AGENTS.md, settings.json, hooks.json) takes the installer's marked block through the link, and is never deleted through one.
+The package's own files are created and upgraded through a linked folder that resolves inside the install root.
+A package file that is itself a link is never written or removed, and nothing is deleted through any link: uninstall lists it under preserved, an install under skipped.
+A link that leaves the install root is a conflict. A global
 install only writes inside the home directory, so a `CLAUDE_CONFIG_DIR`, `CODEX_HOME` or `XDG_CONFIG_HOME` outside it
 skips that harness. `--home <dir>` says where user scope is (default: your home directory) and rebases the
 default skills, state and Codex prompts roots under it — for tests and non-standard layouts; with
@@ -395,7 +396,33 @@ more instructions:
   - On Claude Code and Codex the main thread changes no project file: edit tools, MCP file writes,
     shell writes, and interpreter code on the line or in a heredoc that calls `open(…, 'w'|'a'|'x')`,
     `write_text`, `write_bytes`, `writeFile`, `appendFile` or `createWriteStream` are refused, whatever
-    path it names. Subagents may write; reads, tests, builds, git, the CLI, remote MCP servers and
+    path it names. So is interpreter code on the line that removes, renames or copies a project file, or
+    one whose path it computes (`os.remove`, `os.rename`, `shutil.copy`, `fs.unlinkSync`, `fs.renameSync`;
+    Ruby's `File.delete`, `File.unlink`, `File.rename`, `FileUtils.rm` / `mv` / `cp`, with or without parentheses;
+    Deno's `Deno.remove`, `Deno.rename`, `Deno.copyFile`; Bun's `Bun.file(…).delete()` and `Bun.write`; Perl's `unlink` and `rename`),
+    as a shell `rm`, `mv`, `unlink`, `truncate`, `ln`, `git rm`, `git mv` or `find … -delete` is; the refusal names the `dispatch` that hands the change to a subagent.
+    A command another command runs is read for what it writes: a `find` whose `-exec`, `-execdir`, `-ok` or `-okdir` runs
+    a writer (`rm`, `mv`, `tee`, `truncate`, `sed -i`, `perl -i`, a child shell whose script does more than read) on a
+    start path that may reach the project changes files it does not name, as `find … -delete` does: a start inside the
+    project or the ledger, above it (`/`, `~`), reached through a link, or a word the line does not spell out (a variable,
+    a substitution, a pattern whose fixed part is above the project). A `find` whose every start stays outside
+    (`find /tmp/scratch -delete`, `find /tmp/x -exec rm {} +`) changes nothing in it. So does `xargs` (with or
+    without `-I`) running such a writer on words fed by a program; `-fprint` and its kin write the file they name. They
+    are refused on the main thread like `rm`, are a source change in an OPS run, and owe a check in a light run. A `find`
+    or `xargs` that runs a reader (`cat`, `grep`, `wc`, `sh -c 'cat "$1"'`) stays a read. `{}` is one word wherever it
+    stands, as the shell reads it, so `find src -exec cat {} +` (or `{} \;`) is no check either: the `+` or `;` after it is
+    never a command of its own. A `$( … )`, a backtick pair, `<( … )` and `>( … )` stay part of their command's word
+    too, and what they run is read as commands of their own: `rm $(pwd)/src/a.mjs` is one `rm`, not a `rm` and a
+    `/src/a.mjs` that counted as a check. A file a substitution names (`rm $(git ls-files)`, `> "$(pwd)/x"`), and a
+    command word one computes (`$(which rm) x`), may be any file: an unplaced change, never a check.
+    A literal shell command the code hands to a process call (`os.system('rm a')`, `subprocess.run('mv a b', shell=True)`,
+    `subprocess.run(['rm', path])`, `execSync`, `spawnSync('rm', ['a'])`, `system(…)`, a backtick string or `%x(…)` in Ruby,
+    Perl or PHP, `new Deno.Command(…)`, Bun's `` $`…` ``) is read as that shell command, so an `rm` or `mv` of a project file
+    in it is refused as the shell one is; a word of a list the code computes counts as a path in the project.
+    Code that starts a process which changes no project file (`os.system('npm test')`, `subprocess.run(['npm', 'test'])`,
+    `execSync('npm test')`) stays a script run. Known limit: a command the code computes whole (a variable, a
+    concatenation, an f-string, `subprocess.run(cmd)`) is not on the line and is not read, so it stays a script run too.
+    Subagents may write; reads, tests, builds, git, the CLI, remote MCP servers and
     other writes outside the project pass.
     OpenCode and Kilo get the review rule only. Codex needs a version whose hook input names
     subagents (`agent_id`). A Codex child of a built-in type (`default`, `worker`, `explorer`) is the
@@ -430,8 +457,10 @@ more instructions:
     that reads its script from any other pipe (`curl … | sh`, a group or a subshell such as `{ echo …; echo ls; } | sh`)
     runs a script that cannot be read: a script run and a change whose files are unknown. What the script writes is read as the line's own writes. A reviewer's own writing code does not when every
     path is a literal outside the project or comes from a temp-dir API, and nothing else in it can
-    change a file. Any later change clears that. A `run start` over a run with unreviewed changes is
-    judged the same way.
+    change a file: a reviewer's code that removes, renames or copies a file, or runs a process (`os.remove`, `os.rename`,
+    `shutil`, `fs.unlinkSync`, `subprocess`, a path in a variable), is a change of its own, so its later check does not
+    settle the review. Any later change clears that. A `run start` over a run with unreviewed changes is
+    judged the same way, and so is a script run (see "Script runs and the review").
     Remaining hole: the gate cannot tell that a reviewer finished, so a reviewer started after that refusal is accepted at once, even while it or an earlier one is still running.
   - `--trivial` and `--light` do not replace the run, and creating `.orchestrator-off` from the main
     thread is refused.
@@ -572,7 +601,7 @@ more instructions:
   the user may also declare the skip for every run, only through `LLM_ORCHESTRATOR_SKIP_TOOLS` in the environment the harness
   starts with; an `orchestrate-core: skip` line naming them is ignored (the assistant can write an instruction file; the
   refused close says "line ignored: impact/e2e waiver is user-only" and prints both ways the user has), and the variable is
-  read once, at `run start`, from the hook's own environment: a later change, a settings file or a command the assistant
+  read from the hook's own environment at the session's first hook event and at `run start`: a later change, a settings file or a command the assistant
   writes is ignored (the gate does not refuse commands for naming it). The stored entry of `tools skip` never does. The stored entry waives no later run;
   for `review` alone, with `LLM_ORCHESTRATOR_NO_ENFORCE=1` it silences the review reminder in later runs too, until
   `tools unskip review`.
@@ -655,6 +684,15 @@ more instructions:
   `review_failed`, and on Claude Code `tokens` per model (input, output, cache read, main and subagent
   transcripts together) and `tokens_subagents`, read at run close with a 1 s budget; an unreadable transcript only leaves `tokens` out.
   `llm-orchestrator report [--project <dir>]` prints rounds per topic (one id and counts) and tokens per model from the ledger.
+- **Subagents per shard.** On Claude Code and Codex the hooks also listen to `SubagentStop`. Each stop adds one shard to the
+  run (`shards`, at most 100 per run): its role, and when the subagent's transcript is readable its tool calls, its tokens per
+  model and its duration since its start. `report` prints them under "Subagents per shard", with "not available" for a figure
+  the harness did not give, and marks a shard over 80 tool calls as too large: such work is split into smaller shards. The
+  hook answers a `SubagentStop` with nothing, since any answer there keeps the subagent running. While a subagent the gate
+  saw start has not stopped, the close reminder at the turn end is not given, for at most 30 minutes from its start on a
+  harness that delivers `SubagentStop` to the hooks (Claude Code, and OpenCode through the package's plugin), 5 on any other
+  (Codex, Kilo), so a harness that sends none never holds it for good. A start with no recorded time counts from the
+  session's start. A new prompt clears that list.
 - **Routed dispatches.** See the refusal above and "Cost-aware routing". `doctor` counts
   dispatches, refused and unrouted dispatches, and runs that dispatched without a strategy decision.
 - **The project's own tools.** With the first-prompt notice, the session is told once which MCP
@@ -738,7 +776,7 @@ more instructions:
   `git commit -m "$(cat <<'EOF' … EOF )"`): its body is data whatever quotes or parentheses it holds, and only a `$(…)`
   or backtick in an unquoted body runs. Accepted gap: on bash 3.2 (the macOS `/bin/bash`) a `)` inside a heredoc body can close `$(…)`
   there, and that shell then runs the rest of the body as commands, so a release command following it is hidden from the gate. A line that names a release word but cannot be read within the gate's bounds
-  is held as a release: a substitution it cannot read (`${x:-$(…)}`, `$'…'`, `$(…)` in an unquoted heredoc, a heredoc
+  is held as a release: a substitution it cannot read (`${x:-$(…)}`, `$(…)` in an unquoted heredoc, a heredoc
   in `$(…)` whose delimiter line never comes), a command or verb the line computes (`git $(echo push)`), a script a shell reads from a pipe it cannot see (any source
   but the `echo`, `printf` and `cat <<EOF` forms above; a group or a subshell such as `{ echo 'git push'; echo ls; } | sh`;
   `printf '%s' 'git push' | sh`) or one the line builds (`bash <(…)`), nesting past four levels, an alias chain longer
@@ -752,7 +790,11 @@ more instructions:
   cannot finish reading a call in that time, or the reading throws, the call is taken as a line past the read bound is:
   a change to files it does not name, in a risk area (refused on the main thread of an enforced run; it voids a passed
   review), a source change (refused in an OPS run), and a release (held in a DEPLOY run until a test passes, whether or
-  not it names push or publish); never a check, a test run or an orchestrator command. Only reading is stopped: the
+  not it names push or publish); never a check, a test run or an orchestrator command. Every refusal of such a call ends
+  with the sentence `The flow gate did not finish reading this call within its time limit: run it again, shorter or when
+  the machine is less busy.`, and a call of an open run the gate lets through unread (a reviewer's `npm test`, which then
+  counts toward no review; a tool's end whose result is then dropped) carries the same sentence as context. A call read in
+  time never carries it. Only reading is stopped: the
   ledger, the session lock and every other state change run to their end. The hook runs under a 10 s timeout (every footprint the
   package writes: the Claude Code and Codex hook entries, the plugin's `hooks/hooks.json`, the OpenCode and Kilo plugin)
   and its command ends in `|| true`, so a killed gate would let the call through: Node's start, this deadline and the
@@ -828,6 +870,289 @@ more instructions:
 remembered until `--flow-hooks` turns them back on. `uninstall` removes exactly the marked entries
 and restores the rest of each file as it was.
 
+### Script runs and the review
+
+An interpreter run (`python3 tools/report.py`, `php -r …`, `node -e …`) may write files the line does not name, so in a
+typed `FEATURE`, `BUG_FIX` or `REFACTOR` run every script run is a change at its start, and a passed review owes a new one.
+One case keeps the review. The invariant: **a passed review survives an inline-code call only when the gate saw identical
+files before that call started and after it had ended.**
+
+- **Which calls.** An allowlist: a call qualifies only when everything it runs is on the line, and anything the list does
+  not name is a script run like any other (it owes a review, and the user is asked to waive it).
+  - *One interpreter:* `python`/`python3`, `php` or `node`, as the first word of its command, by its bare name or under
+    `/usr`, `/opt` or `/bin`. Never `ruby`, `perl`, `deno`, `bun`, a script file (`python3 tools/x.py`), a module
+    (`python3 -m …`) or an interpreter at a project path (`./python3`, `.venv/bin/python`).
+  - *Options that load nothing:* Python `-c`, `-`, `-I`, `-B`, `-u`, `-E`, `-s`, `-S`, `-q`, `-W <action>`; PHP `-r`, `-n`,
+    `-d memory_limit=…|error_reporting=…|display_errors=…`; Node `-e`, `-p`, `-pe`, their long forms (eval, print) and
+    the input-type option. Any other option disqualifies (`node -r` and the other preloads, `php -d auto_prepend_file=…`,
+    `php -c`, `python3 -X`), before the code or, for Node and PHP, after it.
+  - *Code on the line:* after `-c`, `-r`, `-e`/`-p`, or the interpreter's own single heredoc with no other `<` on the
+    line. Code piped or redirected in from a file (`cat x.py | python3`, `python3 - < x.py`) and a here-string do not
+    qualify.
+  - *Code the shell leaves as written:* no `$` and no backtick outside single quotes anywhere on the line (`-c "$CODE"`,
+    `"print('$HOME')"`), nor in a heredoc whose delimiter is not quoted; `<<'EOF'` with a `$` in its body is fine, as is
+    `\$` in double quotes. No unquoted `*`, `?`, `[`, `(`, `)` or `#`.
+  - *Nothing set on the line:* no variable assignment and no environment prefix, on any command (`PYTHONPATH=… python3`,
+    `NODE_OPTIONS=… node`, `X=1; …`, `env`, `export`), and no `sudo`, `command`, `exec`, `eval`, `source` or `alias`.
+  - *Imports from a list.* Python: `json`, `re`, `sys`, `os`, `os.path`, `pathlib`, `csv`, `collections`,
+    `collections.abc`, `math`, `datetime`, `itertools`, `glob`, `hashlib`, `io`, `textwrap`, `shutil`, `functools`,
+    `string`, `copy`, `difflib`, `base64`, `uuid`, `time`, `argparse`, `ast`, each import a whole statement
+    `import A[ as x][, …]` or `from A import names|*` (an `import` that is anything else disqualifies: relative, continued
+    over lines, inside a string). Node: every `require` is `require('[node:]fs|fs/promises|path|util|crypto')` with the name
+    as a literal, and every `import`, `import(…)` and `from` names one of the same. PHP: no `include`, `require`,
+    `include_once`, `require_once` or `dl(`.
+  - *PHP calls from a list.* Every call names a function or construct on the list by its literal name: control words,
+    `isset`, `empty`, `unset`, `echo`, `print`, `exit`, `die`, the `var_dump`/`print_r`/`var_export`, `json_*`, string,
+    array (sorting without a callback), math, hash, encoding and date functions, and the file functions `file_get_contents`,
+    `file_put_contents`, `file`, `readfile`, `fopen`/`fwrite`/`fread`/`fgets`/`fclose`, `unlink`, `rename`, `copy`,
+    `mkdir`, `rmdir`, `touch`, `chmod`, `scandir`, `glob` and the `is_*`/`file*` checks. A function that opens a path takes
+    it as one plain literal with no scheme (`file_get_contents('x.json')`; never `"ht" . "tp://…"` or a variable). Not
+    on the list, so the call owes a review: a variable or computed function (`$f(`, `$a[0](`, `"name"(`, a call on a
+    call's result), a callback by name (`call_user_func`, `array_map`, `usort`, `preg_replace_callback`), `->`, `::`,
+    `new`, `://` anywhere in the code, a double-quoted string with `$` in it, a heredoc, and a function the code defines.
+  - *Never the gate's ledger:* code, or a line, that names `.orchestrator-run` in any letter case, or a pattern that may
+    expand to it (`.orch*`, `.orch?strator-run`, `{.orchestrator-run,x}`, `.*`), never keeps a review (and is refused, below).
+  - *No word that loads or starts what the line does not show,* read as text with case folded on the whole line:
+    `daemon…`, `ctypes`, `fiddle`, `ffi`, `dlopen`, `getattr`, `importlib`, `__import__`, `mail` (not `email`), `cluster`,
+    `worker_threads`, `worker`, `inspector`, `mainModule`, `process.binding`, and `eval(` or `compile(` called by its bare
+    name (`re.compile(` and `ast.literal_eval(` are fine); in Python code also a dunder (`__class__`), a private attribute
+    (`._x`), `vars(`, `globals(`, `locals(`, `setattr(`, `help`, `breakpoint`, `Formatter`, `get_field`, `modules`, `import_module`, `sys.path` and
+    `path.insert(`/`append(`/`extend(`; in Node code `eval`, `Function`, `constructor`, `globalThis`, `getBuiltinModule`,
+    `createRequire`, `fetch`; in PHP code a name with `socket`, `sockopen` or `_connect` in it and the `imap_`, `ftp_`,
+    `ssh2_` and `ldap_` functions. Code with a character outside printable ASCII does not qualify (Python folds
+    look-alike letters into names).
+  - *The rest, as before:* every other command on the line a `cd` or one that reads (`| head`, `cat x |`). No lone `&`
+    anywhere, quoted or not (`&&`, `2>&1`, `&>` and `|&` are not one), and no word that starts a process, read as text
+    with case folded on the line and its code: `nohup`, `setsid`, `disown`, `coproc`, `subprocess`, `popen`, `fork`,
+    `spawn`, `exec`, `system`, `shell_exec`, `passthru`, `proc_open`, `child_process`, `thread`, `multiprocessing`,
+    `pcntl`, backticks, `$(…)`, a pipe opened as a file. Not a call that reaches past the work tree (below, and a
+    `/dev/tcp` redirect), releases, runs in the background (`run_in_background`), has no call id, or comes from a reviewer.
+- **How.** The call's Pre marks the change as any script run does. When the call qualifies and the run was clean before
+  it (nothing changed and no writing subagent started, or its review passed), the gate also takes a snapshot of the git
+  work trees and keeps one slot with the review state from before the call. That call's own Post, when it succeeded, came
+  back in the foreground and carries the same call id, takes the snapshot again: identical files put the review back (the
+  hook says the files are unchanged, and the close's history row carries `review_kept_by: "snapshot"`); different files
+  leave the change, and the next refusal names the first differing file. When only prose files differ, by a positive
+  list (a `README*` or `CHANGELOG*` anywhere, Markdown under the project's `docs/`), each there before and after with
+  its mode unchanged, it says so and has the agent recommend skipping as it asks; nothing is skipped without the user's
+  answer. Any other file gives no such hint: `requirements.txt`, `CMakeLists.txt`, a policy or a `SKILL.md` is read by
+  a program, and a `chmod` is no text change.
+- **What drops the slot.** Any other change, a second script call before the first ended, and a reviewer's executed
+  check. A Post that never comes, a failed call, a call moved to the background (`backgroundTaskId`) and the end of
+  another call leave the change. The end of every script call that does not put the review back is a change again, so a
+  reviewer that started or checked while it ran does not answer for it. There is no new refusal: every refusal is the
+  ordinary "owes review", settled by a reviewer's executed check or the user's waiver.
+- **What reaches past the work tree.** No file shows it, so it never qualifies: `git push`, `npm publish`, a deploy or a
+  migration (`flask db upgrade`, `dotnet ef database update`, `python -m alembic`, `artisan tinker`), `ssh`, `scp`,
+  `kubectl`, `docker exec`, `docker push`, a database client or restore (`psql`, `pg_restore`, `mongorestore`), `rsync`
+  to a remote, `aws` and `gh` commands that change something, a production deploy with `vercel`, `twine upload`, a `curl`/`wget` that sends
+  or writes; in code on the line, a process, the network (`fetch(`, `urllib`, `requests`, an HTTP client, a socket), a
+  database (`PDO`, `mysqli`, a driver or an ORM) or a removed directory tree (`shutil.rmtree`).
+- **What is read.** Per work tree: tracked and untracked files, individually ignored files (`.env`), executable bits,
+  assume-unchanged and skip-worktree files, `.git/config`, `.git/info/exclude`, `.git/info/attributes`, the hooks, and
+  for every repository kept under `.git/modules` (nested ones and names with slashes too) its `config`, `info/attributes`,
+  `info/exclude` and hooks, up to 2000 entries and 12 levels (past them, no snapshot). A symlink in the tree, or a hook
+  or configuration that is one, that resolves outside every root read (and outside the repository's git directory) leaves
+  no snapshot: what it points to may change unseen. Only the root's own `.orchestrator-run`, and the project's when the
+  project is a directory of the root, is left out: a `.orchestrator-run` deeper in the tree (`src/.orchestrator-run/x.mjs`)
+  is read like any other file. The reading runs nothing the
+  repository configures: every filter driver git knows for the tree (the `filter.*` keys of `git config`, whatever file or
+  variable sets them) is turned off for it (`-c filter.<name>.clean= -c filter.<name>.process= -c
+  filter.<name>.required=false`) and files are hashed as they are, with no filter (`hash-object`); a driver whose name has an `=` in it, a listing that fails, or a nested
+  repository with a checked-out repository of its own leaves no snapshot. Roots are the project, the
+  trees the run wrote into and those the line names by an absolute or `..` path. A project that is a subdirectory of a
+  repository is read as that whole repository. Only hashes and paths are stored, and nothing is written into the
+  repository. No snapshot (no git, a dirty nested repository, more than 20000 files, git failing or slower than the hook
+  allows, a line naming more than 40 paths or 6 work trees) leaves the change.
+- **Limits.** Ignored directories (`dist/`, `node_modules/`) are not read. A write to a path the code computes outside the
+  roots read is not seen. A project file that shadows a standard-library module is loaded in its place and runs unread:
+  `python3 -c` looks in the directory it stands in first, so `import csv` beside a `csv.py` runs that file. The lists
+  read text: code that builds a name from pieces to reach a call none of them shows (a computed member in JavaScript) is
+  not recognised (PHP calls only listed names, so a variable function there owes a review), nor is what the interpreter loads from the environment the session
+  already has (`PYTHONPATH`, `NODE_OPTIONS`, a `php.ini`). `DEPLOY`, `INCIDENT` and `OPS` runs keep no snapshot, and a
+  DEPLOY run's passed test is voided by any script run whatever the files say.
+
+### The gate's state files
+
+The invariant:
+
+> The gate refuses a command when its static reading shows a destructive action that can reach `.orchestrator-run`. Any other change to the session's gate state not made by the gate's own writer is detected at the next hook. On detection the gate withdraws the review proof and blocks close. It never grants anything. Limit: a command that deletes or rewrites both the state and the out-of-tree seal with arbitrary code is not prevented.
+
+**The seal.** Each write of a session's state (`.orchestrator-run/sessions/<session>.json`) by the gate's own writers
+(the hooks, and the package command that records a prompt's kind) goes through a seal kept outside the project, in the
+install's state root: `<state root>/session-seals/<hash of the project's real path>/<session file>`. It holds HMACs, keyed
+with the install's `signal-key`, of the state before and after the write, and a copy of what the gate wrote. It is
+written before the state and again after it, so once a write is done only its text is accepted: writing an older state
+back (a passed review) is a rewrite. At its next hook the gate compares the file with its seal. A file rewritten or removed
+by anything else is replaced by the gate's own copy, with the review proof withdrawn (`run.tampered`: `rewritten` or
+`removed`); `run close` is refused, says why, and a new reviewer started after that point clears it. When the rewritten
+file still reads as this session's state, an older install of the gate may be writing beside this one (a plugin and a CLI
+install of different versions): the refusal says to update it and restart the session. Nothing here fires on ordinary
+work: a session with no seal yet (a session from before this version, a test that writes state before any hook) is
+adopted as it is; a state root that cannot be written, or no key, leaves the session unsealed (fail open); each project
+has its own seals, so the same session id in another project is another seal; the session's end removes the seal before
+the state. A seal that cannot be removed then keeps the state as well, so the next session of that id adopts it rather
+than read a removal. A seal that cannot be written is tried once more with its folder's mode given back, then removed; one
+that can be neither written nor removed stays, and the next hook reads the state as rewritten (a refusal, never a pass).
+The state root itself (the seals, the key) is the gate's state as much as the ledger: file tools and shell writes into it
+are refused, in-place edits of a seal (`sed -i`, `perl -pi`, `ruby -i`) included, and reading it is not, except the key.
+
+**The key is never read.** `<state root>/signal-key` keys every seal, so whoever holds it can write a state the gate
+accepts. A read of it by any tool is refused, from the main thread and from subagents, with its own reason: the Read tool;
+the Grep tool on the key, on the state root or on a folder above the root and below the home directory (never the home
+directory itself); the Glob tool whose pattern, from its path, may match the key (`signal*` or `**/*` in the root); a shell
+word that may expand to it from where its command stands (`~`, `~+`, `$HOME`, `$LLM_ORCHESTRATOR_STATE` and
+`$XDG_STATE_HOME` put in place, the line's own `cd`, `pushd` and `popd` followed), a literal path or a pattern matched
+segment by segment (`…/signal*`, `…/s?gnal-key`, `…/*`, `…/[s]ignal-key`, `cd <root> && cat *`), a redirect from it
+(`base64 < …/signal-key`), and its absolute path anywhere on the line, inline code included (`cat`, `head`, `xxd`,
+`openssl dgst -hmac … <key>`, `cp <key> …`, `python3 -c "open('…/signal-key')"`); and a command that reads a whole tree
+(`grep -r`, `rg`, `ag`, `cp -r`, `scp -r`, `tar`, `zip -r`, `7z`, `rsync`, `diff -r`, `find … -exec`) handed the root or a
+folder above it and below the home directory, or run from one with no folder named, with a reason of its own that names
+the state root and the ways on: name subfolders that do not hold it, or ask the user to run it in their own terminal. No
+exclude option or filter makes such a read allowed, in any spelling. A recursive read from any folder above the state root,
+the home directory and `/` included, whose include filter may match the key is refused too (grep's include option given
+`signal-key` from `~`, `rg -g '*-key' x ~`, `find ~ -name signal-key -exec cat {} +`, find's `-path`, `-ipath`,
+`-wholename` and `-iwholename` matched against the key's path as find prints it from that folder, `find ~ -path '*/signal-key'
+-exec cat {} +`); find's `-regex` and `-iregex` from such a folder are refused whatever they say. An option's value
+after `=` is read as the word it names (du's or wc's files0-from option given the key from the root), a filter's pattern
+(include, exclude, glob) excepted. `ls` of the root (`ls <root>/*` too), `echo` of a pattern, `du -sh` of the root, and
+`cat` of a seal or of another state file stay reads like any other; a names-only program (`ls`, `stat`, `du`, `echo`,
+`printf`, `realpath`, …) reads its words as names only while what it prints goes to no pipe or file and it reads no
+redirect (`ls <root>/signal* | xargs cat` is refused, and so is du reading its list of names from `- < signal-key`), and
+`du` with its files0-from or exclude-from option, or `-X`, reads the file it names. No step of the flow needs it. If the key must change, the user removes the file in their own terminal; the gate makes a
+new one at its next hook, and the open sessions start unsealed.
+
+**Odd state never fails open.** Every read of a session's state, of a seal and of the key looks at the entry first (lstat)
+and opens it without following a link and without blocking, so a FIFO never makes a hook wait. Before anything reads the
+state, each writer (the hooks and the prompt-kind command) and each unlocked look at it put the entry and its `sessions`
+folder back in a shape the gate can use: while a seal stands, the `.orchestrator-run` folder and then its `sessions` (looked
+at again once the folder above is open) left mode 000 get their owner's permissions back, a file, FIFO or symlink in their
+place is removed, and then, under the session lock (a hook that holds it is waited for, and an entry it put back in the
+meantime is left alone), the session's entry is removed when it is still a directory, a FIFO, a symlink or a file the gate
+cannot read, and always when a folder above it was closed (`chmod 000 .orchestrator-run` as much as `chmod 000
+.orchestrator-run/sessions`), unless the lock's holder restored it in the meantime (the seal, read again under the lock, has
+moved on since and names the entry's text as its `next`; the entry that stood while the folder was closed is never kept):
+the next read finds it removed and restores the sealed copy, the review withdrawn and the
+close refused with the tampered line, until a new reviewer. The session lock is taken over at once when it is not a
+directory the gate can enter (a file, a FIFO or a symlink in its place, a folder left mode 000), or when its `owner` is not
+a regular file. A lock with no owner yet (its maker is between the `mkdir` and the owner write) is taken over only once
+the waiter has itself seen it ownerless for 250 ms, whatever the folder's mtime reads; a lock whose owner write fails (a
+process umask that leaves the folder unwritable) is given its mode back and written again, and when that fails too it is
+released and the call ends as a locked one, never working under a lock that names no owner. With no seal to restore from (no key, or
+a session from before this version), a state entry or folder that is there but cannot be read refuses a `run close` with a
+reason of its own (put it back, then start the run again); any other call goes on as before. The `.orchestrator-run`
+folder itself is put back the same way. A close is also refused, with a reason that says to run it again, when another
+handler held the session lock for the whole wait, or when the state cannot be read at all: a lock that cannot be taken
+never lets it through. Every other file of the ledger and of the state root, read by the gate or by a package command
+(`todo.json`, `history.jsonl`, the dispatch ledger, `decisions.jsonl`, `impact.json`, `profile.json`, the prompts, the
+request, the proposal, `run-task`, the writes log, a lock's `owner`), is read the same way: never through a FIFO or a
+link, so a FIFO planted there makes nothing wait. A transcript the harness names, and the project's instruction, MCP and
+done files, are read only when they are regular files (a link to one is followed). A tool-use rule a command makes due
+(a dependency install, a code search) is read as the shell runs the words too: `n''pm install x` makes the docs rule due.
+
+No tool writes the files the gate and the package commands keep in `.orchestrator-run/`, on any thread, with or without
+a run: `sessions/`, every `*.jsonl`, `tool-skips.json`, `impact.json`, `profile.json`, `profile-announced.json`,
+`todo.json` (with its `todo.json.bad*` copies and `todo.next`), `prompts-*.json`, `request-*.md`, `proposal-*.md`,
+`run-task` and each session's `run-task-<key>`. Every name is read under every literal spelling: any letter case
+(`.Orchestrator-Run`), and a pattern the shell, `find` or a library expands (`.orch*`, `.orch?strator-run`,
+`.orchestrator-run/*.json`, `.orchestrator-run/sess*`, `{.orchestrator-run,tmp}`), read per path segment. Edit tools, patches, and shell or code writes whose target the line names are refused, including `truncate`,
+`dd of=`, `ln`, `install`, `rsync`, `unlink`, `shred`, `tee`, `chmod`, `chown`, `chgrp`, `chattr`, `chflags`, an in-place
+`sed -i`, `perl -pi` or `ruby -i`, and `mkfifo` or `mknod` in a file's place. A line that
+removes or replaces the whole directory is refused too: `rm`, `rmdir` or `mv` of `.orchestrator-run`, a copy over it
+(`cp`, `ln`, `install`, `rsync`, with rsync's delete option into it and its remove-source-files option from it), `tar` with
+its remove-files option, `zip -m`, `git stash -a` in either spelling (and `-u` when the ledger is not kept out of git), `git checkout` or `git restore` of it, a
+forced `git clean` of ignored files (`-x`, `-X`) that reaches it (`git clean -fdX .Orchestrator-Run`; only the exact
+`-e .orchestrator-run` excludes it), and the same commands handed to a process by inline code (`os.system('rm -rf
+.orch*')`, `subprocess.run([...])`, under an alias too: `import subprocess as sp`). A line is read the same way where it
+hands a command on, up to three levels deep: the `-c` script of `sh`, `bash`, `zsh`, `dash` or `ksh`, an `eval`, the
+command `xargs` runs with the words an `echo`, a `printf` or a heredoc feeds it (`-I` replacements too), each `-exec` of a
+`find`, an ssh `-o RemoteCommand`, `ProxyCommand` or `LocalCommand`, and a command word that is a brace expansion
+(`{rm,-rf,.orchestrator-run}`), the body of a `trap` (any signal), and the applet a `busybox` or `toybox` runs. A word is
+read as the shell runs it, its quotes and backslashes removed: `r''m`, `r""m`, `r\m`, `'rm'`, `c''d`, `py''thon3` and the
+CLI's own name split the same way are read as the bare spelling by every prefilter of the line, the hook's own PostToolUse
+check in `bin/gate.mjs` included. `$'…'` (ANSI-C quoting) is decoded as bash decodes it, by the prefilters and the full
+reading alike: `$'r\x6d' -rf .orchestrator-run` is `rm`, a NUL ends the word (`$'rm\0x'` is `rm`), a `$'` inside quotes
+or a comment opens no such word (the prefilters read the line with every `$'` decoded and with only those outside quotes and
+comments decoded, so `echo "$'"; $'\x72m' -rf .orchestrator-run` is `rm` to them as to the full reading), and a decoded word runs
+nothing, so a read-only line spelled with it (`cut -d $'\t' -f1 x.tsv`, `printf $'a\tb\n'`, `grep -rn $'\t' src`) keeps
+a passed review like any other read. `$@`, `$*`, `${@}` and `${*}` glued to other text expand to nothing in the hook's
+shell (it has no positional parameters) and are read so: `r$@m -rf .orchestrator-run` and `rm -rf .orchestrator$@-run` are
+refused; one standing alone (`echo "$@"`) stays as written, and as the command word it is nothing, so the next word runs
+(`"$@" rm -rf .orchestrator-run` is refused, `"$@" llm-orchestrator run close` is a close and `"$@" git push` a release).
+Positional parameters given by `set`, a function or `bash -c` arguments are computed values and are not read; the seal
+answers. A command word that holds a brace expansion with text glued to
+it runs the words it expands to (`r{m,}` is `rm r`, `{r,}m` is `rm m`, `m{v,}` is `mv m`), and each later word it makes is
+read as the command too (`{,r}m x` is `m rm x`), so those spellings of `rm`, `mv` or `chmod` on the ledger are refused,
+while `l{s,} .orchestrator-run` or `ca{t,} …` only read. The line's own bindings are put in
+place: a `for NAME in WORD…` loop variable stands for each word (a loop opened in another's body, `do for b in …`, too), a
+`while read NAME` variable for what the line feeds it (a here-string, an `echo` or `printf` piped in, a heredoc), and a
+link `ln` makes on the line for its target, so `for d in .orchestrator-run; do rm -rf $d; done`,
+`echo .orchestrator-run | while read f; do rm -rf "$f"; done` and `ln -s .orchestrator-run L && rm -rf L/` are refused (a
+plain `rm L` removes only the link and is read so). A variable the line binds to no value it shows (`read f < list`,
+`while read f; do …; done < list`) keeps its command: a word that names the ledger once the variable reads as `*` takes
+`*` there (`rm -rf .orchestrator-run/$f`, `mv .orchestrator-run/sessions/$f x` are refused), and the rest of the command
+is read as written (`read f < list; rm -rf .orchestrator-run $f` is refused). A command whose loop values make more than
+16 forms is read in the first 16 and, besides, once per value that may name the ledger, that value in its variable's place
+and `*` in every other's (`for a in … .orchestrator-run; do for b in … sessions; do rm -rf $a/$b; done; done` is refused;
+the same loop over other paths, or one that only echoes, is not). `~+` is where
+the line stands (`find ~+ -delete`). Brace sequences (`{1..5}`, `{a..e}`) are expanded; an expansion too
+large to list is refused only when, its braces read as wildcards, it may still name the ledger (`echo {1..500}` is not),
+and so is a line whose command words expand to more than 256 commands.
+The line's own directory moves are followed, as the shell makes them: `cd` with its options (`-L`, `-P`, `-e`, `-@`, `--`),
+behind `builtin` or `command` (`command -p cd`; `command -v cd` only prints), `pushd` (a directory, or none: the top two
+swap) and `popd`, and `cd -` back to the place before. So `cd .orchestrator-run && rm -rf sessions`,
+`pushd .orchestrator-run; rm -r sessions` and `cd -P -- .orchestrator-run && chmod 000 sessions` are refused as the direct
+spelling is, while `pushd .orchestrator-run && ls && popd && rm tmp.txt` and `pushd -n .orchestrator-run && rm x` are not. A
+rotation of the directory stack (`pushd +1`, `popd -0`) loses where the line stands: what the rest of it writes is then an
+unplaced change. A move ends with the subshell it was made in: `( … )`, `$( … )` and backticks, a pipeline command before
+a `|`, and the list a lone `&` sends to the background, so `(cd .orchestrator-run && ls); rm -rf sessions` removes the
+project's `sessions`, not the ledger's, and `(cd /tmp); rm src/a.mjs` is a change to the project. A pipeline's last command
+moves the shell itself under zsh and not under bash: after `true | cd .orchestrator-run` the line is read from both places.
+What a `$( … )` runs is read from every place the line stands in.
+
+A `find` is refused when it can destroy one of the gate's files: a destructive action (`-delete`, or `-exec`/`-ok` of a
+program that removes or changes files), on a start path that is the ledger or a directory above it, with no test that rules
+the gate's files out. Its expression is tried on the gate's own file names: `-name` matches the base name, `-path` and
+`-regex` the whole path, `-type` the kind, and `-prune` of a directory keeps `find` out of it except with `-depth` or
+`-delete`, which turn it off. So `find . -path './dist/*' -delete`, `find build -name '*' -delete`,
+`find . -name .orchestrator-run -prune -o -name "*.log" -delete` and
+`find . -path '*/node_modules' -prune -o -name '*.ts' -exec grep -l foo {} +` pass, and `find . -name '*.json' -delete` or
+`find . -mtime +7 -delete` are refused; the refusal names the fix (start below the project root, or rule the ledger out with
+`-not -path './.orchestrator-run/*'`, or `-path ./.orchestrator-run -prune -o … -exec rm {} +`). A pattern refused inside
+the ledger (`rm -f .orchestrator-run/*.md`) is refused because it may match the gate's own files: the refusal says to name
+your own file exactly. A refused `git clean` says to add the exact name, quoted (`-e '.orchestrator-run'`). Interpreter code (`python`, `node`, `php`, `ruby`, `perl`,
+inline with `-c`/`-e`/`-r`, in a heredoc, a here-string, or piped in by `echo`/`printf`) that names `.orchestrator-run`
+by a literal word, in any letter case (`.Orchestrator-Run/…`) or as a pattern with a letter in it (`.orch*`), is refused
+whatever it does with it (`os.remove`, `os.rename`, `shutil.copy`, `fs.unlinkSync`, `unlink(`, `open(…, 'w')`, a read):
+a write is refused as a write to the state, any other naming as code that names the ledger. Read the state with `cat` or
+`jq` instead. The directory ignores itself, so a plain `git clean -fd`
+leaves it alone; add `-e .orchestrator-run` to a `git clean -fdx` (with `-X`, name the paths to clean instead). Reading
+the files and the package commands that write them stay allowed, and a note of your own in that directory is not a state
+file.
+
+Only the user resets the ledger: they remove `.orchestrator-run` themselves, in their own terminal, with no session
+working in the project. An agent never does; the refusal says so.
+
+Limits of the static reading (the seal answers for each of them at the next hook): a write to a path a script computes
+is not seen (`'.orchestrator-' + 'run/…'` in code is not the literal name, so it is not refused); a script file run from
+disk is not read; what another program pipes into `xargs` or a shell is not known; in inline code a pattern made only of wildcards and dots (`.*`) is read as an expression, not
+a path, and does not drop a kept review (only a word in a path position for the shell does); `touch` is not refused, since
+it changes no content; `rm "$X"` on a variable the line never sets is not read (its value comes from outside the line),
+and neither is `~-`; a value split across two loop variables (`$a$b` with `.orch` and `estrator-run`) past the 16 forms read
+is not put together; what a program other than `echo`, `printf` or a heredoc pipes into a `while read` loop is not known;
+a link made by an earlier line is not followed.
+
+A hold on the run's changes (an unused mandatory tool, an undispatched plan) does not stop a file tool that writes outside
+the project, such as a scratch file or a note, nor a shell line that only reads and prints and whose every redirect
+writes outside the project and the harness's folders (`echo x > /tmp/scratch/out.txt`), with no script run on it. The
+harness's own folders stay held, except the memory folder, however their names are cased (`~/.CLAUDE`), through a
+symlink to them, and through a symlinked HOME: `~/.claude` and `$CLAUDE_CONFIG_DIR` (with Claude Code's settings file `~/.claude.json` and `$CLAUDE_CONFIG_DIR/.claude.json`, as those exact files), `~/.codex` and `$CODEX_HOME`,
+`~/.agents`, `opencode` and `kilo` under `$XDG_CONFIG_HOME` (and under `~/.config`), `~/.kilo`, `~/.kilocode` and
+`~/.opencode`, and in every directory above the project what OpenCode and Kilo read there (`opencode.json`,
+`opencode.jsonc`, `kilo.json`, `kilo.jsonc`, `.opencode/`, `.kilo/`, `.kilocode/`: `~/opencode.json` included).
+`~/.opencode.json` and `~/.config/opencode.json` are not held: no supported harness reads either. A variable is read as the harness reads it (absolute only); one that is the home directory, the project or a
+directory above either is ignored. Claude Code's memory folder is the one under `$CLAUDE_CONFIG_DIR` when that is set.
+
 ### Uninstall
 
 ```sh
@@ -871,6 +1196,9 @@ node bin/llm-orchestrator.mjs route --task FEATURE --phase implementation --harn
 - `--score-margin <n|off>` (`route` and `dispatch`; default 2, `off` switches the rule off, `0` takes exact ties only) sets the equal-score rule. Dispatch seats the cheapest measured (model, effort) whose score is at least the mapped seat's score minus the margin, across the tiers W < S < X < F in either direction. A downward swap is made only for SIMPLE or MODERATE work outside a judgment phase. A review or critical seat takes only the same tier or higher, and never an estimated or candidate row; a swap onto tier F counts against the frontier cap. An estimated row (shown with `~`) may replace a measured mapped seat only on a non-critical writing seat. The brief always carries an `equal-score` line (swap, none or off); the full rule is in [policies/routing.md](policies/routing.md), "Equal score, cheaper seat".
 - `--cheapest-thinking` (with `--max-score-loss <n>`, default 2) returns the lowest-cost (model, effort) whose measured score is within that many displayed points of the incumbent config for the resolved pair — the thinking-cost optimisation, in one line.
 - `--provider <name>` ranks one provider's models. Any provider in the registry is accepted (`route --list` prints them: openai, anthropic, google, xai, meta, moonshot and the rest) — the list is read from the registry, not hard-coded.
+- `--flow` takes the options `--phase` takes (`--role`, `--profile`, `--step-up`, `--area`, `--risk`, `--complexity`, `--harness`, `--provider`, ...) and applies them to every phase; it exits 2 when a phase is blocked.
+- An unknown value blocks only its own shard: in a plan, a shard with an unknown area, task type, phase or role gets blocked routing (`blocked` names the reason, no model is seated) and the other shards are routed as usual. `route` and `dispatch` themselves refuse an unknown value with the list of accepted ones.
+- `dispatch` with no `--harness` reads the harness from the environment in this order: `CLAUDECODE` or `CLAUDE_PROJECT_DIR` (Claude Code), then `CODEX_HOME`, `CODEX_SANDBOX` or `CODEX_MANAGED_BY_NPM` (Codex), then `KILO` or `KILOCODE` (Kilo), then `OPENCODE`; so `CLAUDECODE` wins when both it and `KILO` are set.
 - `--kind <default-routing kind>` overrides the starting row of the resolution order; `--context-tokens <n>` feeds the context axis (the W working-set cap, and the seated model's own repricing threshold — Haiku 5.5 above a 100K prompt, the Codex models above 272K); `--json` prints the machine-readable form of any of the above.
 
 **Inferred complexity.** With no `--complexity`, `dispatch` and `strategy decide` read the session's request file and count its size, distinct interfaces, code blocks and exception/edge-case lines (`registries/learning.json#complexity_inference`); the brief prints `complexity COMPLEX (inferred: <signals>)`. SIMPLE, MODERATE or COMPLEX only, never CRITICAL. `--complexity` is read in any case; a higher level than the reading wins, but a lower one is not taken silently: the inferred level stands (one `note:` line says so) unless `--complexity-reason "<why>"` comes with it, and the reason is kept in the brief and the dispatch ledger. The gate holds a run to the same effective level. In a COMPLEX FEATURE, BUG_FIX or REFACTOR run the flow gate refuses the first writing subagent until the decision phase (plan, hypothesis, analysis) was dispatched; `LLM_ORCHESTRATOR_NO_ENFORCE` waives it.
@@ -1037,16 +1365,17 @@ One list per project, `.orchestrator-run/todo.json` (local, gitignored, never in
 ```bash
 llm-orchestrator todo add --kind task|finding --title "<what>" [--note "<what it must cover>"] [--source user|discovery|check|research|review|self|assistant] [--severity high|medium|low] [--impact none|extends|conflicts [--direction "<adjusted direction>"]]
 llm-orchestrator todo list [--all] [--json]      # open items first, then handed-off ones; --all adds done and dropped
-llm-orchestrator todo done <id> --evidence "<the check that proved it>"
-llm-orchestrator todo drop <id> --reason "<why it is not needed>"
-llm-orchestrator todo handoff <id> --reason "<why it cannot be done in this run>"   # a finding only; a task is done or dropped (a surface deferred to the user is added handed off)
-llm-orchestrator todo assess <id> --impact none|extends|conflicts [--direction "<adjusted direction>"]
+llm-orchestrator todo done <id> --evidence "<the check that proved it>" [--other-session]
+llm-orchestrator todo drop <id> --reason "<why it is not needed>" [--other-session]
+llm-orchestrator todo handoff <id> --reason "<why it cannot be done in this run>" [--other-session]   # a finding only; a task is done or dropped (a surface deferred to the user is added handed off)
+llm-orchestrator todo assess <id> --impact none|extends|conflicts [--direction "<adjusted direction>"] [--other-session]
 ```
 
-- **`todo add`** takes `--kind task` (the default source is `user`) or `--kind finding` (the default source is `self`). A task from the user added while other items are open needs `--impact`: `none` (independent of the work in progress), `extends` (it widens it) or `conflicts` (it changes the direction, and `--direction` then carries the adjusted direction). A gap, issue or bug seen on the way is added at once as a finding (`--source discovery|check|research|self|review`), even when it is separate from the task. The source `assistant` marks work the assistant owns and has not done yet (`impact set --verdict deferred --owner assistant` adds one). `--note` (one line, at most 400 characters) says what the item must cover; `todo list` prints it under the item, and the end-to-end item carries the sandbox minimum in it. At most 200 items are open or handed off at a time.
-- **`todo done`** needs the check that proved the item; **`todo drop`** and **`todo handoff`** need a reason. A done or dropped item is not changed again. A handed-off finding stays on the list: it is shown at the next `run start` and in the `run close` answer, and can be done, dropped or handed off again with a new reason. **`todo assess`** records or revises the impact of an open item.
+- **`todo add`** takes `--kind task` (the default source is `user`) or `--kind finding` (the default source is `self`). A task from the user added while other items are open needs `--impact`: `none` (independent of the work in progress), `extends` (it widens it) or `conflicts` (it changes the direction, and `--direction` then carries the adjusted direction). A gap, issue or bug seen on the way is added at once as a finding (`--source discovery|check|research|self|review`), even when it is separate from the task. The source `assistant` marks work the assistant owns and has not done yet (`impact set --verdict deferred --owner assistant` adds one). `--note` (one line, at most 400 characters) says what the item must cover; `todo list` prints it under the item, and the end-to-end item carries the sandbox minimum in it. At most 200 items are open or handed off per session, and 1000 across all sessions.
+- **`todo done`** needs the check that proved the item (`--other-session` for another session's item, as for `drop`, `handoff` and `assess`); **`todo drop`** and **`todo handoff`** need a reason. A done or dropped item is not changed again. A handed-off finding stays on the list: it is shown at the next `run start` and in the `run close` answer, and can be done, dropped or handed off again with a new reason. **`todo assess`** records or revises the impact of an open item.
 - **Intake nudge.** When a real prompt arrives while the list holds open or handed-off items, with a typed run open, a light run (the prompt closes it, but the items still wait) or none, the hook adds one note to that prompt: the item titles (five at most, then "and N more"; every waiting item, whichever session added it, keyed or not), the line that only an item with the session's key holds its turn end and `run close`, and the instruction to add the request with `todo add --kind task --impact ...`, assess how the request fits the work in progress, keep going on the open items and do the new one as well. A bare confirmation (up to four words, or only a confirmation), a prompt a task or a subagent generated, and a subagent's prompt get none.
-- **Whose items.** Visibility is per project, blocking is per session. Every session sees every item (the intake nudge, the `run start` brief, `todo list`). An item blocks (the Stop block, the close refusal) only the session whose key it carries: `session` equals the session's key (`ownsItem` in lib/todo.mjs, the one rule every blocking path uses). That holds whatever run opened the item: a run that ends by any path (a typed run rotated by `signal --prompt-kind new`, a light run the next prompt closes, a trivial run the gate closes at its turn end, a run a `run start` replaces) settles nothing; only `todo done`, `drop` or `handoff` does. An item with no `session`, or another session's, is visible only and blocks no session; a hook payload with no session id has no key and is held by nothing. The run the item was opened in (`run_opened`) only feeds the history counts (see Ledger). The `--impact` rule of `todo add` is per project, not per session: a task from the user needs `--impact` while any other item is open, another session's open item too, because a new task can conflict with the work another session is doing on the same project. Settling is not per session either: any session can `todo done`, `todo drop` or `todo handoff` any item, since settling is a deliberate act on an id the lists show.
+- **Whose items.** Visibility is per project, blocking is per session. Every session sees every item (the intake nudge, the `run start` brief, `todo list`). An item blocks (the Stop block, the close refusal) only the session whose key it carries: `session` equals the session's key (`ownsItem` in lib/todo.mjs, the one rule every blocking path uses). That holds whatever run opened the item: a run that ends by any path (a typed run rotated by `signal --prompt-kind new`, a light run the next prompt closes, a trivial run the gate closes at its turn end, a run a `run start` replaces) settles nothing; only `todo done`, `drop` or `handoff` does. An item with no `session`, or another session's, is visible only and blocks no session; a hook payload with no session id has no key and is held by nothing. The run the item was opened in (`run_opened`) only feeds the history counts (see Ledger). The `--impact` rule of `todo add` counts only this session's own open items: a task from the user needs `--impact` while another item of this session is open, and another session's open item does not ask for it. A session holds at most 200 items that are open or handed off (200 per session), and the list at most 1000 across all sessions; `todo add` past either limit is refused with a message. Settling is per session too: `todo done`, `todo drop`, `todo handoff` and `todo assess` of another session's item need `--other-session`, and are refused without it with a message naming the flag; the run-start follow-up note names `--other-session` for the items another session handed off. An unkeyed item (no `session`) and a caller with no session key need no flag: neither can be told apart from the caller's own.
+- **Session keys.** Three keys name a session, each for its own store. Work items, decisions and request files use `sha256` of the session id, first 12 hex characters (`request-<key>.md`, an item's `session`). The history ledger uses `session_tag`, an HMAC-SHA256 of the session id under the install's secret key (`signal-key` in the state root), first 12 hex characters, so a ledger row cannot be joined to a session id without that key. The gate's session file uses the raw session id (`.orchestrator-run/sessions/<id>.json`) when it is a plain name (letters, digits, `.`, `_`, `-`, at most 128 characters), and `sha256` of it, first 32 hex characters, otherwise.
 - **Keyed adds.** Under the flow hooks (Claude Code, Codex, and the OpenCode/Kilo plugin), a `todo add` whose shell has no session key (none of `LLM_ORCHESTRATOR_SESSION`, `CLAUDE_CODE_SESSION_ID`, `CLAUDE_SESSION_ID` in the hook's environment, assigned in front of the call, or set earlier on the same line) is refused before it runs, with the same command prefixed by the session id from the hook payload: `LLM_ORCHESTRATOR_SESSION=<id> llm-orchestrator todo add ...` (the `npx` form too). The two other commands that add a work item are refused the same way: `impact set` with `--owner assistant` (the deferred surface becomes the assistant's task) and `e2e --answer yes` (the end-to-end task); `impact set --owner user` adds an item already handed off and is not refused. The reason: an unkeyed item would block no session, so nothing would hold it to being done (the shell of Codex, for one, carries no session key). `todo done`, `drop`, `handoff`, `list` and `assess` are never refused, so a blocked session can always settle what holds it. Outside the hooks the CLI still adds an unkeyed item, which is then visible only; `LLM_ORCHESTRATOR_NO_ENFORCE=1` lifts the refusal.
 - **Close refusal.** `run close` is refused while an item this session holds is `open`, with its titles (five at most), `todo done|drop|handoff` and the rule about findings. Unlike the review and verification checks it is refused every time, a second try does not pass it; it is said in the same message as the other missing items. A `run start` that replaces a run is not refused over open items and says nothing about them: the session's items stay the session's, so the new run's `run close` and the turn end hold them. Only the other missing checks of a replaced run (review, strategy card) still refuse the start. On an OPS run whose change is unverified, the first `run close` refusal names the open items too. Handed-off items are allowed: `run close` prints this run's handed-off items after its JSON line, and `run start` prints the follow-ups earlier runs handed off, whichever session handed them off (count, five titles, "assess each against this request").
 - **Stop block.** A turn that ends with open items this session holds (whatever run opened them, or none) is sent back with the open titles, saying to continue them or hand a finding off with a reason. It needs the session's own run or work of its own in this prompt (a file change, a script, a writing subagent starting): a prompt that only answered a question is not blocked. It is its own kind (`todo`) with its own count per prompt, at most 2 as for the other Stop blocks, restored by a new prompt, by work on the project (a file change, a script, a writing subagent starting) or by a different non-empty open set (a stop that attaches no block, such as a question, a wait, background work or `LLM_ORCHESTRATOR_NO_CONTINUE=1`, does not restore it), not by a read, and counted on the run as `stop_todo`; it takes precedence over the close reminder. It never fires for a message that asks the user or waits for background work, while background tasks run, for a subagent's stop, or with `LLM_ORCHESTRATOR_NO_CONTINUE=1`. OpenCode and Kilo send no real Stop: there the rules are advice in the skill text only.
@@ -1083,7 +1412,7 @@ every close attempt until it is settled, each named with the command that settle
   `pinstripe`, `taxonomy`, `trialogue` are not). `pricing` and `ledger` are not words on purpose (a pricing page is UI and
   marketing copy, a ledger often accounting or a log): only the pairs pricing with table (`PricingTable`,
   `pricing/table/Row.tsx`) and ledger with balance (`ledger/Balance.ts`) are money. The two words of a pair stand in one
-  path segment, or the first in a directory and the second in its direct child: `components/table/PricingPage.tsx` is not
+  path segment, in either word order (`PricingTable` and `TablePricing`, `BalanceLedger`), or the first in a directory and the second in its direct child: `components/table/PricingPage.tsx` is not
   money. A project lists its own such paths in `money.paths`. A `tools skip impact|e2e` counts only after the user answered
   a question that named it, in any language, with these literal words: "impact map" or `tools skip impact` for the first
   (the word "impact" alone names nothing), "end-to-end" or "e2e" for the second. A path is read up to
@@ -1106,8 +1435,9 @@ every close attempt until it is settled, each named with the command that settle
   naming `e2e` in the environment the harness starts with (an `orchestrate-core: skip` line naming it is ignored). The run's
   history row records who waived a hold (`dod_waived_by`: `answer` or `environment`).
 
-  **The waiver snapshot.** For `impact` and `e2e`, `LLM_ORCHESTRATOR_SKIP_TOOLS` is read once, when the hook sees `run start`,
-  from the hook's own environment (what the harness was started with), and kept on the run as `dod_env_waiver` (`ids`, `source:
+  **The waiver snapshot.** For `impact` and `e2e`, `LLM_ORCHESTRATOR_SKIP_TOOLS` is read from the hook's own
+  environment (what the harness was started with) at the session's first hook event and again when the hook sees `run
+  start`; an id named at either point is kept on the run as `dod_env_waiver` (`ids`, `source:
   environment`); the close reads only that snapshot. A change after the start is ignored, and nothing the assistant runs or
   writes reaches it: an inline `NAME=... llm-orchestrator run close` sets the variable for that command, never for the hook
   process; a shell profile or a harness settings file the assistant writes counts for nothing in the running run. The gate does
@@ -1213,11 +1543,35 @@ node bin/llm-orchestrator.mjs strategy list
 | `budget record` | The same line for a dispatch that already happened: always written, with `over_cap: true` and a warning when it was past the cap |
 | `budget check` / `status` | Read-only: whether one more dispatch would fit, and the window's shares |
 
-Where things live: the dispatch ledger is `.orchestrator-run/dispatches.jsonl` at the repository root — the nearest directory with a `.git` entry above `--project` or the working directory (a tier, a kind, a timestamp and hashes of the signature and the task id per line, never a prompt; a `dispatch` line also carries `id`, `model` and `effort`, the seat the dispatch printed: the equal-score swap seat when one was applied. A line no subagent start ever used gets a `released` timestamp when the run closes, or when the next run opens, and stops counting in `budget status`, the frontier window and the repeat count). Cards live outside every repository, under the package state root (`--state-root`, default `~/.local/state/portable-orchestrator/strategies/`), in one scope per project plus a shared `global` scope. Only the CLI writes the card index and its counters, one writer at a time, and it keeps the previous index as `index.json.bak`.
+Where things live: the dispatch ledger is `.orchestrator-run/dispatches.jsonl` at the repository root — the nearest directory with a `.git` entry above `--project` or the working directory (a tier, a kind, a timestamp and hashes of the signature and the task id per line, never a prompt; a `dispatch` line also carries `id`, `model` and `effort`, the seat the dispatch printed: the equal-score swap seat when one was applied. A line no subagent start ever used gets a `released` timestamp when the run closes, or when the next run opens, and stops counting in `budget status`, the frontier window and the repeat count). Cards live outside every repository, under the package state root (`--state-root`, default `~/.local/state/portable-orchestrator/strategies/`), in one scope per project plus a shared `global` scope. Only the CLI writes the card index and its counters, one writer at a time, and it keeps the previous index as `index.json.bak`. That one writer at a time is a lock folder beside the file (`<file>.lock`, its `owner` inside), put in place and taken away by rename; a waiter takes a lock over as stale only while the owner it judged gone (or too old) still holds it, read again after the judgment, so a lock that changed hands meanwhile is never taken from its live holder; a lock folder left without write permission (mode 0500, by the work or by hand) is given its owner's permissions back, folder by folder, and removed again when `rm` cannot empty it, so no `.lock.<pid>.<token>.old` or `.new` folder stays behind.
 
 The advisor does not depend on a harness feature. Claude Code dispatches the `advisor` agent with a model override; Codex gets the brief as a `spawn_agent` prompt; OpenCode and Kilo take a subagent's model from its agent file, so `install --advisor-model <provider/model>` pins the `advisor` agent to your frontier model. Where none of that is possible, `strategy advisor --run` calls the harness's own CLI headless. The OpenCode and Kilo headless commands are unverified and are labelled so.
 
 What it cannot do: no hook sees which model a harness actually ran, so the ledger is what the orchestrator declares, not a measurement — an orchestrator that never calls `budget spend` is not capped, and one that dispatches on tier F after an exit 2 is not stopped. The secret scan on cards is pattern-based and incomplete. And because nothing is replayed, a bad card is found at its second use; cards are short, one per dispatch, and retired quickly for that reason. Tasks with no deterministic verifier keep their decisions on the advisor path. The full rules are in [policies/learning.md](policies/learning.md), and every threshold is in `registries/learning.json`.
+
+## Behaviour changes after 1.12.24
+
+- **Named waivers read the question only.** "impact map" (or `impact-map`, the two words split by a line break too) and "e2e" or "end to end" count only in the question text of the question tool (`question`, and each entry's `header` and `question`), never in its options; a path or file name that holds `e2e` (`tests/e2e/x.spec.ts`) does not count.
+- **Piped DEPLOY tests.** The refusal names every form that hides the exit status of the test command: a pipe, `||` or `;` after it, `&`, `!`, and `if` or `while` around it.
+- **Question nudge.** The nudge to ask through the question tool is not given when the question tool was already used in the prompt.
+- **A refused `run close` on a chained line.** The refusal says that nothing on the line ran, the commands chained with `run close` included. A `todo done|drop|handoff <id>` joined to the close by `&&` before it counts as settled for that close.
+- **Impact and e2e waiver from the environment.** `LLM_ORCHESTRATOR_SKIP_TOOLS` is read at the session's first hook event as well as at `run start`: an id it named at either point waives that check for the run, even when the hook that sees the start no longer carries it.
+- **Skill reads.** A `cat` of a `SKILL.md` names the skill by the folder its real path sits in; a `SKILL.md` that holds only whitespace is no read.
+- **Codex subagent roles.** A Codex `SubagentStart` with no agent type takes the role from the `spawn_agent` call it matches.
+- **State commands.** `prisma db push`, `prisma db execute`, `prisma migrate deploy` and `prisma migrate reset` are state commands, also through `npx`, `pnpm`, `pnpm dlx`, `yarn`, `bunx` and `npm exec`.
+- **Remote scripts.** `echo "$(python3 ...)" | ssh host` runs the script inside the substitution, and a remote shell fed from standard input is a server change.
+- **curl downloads.** `curl -o`/`--output` keeps a read only when it writes to `/dev/null`; a download into a project file (`curl -o`, `-O`, `wget`, `wget -O`) is a project change.
+- **Subagents per shard.** See "Telemetry": `SubagentStop` records each shard; the close reminder waits while started subagents run.
+- **A write after the review.** A reviewer that passes the review takes a snapshot of the tree when it stops; `run close` takes another, and a difference no call of the run explains (a script without a PostToolUse event, a test run that wrote a file) counts as an unreviewed change. The refusal names the first differing file. The comparison counts every tracked file (content, mode, removal, symlink), the untracked files that are not ignored except exactly what editors, the system and test tools write (`.DS_Store`, `Thumbs.db`, `*.swp`, `*~`, `*.log`, `*.tmp`, `.idea/workspace.xml`, `.idea/shelf/`, `.vscode/*.log`, `*.tsbuildinfo`, `test-results/`, `playwright-report/`, `.mypy_cache/`, `.ruff_cache/`, `.pytest_cache/`, `.coverage`, `coverage/`, `.nyc_output/`, `.turbo/`, `.cache/`, and a `__pycache__/*.pyc` whose `.py` is there; anything else counts, `.vscode/tasks.json` included), of the ignored files only `.env*`, and git's hooks, info files, submodule repositories and `.git/config` without its `branch.*`, `gui.*`, `maintenance.*` and `user.*` sections and without the `url`, `fetch` and `pushurl` keys of a `remote.*` section (any other key of a remote counts). A file whose content another session's edit tool wrote is that session's, not this run's: only a successful edit (`PostToolUse` of `Write`, `Edit`, `MultiEdit`, `NotebookEdit`, `apply_patch`, or the OpenCode and Kilo edit tools, with no error in its result), logged in `.orchestrator-run/writes.jsonl` with its time after this run's review passed, by another session, while the file still holds the content it wrote. The log is bounded (512 KB; past it only the lines a close reads are kept). An inline-code call that keeps the review keeps this comparison too.
+- **Large files.** A file past 4 MB, and every `.git` file the snapshots read, is known by its content (git hashes the large ones in a call of its own), not by its size and modification time; only the close's comparison, when git cannot hash a large file in time, keys it by size and time instead of leaving it out.
+- **Run ids per session.** `run start` writes the run's task id to `.orchestrator-run/run-task-<session key>` as well as the shared `run-task`; the package commands read their session's own file first. A close removes its own file, and the shared one only while it holds its own id, so another session's close never takes a run away (its dispatches, decisions and `review record` stay with it).
+- **ssh with nothing to run.** `ssh` with no remote command (`ssh -T git@github.com`) changes a server only when its standard input is fed: a pipe, a heredoc, a here-string or an input redirect. Its options are read as ssh reads them (which letters take a value), so `-N`, `-n`, `-O` and `-V` count only as options of their own, never as a value (`-l N`). A command ssh runs from an option is a change: `-o RemoteCommand`, `-o ProxyCommand`, and `-o LocalCommand` with `PermitLocalCommand yes`.
+- **pandas.** A Python `.rename(` with `columns=`, `index=`, `mapper=` or `axis=`, or a dict first, renames labels, not files: no move. `Path('a').rename('b')`, `p.rename(dst)` and `os.rename` still are.
+- **Inline code that keeps a review.** In Python, `help` and `breakpoint` load or run what the line does not show: such code owes a review. Ruby writers with no parentheses (`File.write 'p', x`, `IO.binwrite "p", x`, `File.open 'p', 'w'`) are read as writes.
+- **A slash between words.** In a question, `e2e/end-to-end` names the end-to-end check; only a real path (from a root, two separators or more, or a file name at its end) is taken out first. A slash word names checks only when every part is a check's name or one of its spellings (`e2e`, `end-to-end`, `impact`, `impact-map`): `impact-map/e2e` names both, `unit/e2e` names none.
+- **Main-thread file moves.** Inline interpreter code on the main thread that removes, renames or copies a file inside the project (`os.remove`, `os.rename`, `shutil.copy`, `fs.unlinkSync`, Ruby's `File.delete` / `FileUtils.mv`, Deno's `Deno.remove` / `Deno.rename` / `Deno.copyFile`, Bun's `Bun.file(…).delete()`, a path in a variable), or that hands a process call a literal shell command which does (`os.system('rm a')`, `subprocess.run(['mv', a, b])`, `execSync('rm a')`, `system('rm a')`), is a project change on a light run or with no run, as a write is. In a typed `FEATURE`, `BUG_FIX` or `REFACTOR` run that delegates it is refused on the main thread as a write is, with the `dispatch` that hands it to a subagent; code that starts a process which changes no project file (`os.system('npm test')`) stays a script run, and so does a command string the code computes (a known limit).
+- **Spellings of a CLI call.** The gate reads `run start`, `run close`, `dispatch` and the other calls of this CLI through a package runner and through a shell given a script, as the shell runs them: `npx -y llm-orchestrator@<version> …` (also `pnpx`, `bunx`, `--package`/`-p`), `npm exec llm-orchestrator -- …` and `npm x`, `pnpm exec|dlx llm-orchestrator …`, `bash -c "llm-orchestrator …"` (`sh`, `zsh`, `dash`, `ksh`; two levels deep), a heredoc such a shell reads, `eval "…"` and `npx -c "…"`. `timeout <duration>`, `nice` and `nohup` in front of any of them change nothing. A call behind `sudo` or `xargs`, on another host, or in a script a pipe feeds a shell is not read: it opens nothing, and the refusal that follows says to run it as written. A scoped package (`@scope/llm-orchestrator`) is another package, not this CLI. It reads the arguments as the program receives them: `npm exec llm-orchestrator run start --type FEATURE` with no `--` hands the CLI `run start FEATURE` (npm keeps the options), and `npx llm-orchestrator -- run …` hands it the `--`; the CLI refuses both, so neither opens a run. `run start --type=FEATURE` and `-t FEATURE` are refused by the CLI and open no run either: the type is written `--type FEATURE`.
+- **Other sessions' items.** `todo done`, `drop`, `handoff` and `assess` of another session's item need `--other-session`; the run-start follow-up note names the flag (see "Whose items").
 
 ## Behaviour changes in 1.12.23
 

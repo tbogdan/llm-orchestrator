@@ -86,7 +86,8 @@ async function bench(t) {
   // The gate's clock follows the wall clock: the CLI stamps its rows with the real time, and the order of a BLOCK row and a
   // subagent start is what the rule reads.
   let now = Date.now();
-  const tick = () => (now = Math.max(Date.now(), now + 1));
+  // A call in the same millisecond as the one before waits for the next, so that the clock is never ahead of the one the CLI reads.
+  const tick = () => { while (Date.now() <= now); return (now = Date.now()); };
   let calls = 0;
   let agents = 0;
   const env = { LLM_ORCHESTRATOR_STATE: state };

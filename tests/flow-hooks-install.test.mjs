@@ -38,9 +38,9 @@ test('claude: flow hooks merge into .claude/settings.json and leave everything e
   const settings = await readJson(settingsPath);
   assert.deepEqual(settings.permissions, USER_SETTINGS.permissions);
   assert.equal(settings.hooks.PreToolUse[0].hooks[0].command, 'echo user-hook', 'the user hook stays first and unchanged');
-  assert.deepEqual(settings.hooks.PostToolUse.slice(-2).map(({ matcher }) => matcher), ['AskUserQuestion', 'Bash'], 'no other tool call starts the gate after it ran');
+  assert.deepEqual(settings.hooks.PostToolUse.slice(-3).map(({ matcher }) => matcher), ['AskUserQuestion', 'Bash', 'Write|Edit|MultiEdit|NotebookEdit'], 'no other tool call starts the gate after it ran');
   assert.equal(settings.hooks.PostToolUseFailure.at(-1).matcher, 'Bash', 'a failed shell call reaches the gate too');
-  for (const event of ['SessionStart', 'UserPromptSubmit', 'PreToolUse', 'PostToolUse', 'PostToolUseFailure', 'SubagentStart', 'Stop', 'SessionEnd']) {
+  for (const event of ['SessionStart', 'UserPromptSubmit', 'PreToolUse', 'PostToolUse', 'PostToolUseFailure', 'SubagentStart', 'SubagentStop', 'Stop', 'SessionEnd']) {
     assert.ok(settings.hooks[event].some((group) => group.hooks[0].command.includes(FLOW_MARKER)), `${event} flow hook missing`);
   }
   assert.equal(first.manifest.json_entries.length, 1);
@@ -127,8 +127,8 @@ test('--no-flow-hooks installs none, persists, and withdraws hooks a previous in
 test('the plugin hooks/hooks.json is exactly the rendered plugin footprint', async () => {
   assert.equal(await readFile(join(root, 'hooks', 'hooks.json'), 'utf8'), pluginHooksFile());
   const groups = extractFlowGroups(JSON.parse(pluginHooksFile()));
-  assert.deepEqual(Object.keys(groups).sort(), ['PostToolUse', 'PostToolUseFailure', 'PreToolUse', 'SessionEnd', 'SessionStart', 'Stop', 'SubagentStart', 'UserPromptSubmit']);
-  assert.deepEqual(groups.PostToolUse.map(({ matcher }) => matcher), ['AskUserQuestion', 'Bash']);
+  assert.deepEqual(Object.keys(groups).sort(), ['PostToolUse', 'PostToolUseFailure', 'PreToolUse', 'SessionEnd', 'SessionStart', 'Stop', 'SubagentStart', 'SubagentStop', 'UserPromptSubmit']);
+  assert.deepEqual(groups.PostToolUse.map(({ matcher }) => matcher), ['AskUserQuestion', 'Bash', 'Write|Edit|MultiEdit|NotebookEdit']);
   assert.deepEqual(groups.PostToolUseFailure.map(({ matcher }) => matcher), ['Bash']);
   for (const [, eventGroups] of Object.entries(groups)) {
     const { command, timeout } = eventGroups[0].hooks[0];
@@ -137,9 +137,9 @@ test('the plugin hooks/hooks.json is exactly the rendered plugin footprint', asy
   }
 });
 
-test('the post-tool hook matches the question tool and the shell tool only: the literal names per harness, same command and timeout', () => {
-  for (const [groups, matcher] of [[claudeHookGroups('/rt'), 'AskUserQuestion'], [codexHookGroups('/rt'), 'request_user_input']]) {
-    assert.deepEqual(groups.PostToolUse.map((group) => group.matcher), [matcher, 'Bash']);
+test('the post-tool hook matches the question tool, the shell tool and the edit tools only: the literal names per harness, same command and timeout', () => {
+  for (const [groups, matcher, edit] of [[claudeHookGroups('/rt'), 'AskUserQuestion', 'Write|Edit|MultiEdit|NotebookEdit'], [codexHookGroups('/rt'), 'request_user_input', 'apply_patch']]) {
+    assert.deepEqual(groups.PostToolUse.map((group) => group.matcher), [matcher, 'Bash', edit]);
     for (const group of groups.PostToolUse) assert.deepEqual(group.hooks, groups.PreToolUse[0].hooks);
   }
 });
@@ -182,7 +182,7 @@ test('an older install: re-running install adds the post-tool hook, and uninstal
   const again = await applyInstallation(options(fx));
   assert.deepEqual(again.conflicts, [], 'the older footprint is recognised as ours');
   const upgraded = await readJson(settingsPath);
-  assert.deepEqual(upgraded.hooks.PostToolUse.map(({ matcher }) => matcher), ['Edit', 'AskUserQuestion', 'Bash']);
+  assert.deepEqual(upgraded.hooks.PostToolUse.map(({ matcher }) => matcher), ['Edit', 'AskUserQuestion', 'Bash', 'Write|Edit|MultiEdit|NotebookEdit']);
 
   await uninstallInstallation(options(fx));
   assert.deepEqual(await readJson(settingsPath), userSettings);
@@ -208,7 +208,7 @@ test('an older Codex install: re-running install adds the post-tool hook, and un
   assert.equal((await readJson(hooksPath)).hooks.PostToolUse, undefined);
 
   assert.deepEqual((await applyInstallation(codex)).conflicts, []);
-  assert.deepEqual((await readJson(hooksPath)).hooks.PostToolUse.map(({ matcher }) => matcher), ['request_user_input', 'Bash']);
+  assert.deepEqual((await readJson(hooksPath)).hooks.PostToolUse.map(({ matcher }) => matcher), ['request_user_input', 'Bash', 'apply_patch']);
 
   await uninstallInstallation(codex);
   await assert.rejects(readFile(hooksPath));
