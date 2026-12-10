@@ -37,6 +37,9 @@ export const FLOW_EVENTS = ['SessionStart', 'UserPromptSubmit', 'PreToolUse', 'P
 // exit code the response carries. The gate returns at once for a line that runs no tests.
 const QUESTION_TOOL = { claude: 'AskUserQuestion', codex: 'request_user_input' };
 const SHELL_TOOL = 'Bash';
+// And the edit tools: the files a session's edits wrote go to the shared log a close's drift check reads, so another
+// session's edit is not taken for this run's unreviewed change.
+const EDIT_TOOL = { claude: 'Write|Edit|MultiEdit|NotebookEdit', codex: 'apply_patch' };
 
 /** Spell the runtime path through $HOME when it lives there, so committed settings stay portable. */
 export function runtimeCliPath(runtimeRoot) {
@@ -50,7 +53,7 @@ function gateCommand(cliPath, { projectArg = '' } = {}) {
   return `node "${cliPath}" gate${projectArg} 2>/dev/null || true # ${FLOW_MARKER}`;
 }
 
-function hookGroups(command, { matcherAll, questionTool, failures = true }) {
+function hookGroups(command, { matcherAll, questionTool, editTool, failures = true }) {
   const groups = {};
   const hooks = () => [{ type: 'command', command, timeout: HOOK_TIMEOUT_S }];
   for (const event of FLOW_EVENTS) {
@@ -58,7 +61,7 @@ function hookGroups(command, { matcherAll, questionTool, failures = true }) {
     const group = { hooks: hooks() };
     if (event === 'PreToolUse' && matcherAll) group.matcher = matcherAll;
     if (event === 'PostToolUse') {
-      groups[event] = [{ ...group, matcher: questionTool }, { hooks: hooks(), matcher: SHELL_TOOL }];
+      groups[event] = [{ ...group, matcher: questionTool }, { hooks: hooks(), matcher: SHELL_TOOL }, ...(editTool ? [{ hooks: hooks(), matcher: editTool }] : [])];
       continue;
     }
     if (event === 'PostToolUseFailure') group.matcher = SHELL_TOOL;
@@ -69,19 +72,19 @@ function hookGroups(command, { matcherAll, questionTool, failures = true }) {
 
 /** Hook groups merged into `.claude/settings.json` — a project's, or the user's own on a global install. */
 export function claudeHookGroups(runtimeRoot) {
-  return hookGroups(gateCommand(runtimeCliPath(runtimeRoot)), { matcherAll: '*', questionTool: QUESTION_TOOL.claude });
+  return hookGroups(gateCommand(runtimeCliPath(runtimeRoot)), { matcherAll: '*', questionTool: QUESTION_TOOL.claude, editTool: EDIT_TOOL.claude });
 }
 
 /** Hook groups merged into `.codex/hooks.json` (project or user scope). Codex runs hooks from the session cwd. */
 export function codexHookGroups(runtimeRoot) {
   // Codex SessionStart carries nothing that names the harness, so the hook names it.
   const projectArg = ' --project "$(git rev-parse --show-toplevel 2>/dev/null || pwd)" --harness codex';
-  return hookGroups(gateCommand(runtimeCliPath(runtimeRoot), { projectArg }), { matcherAll: '.*', questionTool: QUESTION_TOOL.codex, failures: false });
+  return hookGroups(gateCommand(runtimeCliPath(runtimeRoot), { projectArg }), { matcherAll: '.*', questionTool: QUESTION_TOOL.codex, editTool: EDIT_TOOL.codex, failures: false });
 }
 
 /** The Claude Code plugin's own `hooks/hooks.json` (shipped in the repository root). */
 export function pluginHooksFile() {
-  const groups = hookGroups(gateCommand('${CLAUDE_PLUGIN_ROOT}/bin/llm-orchestrator.mjs'), { matcherAll: '*', questionTool: QUESTION_TOOL.claude });
+  const groups = hookGroups(gateCommand('${CLAUDE_PLUGIN_ROOT}/bin/llm-orchestrator.mjs'), { matcherAll: '*', questionTool: QUESTION_TOOL.claude, editTool: EDIT_TOOL.claude });
   return `${JSON.stringify({ hooks: groups }, null, 2)}\n`;
 }
 
@@ -210,6 +213,8 @@ const HEADLESS = (() => {
 const DENIES_QUESTIONS = (rules) => Array.isArray(rules) && rules.some((rule) => rule?.permission === "question" && rule?.action === "deny" && rule?.pattern === "*");
 // A word every test runner the gate counts carries: any other shell call is not sent after it ran.
 const TESTS_WORD = /test|jest|mocha|rspec|phpunit|unittest|tox|nox/i;
+// The edit tools whose completed calls are sent after they ran: the files they wrote go to the shared log of who wrote what.
+const EDIT_TOOLS = new Set(["edit", "write", "multiedit", "patch", "apply_patch"]);
 
 /** The state and the gate calls both APIs share; one instance per plugin load. */
 const flow = (directory) => {
@@ -285,6 +290,11 @@ const flow = (directory) => {
      * code the harness reported (the bash tool's \`metadata.exit\`) or a call that ended in error; with neither the
      * outcome is unknown and nothing is sent, so the release stays held.
      */
+    /** After an edit tool's call that completed: the files it wrote, for the shared log a close's drift check reads. */
+    edited(sessionID, tool, input, callID) {
+      if (!EDIT_TOOLS.has(String(tool ?? "").toLowerCase()) || !sessionID || !input || typeof input !== "object") return;
+      gate({ hook_event_name: "PostToolUse", ...owner(sessionID), tool_name: tool, tool_input: input, tool_use_id: callID });
+    },
     ran(sessionID, tool, input, callID, exit, failed = false) {
       if ((tool !== "bash" && tool !== "shell") || !sessionID || typeof input?.command !== "string" || !TESTS_WORD.test(input.command)) return;
       const base = { ...owner(sessionID), tool_name: tool, tool_input: input, tool_use_id: callID };
@@ -362,6 +372,9 @@ export const OrchestrateFlow = async ({ directory }) => {
         core.ran(input?.sessionID, input?.tool, input?.args, input?.callID, output?.metadata?.exit);
       } catch {}
       try {
+        core.edited(input?.sessionID, input?.tool, input?.args, input?.callID);
+      } catch {}
+      try {
         const note = core.note(input?.callID);
         if (note && typeof output?.output === "string") {
           core.delivered(input.callID);
@@ -402,6 +415,9 @@ const registerV2 = async (ctx) => {
     } catch {}
     try {
       if (event?.status === "completed" || event?.status === "error") core.ran(event.sessionID, event.tool, event.input, event.id, event.result?.metadata?.exit ?? event.result?.output?.exitCode, event.status === "error");
+    } catch {}
+    try {
+      if (event?.status === "completed") core.edited(event.sessionID, event.tool, event.input, event.id);
     } catch {}
     try {
       const note = core.note(event?.id);

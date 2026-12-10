@@ -248,8 +248,9 @@ test('proof: an analysis run with scripts and no implementer owes no review', as
 
 test('proof: the snapshot writes nothing into the repository', async (t) => {
   const s = await session(t);
-  await s.reviewed();
+  // An untracked file the reviewer saw (one written after the review, by no call, is an unreviewed change).
   await put(s.project, 'src/untracked.mjs', 'export const u = 1;\n');
+  await s.reviewed();
   // A tracked file whose stat no longer matches the index: a plain `git status` would rewrite the index.
   await utimes(join(s.project, 'src/b.mjs'), new Date(1_000_000_000_000), new Date(1_000_000_000_000));
   const index = join(s.project, '.git', 'index');
@@ -885,11 +886,11 @@ const exists = (path) => stat(path).then(() => true, () => false);
 test('proof: a filter driver the repository configures is not run by the snapshot', async (t) => {
   let marker = null;
   const s = await session(t, { prepare: async (project, base) => { marker = await markerFilter(project, base); } });
-  await s.reviewed();
-  // A modified tracked file (the reviewed edit), one whose stat no longer matches the index, and an untracked one: the
-  // three readings that would hand a file to a clean filter.
-  await utimes(join(s.project, 'src/b.mjs'), new Date(1_000_000_000_000), new Date(1_000_000_000_000));
+  // A modified tracked file (the reviewed edit), one whose stat no longer matches the index, and an untracked one the
+  // reviewer saw: the three readings that would hand a file to a clean filter.
   await put(s.project, 'src/untracked.mjs', 'export const u = 1;\n');
+  await s.reviewed();
+  await utimes(join(s.project, 'src/b.mjs'), new Date(1_000_000_000_000), new Date(1_000_000_000_000));
   await s.script(READ_JSON);
   await s.keptByProof();
   assert.equal(await exists(marker), false, 'the snapshot ran the clean filter');
