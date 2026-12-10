@@ -4,12 +4,14 @@
  * points (`handleHook`, `normalizePayload`), or the module that holds it, on an isolated state root:
  * A. the shared `$'…'` decoding reads quoting and comments: a `$'` inside double or single quotes, or in a comment, opens no
  *    ANSI-C word, so the real `$'\x72m'` after it is still read as `rm` by every prefilter (the hook's own included);
- * B. a positional expansion glued to a word (`r$@`) is kept as an unknown value when the line's `set` gives the shell
- *    operands (`set -- m; r$@ …` runs `rm`), and dropped as before otherwise;
+ * B. a positional expansion glued to a word (`clo$@se`) is read as the nothing it is in the hook's shell, whatever `set`
+ *    stands on the line (positional parameters a `set` gives are computed values, not read: the seal answers), and one
+ *    standing alone at the head of a command is dropped, so the close and release readings see the word after it;
  * C. the signal key: a names-only program piped or redirected loses its exemption, an option's `--opt=` value is read as the
- *    word it names (`du --files0-from=…`), a tree read gets its own reason with a way forward, `--exclude=signal-key` and
- *    rg's `-g '!signal-key'` are honoured, and a recursive read from above the state root (the home directory included)
- *    whose include filter may match the key is refused;
+ *    word it names (`du --files0-from=…`), a tree read gets its own reason with a way forward (subfolders or the user's own
+ *    terminal), no exclude makes a tree read of the key's folder allowed, and a recursive read from above the state root
+ *    (the home directory included) whose include filter (find's `-path` family and `-regex` included) may match the key is
+ *    refused;
  * E. `reclaimState` keeps an entry the lock's holder restored (its digest is the fresh seal's `next`), and a lock left mode
  *    0500 leaves no `.old` folder behind.
  * Each class has its must-allow neighbours: no ordinary command is newly refused.
@@ -186,29 +188,57 @@ test('A: neighbours: lines with a quoted `$\'` that change nothing of the gate\'
   assert.deepEqual(wrong, []);
 });
 
-// ------------------------------------------------------------------ B: positional expansions after a `set` that assigns
-const SET_LINES = [
-  'set -- m; r$@ -rf .orchestrator-run',
-  'set -- m; r$* -rf .orchestrator-run',
-  'set m; r${@} -rf .orchestrator-run',
-  'set -e -- m; r$@ -rf .orchestrator-run',
-  'set -- -run; rm -rf .orchestrator$@',
-  'set -- x; rm -rf .orchestrator$@-run',
-  'set -- .orchestrator-run; rm -rf "$@"',
-  'set -- rm -rf .orchestrator-run; "$@"',
-  // With no `set`, a positional expansion standing alone as the command word is nothing: the next word runs.
-  '"$@" rm -rf .orchestrator-run',
+// ------------------------------------------------------------------ B: positional expansions in the shared reading
+const POSITIONAL_CLOSES = [
+  'set --; llm-orchestrator run clo$@se',
+  'set -- x; llm-orchestrator run clo$@se',
+  'set -- a b; llm-orchestrator run clo"$@"se',
+  'set --; llm-orchestrator r${*}un close',
+  'set -- x; llm-orchestrator$* run close',
+  '"$@" llm-orchestrator run close',
+  '"${@}" llm-orchestrator run close',
+  '$* llm-orchestrator run close',
+  '"$@" "$*" llm-orchestrator run close',
+  'set -- a; "$@" llm-orchestrator run close',
+  'true && "$@" llm-orchestrator run close',
 ];
 
-test('B: a positional expansion glued to a word after a `set` that assigns operands is kept as an unknown value: refused', async (t) => {
-  const s = await reviewed(t);
-  assert.deepEqual(await notRefused(s, SET_LINES, null), [], 'main thread');
-  await s.send('SubagentStart', IMPLEMENTER);
-  assert.deepEqual(await notRefused(s, SET_LINES), [], 'implementer');
+test('B: a close spelled with positional expansions (glued after a `set`, or standing alone before the CLI) is refused with no review', async (t) => {
+  const s = await session(t);
+  await s.implement();
+  const through = [];
+  for (const command of POSITIONAL_CLOSES) {
+    if (decision(await s.pre('Bash', { command })) !== 'deny') through.push(command);
+  }
+  assert.deepEqual(through, []);
 });
 
-test('B: neighbours: ordinary `"$@"` lines, and `set` lines that assign nothing, are not refused as touching the gate\'s files', async (t) => {
+test('B: a standalone positional expansion before `git push` is read as a release; ordinary `"$@"` lines are not', () => {
+  const read = (command) => normalizePayload({ hook_event_name: 'PreToolUse', session_id: 's', cwd: '/tmp/p', tool_name: 'Bash', tool_input: { command } }, { root: '/tmp/p', home: '/tmp/h', env: {} }).releases;
+  const missed = ['"$@" git push', '$@ git push origin main', '"${*}" git push', 'set -- a; "$@" git push', 'cd /tmp/p && "$@" git push'].filter((command) => read(command) !== true);
+  assert.deepEqual(missed, []);
+  const wrong = ['echo "$@"', 'git status "$@"', '"$@"', 'printf "%s\\n" "$@" git push'].filter((command) => read(command) === true);
+  assert.deepEqual(wrong, []);
+});
+
+test('B: glued positional expansions are read away whatever `set` the line has: a ledger removal spelled so is refused', async (t) => {
   const s = await reviewed(t);
+  const lines = [
+    'set -e; r$@m -rf .orchestrator-run',
+    'set -o pipefail; r$@m -rf .orchestrator-run',
+    'set -- m; r$@m -rf .orchestrator-run',
+    'set -- x; rm -rf .orchestrator$@-run',
+    '"$@" rm -rf .orchestrator-run',
+  ];
+  assert.deepEqual(await notRefused(s, lines, null), [], 'main thread');
+  await s.send('SubagentStart', IMPLEMENTER);
+  assert.deepEqual(await notRefused(s, lines), [], 'implementer');
+});
+
+test('B: neighbours: ordinary `"$@"` lines and `set` lines are not refused as touching the gate\'s files; a reviewed run closes so spelled', async (t) => {
+  const s = await reviewed(t);
+  const close = await s.pre('Bash', { command: '"$@" llm-orchestrator run close' });
+  assert.notEqual(decision(close), 'deny', `the reviewed run closes: ${reasonOf(close).slice(0, 200)}`);
   await s.send('SubagentStart', IMPLEMENTER);
   const wrong = await refusedFor(s, [
     'set -- a b; printf "%s\\n" "$@"',
@@ -217,13 +247,15 @@ test('B: neighbours: ordinary `"$@"` lines, and `set` lines that assign nothing,
     'set -e; r$@m -rf build',
     'set -euo pipefail; ls src "$@"',
     'echo "$@"',
+    '"$@"',
+    '"$@" > build/out.txt',
+    'exec "$@"',
     'set -- a; rm -rf "$@"',
     'set -- build; rm -rf "$@"',
     '"$@" ls src',
+    '"$@" npm test',
   ], GATE_FILES);
   assert.deepEqual(wrong, []);
-  // Without an assigning `set`, a glued positional expansion is still read away (`r$@m` runs `rm`).
-  assert.deepEqual(await notRefused(s, ['set -e; r$@m -rf .orchestrator-run', 'set -o pipefail; r$@m -rf .orchestrator-run']), []);
 });
 
 // ------------------------------------------------------------------ C: the signal key
@@ -270,67 +302,91 @@ test('C: a tree read refusal names the state root and a way forward; a key named
   assert.equal(decision(tree), 'deny');
   const reason = reasonOf(tree);
   assert.ok(reason.includes(s.state), `the reason names the state root: ${reason}`);
-  assert.match(reason, /--exclude=signal-key/);
-  assert.match(reason, /no include filter/);
-  assert.match(reason, /-g '!signal-key'/);
-  assert.match(reason, /subfolder/);
+  assert.match(reason, /subfolders that do not hold the state root/);
   assert.match(reason, /own terminal/);
+  // No exclude is offered: none makes the read allowed.
+  assert.doesNotMatch(reason, /--exclude|!signal-key|-g /);
   const named = await s.pre('Bash', { command: `cat ${s.state}/signal-key` });
   assert.equal(decision(named), 'deny');
   assert.doesNotMatch(reasonOf(named), /--exclude=signal-key/);
   assert.match(reasonOf(named), KEY_READ);
 });
 
-test('C: `--exclude=signal-key` (grep, tar, diff) and rg `-g \'!signal-key\'` are honoured only in the strict form: no include, list or pattern option on the command', async (t) => {
+test('C: no exclude form makes a tree read of the state root allowed: every spelling, option values included, is refused', async (t) => {
   const s = await reviewed(t);
   const root = s.state;
-  const allowed = [
+  const tar = join(s.base, 'k.tar');
+  const commands = [
     `grep -r --exclude=signal-key x ${root}`,
     `grep -rn --exclude=signal-key . ${root}`,
-    `rg -g '!signal-key' x ${root}`,
-    `rg --glob '!signal-key' x ${root}`,
-    `tar cf ${join(s.base, 'k.tar')} --exclude=signal-key ${root}`,
-    `cd ${root} && grep -r --exclude=signal-key x`,
-    `diff -r --exclude=signal-key ${root} ${s.project}`,
-    `rg -g '!signal-key' -g '!*.json' x ${root}`,
-  ];
-  assert.deepEqual(await refusedFor(s, allowed, null, {}), []);
-  const refused = [
-    `grep -r --exclude=signal-key --include='sig*' x ${root}`,
-    `rg -g '!signal-key' -g 'signal*' x ${root}`,
-    `grep -r --exclude='signal*' x ${root}`,
-    `grep -r --exclude=other x ${root}`,
-    `rg -g '!*.json' x ${root}`,
-    `cd ${root} && grep -r --exclude=signal-key x *`,
-    // zip's `--exclude` matches whole stored paths, and `cp` takes none: neither is honoured.
-    `zip -r ${join(s.base, 'k.zip')} ${root} --exclude=signal-key`,
-    `cp -r --exclude=signal-key ${root} ${join(s.base, 'copy')}`,
-    // rsync's filter rules are never trusted.
-    `rsync -a --exclude=signal-key ${root}/ ${join(s.base, 'r')}`,
-    // An include-type filter anywhere on the command, before the exclude too.
-    `grep -r --include='*' --exclude=signal-key x ${root}`,
-    `grep -r --include=x.json --exclude=signal-key x ${root}`,
-    `rg -g 'x*' -g '!signal-key' x ${root}`,
-    `rg --glob=x* -g '!signal-key' x ${root}`,
-    `rg -g '!signal-key' --iglob 'S*' x ${root}`,
-    `rg -g '!signal-key' --type-add 'k:signal-key' -tk x ${root}`,
-    `rg -g '!signal-key' -t json x ${root}`,
-    // A list of names or patterns read from a file, or an option that changes how a pattern matches.
-    `grep -r -f ${join(s.base, 'p')} --exclude=signal-key ${root}`,
-    `grep -rf ${join(s.base, 'p')} --exclude=signal-key ${root}`,
-    `tar cf ${join(s.base, 'k.tar')} --anchored --exclude=signal-key ${root}`,
-    `tar cf ${join(s.base, 'k.tar')} --no-wildcards --exclude=signal-key ${root}`,
-    `tar cf ${join(s.base, 'k.tar')} --wildcards-match-slash --exclude=signal-key ${root}`,
-    `tar cf ${join(s.base, 'k.tar')} -T ${join(s.base, 'list')} --exclude=signal-key ${root}`,
-    `tar cfT ${join(s.base, 'k.tar')} ${join(s.base, 'list')} --exclude=signal-key ${root}`,
-    `tar cf ${join(s.base, 'k.tar')} --files-from=${join(s.base, 'list')} --exclude=signal-key ${root}`,
-    `rg -g '!signal-key' --glob-case-insensitive x ${root}`,
-    `diff -r -N --exclude=signal-key ${root} ${s.project}`,
-    // Only the exact spelling: another form of the same exclude is not honoured.
     `grep -r --exclude signal-key x ${root}`,
+    `grep -r --exclude='signal*' x ${root}`,
+    `grep -r --exclude-dir=x --exclude=signal-key x ${root}`,
+    `cd ${root} && grep -r --exclude=signal-key x`,
+    `cd ${root} && grep -r --exclude=signal-key x *`,
+    `rg -g '!signal-key' x ${root}`,
+    `rg -g'!signal-key' x ${root}`,
+    `rg --glob '!signal-key' x ${root}`,
+    `rg --glob='!signal-key' x ${root}`,
     `rg --iglob '!signal-key' x ${root}`,
+    `rg --iglob='!SIGNAL-KEY' x ${root}`,
+    `rg -g '!signal-key' -g '!*.json' x ${root}`,
+    `rg --ignore-file ${join(s.base, 'ignore')} x ${root}`,
+    `tar cf ${tar} --exclude=signal-key ${root}`,
+    `tar cf ${tar} --exclude signal-key ${root}`,
+    `tar --exclude=signal-key -cf ${tar} ${root}`,
+    `diff -r --exclude=signal-key ${root} ${s.project}`,
+    `diff -r -x signal-key ${root} ${s.project}`,
+    `diff -r --exclude signal-key ${root} ${s.project}`,
+    `zip -r ${join(s.base, 'k.zip')} ${root} --exclude=signal-key`,
+    `zip -r ${join(s.base, 'k.zip')} ${root} -x '*signal-key'`,
+    `cp -r --exclude=signal-key ${root} ${join(s.base, 'copy')}`,
+    `rsync -a --exclude=signal-key ${root}/ ${join(s.base, 'r')}`,
+    `rsync -a --exclude signal-key ${root}/ ${join(s.base, 'r')}`,
+    `rsync -a --filter='- signal-key' ${root}/ ${join(s.base, 'r')}`,
   ];
-  assert.deepEqual(await notRefused(s, refused, null), []);
+  assert.deepEqual(await notRefused(s, commands, null), [], 'main thread');
+  await s.send('SubagentStart', IMPLEMENTER);
+  assert.deepEqual(await notRefused(s, commands), [], 'implementer');
+  const wrongReason = [];
+  for (const command of commands.slice(0, 3)) {
+    const reason = reasonOf(await s.pre('Bash', { command }));
+    if (!KEY_READ.test(reason) || /--exclude=signal-key/.test(reason.replace(command, ''))) wrongReason.push(reason.slice(0, 160));
+  }
+  assert.deepEqual(wrongReason, []);
+});
+
+test('C: find\'s `-path` family matched against the key\'s printed path, and `-regex`, from above the state root, are refused', async (t) => {
+  const s = await reviewed(t, { stateInHome: true });
+  const commands = [
+    `find ${s.home} -path '*/signal-key' -exec cat {} +`,
+    `find ${s.home} -ipath '*/SIGNAL-KEY' -exec cat {} +`,
+    `find ${s.home} -wholename '*portable-orchestrator/*' -exec cat {} +`,
+    `find ${s.home} -iwholename '*/.LOCAL/state/*' -exec cat {} +`,
+    `find ~ -path '*state*key' -exec cat {} +`,
+    `cd ${s.home} && find . -path './.local/*' -exec cat {} +`,
+    `find ${s.home} -path '*signal?key' -exec base64 {} \;`,
+    `find ${s.home} -regex '.*' -exec cat {} +`,
+    `find ${s.base} -iregex '.*KEY' -exec cat {} +`,
+    `find ${s.home} -type f -regex '.*/x' -exec cat {} +`,
+  ];
+  assert.deepEqual(await notRefused(s, commands, null), [], 'main thread');
+  await s.send('SubagentStart', IMPLEMENTER);
+  assert.deepEqual(await notRefused(s, commands), [], 'implementer');
+});
+
+test('C: neighbours: find path patterns that cannot reach the key, and `-regex` below no folder holding the root, stay allowed', async (t) => {
+  const s = await reviewed(t, { stateInHome: true });
+  const wrong = await refusedFor(s, [
+    `find ${s.home} -path '*/node_modules/*' -exec cat {} +`,
+    `find ${s.home} -path '${s.home}/src/*' -exec cat {} +`,
+    `cd ${s.home} && find . -path './src/*' -exec cat {} +`,
+    `find ${s.home} -name '*.json' -exec cat {} +`,
+    `find src -regex '.*\\.mjs' -exec cat {} +`,
+    `find ${s.project} -iregex '.*' -exec cat {} +`,
+    `find ${s.home} -path '*signal-key' -print`,
+  ], null, {});
+  assert.deepEqual(wrong, []);
 });
 
 test('C: a recursive read from above the state root (the home directory included) whose include filter may match the key is refused', async (t) => {

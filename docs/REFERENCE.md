@@ -1008,15 +1008,12 @@ segment by segment (`…/signal*`, `…/s?gnal-key`, `…/*`, `…/[s]ignal-key`
 `openssl dgst -hmac … <key>`, `cp <key> …`, `python3 -c "open('…/signal-key')"`); and a command that reads a whole tree
 (`grep -r`, `rg`, `ag`, `cp -r`, `scp -r`, `tar`, `zip -r`, `7z`, `rsync`, `diff -r`, `find … -exec`) handed the root or a
 folder above it and below the home directory, or run from one with no folder named, with a reason of its own that names
-the state root and the ways on: name subfolders that do not hold it, leave the key out with grep's, tar's or diff's
-exclude option given exactly `signal-key` as one word with `=` (rg: `-g '!signal-key'`), or ask the user to run it in their
-own terminal. That exclude is honoured only in that strict form: never by another program (rsync's filter rules, zip's
-whole-path patterns, `cp`, which has none), and never on a command that also carries an include filter in any position
-(an include option, an rg glob without a leading `!`, an rg type or type-add, an iglob), a list of names or patterns read
-from a file (`-f`, `-T`, a files-from option), or an option that changes how patterns match (tar's anchored, no-wildcards
-and wildcards-match-slash options, rg's case-insensitive globs, diff's `-N`). A recursive read from any folder above the
-state root, the home directory and `/` included, whose include filter may match the key is refused too (grep's include
-option given `signal-key` from `~`, `rg -g '*-key' x ~`, `find ~ -name signal-key -exec cat {} +`). An option's value
+the state root and the ways on: name subfolders that do not hold it, or ask the user to run it in their own terminal. No
+exclude option or filter makes such a read allowed, in any spelling. A recursive read from any folder above the state root,
+the home directory and `/` included, whose include filter may match the key is refused too (grep's include option given
+`signal-key` from `~`, `rg -g '*-key' x ~`, `find ~ -name signal-key -exec cat {} +`, find's `-path`, `-ipath`,
+`-wholename` and `-iwholename` matched against the key's path as find prints it from that folder, `find ~ -path '*/signal-key'
+-exec cat {} +`); find's `-regex` and `-iregex` from such a folder are refused whatever they say. An option's value
 after `=` is read as the word it names (du's or wc's files0-from option given the key from the root), a filter's pattern
 (include, exclude, glob) excepted. `ls` of the root (`ls <root>/*` too), `echo` of a pattern, `du -sh` of the root, and
 `cat` of a seal or of another state file stay reads like any other; a names-only program (`ls`, `stat`, `du`, `echo`,
@@ -1081,12 +1078,9 @@ nothing, so a read-only line spelled with it (`cut -d $'\t' -f1 x.tsv`, `printf 
 a passed review like any other read. `$@`, `$*`, `${@}` and `${*}` glued to other text expand to nothing in the hook's
 shell (it has no positional parameters) and are read so: `r$@m -rf .orchestrator-run` and `rm -rf .orchestrator$@-run` are
 refused; one standing alone (`echo "$@"`) stays as written, and as the command word it is nothing, so the next word runs
-(`"$@" rm -rf .orchestrator-run` is refused). A `set` on the line that gives the shell operands (`set -- m`, `set m`,
-`set -e -- m`; `set -e` or `set -o pipefail` give none) gives them values: there each is kept as an unknown value and read as
-nothing, as `*` and as the words the `set` gave (spread, for one standing alone), and a command word that holds one may be
-any program, so each of its operands and each word the `set` gave is read as one a recursive action reaches (`set -- m;
-r$@ -rf .orchestrator-run`, `set -- .orchestrator-run; rm -rf "$@"` and `set -- rm -rf .orchestrator-run; "$@"` are
-refused; `set -- a b; printf '%s\n' "$@"` is not). A command word that holds a brace expansion with text glued to
+(`"$@" rm -rf .orchestrator-run` is refused, `"$@" llm-orchestrator run close` is a close and `"$@" git push` a release).
+Positional parameters given by `set`, a function or `bash -c` arguments are computed values and are not read; the seal
+answers. A command word that holds a brace expansion with text glued to
 it runs the words it expands to (`r{m,}` is `rm r`, `{r,}m` is `rm m`, `m{v,}` is `mv m`), and each later word it makes is
 read as the command too (`{,r}m x` is `m rm x`), so those spellings of `rm`, `mv` or `chmod` on the ledger are refused,
 while `l{s,} .orchestrator-run` or `ca{t,} …` only read. The line's own bindings are put in
@@ -1549,7 +1543,7 @@ node bin/llm-orchestrator.mjs strategy list
 | `budget record` | The same line for a dispatch that already happened: always written, with `over_cap: true` and a warning when it was past the cap |
 | `budget check` / `status` | Read-only: whether one more dispatch would fit, and the window's shares |
 
-Where things live: the dispatch ledger is `.orchestrator-run/dispatches.jsonl` at the repository root — the nearest directory with a `.git` entry above `--project` or the working directory (a tier, a kind, a timestamp and hashes of the signature and the task id per line, never a prompt; a `dispatch` line also carries `id`, `model` and `effort`, the seat the dispatch printed: the equal-score swap seat when one was applied. A line no subagent start ever used gets a `released` timestamp when the run closes, or when the next run opens, and stops counting in `budget status`, the frontier window and the repeat count). Cards live outside every repository, under the package state root (`--state-root`, default `~/.local/state/portable-orchestrator/strategies/`), in one scope per project plus a shared `global` scope. Only the CLI writes the card index and its counters, one writer at a time, and it keeps the previous index as `index.json.bak`. That one writer at a time is a lock folder beside the file (`<file>.lock`, its `owner` inside), put in place and taken away by rename; a lock folder left without write permission (mode 0500, by the work or by hand) is given its owner's permissions back, folder by folder, and removed again when `rm` cannot empty it, so no `.lock.<pid>.<token>.old` or `.new` folder stays behind.
+Where things live: the dispatch ledger is `.orchestrator-run/dispatches.jsonl` at the repository root — the nearest directory with a `.git` entry above `--project` or the working directory (a tier, a kind, a timestamp and hashes of the signature and the task id per line, never a prompt; a `dispatch` line also carries `id`, `model` and `effort`, the seat the dispatch printed: the equal-score swap seat when one was applied. A line no subagent start ever used gets a `released` timestamp when the run closes, or when the next run opens, and stops counting in `budget status`, the frontier window and the repeat count). Cards live outside every repository, under the package state root (`--state-root`, default `~/.local/state/portable-orchestrator/strategies/`), in one scope per project plus a shared `global` scope. Only the CLI writes the card index and its counters, one writer at a time, and it keeps the previous index as `index.json.bak`. That one writer at a time is a lock folder beside the file (`<file>.lock`, its `owner` inside), put in place and taken away by rename; a waiter takes a lock over as stale only while the owner it judged gone (or too old) still holds it, read again after the judgment, so a lock that changed hands meanwhile is never taken from its live holder; a lock folder left without write permission (mode 0500, by the work or by hand) is given its owner's permissions back, folder by folder, and removed again when `rm` cannot empty it, so no `.lock.<pid>.<token>.old` or `.new` folder stays behind.
 
 The advisor does not depend on a harness feature. Claude Code dispatches the `advisor` agent with a model override; Codex gets the brief as a `spawn_agent` prompt; OpenCode and Kilo take a subagent's model from its agent file, so `install --advisor-model <provider/model>` pins the `advisor` agent to your frontier model. Where none of that is possible, `strategy advisor --run` calls the harness's own CLI headless. The OpenCode and Kilo headless commands are unverified and are labelled so.
 
