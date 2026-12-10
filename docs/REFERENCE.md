@@ -397,9 +397,17 @@ more instructions:
     shell writes, and interpreter code on the line or in a heredoc that calls `open(…, 'w'|'a'|'x')`,
     `write_text`, `write_bytes`, `writeFile`, `appendFile` or `createWriteStream` are refused, whatever
     path it names. So is interpreter code on the line that removes, renames or copies a project file, or
-    one whose path it computes (`os.remove`, `os.rename`, `shutil.copy`, `fs.unlinkSync`, `fs.renameSync`),
+    one whose path it computes (`os.remove`, `os.rename`, `shutil.copy`, `fs.unlinkSync`, `fs.renameSync`;
+    Ruby's `File.delete`, `File.unlink`, `File.rename`, `FileUtils.rm` / `mv` / `cp`, with or without parentheses;
+    Deno's `Deno.remove`, `Deno.rename`, `Deno.copyFile`; Bun's `Bun.file(…).delete()` and `Bun.write`; Perl's `unlink` and `rename`),
     as a shell `rm`, `mv`, `unlink`, `truncate`, `ln`, `git rm`, `git mv` or `find … -delete` is; the refusal names the `dispatch` that hands the change to a subagent.
-    Code that only starts a process (`os.system`, `subprocess.run`, `execSync`) stays a script run.
+    A literal shell command the code hands to a process call (`os.system('rm a')`, `subprocess.run('mv a b', shell=True)`,
+    `subprocess.run(['rm', path])`, `execSync`, `spawnSync('rm', ['a'])`, `system(…)`, a backtick string or `%x(…)` in Ruby,
+    Perl or PHP, `new Deno.Command(…)`, Bun's `` $`…` ``) is read as that shell command, so an `rm` or `mv` of a project file
+    in it is refused as the shell one is; a word of a list the code computes counts as a path in the project.
+    Code that starts a process which changes no project file (`os.system('npm test')`, `subprocess.run(['npm', 'test'])`,
+    `execSync('npm test')`) stays a script run. Known limit: a command the code computes whole (a variable, a
+    concatenation, an f-string, `subprocess.run(cmd)`) is not on the line and is not read, so it stays a script run too.
     Subagents may write; reads, tests, builds, git, the CLI, remote MCP servers and
     other writes outside the project pass.
     OpenCode and Kilo get the review rule only. Codex needs a version whose hook input names
@@ -1383,7 +1391,7 @@ What it cannot do: no hook sees which model a harness actually ran, so the ledge
 - **curl downloads.** `curl -o`/`--output` keeps a read only when it writes to `/dev/null`; a download into a project file (`curl -o`, `-O`, `wget`, `wget -O`) is a project change.
 - **Subagents per shard.** See "Telemetry": `SubagentStop` records each shard; the close reminder waits while started subagents run.
 - **A write after the review.** A reviewer that passes the review takes a snapshot of the tree when it stops; `run close` takes another, and a difference no call the gate saw explains (a script without a PostToolUse event) counts as an unreviewed change.
-- **Main-thread file moves.** Inline interpreter code on the main thread that removes, renames or copies a file inside the project (`os.remove`, `os.rename`, `shutil.copy`, `fs.unlinkSync`, a path in a variable) is a project change on a light run or with no run, as a write is. In a typed `FEATURE`, `BUG_FIX` or `REFACTOR` run that delegates it is refused on the main thread as a write is, with the `dispatch` that hands it to a subagent; code that only starts a process (`os.system`) stays a script run.
+- **Main-thread file moves.** Inline interpreter code on the main thread that removes, renames or copies a file inside the project (`os.remove`, `os.rename`, `shutil.copy`, `fs.unlinkSync`, Ruby's `File.delete` / `FileUtils.mv`, Deno's `Deno.remove` / `Deno.rename` / `Deno.copyFile`, Bun's `Bun.file(…).delete()`, a path in a variable), or that hands a process call a literal shell command which does (`os.system('rm a')`, `subprocess.run(['mv', a, b])`, `execSync('rm a')`, `system('rm a')`), is a project change on a light run or with no run, as a write is. In a typed `FEATURE`, `BUG_FIX` or `REFACTOR` run that delegates it is refused on the main thread as a write is, with the `dispatch` that hands it to a subagent; code that starts a process which changes no project file (`os.system('npm test')`) stays a script run, and so does a command string the code computes (a known limit).
 - **Spellings of a CLI call.** The gate reads `run start`, `run close`, `dispatch` and the other calls of this CLI through a package runner and through a shell given a script, as the shell runs them: `npx -y llm-orchestrator@<version> …` (also `pnpx`, `bunx`, `--package`/`-p`), `npm exec llm-orchestrator -- …` and `npm x`, `pnpm exec|dlx llm-orchestrator …`, `bash -c "llm-orchestrator …"` (`sh`, `zsh`, `dash`, `ksh`; two levels deep), a heredoc such a shell reads, `eval "…"` and `npx -c "…"`. `timeout <duration>`, `nice` and `nohup` in front of any of them change nothing. A call behind `sudo` or `xargs`, on another host, or in a script a pipe feeds a shell is not read: it opens nothing, and the refusal that follows says to run it as written. A scoped package (`@scope/llm-orchestrator`) is another package, not this CLI. It reads the arguments as the program receives them: `npm exec llm-orchestrator run start --type FEATURE` with no `--` hands the CLI `run start FEATURE` (npm keeps the options), and `npx llm-orchestrator -- run …` hands it the `--`; the CLI refuses both, so neither opens a run. `run start --type=FEATURE` and `-t FEATURE` are refused by the CLI and open no run either: the type is written `--type FEATURE`.
 - **Other sessions' items.** `todo done`, `drop`, `handoff` and `assess` of another session's item need `--other-session`; the run-start follow-up note names the flag (see "Whose items").
 
