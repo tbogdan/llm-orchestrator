@@ -435,16 +435,18 @@ test('14: inline code that removes, renames or copies a project file is a projec
   }
 });
 
-test('14: in a light run the removal is a change the close owes a check for; in a typed run os.system and the removal are not refused by delegation', async (t) => {
+test('14: in a light run the removal is a change the close owes a check for; in a typed run os.system is allowed and the removal is refused by delegation, as a write is', async (t) => {
   const light = await session(t, { type: 'BUG_FIX', light: true });
   allowed(await light.bash(MOVES[0]), 'the removal in a light run');
   assert.equal(decision(await light.close()), 'deny', 'the light close owes a check after the removal');
 
   const typed = await session(t, { type: 'REFACTOR' });
   allowed(await typed.bash(`python3 -c "import os; os.system('npm test')"`), 'a script that runs the tests');
-  // In a typed run the removal stays a script run (tests/backlog-unplaced-write.test.mjs): it runs, and the close owes a review.
-  allowed(await typed.bash(MOVES[0]), 'the removal in a typed run is a script run');
-  assert.equal(decision(await typed.close()), 'deny', 'the typed close owes a review after the removal');
+  // In a typed run the main thread changes no project file: a removal by inline code is refused as a write is, and the
+  // refusal names the dispatch that hands it to a subagent (tests/backlog-runstart.test.mjs).
+  const held = await typed.bash(MOVES[0]);
+  assert.equal(decision(held), 'deny', 'the removal in a typed run is refused by delegation');
+  assert.match(reasonOf(held), /in a REFACTOR run the main thread does not change project files[\s\S]*dispatch --task-type REFACTOR/);
 });
 
 // ------------------------------------------------------------------ 15: other sessions' items, routing input

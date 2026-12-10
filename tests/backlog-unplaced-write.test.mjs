@@ -3,7 +3,8 @@
 // closed, through the public hook entry on a real repository:
 // - a reviewer that runs such code has changed the project: its later check does not settle the review;
 // - under a hold on the run's changes, the main thread's such code is held;
-// - after a passed review, the main thread's such code that removes a file leaves the review owed.
+// - after a passed review, such code that removes a file is refused on the main thread (delegation, as a write is) and,
+//   run by a subagent, leaves the review owed.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
@@ -105,13 +106,18 @@ for (const [name, command] of Object.entries(UNPLACED)) {
   });
 }
 
-test('main thread: after a passed review, code that removes a file through a variable leaves the review owed', async (t) => {
+test('after a passed review, code that removes a file through a variable is refused on the main thread, and leaves the review owed when a subagent runs it', async (t) => {
   const s = await session(t);
   await s.implement();
   const reviewer = await s.startReviewer();
   allowed(await s.sh('npm test', null, reviewer), 'the reviewer check');
   await s.send('SubagentStop', reviewer);
-  allowed(await s.sh(UNPLACED['python3 os.remove(variable)'], () => unlink(join(s.project, 'src/b.mjs'))), 'the script run');
+  // The main thread changes no project file in a typed run, by a removal as by a write: the refusal names the dispatch.
+  const held = await s.sh(UNPLACED['python3 os.remove(variable)']);
+  assert.equal(decision(held), 'deny', 'the main-thread removal is refused by delegation');
+  assert.match(reasonOf(held), /in a REFACTOR run the main thread does not change project files[\s\S]*dispatch --task-type REFACTOR/);
+  const implementer = { agent_id: 'impl-2', agent_type: 'llm-orchestrator:backend-fixer' };
+  allowed(await s.sh(UNPLACED['python3 os.remove(variable)'], () => unlink(join(s.project, 'src/b.mjs')), implementer), 'the subagent script run');
   const answer = await s.close();
   assert.equal(decision(answer), 'deny');
   assert.match(reasonOf(answer), /--phase review/);
