@@ -145,7 +145,6 @@ async function sequence(seed, { log = null } = {}) {
   const shell = (session, command) => hook(session, { hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command } });
   const sessionState = async (session) => JSON.parse(await readFile(join(project, '.orchestrator-run', 'sessions', sessionFileName(session)), 'utf8').catch(() => 'null')) ?? {};
   const waiting = () => model.items.filter((item) => item.status === 'open' || item.status === 'handoff');
-  const titleOf = (item) => model.items.find((entry) => entry.id === item)?.title;
   const step = (text) => { steps.push(text); log?.(text); };
 
   /**

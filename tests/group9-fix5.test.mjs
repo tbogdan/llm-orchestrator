@@ -100,7 +100,7 @@ function hook(r, payload) {
     let out = '';
     child.stdout.on('data', (chunk) => { out += chunk; });
     const timer = setTimeout(() => child.kill('SIGKILL'), HOOK_TIMEOUT_S * 500);
-    child.on('close', (code, signal) => {
+    child.on('close', (_code, signal) => {
       clearTimeout(timer);
       let parsed = null;
       try { parsed = JSON.parse(out); } catch { /* no answer */ }

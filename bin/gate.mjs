@@ -55,7 +55,11 @@ try {
       // the hook on every Bash call stays cheap.
       const after = payload.hook_event_name === 'PostToolUse' || payload.hook_event_name === 'PostToolUseFailure';
       const command = typeof payload.tool_input?.command === 'string' ? payload.tool_input.command : Array.isArray(payload.tool_input?.command) ? payload.tool_input.command.join(' ') : '';
-      if (after && /^(bash|shell|exec_command|local_shell)$/i.test(String(payload.tool_name ?? '')) && !TESTS_WORD.test(command) && !INTERPRETER_WORD.test(command)) process.exit(0);
+      if (after && /^(bash|shell|exec_command|local_shell)$/i.test(String(payload.tool_name ?? ''))) {
+        // Read as the shell reads the words (`py''thon3`, `n\pm t''est` run the same programs): `mentions`.
+        const { mentions } = await import('../lib/shell-mentions.mjs');
+        if (!mentions(command, TESTS_WORD) && !mentions(command, INTERPRETER_WORD)) process.exit(0);
+      }
       const { handleHook } = await import('../lib/flow-gate.mjs');
       const output = await handleHook({ payload, project: projectFrom(args, payload), cli: CLI });
       if (output) process.stdout.write(`${JSON.stringify(output)}\n`);

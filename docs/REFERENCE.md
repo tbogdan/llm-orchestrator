@@ -991,8 +991,39 @@ install of different versions): the refusal says to update it and restart the se
 work: a session with no seal yet (a session from before this version, a test that writes state before any hook) is
 adopted as it is; a state root that cannot be written, or no key, leaves the session unsealed (fail open); each project
 has its own seals, so the same session id in another project is another seal; the session's end removes the seal before
-the state. The state root itself (the seals, the key) is the gate's state as much as the ledger: file tools and shell
-writes into it are refused, reading it is not.
+the state. A seal that cannot be removed then keeps the state as well, so the next session of that id adopts it rather
+than read a removal. A seal that cannot be written is tried once more with its folder's mode given back, then removed; one
+that can be neither written nor removed stays, and the next hook reads the state as rewritten (a refusal, never a pass).
+The state root itself (the seals, the key) is the gate's state as much as the ledger: file tools and shell writes into it
+are refused, in-place edits of a seal (`sed -i`, `perl -pi`, `ruby -i`) included, and reading it is not, except the key.
+
+**The key is never read.** `<state root>/signal-key` keys every seal, so whoever holds it can write a state the gate
+accepts. A read of it by any tool is refused, from the main thread and from subagents, with its own reason: the Read tool,
+a shell word that resolves to it (from where the call stands; `~`, `~+`, `$HOME`, `$LLM_ORCHESTRATOR_STATE` and
+`$XDG_STATE_HOME` put in place), a redirect from it (`base64 < …/signal-key`), and its absolute path anywhere on the line,
+inline code included (`cat`, `head`, `xxd`, `openssl dgst -hmac … <key>`, `cp <key> …`, `python3 -c "open('…/signal-key')"`).
+No step of the flow needs it. If the key must change, the user removes the file in their own terminal; the gate makes a
+new one at its next hook, and the open sessions start unsealed.
+
+**Odd state never fails open.** Every read of a session's state, of a seal and of the key looks at the entry first (lstat)
+and opens it without following a link and without blocking, so a FIFO never makes a hook wait. Before anything reads the
+state, each writer (the hooks and the prompt-kind command) and each unlocked look at it put the entry and its `sessions`
+folder back in a shape the gate can use: while a seal stands, a `sessions` folder left mode 000 gets its owner's
+permissions back, a file, FIFO or symlink in its place is removed, and the session's entry is removed when it is a
+directory, a FIFO, a symlink or a file the gate cannot read (or when its folder was closed): the next read finds it
+removed and restores the sealed copy, the review withdrawn and the close refused with the tampered line, until a new
+reviewer. The session lock is taken over at once when it is not a directory the gate can enter (a file, a FIFO or a symlink
+in its place, a folder left mode 000), or when its `owner` is not a regular file. With no seal to restore from (no key, or
+a session from before this version), a state entry or folder that is there but cannot be read refuses a `run close` with a
+reason of its own (put it back, then start the run again); any other call goes on as before. The `.orchestrator-run`
+folder itself is put back the same way. A close is also refused, with a reason that says to run it again, when another
+handler held the session lock for the whole wait, or when the state cannot be read at all: a lock that cannot be taken
+never lets it through. Every other file of the ledger and of the state root, read by the gate or by a package command
+(`todo.json`, `history.jsonl`, the dispatch ledger, `decisions.jsonl`, `impact.json`, `profile.json`, the prompts, the
+request, the proposal, `run-task`, the writes log, a lock's `owner`), is read the same way: never through a FIFO or a
+link, so a FIFO planted there makes nothing wait. A transcript the harness names, and the project's instruction, MCP and
+done files, are read only when they are regular files (a link to one is followed). A tool-use rule a command makes due
+(a dependency install, a code search) is read as the shell runs the words too: `n''pm install x` makes the docs rule due.
 
 No tool writes the files the gate and the package commands keep in `.orchestrator-run/`, on any thread, with or without
 a run: `sessions/`, every `*.jsonl`, `tool-skips.json`, `impact.json`, `profile.json`, `profile-announced.json`,
@@ -1000,7 +1031,8 @@ a run: `sessions/`, every `*.jsonl`, `tool-skips.json`, `impact.json`, `profile.
 `run-task` and each session's `run-task-<key>`. Every name is read under every literal spelling: any letter case
 (`.Orchestrator-Run`), and a pattern the shell, `find` or a library expands (`.orch*`, `.orch?strator-run`,
 `.orchestrator-run/*.json`, `.orchestrator-run/sess*`, `{.orchestrator-run,tmp}`), read per path segment. Edit tools, patches, and shell or code writes whose target the line names are refused, including `truncate`,
-`dd of=`, `ln`, `install`, `rsync`, `unlink`, `shred`, `tee`, `chmod`, `chown`, `chgrp`, `chattr` and `chflags`. A line that
+`dd of=`, `ln`, `install`, `rsync`, `unlink`, `shred`, `tee`, `chmod`, `chown`, `chgrp`, `chattr`, `chflags`, an in-place
+`sed -i`, `perl -pi` or `ruby -i`, and `mkfifo` or `mknod` in a file's place. A line that
 removes or replaces the whole directory is refused too: `rm`, `rmdir` or `mv` of `.orchestrator-run`, a copy over it
 (`cp`, `ln`, `install`, `rsync`, with rsync's delete option into it and its remove-source-files option from it), `tar` with
 its remove-files option, `zip -m`, `git stash -a` in either spelling (and `-u` when the ledger is not kept out of git), `git checkout` or `git restore` of it, a
@@ -1010,7 +1042,15 @@ forced `git clean` of ignored files (`-x`, `-X`) that reaches it (`git clean -fd
 hands a command on, up to three levels deep: the `-c` script of `sh`, `bash`, `zsh`, `dash` or `ksh`, an `eval`, the
 command `xargs` runs with the words an `echo`, a `printf` or a heredoc feeds it (`-I` replacements too), each `-exec` of a
 `find`, an ssh `-o RemoteCommand`, `ProxyCommand` or `LocalCommand`, and a command word that is a brace expansion
-(`{rm,-rf,.orchestrator-run}`). `$'…'` is decoded and brace sequences (`{1..5}`, `{a..e}`) are expanded; an expansion too
+(`{rm,-rf,.orchestrator-run}`), the body of a `trap` (any signal), and the applet a `busybox` or `toybox` runs. A word is
+read as the shell runs it, its quotes and backslashes removed: `r''m`, `r""m`, `r\m`, `'rm'`, `c''d`, `py''thon3` and the
+CLI's own name split the same way are read as the bare spelling by every prefilter of the line, the hook's own PostToolUse
+check in `bin/gate.mjs` included (any line with `$'…'` in it is always read in full). The line's own bindings are put in
+place: a `for NAME in WORD…` loop variable stands for each word, a `while read NAME` variable for what the line feeds it
+(a here-string, an `echo` or `printf` piped in, a heredoc), and a link `ln` makes on the line for its target, so
+`for d in .orchestrator-run; do rm -rf $d; done`, `echo .orchestrator-run | while read f; do rm -rf "$f"; done` and
+`ln -s .orchestrator-run L && rm -rf L/` are refused (a plain `rm L` removes only the link and is read so). `~+` is where
+the line stands (`find ~+ -delete`). `$'…'` is decoded and brace sequences (`{1..5}`, `{a..e}`) are expanded; an expansion too
 large to list is refused only when, its braces read as wildcards, it may still name the ledger (`echo {1..500}` is not).
 The line's own directory moves are followed, as the shell makes them: `cd` with its options (`-L`, `-P`, `-e`, `-@`, `--`),
 behind `builtin` or `command` (`command -p cd`; `command -v cd` only prints), `pushd` (a directory, or none: the top two
@@ -1051,7 +1091,9 @@ Limits of the static reading (the seal answers for each of them at the next hook
 is not seen (`'.orchestrator-' + 'run/…'` in code is not the literal name, so it is not refused); a script file run from
 disk is not read; what another program pipes into `xargs` or a shell is not known; in inline code a pattern made only of wildcards and dots (`.*`) is read as an expression, not
 a path, and does not drop a kept review (only a word in a path position for the shell does); `touch` is not refused, since
-it changes no content.
+it changes no content; `rm "$X"` on a variable the line never sets is not read (its value comes from outside the line),
+and neither is `~-`; what a program other than `echo`, `printf` or a heredoc pipes into a `while read` loop is not known;
+a link made by an earlier line is not followed.
 
 A hold on the run's changes (an unused mandatory tool, an undispatched plan) does not stop a file tool that writes outside
 the project, such as a scratch file or a note, nor a shell line that only reads and prints and whose every redirect
@@ -1059,7 +1101,9 @@ writes outside the project and the harness's folders (`echo x > /tmp/scratch/out
 harness's own folders stay held, except the memory folder, however their names are cased (`~/.CLAUDE`), through a
 symlink to them, and through a symlinked HOME: `~/.claude` and `$CLAUDE_CONFIG_DIR` (with Claude Code's settings file `~/.claude.json` and `$CLAUDE_CONFIG_DIR/.claude.json`, as those exact files), `~/.codex` and `$CODEX_HOME`,
 `~/.agents`, `opencode` and `kilo` under `$XDG_CONFIG_HOME` (and under `~/.config`), `~/.kilo`, `~/.kilocode` and
-`~/.opencode`. A variable is read as the harness reads it (absolute only); one that is the home directory, the project or a
+`~/.opencode`, and in every directory above the project what OpenCode and Kilo read there (`opencode.json`,
+`opencode.jsonc`, `kilo.json`, `kilo.jsonc`, `.opencode/`, `.kilo/`, `.kilocode/`: `~/opencode.json` included).
+`~/.opencode.json` and `~/.config/opencode.json` are not held: no supported harness reads either. A variable is read as the harness reads it (absolute only); one that is the home directory, the project or a
 directory above either is ignored. Claude Code's memory folder is the one under `$CLAUDE_CONFIG_DIR` when that is set.
 
 ### Uninstall
