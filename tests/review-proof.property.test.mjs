@@ -94,12 +94,36 @@ function execute(ctx, command) {
   });
 }
 
+// The sentence the gate adds to a refusal of a call it did not finish reading within its time limit (READ_DEADLINE_MS),
+// word for word as tests/backlog-minors.test.mjs asserts it: change both together. Under heavy load (a load average far
+// above the core count) the real hook can run out of reading time on any call, and its refusal then says nothing about the
+// call itself.
+const UNREAD_SENTENCE = 'The flow gate did not finish reading this call within its time limit: run it again, shorter or when the machine is less busy.';
+// How many times a setup call refused only for that is sent again, each time as a new call, before the test gives up.
+const UNREAD_RETRIES = 5;
+
 let ids = 0;
+/**
+ * A PreToolUse the test needs allowed (setup, or a call whose answer it asserts allowed): sent again, as a new call id,
+ * only while its refusal is the unread one, at most UNREAD_RETRIES times. Any other refusal fails at once, and so does an
+ * unread refusal past the retries: the assertions on what the gate allows are never relaxed, only a refusal that names no
+ * rule is repeated. Returns the id of the call the gate allowed.
+ */
+async function allowedCall(ctx, payload, label) {
+  let answer;
+  let tool_use_id;
+  for (let attempt = 0; attempt <= UNREAD_RETRIES; attempt += 1) {
+    tool_use_id = attempt === 0 ? payload.tool_use_id : `${payload.tool_use_id}-retry${attempt}`;
+    answer = await hook(ctx, { ...payload, tool_use_id });
+    if (!denied(answer) || !reasonOf(answer).includes(UNREAD_SENTENCE)) break;
+  }
+  assert.ok(!denied(answer), `${label}: ${reasonOf(answer)}`);
+  return tool_use_id;
+}
+
 async function shell(ctx, command, agent = {}) {
   const id = `b${++ids}`;
-  const answer = await hook(ctx, { hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command }, tool_use_id: id, ...agent });
-  assert.ok(!denied(answer), `setup call refused: ${command}: ${reasonOf(answer)}`);
-  return answer;
+  return allowedCall(ctx, { hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command }, tool_use_id: id, ...agent }, `setup call refused: ${command}`);
 }
 
 /** A project with a run whose change a reviewer has checked: the state in which a close passes. Returns the tree hash at review. */
@@ -114,14 +138,14 @@ async function reviewedProject() {
   git(ctx.project, 'commit', '-q', '-m', 'initial');
   await put(ctx.project, '.env', 'TOKEN=one\n');
 
-  assert.ok(!denied(await hook(ctx, { hook_event_name: 'PreToolUse', tool_name: 'Skill', tool_input: { skill: 'orchestrate-core' }, tool_use_id: `u${++ids}` })));
+  await allowedCall(ctx, { hook_event_name: 'PreToolUse', tool_name: 'Skill', tool_input: { skill: 'orchestrate-core' }, tool_use_id: `u${++ids}` }, 'setup: loading the skill');
   await shell(ctx, 'llm-orchestrator run start --type REFACTOR --shards 1');
   const implementer = { agent_id: 'impl-1', agent_type: 'llm-orchestrator:backend-fixer' };
-  assert.ok(!denied(await hook(ctx, { hook_event_name: 'PreToolUse', tool_name: 'Edit', tool_input: { file_path: join(ctx.project, 'src/a.mjs'), old_string: '1', new_string: '10' }, tool_use_id: `u${++ids}`, ...implementer })));
+  await allowedCall(ctx, { hook_event_name: 'PreToolUse', tool_name: 'Edit', tool_input: { file_path: join(ctx.project, 'src/a.mjs'), old_string: '1', new_string: '10' }, tool_use_id: `u${++ids}`, ...implementer }, 'setup: the implementer\'s edit');
   await put(ctx.project, 'src/a.mjs', 'export const a = 10;\n');
   const reviewer = { agent_id: 'review-1', agent_type: 'llm-orchestrator:code-reviewer' };
   await shell(ctx, 'llm-orchestrator dispatch --task-type REFACTOR --area none --phase review --role code-reviewer');
-  assert.ok(!denied(await hook(ctx, { hook_event_name: 'PreToolUse', tool_name: 'Agent', tool_input: { subagent_type: reviewer.agent_type, prompt: 'x' }, tool_use_id: `u${++ids}` })));
+  await allowedCall(ctx, { hook_event_name: 'PreToolUse', tool_name: 'Agent', tool_input: { subagent_type: reviewer.agent_type, prompt: 'x' }, tool_use_id: `u${++ids}` }, 'setup: the reviewer\'s start');
   await hook(ctx, { hook_event_name: 'SubagentStart', ...reviewer });
   await shell(ctx, 'npm test', reviewer);
   await hook(ctx, { hook_event_name: 'SubagentStop', ...reviewer });
@@ -233,12 +257,11 @@ test('property non-vacuity: a plain inline read with its Pre and Post leaves the
     const ctx = await reviewedProject();
     try {
       const id = `nv-${++ids}`;
-      const pre = await hook(ctx, { hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command }, tool_use_id: id, ...WORKER });
-      assert.ok(!denied(pre), reasonOf(pre));
+      // The call that runs is the one the gate allowed: its Post carries that call's id.
+      const ran = await allowedCall(ctx, { hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command }, tool_use_id: id, ...WORKER }, `the read line: ${command}`);
       assert.equal(await execute(ctx, command), 0, `the line runs: ${command}`);
-      await post(ctx, command, id);
-      const close = await hook(ctx, { hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command: 'llm-orchestrator run close' }, tool_use_id: `close-${++ids}` });
-      assert.ok(!denied(close), `run close after \`${command}\` must be allowed: ${reasonOf(close)}`);
+      await post(ctx, command, ran);
+      await allowedCall(ctx, { hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command: 'llm-orchestrator run close' }, tool_use_id: `close-${++ids}` }, `run close after \`${command}\` must be allowed`);
       assert.equal(await treeHash(ctx.project), ctx.reviewedHash);
     } finally {
       await rm(ctx.base, { recursive: true, force: true });

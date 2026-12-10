@@ -7,6 +7,7 @@
  * (any language), and spends no inference, so the model answers here and the flow gate lifts its hold on the
  * next writing subagent. `reopened` records that the earlier fix did not work. Stores no prompt text.
  */
+import { homedir } from 'node:os';
 import { resolve } from 'node:path';
 
 import { applyPromptKind, projectEngagement } from '../lib/flow-gate.mjs';
@@ -46,7 +47,7 @@ if (args.includes('--help') || args.includes('-h')) {
     const start = values['--project'] ? resolve(values['--project']) : process.env.CLAUDE_PROJECT_DIR ?? process.cwd();
     const { root } = await projectEngagement(start);
     const session = process.env.LLM_ORCHESTRATOR_SESSION || process.env.CLAUDE_CODE_SESSION_ID || process.env.CLAUDE_SESSION_ID || null;
-    const done = await applyPromptKind(root, { session, kind, topic: values['--topic'] ?? null, reason: values['--reason'] ?? null });
+    const done = await applyPromptKind(root, { session, kind, topic: values['--topic'] ?? null, reason: values['--reason'] ?? null, env: process.env, home: homedir() });
     process.stdout.write(`${JSON.stringify({ signal: kind, session: done.session, topic: done.topic, ...(done.note ? { note: done.note } : {}), ...(done.rotated ? { rotated: `the ${done.rotated} run was closed as rotated: open a new run for the new task with \`${CLI_COMMAND} run start --type <TYPE> --shards <n>\`` } : {}), ...(done.ignored ? { ignored: 'no fix round on this topic yet, nothing to reopen' } : {}) })}\n`);
   } catch (error) {
     process.stderr.write(`${error.message}\n`);

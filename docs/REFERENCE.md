@@ -401,6 +401,20 @@ more instructions:
     Ruby's `File.delete`, `File.unlink`, `File.rename`, `FileUtils.rm` / `mv` / `cp`, with or without parentheses;
     Deno's `Deno.remove`, `Deno.rename`, `Deno.copyFile`; Bun's `Bun.file(…).delete()` and `Bun.write`; Perl's `unlink` and `rename`),
     as a shell `rm`, `mv`, `unlink`, `truncate`, `ln`, `git rm`, `git mv` or `find … -delete` is; the refusal names the `dispatch` that hands the change to a subagent.
+    A command another command runs is read for what it writes: a `find` whose `-exec`, `-execdir`, `-ok` or `-okdir` runs
+    a writer (`rm`, `mv`, `tee`, `truncate`, `sed -i`, `perl -i`, a child shell whose script does more than read) on a
+    start path that may reach the project changes files it does not name, as `find … -delete` does: a start inside the
+    project or the ledger, above it (`/`, `~`), reached through a link, or a word the line does not spell out (a variable,
+    a substitution, a pattern whose fixed part is above the project). A `find` whose every start stays outside
+    (`find /tmp/scratch -delete`, `find /tmp/x -exec rm {} +`) changes nothing in it. So does `xargs` (with or
+    without `-I`) running such a writer on words fed by a program; `-fprint` and its kin write the file they name. They
+    are refused on the main thread like `rm`, are a source change in an OPS run, and owe a check in a light run. A `find`
+    or `xargs` that runs a reader (`cat`, `grep`, `wc`, `sh -c 'cat "$1"'`) stays a read. `{}` is one word wherever it
+    stands, as the shell reads it, so `find src -exec cat {} +` (or `{} \;`) is no check either: the `+` or `;` after it is
+    never a command of its own. A `$( … )`, a backtick pair, `<( … )` and `>( … )` stay part of their command's word
+    too, and what they run is read as commands of their own: `rm $(pwd)/src/a.mjs` is one `rm`, not a `rm` and a
+    `/src/a.mjs` that counted as a check. A file a substitution names (`rm $(git ls-files)`, `> "$(pwd)/x"`), and a
+    command word one computes (`$(which rm) x`), may be any file: an unplaced change, never a check.
     A literal shell command the code hands to a process call (`os.system('rm a')`, `subprocess.run('mv a b', shell=True)`,
     `subprocess.run(['rm', path])`, `execSync`, `spawnSync('rm', ['a'])`, `system(…)`, a backtick string or `%x(…)` in Ruby,
     Perl or PHP, `new Deno.Command(…)`, Bun's `` $`…` ``) is read as that shell command, so an `rm` or `mv` of a project file
@@ -675,9 +689,10 @@ more instructions:
   model and its duration since its start. `report` prints them under "Subagents per shard", with "not available" for a figure
   the harness did not give, and marks a shard over 80 tool calls as too large: such work is split into smaller shards. The
   hook answers a `SubagentStop` with nothing, since any answer there keeps the subagent running. While a subagent the gate
-  saw start has not stopped, the close reminder at the turn end is not given, for at most 30 minutes from its start (5 in a
-  session where no `SubagentStop` was ever delivered, so a harness that sends none never holds it for good); a new prompt
-  clears that list.
+  saw start has not stopped, the close reminder at the turn end is not given, for at most 30 minutes from its start on a
+  harness that delivers `SubagentStop` to the hooks (Claude Code, and OpenCode through the package's plugin), 5 on any other
+  (Codex, Kilo), so a harness that sends none never holds it for good. A start with no recorded time counts from the
+  session's start. A new prompt clears that list.
 - **Routed dispatches.** See the refusal above and "Cost-aware routing". `doctor` counts
   dispatches, refused and unrouted dispatches, and runs that dispatched without a strategy decision.
 - **The project's own tools.** With the first-prompt notice, the session is told once which MCP
@@ -775,7 +790,11 @@ more instructions:
   cannot finish reading a call in that time, or the reading throws, the call is taken as a line past the read bound is:
   a change to files it does not name, in a risk area (refused on the main thread of an enforced run; it voids a passed
   review), a source change (refused in an OPS run), and a release (held in a DEPLOY run until a test passes, whether or
-  not it names push or publish); never a check, a test run or an orchestrator command. Only reading is stopped: the
+  not it names push or publish); never a check, a test run or an orchestrator command. Every refusal of such a call ends
+  with the sentence `The flow gate did not finish reading this call within its time limit: run it again, shorter or when
+  the machine is less busy.`, and a call of an open run the gate lets through unread (a reviewer's `npm test`, which then
+  counts toward no review; a tool's end whose result is then dropped) carries the same sentence as context. A call read in
+  time never carries it. Only reading is stopped: the
   ledger, the session lock and every other state change run to their end. The hook runs under a 10 s timeout (every footprint the
   package writes: the Claude Code and Codex hook entries, the plugin's `hooks/hooks.json`, the OpenCode and Kilo plugin)
   and its command ends in `|| true`, so a killed gate would let the call through: Node's start, this deadline and the
@@ -955,18 +974,67 @@ files before that call started and after it had ended.**
 
 ### The gate's state files
 
+The invariant:
+
+> The gate refuses a command when its static reading shows a destructive action that can reach `.orchestrator-run`. Any other change to the session's gate state not made by the gate's own writer is detected at the next hook. On detection the gate withdraws the review proof and blocks close. It never grants anything. Limit: a command that deletes or rewrites both the state and the out-of-tree seal with arbitrary code is not prevented.
+
+**The seal.** Each write of a session's state (`.orchestrator-run/sessions/<session>.json`) by the gate's own writers
+(the hooks, and the package command that records a prompt's kind) goes through a seal kept outside the project, in the
+install's state root: `<state root>/session-seals/<hash of the project's real path>/<session file>`. It holds HMACs, keyed
+with the install's `signal-key`, of the state before and after the write, and a copy of what the gate wrote. It is
+written before the state and again after it, so once a write is done only its text is accepted: writing an older state
+back (a passed review) is a rewrite. At its next hook the gate compares the file with its seal. A file rewritten or removed
+by anything else is replaced by the gate's own copy, with the review proof withdrawn (`run.tampered`: `rewritten` or
+`removed`); `run close` is refused, says why, and a new reviewer started after that point clears it. When the rewritten
+file still reads as this session's state, an older install of the gate may be writing beside this one (a plugin and a CLI
+install of different versions): the refusal says to update it and restart the session. Nothing here fires on ordinary
+work: a session with no seal yet (a session from before this version, a test that writes state before any hook) is
+adopted as it is; a state root that cannot be written, or no key, leaves the session unsealed (fail open); each project
+has its own seals, so the same session id in another project is another seal; the session's end removes the seal before
+the state. The state root itself (the seals, the key) is the gate's state as much as the ledger: file tools and shell
+writes into it are refused, reading it is not.
+
 No tool writes the files the gate and the package commands keep in `.orchestrator-run/`, on any thread, with or without
 a run: `sessions/`, every `*.jsonl`, `tool-skips.json`, `impact.json`, `profile.json`, `profile-announced.json`,
 `todo.json` (with its `todo.json.bad*` copies and `todo.next`), `prompts-*.json`, `request-*.md`, `proposal-*.md`,
 `run-task` and each session's `run-task-<key>`. Every name is read under every literal spelling: any letter case
 (`.Orchestrator-Run`), and a pattern the shell, `find` or a library expands (`.orch*`, `.orch?strator-run`,
 `.orchestrator-run/*.json`, `.orchestrator-run/sess*`, `{.orchestrator-run,tmp}`), read per path segment. Edit tools, patches, and shell or code writes whose target the line names are refused, including `truncate`,
-`dd of=`, `ln`, `install`, `rsync`, `unlink` and `shred`. A line that removes or replaces the whole directory is refused
-too: `rm` or `mv` of `.orchestrator-run`, a copy over it, a `find` rooted in it with `-delete` or `-exec` or one whose
-`-name`, `-iname`, `-path` or `-wholename` pattern may match it (`find . -name ".orch*" -exec rm -rf {} +`), a forced
-`git clean` of ignored files (`-x`, `-X`) that reaches it (`git clean -fdX .Orchestrator-Run`; only the exact
+`dd of=`, `ln`, `install`, `rsync`, `unlink`, `shred`, `tee`, `chmod`, `chown`, `chgrp`, `chattr` and `chflags`. A line that
+removes or replaces the whole directory is refused too: `rm`, `rmdir` or `mv` of `.orchestrator-run`, a copy over it
+(`cp`, `ln`, `install`, `rsync`, with rsync's delete option into it and its remove-source-files option from it), `tar` with
+its remove-files option, `zip -m`, `git stash -a` in either spelling (and `-u` when the ledger is not kept out of git), `git checkout` or `git restore` of it, a
+forced `git clean` of ignored files (`-x`, `-X`) that reaches it (`git clean -fdX .Orchestrator-Run`; only the exact
 `-e .orchestrator-run` excludes it), and the same commands handed to a process by inline code (`os.system('rm -rf
-.orch*')`, `subprocess.run([...])`, under an alias too: `import subprocess as sp`). Interpreter code (`python`, `node`, `php`, `ruby`, `perl`,
+.orch*')`, `subprocess.run([...])`, under an alias too: `import subprocess as sp`). A line is read the same way where it
+hands a command on, up to three levels deep: the `-c` script of `sh`, `bash`, `zsh`, `dash` or `ksh`, an `eval`, the
+command `xargs` runs with the words an `echo`, a `printf` or a heredoc feeds it (`-I` replacements too), each `-exec` of a
+`find`, an ssh `-o RemoteCommand`, `ProxyCommand` or `LocalCommand`, and a command word that is a brace expansion
+(`{rm,-rf,.orchestrator-run}`). `$'…'` is decoded and brace sequences (`{1..5}`, `{a..e}`) are expanded; an expansion too
+large to list is refused only when, its braces read as wildcards, it may still name the ledger (`echo {1..500}` is not).
+The line's own directory moves are followed, as the shell makes them: `cd` with its options (`-L`, `-P`, `-e`, `-@`, `--`),
+behind `builtin` or `command` (`command -p cd`; `command -v cd` only prints), `pushd` (a directory, or none: the top two
+swap) and `popd`, and `cd -` back to the place before. So `cd .orchestrator-run && rm -rf sessions`,
+`pushd .orchestrator-run; rm -r sessions` and `cd -P -- .orchestrator-run && chmod 000 sessions` are refused as the direct
+spelling is, while `pushd .orchestrator-run && ls && popd && rm tmp.txt` and `pushd -n .orchestrator-run && rm x` are not. A
+rotation of the directory stack (`pushd +1`, `popd -0`) loses where the line stands: what the rest of it writes is then an
+unplaced change. A move ends with the subshell it was made in: `( … )`, `$( … )` and backticks, a pipeline command before
+a `|`, and the list a lone `&` sends to the background, so `(cd .orchestrator-run && ls); rm -rf sessions` removes the
+project's `sessions`, not the ledger's, and `(cd /tmp); rm src/a.mjs` is a change to the project. A pipeline's last command
+moves the shell itself under zsh and not under bash: after `true | cd .orchestrator-run` the line is read from both places.
+What a `$( … )` runs is read from every place the line stands in.
+
+A `find` is refused when it can destroy one of the gate's files: a destructive action (`-delete`, or `-exec`/`-ok` of a
+program that removes or changes files), on a start path that is the ledger or a directory above it, with no test that rules
+the gate's files out. Its expression is tried on the gate's own file names: `-name` matches the base name, `-path` and
+`-regex` the whole path, `-type` the kind, and `-prune` of a directory keeps `find` out of it except with `-depth` or
+`-delete`, which turn it off. So `find . -path './dist/*' -delete`, `find build -name '*' -delete`,
+`find . -name .orchestrator-run -prune -o -name "*.log" -delete` and
+`find . -path '*/node_modules' -prune -o -name '*.ts' -exec grep -l foo {} +` pass, and `find . -name '*.json' -delete` or
+`find . -mtime +7 -delete` are refused; the refusal names the fix (start below the project root, or rule the ledger out with
+`-not -path './.orchestrator-run/*'`, or `-path ./.orchestrator-run -prune -o … -exec rm {} +`). A pattern refused inside
+the ledger (`rm -f .orchestrator-run/*.md`) is refused because it may match the gate's own files: the refusal says to name
+your own file exactly. A refused `git clean` says to add the exact name, quoted (`-e '.orchestrator-run'`). Interpreter code (`python`, `node`, `php`, `ruby`, `perl`,
 inline with `-c`/`-e`/`-r`, in a heredoc, a here-string, or piped in by `echo`/`printf`) that names `.orchestrator-run`
 by a literal word, in any letter case (`.Orchestrator-Run/…`) or as a pattern with a letter in it (`.orch*`), is refused
 whatever it does with it (`os.remove`, `os.rename`, `shutil.copy`, `fs.unlinkSync`, `unlink(`, `open(…, 'w')`, a read):
@@ -979,16 +1047,17 @@ file.
 Only the user resets the ledger: they remove `.orchestrator-run` themselves, in their own terminal, with no session
 working in the project. An agent never does; the refusal says so.
 
-Limits: a write to a path a script computes is not seen (`'.orchestrator-' + 'run/…'` in code is not the literal name,
-so it is not refused); a script file run from disk is not read; a `find` rooted above the directory whose name test cannot
-match it (`find . -name "*.json" -delete`) is not read; in inline code a pattern made only of wildcards and dots (`.*`) is
-read as an expression, not a path; `touch` is not refused, since it changes no content.
+Limits of the static reading (the seal answers for each of them at the next hook): a write to a path a script computes
+is not seen (`'.orchestrator-' + 'run/…'` in code is not the literal name, so it is not refused); a script file run from
+disk is not read; what another program pipes into `xargs` or a shell is not known; in inline code a pattern made only of wildcards and dots (`.*`) is read as an expression, not
+a path, and does not drop a kept review (only a word in a path position for the shell does); `touch` is not refused, since
+it changes no content.
 
 A hold on the run's changes (an unused mandatory tool, an undispatched plan) does not stop a file tool that writes outside
 the project, such as a scratch file or a note, nor a shell line that only reads and prints and whose every redirect
 writes outside the project and the harness's folders (`echo x > /tmp/scratch/out.txt`), with no script run on it. The
 harness's own folders stay held, except the memory folder, however their names are cased (`~/.CLAUDE`), through a
-symlink to them, and through a symlinked HOME: `~/.claude` and `$CLAUDE_CONFIG_DIR`, `~/.codex` and `$CODEX_HOME`,
+symlink to them, and through a symlinked HOME: `~/.claude` and `$CLAUDE_CONFIG_DIR` (with Claude Code's settings file `~/.claude.json` and `$CLAUDE_CONFIG_DIR/.claude.json`, as those exact files), `~/.codex` and `$CODEX_HOME`,
 `~/.agents`, `opencode` and `kilo` under `$XDG_CONFIG_HOME` (and under `~/.config`), `~/.kilo`, `~/.kilocode` and
 `~/.opencode`. A variable is read as the harness reads it (absolute only); one that is the home directory, the project or a
 directory above either is ignored. Claude Code's memory folder is the one under `$CLAUDE_CONFIG_DIR` when that is set.
@@ -1402,13 +1471,13 @@ What it cannot do: no hook sees which model a harness actually ran, so the ledge
 - **Remote scripts.** `echo "$(python3 ...)" | ssh host` runs the script inside the substitution, and a remote shell fed from standard input is a server change.
 - **curl downloads.** `curl -o`/`--output` keeps a read only when it writes to `/dev/null`; a download into a project file (`curl -o`, `-O`, `wget`, `wget -O`) is a project change.
 - **Subagents per shard.** See "Telemetry": `SubagentStop` records each shard; the close reminder waits while started subagents run.
-- **A write after the review.** A reviewer that passes the review takes a snapshot of the tree when it stops; `run close` takes another, and a difference no call of the run explains (a script without a PostToolUse event, a test run that wrote a file) counts as an unreviewed change. The refusal names the first differing file. The comparison counts every tracked file (content, mode, removal, symlink), the untracked files that are not ignored except what editors, the system and test tools write (`.DS_Store`, `Thumbs.db`, `*.swp`, `*~`, `*.log`, `*.tmp`, `.idea/`, `.vscode/`, `coverage/`, `.nyc_output/`, `__pycache__/`, `.pytest_cache/`), of the ignored files only `.env*`, and git's hooks, info files, submodule repositories and `.git/config` without its `branch.*`, `gui.*` and `maintenance.*` sections. A file whose content another session's edit tool wrote (recorded in `.orchestrator-run/writes.jsonl` from the `PostToolUse` of `Write`, `Edit`, `MultiEdit`, `NotebookEdit`, `apply_patch`, and the OpenCode and Kilo edit tools) is that session's, not this run's. An inline-code call that keeps the review keeps this comparison too.
+- **A write after the review.** A reviewer that passes the review takes a snapshot of the tree when it stops; `run close` takes another, and a difference no call of the run explains (a script without a PostToolUse event, a test run that wrote a file) counts as an unreviewed change. The refusal names the first differing file. The comparison counts every tracked file (content, mode, removal, symlink), the untracked files that are not ignored except exactly what editors, the system and test tools write (`.DS_Store`, `Thumbs.db`, `*.swp`, `*~`, `*.log`, `*.tmp`, `.idea/workspace.xml`, `.idea/shelf/`, `.vscode/*.log`, `*.tsbuildinfo`, `test-results/`, `playwright-report/`, `.mypy_cache/`, `.ruff_cache/`, `.pytest_cache/`, `.coverage`, `coverage/`, `.nyc_output/`, `.turbo/`, `.cache/`, and a `__pycache__/*.pyc` whose `.py` is there; anything else counts, `.vscode/tasks.json` included), of the ignored files only `.env*`, and git's hooks, info files, submodule repositories and `.git/config` without its `branch.*`, `gui.*`, `maintenance.*` and `user.*` sections and without the `url`, `fetch` and `pushurl` keys of a `remote.*` section (any other key of a remote counts). A file whose content another session's edit tool wrote is that session's, not this run's: only a successful edit (`PostToolUse` of `Write`, `Edit`, `MultiEdit`, `NotebookEdit`, `apply_patch`, or the OpenCode and Kilo edit tools, with no error in its result), logged in `.orchestrator-run/writes.jsonl` with its time after this run's review passed, by another session, while the file still holds the content it wrote. The log is bounded (512 KB; past it only the lines a close reads are kept). An inline-code call that keeps the review keeps this comparison too.
 - **Large files.** A file past 4 MB, and every `.git` file the snapshots read, is known by its content (git hashes the large ones in a call of its own), not by its size and modification time; only the close's comparison, when git cannot hash a large file in time, keys it by size and time instead of leaving it out.
 - **Run ids per session.** `run start` writes the run's task id to `.orchestrator-run/run-task-<session key>` as well as the shared `run-task`; the package commands read their session's own file first. A close removes its own file, and the shared one only while it holds its own id, so another session's close never takes a run away (its dispatches, decisions and `review record` stay with it).
-- **ssh with nothing to run.** `ssh` with no remote command (`ssh -T git@github.com`) changes a server only when its standard input is fed: a pipe, a heredoc, a here-string or an input redirect.
+- **ssh with nothing to run.** `ssh` with no remote command (`ssh -T git@github.com`) changes a server only when its standard input is fed: a pipe, a heredoc, a here-string or an input redirect. Its options are read as ssh reads them (which letters take a value), so `-N`, `-n`, `-O` and `-V` count only as options of their own, never as a value (`-l N`). A command ssh runs from an option is a change: `-o RemoteCommand`, `-o ProxyCommand`, and `-o LocalCommand` with `PermitLocalCommand yes`.
 - **pandas.** A Python `.rename(` with `columns=`, `index=`, `mapper=` or `axis=`, or a dict first, renames labels, not files: no move. `Path('a').rename('b')`, `p.rename(dst)` and `os.rename` still are.
 - **Inline code that keeps a review.** In Python, `help` and `breakpoint` load or run what the line does not show: such code owes a review. Ruby writers with no parentheses (`File.write 'p', x`, `IO.binwrite "p", x`, `File.open 'p', 'w'`) are read as writes.
-- **A slash between words.** In a question, `e2e/end-to-end` names the end-to-end check; only a real path (from a root, two separators or more, or a file name at its end) is taken out first.
+- **A slash between words.** In a question, `e2e/end-to-end` names the end-to-end check; only a real path (from a root, two separators or more, or a file name at its end) is taken out first. A slash word names checks only when every part is a check's name or one of its spellings (`e2e`, `end-to-end`, `impact`, `impact-map`): `impact-map/e2e` names both, `unit/e2e` names none.
 - **Main-thread file moves.** Inline interpreter code on the main thread that removes, renames or copies a file inside the project (`os.remove`, `os.rename`, `shutil.copy`, `fs.unlinkSync`, Ruby's `File.delete` / `FileUtils.mv`, Deno's `Deno.remove` / `Deno.rename` / `Deno.copyFile`, Bun's `Bun.file(…).delete()`, a path in a variable), or that hands a process call a literal shell command which does (`os.system('rm a')`, `subprocess.run(['mv', a, b])`, `execSync('rm a')`, `system('rm a')`), is a project change on a light run or with no run, as a write is. In a typed `FEATURE`, `BUG_FIX` or `REFACTOR` run that delegates it is refused on the main thread as a write is, with the `dispatch` that hands it to a subagent; code that starts a process which changes no project file (`os.system('npm test')`) stays a script run, and so does a command string the code computes (a known limit).
 - **Spellings of a CLI call.** The gate reads `run start`, `run close`, `dispatch` and the other calls of this CLI through a package runner and through a shell given a script, as the shell runs them: `npx -y llm-orchestrator@<version> …` (also `pnpx`, `bunx`, `--package`/`-p`), `npm exec llm-orchestrator -- …` and `npm x`, `pnpm exec|dlx llm-orchestrator …`, `bash -c "llm-orchestrator …"` (`sh`, `zsh`, `dash`, `ksh`; two levels deep), a heredoc such a shell reads, `eval "…"` and `npx -c "…"`. `timeout <duration>`, `nice` and `nohup` in front of any of them change nothing. A call behind `sudo` or `xargs`, on another host, or in a script a pipe feeds a shell is not read: it opens nothing, and the refusal that follows says to run it as written. A scoped package (`@scope/llm-orchestrator`) is another package, not this CLI. It reads the arguments as the program receives them: `npm exec llm-orchestrator run start --type FEATURE` with no `--` hands the CLI `run start FEATURE` (npm keeps the options), and `npx llm-orchestrator -- run …` hands it the `--`; the CLI refuses both, so neither opens a run. `run start --type=FEATURE` and `-t FEATURE` are refused by the CLI and open no run either: the type is written `--type FEATURE`.
 - **Other sessions' items.** `todo done`, `drop`, `handoff` and `assess` of another session's item need `--other-session`; the run-start follow-up note names the flag (see "Whose items").

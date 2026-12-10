@@ -251,7 +251,7 @@ async function sequence(seed, { log = null } = {}) {
       if ((await sessionState(session)).run) await ops.prompt(session, { flip: true });
       const answer = await shell(session, 'llm-orchestrator signal --prompt-kind new');
       let rotated = false;
-      if (!refusal(answer)) rotated = Boolean((await applyPromptKind(project, { session, kind: 'new', now: (at += 2000) }).catch(() => ({}))).rotated);
+      if (!refusal(answer)) rotated = Boolean((await applyPromptKind(project, { session, kind: 'new', now: (at += 2000), env: { LLM_ORCHESTRATOR_STATE: state }, home }).catch(() => ({}))).rotated);
       if (rotated) stats.rotations += 1;
       step(`${session} signal new${rotated ? ' (rotated)' : ''}`);
     },

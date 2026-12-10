@@ -167,7 +167,8 @@ test('A: a file another session\'s edit tool wrote is that session\'s work; a la
   const input = { file_path: join(s.project, 'README.md'), old_string: 'f', new_string: 'g' };
   await other.pre('Edit', input);
   await put(s.project, 'README.md', '# g\n');
-  await other.send('PostToolUse', { tool_name: 'Edit', tool_input: input, tool_response: { success: true }, tool_use_id: 's2-edit' });
+  // Both sessions share the wall clock: the other session's edit ends after this run's review passed.
+  await other.send('PostToolUse', { tool_name: 'Edit', tool_input: input, tool_response: { success: true }, tool_use_id: 's2-edit' }, s.clock() + 1000);
   const close = await s.close();
   assert.notEqual(decision(close), 'deny', `another session's edit is not this run's change: ${reasonOf(close)}`);
 
@@ -175,7 +176,7 @@ test('A: a file another session\'s edit tool wrote is that session\'s work; a la
   const second = await session(t, { type: null, id: 's2', shared: again });
   await second.pre('Edit', input);
   await put(again.project, 'README.md', '# g\n');
-  await second.send('PostToolUse', { tool_name: 'Edit', tool_input: input, tool_response: { success: true }, tool_use_id: 's2-edit' });
+  await second.send('PostToolUse', { tool_name: 'Edit', tool_input: input, tool_response: { success: true }, tool_use_id: 's2-edit' }, again.clock() + 1000);
   await put(again.project, 'README.md', '# g, then changed by nobody the gate saw\n');
   assert.equal(decision(await again.close()), 'deny', 'content no session wrote is a change');
 });
@@ -356,18 +357,18 @@ test('I: inline code that names the ledger is refused as code naming it, with ca
 
 // ------------------------------------------------------------------ J: the close nudge is never held for good
 test('J: a subagent whose stop never comes holds the close nudge only for a while', async (t) => {
+  // A harness that does not deliver subagent stops (Codex): a running subagent holds the nudge only a short while.
   const s = await session(t, { type: 'INVESTIGATION' });
   await s.sh('ls src');
-  await s.send('SubagentStart', { agent_id: 'bg-1', agent_type: 'llm-orchestrator:explore' });
-  const waiting = await s.send('Stop', { last_assistant_message: 'The explorer is running.' });
+  await s.send('SubagentStart', { agent_id: 'bg-1', agent_type: 'llm-orchestrator:explore', harness: 'codex' });
+  const waiting = await s.send('Stop', { last_assistant_message: 'The explorer is running.', harness: 'codex' });
   assert.notEqual(waiting?.decision, 'block', 'right after its start the turn waits for it');
-  const later = await s.send('Stop', { last_assistant_message: 'Everything is in place.' }, s.clock() + 6 * 60 * 1000);
-  assert.equal(later?.decision, 'block', 'no SubagentStop ever came in this session: the wait expires');
+  const later = await s.send('Stop', { last_assistant_message: 'Everything is in place.', harness: 'codex' }, s.clock() + 6 * 60 * 1000);
+  assert.equal(later?.decision, 'block', 'a harness that never delivers SubagentStop: the wait expires');
 
+  // A harness that delivers them (Claude Code) waits longer, from the first stop on, and still not for good.
   const delivered = await session(t, { type: 'INVESTIGATION' });
   await delivered.sh('ls src');
-  await delivered.send('SubagentStart', { agent_id: 'bg-2', agent_type: 'llm-orchestrator:explore' });
-  await delivered.send('SubagentStop', { agent_id: 'bg-2', agent_type: 'llm-orchestrator:explore' });
   await delivered.send('SubagentStart', { agent_id: 'bg-3', agent_type: 'llm-orchestrator:explore' });
   const still = await delivered.send('Stop', { last_assistant_message: 'The explorer is running.' }, delivered.clock() + 6 * 60 * 1000);
   assert.notEqual(still?.decision, 'block', 'a harness that delivers stops: a running subagent is waited for longer');

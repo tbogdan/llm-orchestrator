@@ -4,7 +4,7 @@
 // can waive either. Everything goes through `handleHook`, the way a harness hook calls the gate.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdir, mkdtemp, readFile, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -76,7 +76,7 @@ async function session(t, { open = 'FEATURE', start = null, env = {}, harness } 
   const inside = join(project, 'src', 'a.mjs');
 
   const api = {
-    project, state, inside, send, pre, bash, edit, implementer,
+    project, state, inside, send, pre, bash, edit, implementer, hookEnv, home: HOME,
     close: () => bash('llm-orchestrator run close'),
     /** A change the delegation rule has nothing to say about: a subagent's edit. */
     async implement() {
@@ -365,6 +365,49 @@ test('review: the repeated refusal names the reviewer dispatch and asks for each
   assert.match(reason, /original requirements/i);
   assert.match(reason, /every requirement|each requirement|item by item/i);
   assert.match(reason, /test for each|test per (item|requirement)/i);
+});
+
+// ------------------------------------------------------------------ the invariant of the gate's own state
+// The gate refuses a command when its static reading shows a destructive action that can reach `.orchestrator-run`. Any
+// other change to the session's gate state not made by the gate's own writer is detected at the next hook. On detection the
+// gate withdraws the review proof and blocks close. It never grants anything.
+test('invariant: state changed outside the gate never carries a review', async (t) => {
+  for (const how of ['rewritten', 'removed']) {
+    const s = await session(t);
+    const file = join(s.project, '.orchestrator-run', 'sessions', 's1.json');
+    await s.implement();
+    await s.review();
+    // The state with the review passed, kept to be written back over a later, unreviewed one.
+    const reviewed = await readFile(file, 'utf8');
+    await s.implement();
+    // The change past the gate's writer: the reviewed state written back (a forged review), or the file removed.
+    if (how === 'rewritten') await writeFile(file, reviewed);
+    else await rm(file);
+    const first = await s.close();
+    closeRefused(first, `close after the state was ${how} outside the gate`);
+    assert.match(reasonOf(first), new RegExp(`was ${how} by something other than the gate`), 'the refusal says why');
+    assert.match(reasonOf(first), /A new reviewer started after this point clears it/, 'and what clears it');
+    closeRefused(await s.close(), `a second close after the state was ${how}`);
+    await s.review();
+    allowed(await s.close(), `close after a new reviewer (state ${how})`);
+  }
+});
+
+test('invariant: a state rewritten outside the gate is restored and its review withdrawn by applyPromptKind too', async (t) => {
+  const s = await session(t);
+  const file = join(s.project, '.orchestrator-run', 'sessions', 's1.json');
+  await s.implement();
+  await s.review();
+  const reviewed = await readFile(file, 'utf8');
+  await s.implement();
+  await writeFile(file, reviewed);
+  // The CLI's writer of the session state goes through the same seal: it restores the gate's copy, review withdrawn.
+  await applyPromptKind(s.project, { session: 's1', kind: 'followup', env: s.hookEnv, home: s.home }).catch(() => null);
+  const after = JSON.parse(await readFile(file, 'utf8'));
+  assert.equal(after.run.changed, true, 'the run holds an unreviewed change');
+  assert.equal(after.run.reviewed, undefined, 'the forged review is gone');
+  assert.equal(after.run.tampered?.how, 'rewritten', 'the restore is recorded');
+  closeRefused(await s.close(), 'close after the rewrite answered through applyPromptKind');
 });
 
 test('review: a reviewer started after the last change lets the run close', async (t) => {
@@ -1484,7 +1527,7 @@ test('Codex: a review dispatch left unused does not make the next implementer a 
   await prompted.dispatch('review', 'code-reviewer');
   await prompted.s.send('UserPromptSubmit', { prompt: 'go on', turn_id: 'turn-2' });
   // A prompt after a fix round waits for the session model's classification before the next writer starts.
-  await applyPromptKind(prompted.s.project, { session: 's1', kind: 'followup' });
+  await applyPromptKind(prompted.s.project, { session: 's1', kind: 'followup', env: prompted.s.hookEnv, home: prompted.s.home });
   allowed(await prompted.s.bash('llm-orchestrator budget spend --tier S --area none', prompted.turn), 'spend');
   await prompted.spawn();
   await prompted.started('later');
