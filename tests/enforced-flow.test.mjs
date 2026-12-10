@@ -1300,11 +1300,17 @@ test('parsing a very long command stays within the hook timeout', async (t) => {
     'tests closed by one far bracket': `${'[[ ;'.repeat(49990)}$(a) ]]`,
     'unclosed substitutions in tests': `${'[[ $(a) ;'.repeat(20000)} ]]`,
   };
+  // The best of up to three readings, each in a fresh session: one slowed by another process of a loaded full suite does
+  // not decide, while a reading that is slow every time (the cost this guards against) still fails.
   for (const [name, command] of Object.entries(commands)) {
-    const s = await session(t);
-    const started = Date.now();
-    await s.bash(command);
-    assert.ok(Date.now() - started < 2500, `${name}: ${Date.now() - started}ms`);
+    const readings = [];
+    for (let run = 0; run < 3 && !(Math.min(...readings) < 2500); run += 1) {
+      const s = await session(t);
+      const started = performance.now();
+      await s.bash(command);
+      readings.push(Math.round(performance.now() - started));
+    }
+    assert.ok(Math.min(...readings) < 2500, `${name}: ${readings.join(', ')} ms`);
   }
 });
 
