@@ -41,13 +41,18 @@ async function bench(t) {
   for (const directory of [join(project, '.git'), home, state]) await mkdir(directory, { recursive: true });
   let at = T0;
   const env = { LLM_ORCHESTRATOR_STATE: state, LLM_ORCHESTRATOR_SKIP_TOOLS: SKIPS };
-  const send = (payload) => handleHook({ payload: { session_id: 's1', cwd: project, ...payload }, project, env, home, now: (at += 2000) });
+  // A reading no machine load cuts short (handleHook's in-process option): an unread closing is not read as a question.
+  const send = (payload) => handleHook({ payload: { session_id: 's1', cwd: project, ...payload }, project, env, home, now: (at += 2000), readDeadline: 30000 });
   const cli = (args) => spawnSync(process.execPath, [CLI, ...args], { encoding: 'utf8', cwd: project, env: { ...cleanEnv(), HOME: home, LLM_ORCHESTRATOR_STATE: state, LLM_ORCHESTRATOR_SESSION: 's1', CLAUDE_PROJECT_DIR: project } });
   const b = {
     send,
     stop: (message) => send({ hook_event_name: 'Stop', last_assistant_message: message }),
     read: () => send({ hook_event_name: 'PreToolUse', tool_name: 'Read', tool_input: { file_path: join(project, 'notes.txt') } }),
-    change: () => send({ hook_event_name: 'SubagentStart', agent_id: 'a-change', agent_type: 'llm-orchestrator:backend-fixer' }),
+    // The writer starts and stops: the close nudge waits while a started subagent has not stopped.
+    change: async () => {
+      await send({ hook_event_name: 'SubagentStart', agent_id: 'a-change', agent_type: 'llm-orchestrator:backend-fixer' });
+      await send({ hook_event_name: 'SubagentStop', agent_id: 'a-change', agent_type: 'llm-orchestrator:backend-fixer' });
+    },
     finding: (title) => {
       const result = cli(['todo', 'add', '--kind', 'finding', '--source', 'discovery', '--title', title]);
       assert.equal(result.status, 0, result.stderr);

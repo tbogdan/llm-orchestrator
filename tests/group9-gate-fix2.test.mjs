@@ -96,6 +96,9 @@ const held = async (r, command) => /test/i.test(denied(await r.shell(command)) ?
 
 const event = (command, { root = '/p', cwd = root } = {}) => normalizePayload({ hook_event_name: 'PreToolUse', session_id: 's', cwd, tool_name: 'Bash', tool_input: { command } }, { root, home: '/home/u' });
 
+/** CPU time of this process since `since`, in ms: a busy machine does not stretch it the way it stretches wall time. */
+const cpuMs = (since) => { const used = process.cpuUsage(since); return (used.user + used.system) / 1000; };
+
 // ------------------------------------------------------------------ H1
 test('H1: a script fed to a shell by a heredoc or a pipe is read as a child shell\'s script', () => {
   for (const command of [
@@ -161,13 +164,13 @@ test('H1: end to end, a heredoc or piped shell script voids a passed review, and
 test('H1: a heredoc script fed to many shells is read in bounded time', () => {
   const body = 'echo x > /tmp/out.txt\n'.repeat(400);
   const line = `${"bash <<'EOF'\n".repeat(1)}${body}EOF\n`.repeat(40) + 'echo done';
-  const started = Date.now();
+  const started = process.cpuUsage();
   event(line);
-  assert.ok(Date.now() - started < 1000, `${Date.now() - started} ms for heredoc shells`);
+  assert.ok(cpuMs(started) < 1000, `${cpuMs(started).toFixed(0)} ms of CPU for heredoc shells`);
   // 200 KB of shells piped from `echo`, each reading its own script.
-  const piped = Date.now();
+  const piped = process.cpuUsage();
   assert.equal(event('echo "echo hi > /tmp/x" | sh; '.repeat(7000)).scripted, true);
-  assert.ok(Date.now() - piped < 1000, `${Date.now() - piped} ms for 200 KB of piped shells`);
+  assert.ok(cpuMs(piped) < 1000, `${cpuMs(piped).toFixed(0)} ms of CPU for 200 KB of piped shells`);
 });
 
 // ------------------------------------------------------------------ H2
@@ -180,9 +183,9 @@ test('H2: what a line past the analysis limit does beyond it counts as the stric
   assert.equal(seen.effect, 'dirty');
   // A line inside the limit is read as it was.
   assert.equal(event(`${'echo a; '.repeat(100)}ls`).sourceChange, false);
-  const started = Date.now();
+  const started = process.cpuUsage();
   event(`${'echo a; '.repeat(25000)}git status`);
-  assert.ok(Date.now() - started < 1000, `${Date.now() - started} ms for a 200 KB line`);
+  assert.ok(cpuMs(started) < 1000, `${cpuMs(started).toFixed(0)} ms of CPU for a 200 KB line`);
 });
 
 test('H2 / H1: in an OPS run a line past the limit, or a shell fed from an unknown pipe, is refused', async (t) => {

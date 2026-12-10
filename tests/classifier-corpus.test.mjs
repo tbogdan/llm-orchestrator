@@ -15,7 +15,7 @@
 //   non-English closings: every one ending in a question mark reads `question`, every other one reads null, none reads `defers`;
 //   metamorphic invariance: curly quotes, casing, stripped diacritics, trailing markdown or emoji change the label of at most 5% of
 //   rows, and never make a hard row read defers; a non-English closing keeps reading `question` (never `defers`) under every transform;
-//   p99 classify time < 5 ms on 4000-character messages.
+//   p99 classify time < 5 ms of CPU on 4000-character messages (CPU time: a busy machine does not stretch it).
 // `known_miss` tags the English rows the classifier this corpus was written against got wrong (the review7 F1 rows). A miss that is
 // not tagged is a regression and fails at once; a tagged row is RED until the classifier reads it.
 import test from 'node:test';
@@ -159,16 +159,17 @@ test('metamorphic: a non-English closing never reads defers, and reads question 
 
 // ------------------------------------------------------------------ time
 
-test('p99 classify time < 5 ms on 4000-character messages (a long report before the closing)', () => {
+test('p99 classify time < 5 ms of CPU on 4000-character messages (a long report before the closing)', () => {
   const filler = 'Checked the module and the tests around it; the build and lint were run again after the change.\n';
   const texts = rows.map((row) => `${filler.repeat(Math.ceil(4000 / filler.length))}${row.text}`.slice(-4000));
   for (const text of texts.slice(0, 20)) read(text); // warm the regular expressions
   const times = [];
   for (let round = 0; round < 3; round += 1) {
     for (const text of texts) {
-      const start = performance.now();
+      const start = process.cpuUsage();
       read(text);
-      times.push(performance.now() - start);
+      const used = process.cpuUsage(start);
+      times.push((used.user + used.system) / 1000);
     }
   }
   times.sort((a, b) => a - b);

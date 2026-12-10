@@ -128,7 +128,7 @@
     "podman": ["-f", "--file", "-p", "--project-name", "--url", "-c", "--connection", "--profile", "--project-directory", "--env-file"],
     "helm": ["-n", "--namespace", "--kube-context", "--kubeconfig", "-f", "--values", "--set", "--version"],
     "systemctl": ["-H", "--host", "-M", "--machine", "-t", "--type", "-p", "--property"],
-    "pulumi": ["-s", "--stack", "-C", "--cwd"]
+    "pulumi": ["-s", "--stack", "-C", "--cwd"], "prisma": ["--schema"]
   },
   "ops_state_commands": {
     "_note": "Commands that change a server's or a cluster's state without writing a project file: in an OPS run one of them owes a check, like a file change. Each entry is the first operands of a call that changes state, in order (option values set aside; `*` stands for any one operand, and an entry of `*` alone for any call; an entry that starts with `-` is an option anywhere). `ssh` with a remote command is judged by that command.",
@@ -146,7 +146,8 @@
     "ansible-playbook": ["*"],
     "nginx": ["-s"],
     "pm2": ["start", "stop", "restart", "reload", "delete"],
-    "supervisorctl": ["start", "stop", "restart", "reload", "update"]
+    "supervisorctl": ["start", "stop", "restart", "reload", "update"],
+    "prisma": ["db push", "db execute", "migrate deploy", "migrate reset"]
   },
   "surface_groups": [
     [

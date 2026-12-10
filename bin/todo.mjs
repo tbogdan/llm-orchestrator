@@ -11,10 +11,10 @@ import { resolveProjectRoot } from '../lib/project-root.mjs';
 
 const USAGE = `Usage: llm-orchestrator todo add --kind <${KINDS.join('|')}> --title "<what>" [--note "<what it must cover>"] [--source <${SOURCES.join('|')}>] [--severity <${SEVERITIES.join('|')}>] [--impact <${IMPACTS.join('|')}> [--direction "<adjusted direction>"]] [--project ROOT]
        llm-orchestrator todo list [--all] [--json] [--project ROOT]
-       llm-orchestrator todo done <id> --evidence "<the check that proved it>" [--project ROOT]
-       llm-orchestrator todo drop <id> --reason "<why it is not needed>" [--project ROOT]
-       llm-orchestrator todo handoff <id> --reason "<why it cannot be done in this run>" [--project ROOT]
-       llm-orchestrator todo assess <id> --impact <${IMPACTS.join('|')}> [--direction "<adjusted direction>"] [--project ROOT]
+       llm-orchestrator todo done <id> --evidence "<the check that proved it>" [--other-session] [--project ROOT]
+       llm-orchestrator todo drop <id> --reason "<why it is not needed>" [--other-session] [--project ROOT]
+       llm-orchestrator todo handoff <id> --reason "<why it cannot be done in this run>" [--other-session] [--project ROOT]
+       llm-orchestrator todo assess <id> --impact <${IMPACTS.join('|')}> [--direction "<adjusted direction>"] [--other-session] [--project ROOT]
 
 The project's work items, in .orchestrator-run/todo.json (local, never in a report). Titles are your own short words (at most ${TITLE_MAX}
 characters), never a prompt or file contents; evidence, reason and direction are at most ${NOTE_MAX}; a note (what the item must
@@ -28,7 +28,8 @@ handed off again later. A task is never handed off, with one exception: a surfac
 (impact set --verdict deferred --owner user) is added already handed off to its owner. The default source is user for a task and self for a finding.
 An item carries the key of the session that added it (from LLM_ORCHESTRATOR_SESSION, CLAUDE_CODE_SESSION_ID or CLAUDE_SESSION_ID):
 it holds that session's turn end and its run close until it is settled. Every session sees every item; an item with no key
-is visible only and holds no session. Under the flow hooks an add with no key is refused with the prefixed command to rerun
+is visible only and holds no session. done, drop, handoff and assess refuse an item another session added unless --other-session is
+given; an item with no key, and a command run with no session key, need no flag. --impact is asked only while this session's own items are open. Under the flow hooks an add with no key is refused with the prefixed command to rerun
 (LLM_ORCHESTRATOR_SESSION=<id> llm-orchestrator todo add ...). In a project that opted out, add, done, drop, handoff and assess write nothing.
 "list" prints open items first, then handed-off ones; --all adds done and dropped items; --json prints an array.
 A value may also be written --name=value (the way to give one that starts with --).
@@ -37,10 +38,10 @@ Exit 0: done. Exit 1: refused (one line on stderr, nothing on stdout).`;
 const ACTIONS = {
   add: { valued: ['kind', 'title', 'note', 'source', 'severity', 'impact', 'direction', 'project'], flags: [], id: false },
   list: { valued: ['project'], flags: ['all', 'json'], id: false },
-  done: { valued: ['evidence', 'project'], flags: [], id: true },
-  drop: { valued: ['reason', 'project'], flags: [], id: true },
-  handoff: { valued: ['reason', 'project'], flags: [], id: true },
-  assess: { valued: ['impact', 'direction', 'project'], flags: [], id: true },
+  done: { valued: ['evidence', 'project'], flags: ['other-session'], id: true },
+  drop: { valued: ['reason', 'project'], flags: ['other-session'], id: true },
+  handoff: { valued: ['reason', 'project'], flags: ['other-session'], id: true },
+  assess: { valued: ['impact', 'direction', 'project'], flags: ['other-session'], id: true },
 };
 
 function parse(args) {
@@ -84,6 +85,7 @@ function parse(args) {
 const line = (item) => `${item.id}  ${item.kind}  ${item.source}  ${item.status}  ${item.title}${item.severity ? `  [${item.severity}]` : ''}${item.status === 'handoff' && item.reason ? `  (handed off: ${item.reason})` : ''}${item.note ? `\n    note: ${item.note}` : ''}`;
 
 async function run(options, project) {
+  const otherSession = options['other-session'] === true;
   switch (options.action) {
     case 'add': {
       const item = await addItem(project, { kind: options.kind, title: options.title, note: options.note, source: options.source, severity: options.severity, impact: options.impact, direction: options.direction });
@@ -95,13 +97,13 @@ async function run(options, project) {
       return items.length === 0 ? 'no open work items' : items.map(line).join('\n');
     }
     case 'done':
-      return `done ${(await doneItem(project, options.id, { evidence: options.evidence })).id}`;
+      return `done ${(await doneItem(project, options.id, { evidence: options.evidence, otherSession })).id}`;
     case 'drop':
-      return `dropped ${(await dropItem(project, options.id, { reason: options.reason })).id}`;
+      return `dropped ${(await dropItem(project, options.id, { reason: options.reason, otherSession })).id}`;
     case 'handoff':
-      return `handed off ${(await handoffItem(project, options.id, { reason: options.reason })).id}`;
+      return `handed off ${(await handoffItem(project, options.id, { reason: options.reason, otherSession })).id}`;
     default:
-      return `assessed ${(await assessItem(project, options.id, { impact: options.impact, direction: options.direction })).id}`;
+      return `assessed ${(await assessItem(project, options.id, { impact: options.impact, direction: options.direction, otherSession })).id}`;
   }
 }
 

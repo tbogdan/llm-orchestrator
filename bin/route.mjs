@@ -21,7 +21,8 @@ const USAGE = `Usage: route.mjs --task <${TASK_TYPES.join('|')}> [--phase <phase
                  [--step-up] [--review-streak <n>] [--profile economy|balanced|quality] [--cheap-read-only]
                  [--flow] [--json]
 
-  --flow                 estimate the whole task flow instead of one dispatch; exits 2 when a phase
+  --flow                 estimate the whole task flow instead of one dispatch, every phase with the other options given
+                         (--role, --profile, --step-up, ... as --phase takes them); exits 2 when a phase
                          is blocked (no ladder for the harness and no inventory, or nothing eligible)
   --step-up              the round after a failed review or a reopened topic: one tier up for a writing seat (never to F)
   --review-streak <n>    the run's consecutive review BLOCKs: from the thresholds of registries/learning.json review_streak,
@@ -177,7 +178,12 @@ function execute(argv) {
   const scoreMargin = values.score_margin;
 
   if (values.flow) {
-    const flow = estimateFlow(values.task, complexity, provider, { harness, inventory, explicitFable51, scoreMargin, area: values.area ?? null, risk: values.risk ?? null });
+    const flow = estimateFlow(values.task, complexity, provider, {
+      harness, inventory, explicitFable51, includeCandidates, scoreMargin, area: values.area ?? null, risk: values.risk ?? null,
+      role: values.role ?? null, kind: values.kind ?? null, contextTokens: values.context_tokens === undefined ? null : Number(values.context_tokens),
+      profile: values.profile ?? null, cheapReadOnly: values.cheap_read_only === true, stepUp: values.step_up === true,
+      reviewStreak: values.review_streak === undefined ? 0 : Number(values.review_streak), reviewThresholds: loadLearning().review_streak ?? null,
+    });
     return { output: values.json ? JSON.stringify(flow, null, 2) : explain(flow), status: flow.blocked_phases.length > 0 ? EXIT_BLOCKED : 0 };
   }
 

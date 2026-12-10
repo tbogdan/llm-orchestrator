@@ -679,8 +679,6 @@ const OFF_TREE = [
   'pg_restore -d db dump.sql',
   'mongorestore dump',
 ];
-// What stays a question the files can answer: code that only reads, and programs that only read.
-const ON_TREE = [READ_JSON, READ_PHP, OPAQUE, `node -e "console.log(require('node:fs').readFileSync('package.json', 'utf8'))"`, 'rsync -a src/ build/', 'gh pr view 12', 'aws s3 ls', 'docker ps', 'pg_dump --version'];
 
 const qualifies = async (command, input = {}) => {
   const { normalizePayload } = await import('../lib/flow-gate.mjs');

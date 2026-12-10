@@ -24,8 +24,10 @@ export const HOOK_TIMEOUT_S = 10;
 // Claude Code and Codex (their hook references, checked 2026-12-01); the gate uses
 // whichever fires first to get the skill loaded, once per session.
 // PostToolUseFailure is Claude Code's only (a Bash call that exited non-zero fires it instead of PostToolUse); the
-// Codex footprint leaves it out.
-export const FLOW_EVENTS = ['SessionStart', 'UserPromptSubmit', 'PreToolUse', 'PostToolUse', 'PostToolUseFailure', 'SubagentStart', 'Stop', 'SessionEnd'];
+// Codex footprint leaves it out. SubagentStop is both harnesses' (Claude Code: `agent_id`, `agent_type`,
+// `agent_transcript_path`, `last_assistant_message`, code.claude.com/docs/en/hooks; Codex: codex-rs/hooks HOOK_EVENT_NAMES;
+// checked 2026-12-10): the gate records what each subagent used and never answers it (an answer keeps a subagent running).
+export const FLOW_EVENTS = ['SessionStart', 'UserPromptSubmit', 'PreToolUse', 'PostToolUse', 'PostToolUseFailure', 'SubagentStart', 'SubagentStop', 'Stop', 'SessionEnd'];
 
 // PostToolUse runs for two tools. The question tool: its result is how the gate knows the user answered
 // (code.claude.com/docs/en/hooks; openai/codex rust-v0.162.1 core/src/tools; checked 2026-12-02).
@@ -318,7 +320,14 @@ const refuse = (refusal) => {
 // V1 plugin API: a function that returns hooks keyed by name.
 export const OrchestrateFlow = async ({ directory }) => {
   const core = flow(directory);
-  return {
+  return {${harness === 'kilo' ? `
+    // Commands Kilo's shell runs (\`dispatch\`, \`run start\`) read KILO to know their harness
+    // (kilo.ai/docs/automate/extending/plugins "shell.env"; checked 2026-12-10).
+    "shell.env": async (_input, output) => {
+      try {
+        output.env.KILO = "1";
+      } catch {}
+    },` : ''}
     event: async ({ event }) => {
       try {
         const info = event?.properties?.info;

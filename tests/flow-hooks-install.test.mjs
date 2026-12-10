@@ -40,7 +40,7 @@ test('claude: flow hooks merge into .claude/settings.json and leave everything e
   assert.equal(settings.hooks.PreToolUse[0].hooks[0].command, 'echo user-hook', 'the user hook stays first and unchanged');
   assert.deepEqual(settings.hooks.PostToolUse.slice(-2).map(({ matcher }) => matcher), ['AskUserQuestion', 'Bash'], 'no other tool call starts the gate after it ran');
   assert.equal(settings.hooks.PostToolUseFailure.at(-1).matcher, 'Bash', 'a failed shell call reaches the gate too');
-  for (const event of ['SessionStart', 'UserPromptSubmit', 'PreToolUse', 'PostToolUse', 'PostToolUseFailure', 'SubagentStart', 'Stop', 'SessionEnd']) {
+  for (const event of ['SessionStart', 'UserPromptSubmit', 'PreToolUse', 'PostToolUse', 'PostToolUseFailure', 'SubagentStart', 'SubagentStop', 'Stop', 'SessionEnd']) {
     assert.ok(settings.hooks[event].some((group) => group.hooks[0].command.includes(FLOW_MARKER)), `${event} flow hook missing`);
   }
   assert.equal(first.manifest.json_entries.length, 1);
@@ -127,7 +127,7 @@ test('--no-flow-hooks installs none, persists, and withdraws hooks a previous in
 test('the plugin hooks/hooks.json is exactly the rendered plugin footprint', async () => {
   assert.equal(await readFile(join(root, 'hooks', 'hooks.json'), 'utf8'), pluginHooksFile());
   const groups = extractFlowGroups(JSON.parse(pluginHooksFile()));
-  assert.deepEqual(Object.keys(groups).sort(), ['PostToolUse', 'PostToolUseFailure', 'PreToolUse', 'SessionEnd', 'SessionStart', 'Stop', 'SubagentStart', 'UserPromptSubmit']);
+  assert.deepEqual(Object.keys(groups).sort(), ['PostToolUse', 'PostToolUseFailure', 'PreToolUse', 'SessionEnd', 'SessionStart', 'Stop', 'SubagentStart', 'SubagentStop', 'UserPromptSubmit']);
   assert.deepEqual(groups.PostToolUse.map(({ matcher }) => matcher), ['AskUserQuestion', 'Bash']);
   assert.deepEqual(groups.PostToolUseFailure.map(({ matcher }) => matcher), ['Bash']);
   for (const [, eventGroups] of Object.entries(groups)) {

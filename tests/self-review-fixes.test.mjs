@@ -43,7 +43,8 @@ async function bench(t, { text = MODERATE, type = 'FEATURE', env: extraEnv = {},
   // real timestamps the CLI writes (decisions, verdicts) when the machine is loaded, and the order of those rows is what
   // the gate reads (tests/escalation.test.mjs uses the same clock).
   let now = Date.now();
-  const tick = () => (now = Math.max(Date.now(), now + 1));
+  // A call in the same millisecond as the one before waits for the next, so that the clock is never ahead of the one the CLI reads.
+  const tick = () => { while (Date.now() <= now); return (now = Math.max(Date.now(), now + 1)); };
   let calls = 0;
   const env = { LLM_ORCHESTRATOR_STATE: state, ...extraEnv };
   const send = (hook_event_name, extra = {}) => handleHook({ payload: { hook_event_name, session_id: 's1', cwd: root, tool_use_id: `t${++calls}`, prompt_id: `p${++calls}`, ...extra }, project: root, env, home, now: tick() });

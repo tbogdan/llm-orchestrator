@@ -148,16 +148,30 @@ async function sequence(seed, { log = null } = {}) {
   const titleOf = (item) => model.items.find((entry) => entry.id === item)?.title;
   const step = (text) => { steps.push(text); log?.(text); };
 
-  /** `todo done|drop|handoff` of one item, from `session`: the gate must let it through (P2), then the CLI's library settles it. */
+  /**
+   * `todo done|drop|handoff` of one item, from `session`: the gate must let it through (P2), then the CLI's library settles it.
+   * Another session's item is refused without `--other-session` and left as it was; with the flag it is settled.
+   */
   const settle = async (session, id, how) => {
     const item = model.items.find((entry) => entry.id === id);
     const action = how ?? (item.kind === 'task' ? rand.pick(['done', 'drop']) : rand.pick(['done', 'drop', 'handoff']));
-    const flag = action === 'done' ? `--evidence "checked"` : `--reason "not needed"`;
+    const foreign = item.key !== null && item.key !== sessionKey(session);
+    const flag = `${action === 'done' ? `--evidence "checked"` : `--reason "not needed"`}${foreign ? ' --other-session' : ''}`;
     const answer = await shell(session, `llm-orchestrator todo ${action} ${id} ${flag}`);
     if (refusal(answer)) fail('P2', `\`todo ${action} ${id}\` from ${session} is refused: ${refusal(answer).slice(0, 200)}`);
-    if (action === 'done') await doneItem(project, id, { evidence: 'checked' });
-    else if (action === 'drop') await dropItem(project, id, { reason: 'not needed' });
-    else await handoffItem(project, id, { reason: 'later' });
+    const apply = (otherSession) => {
+      if (action === 'done') return doneItem(project, id, { evidence: 'checked', otherSession });
+      if (action === 'drop') return dropItem(project, id, { reason: 'not needed', otherSession });
+      return handoffItem(project, id, { reason: 'later', otherSession });
+    };
+    await withSessionEnv(session, async () => {
+      if (foreign) {
+        const without = await apply(false).then(() => null, (error) => error.message);
+        if (!/belongs to another session/.test(without ?? '')) fail('P2', `${session} ${action} ${id} of another session without --other-session: ${without ?? 'settled'}`);
+        stats.refused_foreign = (stats.refused_foreign ?? 0) + 1;
+      }
+      await apply(foreign);
+    });
     item.status = { done: 'done', drop: 'dropped', handoff: 'handoff' }[action];
     stats.settled += 1;
     step(`${session} ${action} ${id}`);

@@ -2,7 +2,8 @@
 // RED phase, 1.12.23 batch 2, part C: the leftover gaps of earlier batches, one block per item.
 //   C1 a hook event read past its deadline stays unread and fail-closed (the flaky enforced-flow tests are fixed in the test
 //      harness, never by weakening this) [guard]; the clock-skew benches follow the wall clock (edited in their own files).
-//   C2 `todo add --impact` is needed while any open item exists, another session's too [guard]; docs say so, and that any
+//   C2 `todo add --impact` is needed only while this session's own items are open; another session's item is settled only
+//      with --other-session; docs say both, and that any
 //      session settles any item.
 //   C3 an opted-out project: `todo done|drop|handoff|assess` write nothing and exit 0 with one line; the work-items texts print
 //      the `LLM_ORCHESTRATOR_SESSION=<id>` prefix on the finding command; a subagent's bare `todo add` is refused as unkeyed.
@@ -64,24 +65,27 @@ for (const file of ['tests/group7-decisions.test.mjs', 'tests/self-review-fixes.
   });
 }
 
-// ------------------------------------------------------------------ C2. --impact is per project; any session settles any item
+// ------------------------------------------------------------------ C2. --impact and settling are per session
 
-test('C2 [guard]: a user task added while another session\'s item is open needs --impact', async (t) => {
+test('C2 [guard]: a user task needs --impact for this session\'s own open item, never for another session\'s', async (t) => {
   const b = await dodBench(t);
   const other = b.cli(['todo', 'add', '--kind', 'finding', '--source', 'discovery', '--title', 'found by the other session'], { LLM_ORCHESTRATOR_SESSION: 's2' });
   assert.equal(other.status, 0, other.stderr);
   const mine = b.cli(['todo', 'add', '--kind', 'task', '--source', 'user', '--title', 'my new request']);
-  assert.notEqual(mine.status, 0, 'refused without --impact');
-  assert.match(mine.stderr, /needs --impact/);
+  assert.equal(mine.status, 0, `no --impact for another session's item: ${mine.stderr}`);
+  const next = b.cli(['todo', 'add', '--kind', 'task', '--source', 'user', '--title', 'one more request']);
+  assert.notEqual(next.status, 0, 'refused without --impact while its own item is open');
+  assert.match(next.stderr, /needs --impact/);
 });
 
-test('C2: docs/REFERENCE.md "Whose items" says --impact is needed while any item is open (another session\'s too) and that any session can done/drop/handoff any item', () => {
+test('C2: docs/REFERENCE.md "Whose items" says --impact counts this session\'s own open items and that another session\'s item needs --other-session', () => {
   const text = read('docs/REFERENCE.md');
   const start = text.indexOf('**Whose items.**');
   assert.notEqual(start, -1, 'docs/REFERENCE.md has no "Whose items" paragraph');
   const paragraph = text.slice(start, text.indexOf('\n- **', start + 1) === -1 ? undefined : text.indexOf('\n- **', start + 1));
-  assert.ok(sentences(paragraph).some((line) => /--impact/.test(line) && /(another|other) session/i.test(line)), `no sentence says --impact counts another session's open items:\n${paragraph}`);
-  assert.ok(sentences(paragraph).some((line) => /any session/i.test(line) && /done/.test(line) && /drop/.test(line) && /handoff/.test(line)), `no sentence says any session can settle any item:\n${paragraph}`);
+  assert.ok(sentences(paragraph).some((line) => /--impact/.test(line) && /(own|this session)/i.test(line)), `no sentence says --impact counts this session's own open items:\n${paragraph}`);
+  assert.ok(sentences(paragraph).some((line) => /--other-session/.test(line) && /done/.test(line) && /drop/.test(line) && /handoff/.test(line)), `no sentence says settling another session's item needs --other-session:\n${paragraph}`);
+  assert.doesNotMatch(paragraph, /any session can `todo done`/, 'the old rule is gone');
 });
 
 // ------------------------------------------------------------------ C3. opted-out settles, the finding command's prefix, a subagent's bare add

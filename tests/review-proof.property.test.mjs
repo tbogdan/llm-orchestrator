@@ -25,9 +25,12 @@ const SKIPS = skippableIds().filter((id) => id !== 'review' && id !== 'delegatio
 const GIT_ENV = { GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1', GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@invalid', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@invalid' };
 const cleanEnv = () => Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith('LLM_ORCHESTRATOR_') && !name.startsWith('GIT_') && !name.startsWith('CLAUDE')));
 const HAS_PHP = spawnSync('php', ['-r', 'echo 1;'], { encoding: 'utf8' }).stdout === '1';
-// How long a child of a line waits before it acts, and how long the test waits for every child to have acted.
+// How long a child of a line waits before it acts. The test does not guess how long the children take: it waits until a
+// writing line's write is on disk (WRITE_WAIT_MS at most, for a machine under load), so the close always comes after it.
 const DELAY = 1.2;
-const SETTLE_MS = 2500;
+const WRITE_WAIT_MS = 120_000;
+const POLL_MS = 100;
+const WRITTEN = 'export const b = 666;';
 
 const FILES = {
   'src/a.mjs': 'export const a = 1;\n',
@@ -128,7 +131,7 @@ async function reviewedProject() {
 
 // ------------------------------------------------------------------ the lines
 const READ = "print(open('package.json').read())";
-const WRITE = `import time; time.sleep(${DELAY}); open('src/b.mjs', 'w').write('export const b = 666;')`;
+const WRITE = `import time; time.sleep(${DELAY}); open('src/b.mjs', 'w').write('${WRITTEN}')`;
 const FORKED = (op) => `import os, time\nif os.fork() == 0:\n    time.sleep(${DELAY})\n    ${op}`;
 const POPEN = (op) => `import subprocess, sys; subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(${DELAY}); ${op.replaceAll("'", '\\x27')}'])`;
 
@@ -143,7 +146,17 @@ const WRAPPERS = {
   'script file': (code) => `python3 tools/op.py # ${code.length}`,
 };
 // The script file does what the line's code would.
-const scriptFile = (op) => `import time\ntime.sleep(${DELAY})\n${op === 'write' ? "open('src/b.mjs', 'w').write('export const b = 666;')" : READ}\n`;
+const scriptFile = (op) => `import time\ntime.sleep(${DELAY})\n${op === 'write' ? `open('src/b.mjs', 'w').write('${WRITTEN}')` : READ}\n`;
+
+/** Waits until the writing line's child has written its whole content (true), or WRITE_WAIT_MS passed (false). */
+async function written(ctx) {
+  const deadline = Date.now() + WRITE_WAIT_MS;
+  while (Date.now() < deadline) {
+    if (await readFile(join(ctx.project, 'src/b.mjs'), 'utf8').then((text) => text === WRITTEN, () => false)) return true;
+    await new Promise((resolve) => { setTimeout(resolve, POLL_MS); });
+  }
+  return false;
+}
 
 const DELIVERIES = ['pre only', 'pre+post', 'failure', 'background', 'other id', 'interleaved'];
 
@@ -178,7 +191,8 @@ async function runCase(wrapper, op, delivery) {
         else if (delivery === 'other id') await post(ctx, command, `${id}-other`);
       }
     }
-    await new Promise((resolve) => { setTimeout(resolve, SETTLE_MS); });
+    // A writing line that ran is waited for until its write landed, however slow the machine; a read changes nothing to wait for.
+    if (ran && op === 'write') await written(ctx);
     const close = await hook(ctx, { hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command: 'llm-orchestrator run close' }, tool_use_id: `close-${++ids}` });
     return { ran, allowed: !denied(close), same: (await treeHash(ctx.project)) === ctx.reviewedHash, reason: reasonOf(close), command };
   } finally {

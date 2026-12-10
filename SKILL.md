@@ -34,7 +34,8 @@ Skipping the core does not make the work merely worse — it makes it invalid.
    added once known). A task too small for the flow is declared, not skipped:
    `... run start --trivial "<reason>"`.
 5. **Build the flow with PlanShards** — phases, parallel groups, dependencies, gates, per-shard
-   ownership and `max_iterations`. See [dispatch](policies/dispatch.md).
+   ownership and `max_iterations`. Size a shard so one subagent finishes it in well under 80 tool
+   calls; split larger work into more shards. See [dispatch](policies/dispatch.md).
 6. **Route every shard, then dispatch** — model and thinking level are chosen **per shard, at
    dispatch time, against the live inventory**, never once per task: each PlanShard carries a
    `routing` block (`pair`, `tier`, `thinking_level`, `model_requested`, `effort_requested`,
@@ -158,11 +159,13 @@ only inline code on an allowlist keeps a passed review, when the git work trees 
 the call and after it ended: `python3 -c`, `php -r`, `node -e` or a quoted heredoc, with no option
 that loads anything, no `$` or backtick the shell expands, no variable or environment set on the
 line, imports from the standard library only (a literal `require('node:fs')`, no `include`), nothing
-started in the background, nothing that reaches a server, a database or the network. Anything else,
+started in the background, nothing that reaches a server, a database or the network; PHP calls only
+listed functions (no `$f(`, `->`, `::`, `new`, callback by name, URL). Anything else,
 a script file included, still owes a review: ask the user. The refusal names a file that differs.
 Not seen: ignored directories, and a project file that shadows a standard-library module (`csv.py`)
 (the list and its limits: [the reference](docs/REFERENCE.md#script-runs-and-the-review)).
-No tool writes the gate's state files in `.orchestrator-run/`, and only the user removes that directory.
+No tool writes the gate's state files in `.orchestrator-run/`, and only the user removes that directory;
+interpreter code naming `.orchestrator-run` (any case) is refused: read the state with `cat` or `jq`.
 `--trivial` and `--light` do not replace the run, and until
 the user's next prompt no weaker run follows it unless its review passed. Only the user waives:
 `LLM_ORCHESTRATOR_NO_ENFORCE=1`, or `tools skip review|delegation` once they answered a question in

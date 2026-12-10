@@ -63,6 +63,9 @@ async function session(t, { request = REQUEST, sub = '' } = {}) {
   let now = T0;
   const send = (hook_event_name, extra = {}) => handleHook({
     payload: { hook_event_name, session_id: 's1', cwd, ...extra }, project: cwd, env: hookEnv, home: HOME, cli: CLI, now: (now += 1000),
+    // A reading no machine load cuts short (handleHook's in-process option): an unread call is judged strictly, which is
+    // tests/group9-fix4.test.mjs's subject, not this file's.
+    readDeadline: 30000,
   });
   const pre = (tool_name, tool_input, extra = {}) => send('PreToolUse', { tool_name, tool_input, ...extra });
   const bash = (command, extra) => pre('Bash', { command }, extra);
