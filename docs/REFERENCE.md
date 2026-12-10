@@ -1081,7 +1081,12 @@ every close attempt until it is settled, each named with the command that settle
   paypal, iap, vat, stripe, trial, tax, refund, paywall, chargeback, payout, coupon, entitlement and receipt match their exact
   forms only (`ApplePay`, `IAPManager`, `VATRate`, `PayPal`, `ChargeBack` are money; `PayloadParser`, `StripedTable`,
   `pinstripe`, `taxonomy`, `trialogue` are not). `pricing` and `ledger` are not words on purpose (a pricing page is UI and
-  marketing copy, a ledger often accounting or a log): a project lists its own such paths in `money.paths`. A path is read up to
+  marketing copy, a ledger often accounting or a log): only the pairs pricing with table (`PricingTable`,
+  `pricing/table/Row.tsx`) and ledger with balance (`ledger/Balance.ts`) are money. The two words of a pair stand in one
+  path segment, or the first in a directory and the second in its direct child: `components/table/PricingPage.tsx` is not
+  money. A project lists its own such paths in `money.paths`. A `tools skip impact|e2e` counts only after the user answered
+  a question that named it, in any language, with these literal words: "impact map" or `tools skip impact` for the first
+  (the word "impact" alone names nothing), "end-to-end" or "e2e" for the second. A path is read up to
   4096 characters and each segment up to 255, so the time stays bounded whatever a call names. Only the path relative to the project root is
   read, split at separators, digits, `camelCase` and `UPPERCase` runs. Generated, vendored, test and documentation paths are
   not read for words (`node_modules`, `vendor`, `dist`, `build`, `coverage`, `tests`, `test`, `spec`, `__tests__`, `fixtures`,
