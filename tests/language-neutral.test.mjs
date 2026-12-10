@@ -49,7 +49,7 @@ function foreignLetters(path) {
   const allowed = ALLOWED_LETTERS[rel(path)] ?? new Set();
   const found = [];
   readFileSync(path, 'utf8').split('\n').forEach((line, index) => {
-    const decoded = line.replace(ESCAPE, (whole, braced, plain) => String.fromCodePoint(parseInt(braced ?? plain, 16)));
+    const decoded = line.replace(ESCAPE, (_whole, braced, plain) => String.fromCodePoint(parseInt(braced ?? plain, 16)));
     for (const char of decoded) {
       if (FOREIGN_LETTER.test(char) && !allowed.has(char)) {
         found.push(`${rel(path)}:${index + 1} "${char}" (U+${char.codePointAt(0).toString(16).toUpperCase().padStart(4, '0')})`);

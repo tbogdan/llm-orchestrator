@@ -479,7 +479,7 @@ test('4: a new prompt starts clean after an escalation', () => {
 // 5 — shell and MCP writes are edits
 test('5: removing build and cache directories edits nothing', () => {
   for (const command of ['rm -rf node_modules dist coverage .cache', 'rm -rf build out .next target __pycache__ .pytest_cache tmp', 'rm -fr packages/web/dist/ ./node_modules', 'rm -r dist/*', 'rm --recursive apps/auth/build']) {
-    const { outputs, session } = play([PROMPT, LIGHT, edit('/p/src/a.mjs'), CHECK, bash(command), CLOSE]);
+    const { outputs } = play([PROMPT, LIGHT, edit('/p/src/a.mjs'), CHECK, bash(command), CLOSE]);
     assert.deepEqual(outputs.slice(4).map(label), [null, null], command);
     assert.equal(play([PROMPT, LIGHT, bash(command)]).session.run.edited_files.length, 0, command);
   }

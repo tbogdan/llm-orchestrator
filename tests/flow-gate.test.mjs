@@ -1312,7 +1312,7 @@ test('the notice does not swallow a refusal carried by the same call', async () 
 });
 
 test('outside a project, opted-out repositories, plain directories, home and tool folders stay silent', async () => {
-  const { base, repo, home, state, env, use, shell, remembered } = await outsideWorld();
+  const { base, repo, home, use, shell, remembered } = await outsideWorld();
   await writeFile(join(repo, '.orchestrator-off'), '');
   for (const directory of [join(home, 'notes'), join(home, '.git'), join(home, '.claude', 'plugins', 'p', '.git'), join(base, 'plain')]) await mkdir(directory, { recursive: true });
   assert.equal(await use('Read', { file_path: join(repo, 'src', 'a.js') }), null, 'opted out');
@@ -1329,7 +1329,7 @@ test('outside a project, opted-out repositories, plain directories, home and too
 });
 
 test('a session started in the home directory, or opted out by the environment, is never steered', async () => {
-  const { repo, home, state, env, use, remembered } = await outsideWorld();
+  const { repo, home, env, use, remembered } = await outsideWorld();
   const read = { file_path: join(repo, 'src', 'a.js') };
   assert.equal(await use('Read', read, { from: home }), null);
   env.LLM_ORCHESTRATOR_OFF = '1';

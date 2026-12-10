@@ -244,7 +244,7 @@ for (const harness of ['opencode', 'kilo']) {
   });
 }
 
-test('E4 codex: roles travel in the prompt of a built-in agent type, which the gate accepts without any agent file', async (t) => {
+test('E4 codex: roles travel in the prompt of a built-in agent type, which the gate accepts without any agent file', async () => {
   const { handleHook } = await import('../lib/flow-gate.mjs');
   const fx = await fixture();
   assert.equal(fx.install('codex').status, 0);

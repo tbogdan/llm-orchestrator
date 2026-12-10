@@ -158,7 +158,7 @@ test('A4: a dispatch in a loop over `$(seq …)` or `{1..12}` is credited once, 
   }
 });
 
-test('A4 probe (unchanged): a literal list is still credited per item; with no run open the refusal is the old one', async (t) => {
+test('A4 probe (unchanged): a literal list is still credited per item; with no run open the refusal is the old one', async () => {
   assert.equal(parseRoutingCalls('for i in 1 2; do llm-orchestrator dispatch --task-type FEATURE --phase implementation --role backend-fixer --area none; done').spend, 2);
   assert.equal(parseRoutingCalls('for i in $(seq 1 2); do llm-orchestrator dispatch --task-type FEATURE --phase implementation --role backend-fixer --area none; done').spend, 1);
   assert.doesNotMatch(denialFor('llm-orchestrator', 'no_run'), /credited once/);

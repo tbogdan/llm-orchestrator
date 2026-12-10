@@ -1280,6 +1280,9 @@ test('parsing a very long command stays within the hook timeout', async (t) => {
   const long = (unit, tail = '') => unit.repeat(Math.ceil(200000 / unit.length)) + tail;
   const commands = {
     'cd': long('cd a;', 'echo x > f'),
+    // Each command one folder deeper, writing there: every path placed once per folder (`tests/long-line-placement.test.mjs`).
+    'deep moves and writes': long('cd a && rm r $f; read f < l; rm .x/$f; '),
+    'deep moves, braces and positional words': long('cd a && r{m,} $f; r$@m .x/$f; '),
     'apply_patch': long('apply_patch;'),
     'redirects': long('echo x > f;'),
     'test brackets': long('[[ '),

@@ -776,7 +776,7 @@ more instructions:
   `git commit -m "$(cat <<'EOF' … EOF )"`): its body is data whatever quotes or parentheses it holds, and only a `$(…)`
   or backtick in an unquoted body runs. Accepted gap: on bash 3.2 (the macOS `/bin/bash`) a `)` inside a heredoc body can close `$(…)`
   there, and that shell then runs the rest of the body as commands, so a release command following it is hidden from the gate. A line that names a release word but cannot be read within the gate's bounds
-  is held as a release: a substitution it cannot read (`${x:-$(…)}`, `$'…'`, `$(…)` in an unquoted heredoc, a heredoc
+  is held as a release: a substitution it cannot read (`${x:-$(…)}`, `$(…)` in an unquoted heredoc, a heredoc
   in `$(…)` whose delimiter line never comes), a command or verb the line computes (`git $(echo push)`), a script a shell reads from a pipe it cannot see (any source
   but the `echo`, `printf` and `cat <<EOF` forms above; a group or a subshell such as `{ echo 'git push'; echo ls; } | sh`;
   `printf '%s' 'git push' | sh`) or one the line builds (`bash <(…)`), nesting past four levels, an alias chain longer
@@ -998,22 +998,34 @@ The state root itself (the seals, the key) is the gate's state as much as the le
 are refused, in-place edits of a seal (`sed -i`, `perl -pi`, `ruby -i`) included, and reading it is not, except the key.
 
 **The key is never read.** `<state root>/signal-key` keys every seal, so whoever holds it can write a state the gate
-accepts. A read of it by any tool is refused, from the main thread and from subagents, with its own reason: the Read tool,
-a shell word that resolves to it (from where the call stands; `~`, `~+`, `$HOME`, `$LLM_ORCHESTRATOR_STATE` and
-`$XDG_STATE_HOME` put in place), a redirect from it (`base64 < …/signal-key`), and its absolute path anywhere on the line,
-inline code included (`cat`, `head`, `xxd`, `openssl dgst -hmac … <key>`, `cp <key> …`, `python3 -c "open('…/signal-key')"`).
-No step of the flow needs it. If the key must change, the user removes the file in their own terminal; the gate makes a
+accepts. A read of it by any tool is refused, from the main thread and from subagents, with its own reason: the Read tool;
+the Grep tool on the key, on the state root or on a folder above the root and below the home directory (never the home
+directory itself); the Glob tool whose pattern, from its path, may match the key (`signal*` or `**/*` in the root); a shell
+word that may expand to it from where its command stands (`~`, `~+`, `$HOME`, `$LLM_ORCHESTRATOR_STATE` and
+`$XDG_STATE_HOME` put in place, the line's own `cd`, `pushd` and `popd` followed), a literal path or a pattern matched
+segment by segment (`…/signal*`, `…/s?gnal-key`, `…/*`, `…/[s]ignal-key`, `cd <root> && cat *`), a redirect from it
+(`base64 < …/signal-key`), and its absolute path anywhere on the line, inline code included (`cat`, `head`, `xxd`,
+`openssl dgst -hmac … <key>`, `cp <key> …`, `python3 -c "open('…/signal-key')"`); and a command that reads a whole tree
+(`grep -r`, `rg`, `ag`, `cp -r`, `scp -r`, `tar`, `zip -r`, `7z`, `rsync`, `diff -r`, `find … -exec`) handed the root or a
+folder above it and below the home directory, or run from one with no folder named. `ls` of the root (`ls <root>/*` too),
+`echo` of a pattern, and `cat` of a seal or of another state file stay reads like any other. No step of the flow needs it. If the key must change, the user removes the file in their own terminal; the gate makes a
 new one at its next hook, and the open sessions start unsealed.
 
 **Odd state never fails open.** Every read of a session's state, of a seal and of the key looks at the entry first (lstat)
 and opens it without following a link and without blocking, so a FIFO never makes a hook wait. Before anything reads the
 state, each writer (the hooks and the prompt-kind command) and each unlocked look at it put the entry and its `sessions`
-folder back in a shape the gate can use: while a seal stands, a `sessions` folder left mode 000 gets its owner's
-permissions back, a file, FIFO or symlink in its place is removed, and the session's entry is removed when it is a
-directory, a FIFO, a symlink or a file the gate cannot read (or when its folder was closed): the next read finds it
-removed and restores the sealed copy, the review withdrawn and the close refused with the tampered line, until a new
-reviewer. The session lock is taken over at once when it is not a directory the gate can enter (a file, a FIFO or a symlink
-in its place, a folder left mode 000), or when its `owner` is not a regular file. With no seal to restore from (no key, or
+folder back in a shape the gate can use: while a seal stands, the `.orchestrator-run` folder and then its `sessions` (looked
+at again once the folder above is open) left mode 000 get their owner's permissions back, a file, FIFO or symlink in their
+place is removed, and then, under the session lock (a hook that holds it is waited for, and an entry it put back in the
+meantime is left alone), the session's entry is removed when it is still a directory, a FIFO, a symlink or a file the gate
+cannot read, and always when a folder above it was closed (`chmod 000 .orchestrator-run` as much as `chmod 000
+.orchestrator-run/sessions`): the next read finds it removed and restores the sealed copy, the review withdrawn and the
+close refused with the tampered line, until a new reviewer. The session lock is taken over at once when it is not a
+directory the gate can enter (a file, a FIFO or a symlink in its place, a folder left mode 000), or when its `owner` is not
+a regular file. A lock with no owner yet (its maker is between the `mkdir` and the owner write) is taken over only once
+the waiter has itself seen it ownerless for 250 ms, whatever the folder's mtime reads; a lock whose owner write fails (a
+process umask that leaves the folder unwritable) is given its mode back and written again, and when that fails too it is
+released and the call ends as a locked one, never working under a lock that names no owner. With no seal to restore from (no key, or
 a session from before this version), a state entry or folder that is there but cannot be read refuses a `run close` with a
 reason of its own (put it back, then start the run again); any other call goes on as before. The `.orchestrator-run`
 folder itself is put back the same way. A close is also refused, with a reason that says to run it again, when another
@@ -1045,13 +1057,29 @@ command `xargs` runs with the words an `echo`, a `printf` or a heredoc feeds it 
 (`{rm,-rf,.orchestrator-run}`), the body of a `trap` (any signal), and the applet a `busybox` or `toybox` runs. A word is
 read as the shell runs it, its quotes and backslashes removed: `r''m`, `r""m`, `r\m`, `'rm'`, `c''d`, `py''thon3` and the
 CLI's own name split the same way are read as the bare spelling by every prefilter of the line, the hook's own PostToolUse
-check in `bin/gate.mjs` included (any line with `$'…'` in it is always read in full). The line's own bindings are put in
-place: a `for NAME in WORD…` loop variable stands for each word, a `while read NAME` variable for what the line feeds it
-(a here-string, an `echo` or `printf` piped in, a heredoc), and a link `ln` makes on the line for its target, so
-`for d in .orchestrator-run; do rm -rf $d; done`, `echo .orchestrator-run | while read f; do rm -rf "$f"; done` and
-`ln -s .orchestrator-run L && rm -rf L/` are refused (a plain `rm L` removes only the link and is read so). `~+` is where
-the line stands (`find ~+ -delete`). `$'…'` is decoded and brace sequences (`{1..5}`, `{a..e}`) are expanded; an expansion too
-large to list is refused only when, its braces read as wildcards, it may still name the ledger (`echo {1..500}` is not).
+check in `bin/gate.mjs` included. `$'…'` (ANSI-C quoting) is decoded as bash decodes it, by the prefilters and the full
+reading alike: `$'r\x6d' -rf .orchestrator-run` is `rm`, a NUL ends the word (`$'rm\0x'` is `rm`), and a decoded word runs
+nothing, so a read-only line spelled with it (`cut -d $'\t' -f1 x.tsv`, `printf $'a\tb\n'`, `grep -rn $'\t' src`) keeps
+a passed review like any other read. `$@`, `$*`, `${@}` and `${*}` glued to other text expand to nothing in the hook's
+shell (it has no positional parameters) and are read so: `r$@m -rf .orchestrator-run` and `rm -rf .orchestrator$@-run` are
+refused; one standing alone (`echo "$@"`) stays as written. A command word that holds a brace expansion with text glued to
+it runs the words it expands to (`r{m,}` is `rm r`, `{r,}m` is `rm m`, `m{v,}` is `mv m`), and each later word it makes is
+read as the command too (`{,r}m x` is `m rm x`), so those spellings of `rm`, `mv` or `chmod` on the ledger are refused,
+while `l{s,} .orchestrator-run` or `ca{t,} …` only read. The line's own bindings are put in
+place: a `for NAME in WORD…` loop variable stands for each word (a loop opened in another's body, `do for b in …`, too), a
+`while read NAME` variable for what the line feeds it (a here-string, an `echo` or `printf` piped in, a heredoc), and a
+link `ln` makes on the line for its target, so `for d in .orchestrator-run; do rm -rf $d; done`,
+`echo .orchestrator-run | while read f; do rm -rf "$f"; done` and `ln -s .orchestrator-run L && rm -rf L/` are refused (a
+plain `rm L` removes only the link and is read so). A variable the line binds to no value it shows (`read f < list`,
+`while read f; do …; done < list`) keeps its command: a word that names the ledger once the variable reads as `*` takes
+`*` there (`rm -rf .orchestrator-run/$f`, `mv .orchestrator-run/sessions/$f x` are refused), and the rest of the command
+is read as written (`read f < list; rm -rf .orchestrator-run $f` is refused). A command whose loop values make more than
+16 forms is read in the first 16 and, besides, once per value that may name the ledger, that value in its variable's place
+and `*` in every other's (`for a in … .orchestrator-run; do for b in … sessions; do rm -rf $a/$b; done; done` is refused;
+the same loop over other paths, or one that only echoes, is not). `~+` is where
+the line stands (`find ~+ -delete`). Brace sequences (`{1..5}`, `{a..e}`) are expanded; an expansion too
+large to list is refused only when, its braces read as wildcards, it may still name the ledger (`echo {1..500}` is not),
+and so is a line whose command words expand to more than 256 commands.
 The line's own directory moves are followed, as the shell makes them: `cd` with its options (`-L`, `-P`, `-e`, `-@`, `--`),
 behind `builtin` or `command` (`command -p cd`; `command -v cd` only prints), `pushd` (a directory, or none: the top two
 swap) and `popd`, and `cd -` back to the place before. So `cd .orchestrator-run && rm -rf sessions`,
@@ -1092,7 +1120,8 @@ is not seen (`'.orchestrator-' + 'run/…'` in code is not the literal name, so 
 disk is not read; what another program pipes into `xargs` or a shell is not known; in inline code a pattern made only of wildcards and dots (`.*`) is read as an expression, not
 a path, and does not drop a kept review (only a word in a path position for the shell does); `touch` is not refused, since
 it changes no content; `rm "$X"` on a variable the line never sets is not read (its value comes from outside the line),
-and neither is `~-`; what a program other than `echo`, `printf` or a heredoc pipes into a `while read` loop is not known;
+and neither is `~-`; a value split across two loop variables (`$a$b` with `.orch` and `estrator-run`) past the 16 forms read
+is not put together; what a program other than `echo`, `printf` or a heredoc pipes into a `while read` loop is not known;
 a link made by an earlier line is not followed.
 
 A hold on the run's changes (an unused mandatory tool, an undispatched plan) does not stop a file tool that writes outside

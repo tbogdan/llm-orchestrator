@@ -9,7 +9,6 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { handleHook } from '../lib/flow-gate.mjs';
 import { writeRequest } from '../lib/request-file.mjs';
 import { areaOfPath, areaOfPaths, isRiskPath } from '../lib/risk-paths.mjs';
 import { recordRound, topicKey } from '../lib/signals.mjs';

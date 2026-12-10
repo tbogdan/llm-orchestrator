@@ -357,7 +357,7 @@ test('E12: an estimated candidate point is chosen on a non-critical seat and the
 
 test('E13: a critical seat never takes an estimated candidate; the next measured qualifier is in play', () => {
   // Mapped opus high 52 @ 3.46. Cheapest qualifier is fable low (an estimate, 54 @ 3.00); opus medium 51 @ 3.20 is measured.
-  const { measured, estimated } = moved(BASE.fable, 'low');
+  const { measured } = moved(BASE.fable, 'low');
   const reg = registry(
     haiku(), sonnet(),
     opus({ measured: { ...BASE.opus, medium: [51, 3.2] } }),
