@@ -394,8 +394,8 @@ test('C8 [control]: findings handed off by s2 and by the CLI outside hooks are l
   const b = await bench(t);
   b.finding('handed-off-by-s2', 's2');
   b.finding('handed-off-unkeyed', null);
-  b.todo(['handoff', 't1', '--reason', 'later'], 's2');
-  b.todo(['handoff', 't2', '--reason', 'later'], null);
+  b.todo(['handoff', 't1', '--owner', 'user', '--reason', 'the user approves the production change'], 's2');
+  b.todo(['handoff', 't2', '--owner', 'user', '--reason', 'the user approves the production change'], null);
   await b.start();
   const { started } = await b.typed();
   assert.match(started.stdout, /handed-off-by-s2/);
@@ -451,7 +451,7 @@ test('D6 [control]: `todo done|drop|handoff|list|assess` need no key: none is re
   const b = await bench(t);
   await b.start();
   await b.typed();
-  for (const command of ['todo done t1 --evidence "checked"', 'todo drop t1 --reason "not needed"', 'todo handoff t1 --reason "later"', 'todo list', 'todo assess t1 --impact none']) {
+  for (const command of ['todo done t1 --evidence "checked"', 'todo drop t1 --reason "not needed"', 'todo handoff t1 --owner user --reason "the user approves the production change"', 'todo list', 'todo assess t1 --impact none']) {
     assert.equal(refusal(await b.shell(`llm-orchestrator ${command}`)), null, `\`${command}\` is refused`);
   }
 });

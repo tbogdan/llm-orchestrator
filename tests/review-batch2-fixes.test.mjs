@@ -321,11 +321,11 @@ test('N1: `e2e --answer yes` after a stale answer adds a new open item when the 
   assert.match((await b.close()) ?? '', /end-to-end sandbox test of the money path/, 'the new item holds the close');
 });
 
-test('N3: the findings line carries the session key, and names the owner inside the handoff reason (`todo handoff` has no owner option)', () => {
+test('N3: the findings line carries the session key, and its only hand-off is to the user (`--owner user`)', () => {
   const [line] = dodLines({ findings: 2 }, 'llm-orchestrator', 's1');
   assert.match(line, /`LLM_ORCHESTRATOR_SESSION=s1 llm-orchestrator todo add --kind finding --source review/);
-  assert.doesNotMatch(line, /handed off with an owner|--owner/);
-  assert.match(line, /todo handoff <id> --reason "<why; owner: who does it>"/);
+  assert.doesNotMatch(line, /handed off with an owner/);
+  assert.match(line, /todo handoff <id> --owner user --reason "<what the user must do>"/);
 });
 
 test('N4: an impact.json that is a directory does not strand the run: the refusal says so and `impact none` replaces it', async (t) => {

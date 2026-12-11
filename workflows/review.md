@@ -13,8 +13,8 @@
   to go, and on money, security, concurrency, migrations and client compatibility it never goes.
 - A review happens **after integration**, read-only. Self-review is not review and must never be
   described as independent.
-- Minor findings and out-of-scope calls are batched into one explicit "skip or fix?" question — never
-  silently parked.
+- Minor findings are fixed, never silently parked. Out-of-scope calls are batched into one explicit
+  confirmation question; a "skip" answer is recorded as a drop.
 - **`impeccable` when the diff or target is UI or visual design** (`ui.design_system`): **Analyze** —
   `/impeccable critique` (UX review) + `/impeccable audit` (accessibility, performance, responsive,
   anti-pattern detectors); their findings join the severity-ranked list. A guidelines skill

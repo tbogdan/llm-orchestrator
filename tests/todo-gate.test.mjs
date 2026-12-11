@@ -160,7 +160,7 @@ test('intake: with no open and no handed-off item there is no work-items nudge (
 test('intake: an item handed off by an earlier run triggers the nudge, and the text says "handed off"', async (t) => {
   const b = await bench(t);
   b.finding('the export retries forever on a locked file');
-  b.todo('handoff', 't1', '--reason', 'needs a change to the shared file lock');
+  b.todo('handoff', 't1', '--owner', 'user', '--reason', 'the user changes the lock setting in their own config');
   await b.open();
   const note = said(await b.prompt(NEW_REQUEST));
   assert.match(note, /the export retries forever on a locked file/, 'the handed-off item is named');
@@ -214,7 +214,7 @@ test('close: the refusal is not the asked-once bounce: a second `run close` is r
 for (const [how, resolve] of [
   ['done with evidence', (b) => b.todo('done', 't1', '--evidence', 'the cache test passes after the fix')],
   ['dropped with a reason', (b) => b.todo('drop', 't1', '--reason', 'the cache is never read in this path')],
-  ['handed off (a finding) with a reason', (b) => b.todo('handoff', 't1', '--reason', 'needs a schema change that is another run')],
+  ['handed off (a finding) with a reason', (b) => b.todo('handoff', 't1', '--owner', 'user', '--reason', 'the user runs the schema change on their own database')],
 ]) {
   test(`close: the item ${how}: the close was refused while it was open, and goes through after`, async (t) => {
     const b = await bench(t);
@@ -236,7 +236,7 @@ test('close: the refusal names only the open items of this run, not done, droppe
   b.finding('still-open-title');
   b.todo('done', 't1', '--evidence', 'checked');
   b.todo('drop', 't2', '--reason', 'not needed');
-  b.todo('handoff', 't3', '--reason', 'another run');
+  b.todo('handoff', 't3', '--owner', 'user', '--reason', 'the user rotates the API key');
   await b.retag('t4', 'run-of-another-session');
   const reason = refusal(await b.shell('llm-orchestrator run close')) ?? '';
   assert.match(reason, /still-open-title/);
@@ -251,29 +251,30 @@ test('close: items opened in another run, however many, never block this run\'s 
   assert.equal(refusal(await b.shell('llm-orchestrator run close')), null);
 });
 
-test('close: the `run close` answer prints the items this run handed off, so the final report carries them (and not another run\'s)', async (t) => {
+test('close: the `run close` answer lists every item handed to the user under NOT done, an earlier run\'s too', async (t) => {
   const b = await bench(t);
   await b.open();
   b.finding('needs a change to the shared file lock');
   b.finding('handed off by an earlier run');
-  b.todo('handoff', 't1', '--reason', 'it is a schema change, another run');
-  b.todo('handoff', 't2', '--reason', 'waits on the vendor');
+  b.todo('handoff', 't1', '--owner', 'user', '--reason', 'the user runs the schema change on their own database');
+  b.todo('handoff', 't2', '--owner', 'user', '--reason', 'the user asks the vendor for the fix');
   await b.retag('t2', 'run-of-another-session');
-  // Review round 2 (N2), a deliberate change of this test: the close lists the handoffs made in THIS run, so an item handed off by
-  // an earlier run is one whose handoff was recorded in that run (`run_closed`), not only one that was opened in it.
+  // "No hand-off at all", a deliberate change of this test: what waits on the user is NOT done, whichever run handed it over, so
+  // an earlier run's handoff (`run_closed`) is listed too and a final report cannot read as all done.
   const data = JSON.parse(await readFile(b.file, 'utf8'));
   data.items.find((item) => item.id === 't2').run_closed = 'run-of-another-session';
   await writeFile(b.file, `${JSON.stringify(data, null, 2)}\n`);
   const closed = b.cli(['run', 'close']);
   assert.equal(closed.status, 0, closed.stderr);
   assert.match(closed.stdout, /needs a change to the shared file lock/, 'this run\'s handoff is printed');
-  assert.match(closed.stdout, /handed off/i);
-  assert.ok(!closed.stdout.includes('handed off by an earlier run'), 'another run\'s handoff is not this run\'s to report');
+  assert.match(closed.stdout, /^NOT done/m);
+  assert.match(closed.stdout, /handed off to the user: the user runs the schema change/);
+  assert.match(closed.stdout, /handed off by an earlier run[^\n]*the user asks the vendor/);
 });
 
 // ------------------------------------------------------------------ 3. stop: a turn end with open items of the run is blocked
 
-test('stop: a finished-sounding turn end with an open item of the run is blocked, naming the open titles, saying to continue or hand off with a reason', async (t) => {
+test('stop: a finished-sounding turn end with an open item of the run is blocked, naming the open titles, saying to continue, and that only the user\'s action is handed off', async (t) => {
   const b = await bench(t);
   await b.open();
   b.task('speed up the nightly invoice export');
@@ -283,8 +284,8 @@ test('stop: a finished-sounding turn end with an open item of the run is blocked
   assert.match(answer.reason, /speed up the nightly invoice export/);
   assert.match(answer.reason, /the cache never expires/);
   assert.match(answer.reason, /continue/i);
-  assert.match(answer.reason, /hand(ed)?[ -]?off/i);
-  assert.match(answer.reason, /reason/i);
+  assert.match(answer.reason, /handed off, to the user/i);
+  assert.match(answer.reason, /--owner user --reason/);
 });
 
 test('stop: a message that offers to fix ("defers") with open items and no own work gets the work-items block', async (t) => {
@@ -412,7 +413,7 @@ test('stop: no block when no item is open (done, dropped and handed-off items do
   b.finding('handed-item-title');
   b.todo('done', 't1', '--evidence', 'checked');
   b.todo('drop', 't2', '--reason', 'not needed');
-  b.todo('handoff', 't3', '--reason', 'another run');
+  b.todo('handoff', 't3', '--owner', 'user', '--reason', 'the user rotates the API key');
   assert.equal(blocked(await b.stop(FINISHED)), false, 'done, dropped and handed-off items alone do not hold the turn');
   b.finding('open-item-title');
   await b.prompt(); // a new prompt: the allowance is whole again
@@ -456,7 +457,7 @@ test('stop: with no run open and own work in this prompt, an item of another run
 test('run start: the answer lists up to five follow-ups handed off by earlier runs, with their count, and says to assess each against the request', async (t) => {
   const b = await bench(t);
   const titles = ['one', 'two', 'three', 'four', 'five', 'six', 'seven'].map((word) => b.finding(`follow-up-${word}-title`));
-  for (let id = 1; id <= 7; id += 1) b.todo('handoff', `t${id}`, '--reason', 'another run');
+  for (let id = 1; id <= 7; id += 1) b.todo('handoff', `t${id}`, '--owner', 'user', '--reason', 'the user rotates the API key');
   const started = b.cli(['run', 'start', '--type', 'FEATURE', '--shards', '2']);
   assert.equal(started.status, 0, started.stderr);
   const text = started.stdout;
@@ -471,7 +472,7 @@ test('run start: the answer lists up to five follow-ups handed off by earlier ru
 test('run start: with an item handed off, the answer is the same command\'s: it still says the run started', async (t) => {
   const b = await bench(t);
   b.finding('follow-up-title');
-  b.todo('handoff', 't1', '--reason', 'another run');
+  b.todo('handoff', 't1', '--owner', 'user', '--reason', 'the user rotates the API key');
   const started = b.cli(['run', 'start', '--type', 'FEATURE', '--shards', '2']);
   assert.equal(started.status, 0, started.stderr);
   assert.match(started.stdout, /follow-up-title/, 'the follow-up is listed');
@@ -485,7 +486,7 @@ test('run start: with no handed-off item the answer carries no follow-up note (a
   b.todo('done', 't2', '--evidence', 'checked');
   const withHandoff = await bench(t);
   withHandoff.finding('handed-off-title');
-  withHandoff.todo('handoff', 't1', '--reason', 'another run');
+  withHandoff.todo('handoff', 't1', '--owner', 'user', '--reason', 'the user rotates the API key');
   assert.match(withHandoff.cli(['run', 'start', '--type', 'FEATURE', '--shards', '2']).stdout, /handed-off-title/, 'control: a handed-off item is listed');
   const started = b.cli(['run', 'start', '--type', 'FEATURE', '--shards', '2']);
   assert.equal(started.status, 0, started.stderr);
@@ -496,14 +497,14 @@ test('run start: with no handed-off item the answer carries no follow-up note (a
 
 // ------------------------------------------------------------------ 5. review: nits go on the list, not to "the next run"
 
-test('review record --verdict APPROVE --findings 2 says nits go on the todo list (todo add --kind finding --source review) and are done in this run or handed off with a reason', async (t) => {
+test('review record --verdict APPROVE --findings 2 says nits go on the todo list (todo add --kind finding --source review) and are done in this run, dropped with a reason, or handed off to the user', async (t) => {
   const b = await bench(t);
   await b.open();
   const recorded = b.cli(['review', 'record', '--verdict', 'APPROVE', '--findings', '2']);
   assert.equal(recorded.status, 0, recorded.stderr);
   assert.match(recorded.stdout, /todo add --kind finding --source review/);
   assert.match(recorded.stdout, /done in this run/i);
-  assert.match(recorded.stdout, /handed off with a reason/i);
+  assert.match(recorded.stdout, /handed off to the user[^)]*--owner user --reason/i);
 });
 
 test('review record no longer sends nits "to the next run as follow-ups"', async (t) => {
@@ -516,15 +517,15 @@ test('review record no longer sends nits "to the next run as follow-ups"', async
   assert.doesNotMatch(recorded.stdout, /follow-ups?/i);
 });
 
-test('dispatch --phase review: the next-lines say minor findings and nits go on the todo list and are done in this run or handed off with a reason', async (t) => {
+test('dispatch --phase review: the next-lines say minor findings and nits go on the todo list and are done in this run, dropped with a reason, or handed off to the user', async (t) => {
   const f = await fixture(t);
   const run = f.dispatch(['--task-type', 'FEATURE', '--phase', 'review', '--role', 'llm-orchestrator:code-reviewer', '--area', 'none']);
   assert.equal(run.status, 0, run.stderr);
   const lines = linesWith(run.stdout, /todo add --kind finding --source review/);
   assert.equal(lines.length >= 1, true, `no line sends the findings to the todo list:\n${run.stdout}`);
   assert.match(lines[0], /this run/i);
-  assert.match(lines[0], /handed off/i);
-  assert.match(lines[0], /reason/i);
+  assert.match(lines[0], /handed off to the user/i);
+  assert.match(lines[0], /--owner user --reason/);
 });
 
 test('dispatch --phase review: no line says nits "go to the next run as follow-ups" any more', async (t) => {
@@ -551,7 +552,7 @@ test('ledger: the history row of a closed run carries todo_open, todo_done, todo
   assert.equal(blocked(blockedStop), true, 'one Stop block is sent while the items are open');
   b.todo('done', 't1', '--evidence', 'checked');
   b.todo('drop', 't2', '--reason', 'not needed');
-  b.todo('handoff', 't3', '--reason', 'another run');
+  b.todo('handoff', 't3', '--owner', 'user', '--reason', 'the user rotates the API key');
   await b.send({ hook_event_name: 'SessionEnd' });
   const rows = await b.history();
   assert.equal(rows.length, 1);

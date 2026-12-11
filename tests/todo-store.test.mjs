@@ -8,10 +8,10 @@
 //   listItems(project, { all? })                -> open items first, then handoff items; `all` adds done and dropped
 //   doneItem(project, id, { evidence })         -> the updated item
 //   dropItem(project, id, { reason })           -> the updated item
-//   handoffItem(project, id, { reason })        -> the updated item (findings only)
+//   handoffItem(project, id, { reason, owner })  -> the updated item (findings only; `owner` is `user`, the only hand-off)
 //   assessItem(project, id, { impact, direction? }) -> the updated item
 //   openItems(project, runId)                   -> items still `open` that were opened in that run
-//   handoffItems(project)                       -> items with status `handoff`, whatever run opened them
+//   leftItems(items, { run, session })           -> what is left unfixed; every handed-off item, whatever run opened it
 // `project` is the project root (the directory that holds `.orchestrator-run/`).
 import './state-preload.mjs';
 import test from 'node:test';
@@ -25,7 +25,7 @@ import { pathToFileURL } from 'node:url';
 const REPO = join(import.meta.dirname, '..');
 const MODULE = join(REPO, 'lib', 'todo.mjs');
 const LEDGER = '.orchestrator-run';
-const ALLOWED_KEYS = new Set(['id', 'kind', 'source', 'title', 'severity', 'status', 'impact', 'direction', 'evidence', 'reason', 'run_opened', 'run_closed', 'session', 'note', 'created_at', 'updated_at']);
+const ALLOWED_KEYS = new Set(['id', 'kind', 'source', 'title', 'severity', 'status', 'impact', 'direction', 'evidence', 'reason', 'owner', 'unlisted', 'run_opened', 'run_closed', 'session', 'note', 'created_at', 'updated_at']);
 
 const text = (length, fill = 'x') => fill.repeat(length);
 const fileOf = (project) => join(project, LEDGER, 'todo.json');
@@ -182,11 +182,15 @@ test('a stored item holds only the documented fields', async (t) => {
   await todo.addItem(project, { kind: 'task', title: 'a', severity: 'low' });
   await todo.addItem(project, { kind: 'task', title: 'b', impact: 'conflicts', direction: 'new direction' });
   await todo.addItem(project, { kind: 'finding', source: 'review', title: 'c' });
+  await todo.addItem(project, { kind: 'finding', source: 'review', title: 'd' });
   await todo.doneItem(project, 't1', { evidence: 'checked' });
-  await todo.handoffItem(project, 't3', { reason: 'later' });
+  await todo.handoffItem(project, 't3', { owner: 'user', reason: 'the user must rotate the signing key' });
+  await todo.dropItem(project, 't4', { reason: 'not a defect' });
   const items = itemObjects(JSON.parse(await readFile(fileOf(project), 'utf8')));
-  assert.equal(items.length, 3);
+  assert.equal(items.length, 4);
   for (const item of items) for (const key of Object.keys(item)) assert.ok(ALLOWED_KEYS.has(key), `${item.id} has an undocumented field ${key}`);
+  assert.equal(items.find((item) => item.id === 't3').owner, 'user', 'a handoff says it is the user\'s');
+  assert.equal(items.find((item) => item.id === 't4').unlisted, true, 'a dropped finding says no NOT done list has named it yet');
 });
 
 // ---- the impact rule for a user task ---------------------------------------------------------------------------------
@@ -337,43 +341,43 @@ test('a dropped item keeps its reason and is no longer in the default list', asy
 test('handoff without a reason is refused and the finding stays open', async (t) => {
   const { project, todo, finding } = await bench(t);
   await finding();
-  await refuses(() => todo.handoffItem(project, 't1', {}), /reason/i);
+  await refuses(() => todo.handoffItem(project, 't1', { owner: 'user' }), /reason/i);
   assert.equal(byId(await todo.listItems(project), 't1').status, 'open');
 });
 
 test('a task cannot be handed off, whatever reason is given', async (t) => {
   const { project, todo } = await bench(t);
   await todo.addItem(project, { kind: 'task', title: 'a task' });
-  await refuses(() => todo.handoffItem(project, 't1', { reason: 'no time' }), /a task cannot be handed off/);
+  await refuses(() => todo.handoffItem(project, 't1', { owner: 'user', reason: 'the user must sign the vendor contract' }), /a task cannot be handed off/);
   assert.equal(byId(await todo.listItems(project), 't1').status, 'open');
 });
 
 test('a handed-off finding keeps status handoff and its reason', async (t) => {
   const { project, todo, finding } = await bench(t);
   await finding();
-  await todo.handoffItem(project, 't1', { reason: 'needs a schema change outside this run' });
+  await todo.handoffItem(project, 't1', { owner: 'user', reason: 'the user must approve the production migration' });
   const item = byId(await todo.listItems(project), 't1');
   assert.equal(item.status, 'handoff');
-  assert.equal(item.reason, 'needs a schema change outside this run');
+  assert.equal(item.reason, 'the user must approve the production migration');
 });
 
-test('handoffItems lists the handed-off findings and nothing else', async (t) => {
+test('leftItems lists the handed-off findings and no open or done one', async (t) => {
   const { project, todo, finding } = await bench(t);
   await finding('one');
   await finding('two');
   await finding('three');
-  await todo.handoffItem(project, 't2', { reason: 'later' });
+  await todo.handoffItem(project, 't2', { owner: 'user', reason: 'the user must rotate the signing key' });
   await todo.doneItem(project, 't3', { evidence: 'checked' });
-  assert.deepEqual((await todo.handoffItems(project)).map((item) => item.id), ['t2']);
+  assert.deepEqual(todo.leftItems(await todo.listItems(project, { all: true })).map((item) => item.id), ['t2']);
 });
 
-test('a finding handed off in one run is still listed by handoffItems in the next run', async (t) => {
+test('a finding handed off in one run is still listed by leftItems in the next run', async (t) => {
   const { project, todo, open, finding } = await bench(t);
   await open();
   await finding();
-  await todo.handoffItem(project, 't1', { reason: 'later' });
+  await todo.handoffItem(project, 't1', { owner: 'user', reason: 'the user must rotate the signing key' });
   await open();
-  assert.deepEqual((await todo.handoffItems(project)).map((item) => item.id), ['t1']);
+  assert.deepEqual(todo.leftItems(await todo.listItems(project, { all: true })).map((item) => item.id), ['t1']);
 });
 
 // ---- an item that is not open ---------------------------------------------------------------------------------------
@@ -386,7 +390,7 @@ const TERMINAL = [
 const AGAIN = [
   ['done', (todo, project) => todo.doneItem(project, 't1', { evidence: 'checked again' })],
   ['dropped', (todo, project) => todo.dropItem(project, 't1', { reason: 'still not needed' })],
-  ['handed off', (todo, project) => todo.handoffItem(project, 't1', { reason: 'later' })],
+  ['handed off', (todo, project) => todo.handoffItem(project, 't1', { owner: 'user', reason: 'the user must rotate the signing key' })],
 ];
 for (const [status, reach] of TERMINAL) {
   for (const [change, attempt] of AGAIN) {
@@ -406,11 +410,11 @@ test('an unknown id is refused and the refusal names it', async (t) => {
   await refuses(() => todo.doneItem(project, 't9', { evidence: 'checked' }), /t9/);
 });
 
-// A handed-off finding is picked up again in a later run: "do it now or hand it off again with a reason".
+// A finding handed to the user can still be finished, dropped, or handed to the user again.
 test('a handed-off finding can still be finished', async (t) => {
   const { project, todo, finding } = await bench(t);
   await finding();
-  await todo.handoffItem(project, 't1', { reason: 'later' });
+  await todo.handoffItem(project, 't1', { owner: 'user', reason: 'the user must rotate the signing key' });
   await todo.doneItem(project, 't1', { evidence: 'fixed and the suite passes' });
   assert.equal(byId(await todo.listItems(project, { all: true }), 't1').status, 'done');
 });
@@ -418,7 +422,7 @@ test('a handed-off finding can still be finished', async (t) => {
 test('a handed-off finding can still be dropped with a reason', async (t) => {
   const { project, todo, finding } = await bench(t);
   await finding();
-  await todo.handoffItem(project, 't1', { reason: 'later' });
+  await todo.handoffItem(project, 't1', { owner: 'user', reason: 'the user must rotate the signing key' });
   await todo.dropItem(project, 't1', { reason: 'obsolete after the refactor' });
   assert.equal(byId(await todo.listItems(project, { all: true }), 't1').status, 'dropped');
 });
@@ -426,11 +430,11 @@ test('a handed-off finding can still be dropped with a reason', async (t) => {
 test('a handed-off finding can be handed off again with a new reason', async (t) => {
   const { project, todo, finding } = await bench(t);
   await finding();
-  await todo.handoffItem(project, 't1', { reason: 'first reason' });
-  await todo.handoffItem(project, 't1', { reason: 'second reason' });
+  await todo.handoffItem(project, 't1', { owner: 'user', reason: 'the user must renew the certificate' });
+  await todo.handoffItem(project, 't1', { owner: 'user', reason: 'the user must rotate the signing key' });
   const item = byId(await todo.listItems(project), 't1');
   assert.equal(item.status, 'handoff');
-  assert.equal(item.reason, 'second reason');
+  assert.equal(item.reason, 'the user must rotate the signing key');
 });
 
 // ---- assess ---------------------------------------------------------------------------------------------------------
@@ -478,7 +482,7 @@ test('the default list holds open and handoff items, open ones first', async (t)
   await finding('two');
   await finding('three');
   await finding('four');
-  await todo.handoffItem(project, 't1', { reason: 'later' });
+  await todo.handoffItem(project, 't1', { owner: 'user', reason: 'the user must rotate the signing key' });
   await todo.doneItem(project, 't3', { evidence: 'checked' });
   await todo.dropItem(project, 't4', { reason: 'not needed' });
   const items = await todo.listItems(project);
@@ -488,7 +492,7 @@ test('the default list holds open and handoff items, open ones first', async (t)
 test('the list with all also holds done and dropped items', async (t) => {
   const { project, todo, finding } = await bench(t);
   for (const title of ['one', 'two', 'three', 'four']) await finding(title);
-  await todo.handoffItem(project, 't1', { reason: 'later' });
+  await todo.handoffItem(project, 't1', { owner: 'user', reason: 'the user must rotate the signing key' });
   await todo.doneItem(project, 't3', { evidence: 'checked' });
   await todo.dropItem(project, 't4', { reason: 'not needed' });
   const statuses = Object.fromEntries((await todo.listItems(project, { all: true })).map((item) => [item.id, item.status]));
@@ -521,7 +525,7 @@ test('openItems leaves out done, dropped and handed-off items of the run', async
   for (const title of ['one', 'two', 'three', 'four']) await finding(title);
   await todo.doneItem(project, 't1', { evidence: 'checked' });
   await todo.dropItem(project, 't2', { reason: 'not needed' });
-  await todo.handoffItem(project, 't3', { reason: 'later' });
+  await todo.handoffItem(project, 't3', { owner: 'user', reason: 'the user must rotate the signing key' });
   assert.deepEqual((await todo.openItems(project, run)).map((item) => item.id), ['t4']);
 });
 

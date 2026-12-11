@@ -96,13 +96,13 @@ test('a global ceiling holds across sessions', async (t) => {
 
 // ---- another session's items -------------------------------------------------------------------------------------------
 
-const ACTIONS = [['done', '--evidence', 'done'], ['drop', '--reason', 'dropped'], ['handoff', '--reason', 'handoff']];
+const ACTIONS = [['done', ['--evidence'], 'done'], ['drop', ['--reason'], 'dropped'], ['handoff', ['--owner', 'user', '--reason'], 'handoff']];
 
 for (const [action, flag, status] of ACTIONS) {
   test(`${action} refuses another session's item and names --other-session`, async (t) => {
     const { add, call, items } = await bench(t);
     add('s1', 'owned by s1');
-    const result = call('s2', action, 't1', flag, 'checked');
+    const result = call('s2', action, 't1', ...flag, 'checked');
     assert.equal(result.status, 1, result.stdout);
     assert.equal(result.stdout, '');
     assert.match(result.stderr, /--other-session/);
@@ -113,7 +113,7 @@ for (const [action, flag, status] of ACTIONS) {
   test(`${action} --other-session closes another session's item`, async (t) => {
     const { add, ok, items } = await bench(t);
     add('s1', 'owned by s1');
-    ok('s2', action, 't1', flag, 'checked', '--other-session');
+    ok('s2', action, 't1', ...flag, 'checked', '--other-session');
     assert.equal((await items())[0].status, status);
   });
 
@@ -121,15 +121,15 @@ for (const [action, flag, status] of ACTIONS) {
     const { add, ok, items } = await bench(t);
     add(null, 'unkeyed');
     add('s1', 'owned by s1');
-    ok('s2', action, 't1', flag, 'checked');
-    ok('s1', action, 't2', flag, 'checked');
+    ok('s2', action, 't1', ...flag, 'checked');
+    ok('s1', action, 't2', ...flag, 'checked');
     assert.deepEqual((await items()).map((item) => item.status), [status, status]);
   });
 
   test(`${action}: a command with no session key cannot be told apart from the owner and needs no flag`, async (t) => {
     const { add, ok, items } = await bench(t);
     add('s1', 'owned by s1');
-    ok(null, action, 't1', flag, 'checked');
+    ok(null, action, 't1', ...flag, 'checked');
     assert.equal((await items())[0].status, status);
   });
 }

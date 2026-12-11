@@ -13,7 +13,7 @@ qualifies:
 | # | Case | Source of the obligation |
 |---|---|---|
 | 1 | **Mandatory-tool gap** — a mandatory core or project item is not installed: state the gap, recommend the install once, ask install / continue degraded / abort | [SKILL.md](../SKILL.md) portability rule, [capabilities](capabilities.md) |
-| 2 | **Batched minor findings** — every review finding marked "minor", "concern" or "out of scope": **"skip or fix?"**, with a one-line cost each | [verification](verification.md), minor-findings rule |
+| 2 | **Batched minor findings left out of scope** — only for a finding you would leave out of scope: confirm before dropping it, with a one-line cost each. A minor finding is fixed without asking; a user's "skip" answer is recorded as a drop | [verification](verification.md), minor-findings rule |
 | 3 | **Destructive or irreversible action** — data deletion, production state change, publishing, store submission, remote branch deletion, cleanup of unmerged work | [execution](execution.md) rule 3(b), [cleanup](cleanup.md) |
 | 4 | **Genuine scope ambiguity** — and only after all four steps of "Tool Usage — Always Before Asking" in [execution](execution.md) have failed: codebase/docs search, memory search, conversation history, reasonable assumption from context | [execution](execution.md) |
 
@@ -22,7 +22,7 @@ choice you can make yourself is not a question.
 
 "Should I fix what I found?" is not a question the user owns: a defect, gap or open item found in
 your own work is fixed and verified before the turn ends, not offered (see "Decision Making" in
-[execution](execution.md)). Row 2 covers findings marked minor, concern or out of scope, not
+[execution](execution.md)). Row 2 covers findings you would leave out of scope, not
 defects in the work you were asked to deliver.
 
 ## The batching rule

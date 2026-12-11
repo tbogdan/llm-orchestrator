@@ -227,7 +227,7 @@ test('todo list prints open items before handed-off ones', async (t) => {
   const { ok, addFinding, lines } = await bench(t);
   addFinding('alpha item');
   addFinding('beta item');
-  ok('handoff', 't1', '--reason', 'needs a schema change');
+  ok('handoff', 't1', '--owner', 'user', '--reason', 'the user must approve the production migration');
   addFinding('gamma item');
   const order = lines(ok('list')).filter((entry) => /\bt\d\b/.test(entry)).map((entry) => entry.match(/\bt\d\b/)[0]);
   assert.deepEqual(order, ['t2', 't3', 't1']);
@@ -236,7 +236,7 @@ test('todo list prints open items before handed-off ones', async (t) => {
 test('todo list shows a handed-off item with the status handoff', async (t) => {
   const { ok, addFinding, lines } = await bench(t);
   addFinding('alpha item');
-  ok('handoff', 't1', '--reason', 'needs a schema change');
+  ok('handoff', 't1', '--owner', 'user', '--reason', 'the user must approve the production migration');
   assert.match(lines(ok('list')).find((entry) => /\bt1\b/.test(entry)) ?? '', /handoff/);
 });
 
@@ -381,23 +381,23 @@ test('todo drop on an item that is already dropped is refused and says it is dro
 test('todo handoff without --reason is refused with "needs --reason" and the finding stays open', async (t) => {
   const { call, addFinding, item, refused } = await bench(t);
   addFinding('alpha item');
-  refused(call('handoff', 't1'), /needs --reason/);
+  refused(call('handoff', 't1', '--owner', 'user'), /needs --reason/);
   assert.equal(item('t1').status, 'open');
 });
 
 test('todo handoff of a task is refused with "a task cannot be handed off" and the task stays open', async (t) => {
   const { ok, call, item, refused } = await bench(t);
   ok('add', '--kind', 'task', '--title', 'a task');
-  refused(call('handoff', 't1', '--reason', 'no time'), /a task cannot be handed off/);
+  refused(call('handoff', 't1', '--owner', 'user', '--reason', 'the user must sign the vendor contract'), /a task cannot be handed off/);
   assert.equal(item('t1').status, 'open');
 });
 
 test('todo handoff of a finding exits 0 and the item is listed with the status handoff and its reason', async (t) => {
   const { ok, addFinding, item } = await bench(t);
   addFinding('alpha item');
-  ok('handoff', 't1', '--reason', 'needs a schema change outside this run');
+  ok('handoff', 't1', '--owner', 'user', '--reason', 'the user must approve the production migration');
   assert.equal(item('t1').status, 'handoff');
-  assert.equal(item('t1').reason, 'needs a schema change outside this run');
+  assert.equal(item('t1').reason, 'the user must approve the production migration');
   assert.match(ok('list').stdout, /\bt1\b/);
 });
 
@@ -405,7 +405,7 @@ test('todo handoff on a done item is refused and says it is done', async (t) => 
   const { ok, call, addFinding, refused } = await bench(t);
   addFinding('alpha item');
   ok('done', 't1', '--evidence', 'checked');
-  refused(call('handoff', 't1', '--reason', 'later'), /done/);
+  refused(call('handoff', 't1', '--owner', 'user', '--reason', 'the user must rotate the signing key'), /done/);
 });
 
 // ---- assess ---------------------------------------------------------------------------------------------------------

@@ -222,7 +222,7 @@ test('5: a refused `run close` on a chained line says that nothing on the line r
 });
 
 test('5: `todo done|drop|handoff` before `run close` on the same line settles the item for that close', async (t) => {
-  for (const verb of [['done', '--evidence', 'checked the TTL'], ['drop', '--reason', 'not needed'], ['handoff', '--reason', 'needs the cache owner']]) {
+  for (const verb of [['done', '--evidence', 'checked the TTL'], ['drop', '--reason', 'not needed'], ['handoff', '--owner', 'user', '--reason', 'the user must approve the cache TTL change']]) {
     const { b, id } = await investigationWithItem(t);
     const line = `llm-orchestrator todo ${verb[0]} ${id} ${verb[1]} "${verb[2]}" && llm-orchestrator run close`;
     assert.equal(refusal(await b.shell(line)), null, `${verb[0]}: ${line}`);
@@ -468,7 +468,7 @@ test('15: follow-ups from another session name --other-session; todo assess refu
   const added = cli(project, state, ['todo', 'add', '--kind', 'finding', '--source', 'discovery', '--title', 'the cache never expires'], 'other');
   assert.equal(added.status, 0, added.stderr);
   const id = /added (t\d+)/.exec(added.stdout)[1];
-  assert.equal(cli(project, state, ['todo', 'handoff', id, '--reason', 'later'], 'other').status, 0);
+  assert.equal(cli(project, state, ['todo', 'handoff', id, '--owner', 'user', '--reason', 'the user approves the production change'], 'other').status, 0);
   const started = cli(project, state, ['run', 'start', '--type', 'INVESTIGATION', '--shards', '1'], 'mine');
   assert.equal(started.status, 0, started.stderr);
   assert.match(started.stdout, /--other-session/, `the follow-up line names the flag: ${started.stdout}`);
