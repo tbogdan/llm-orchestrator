@@ -15,7 +15,7 @@ A `BUG_FIX` run with one fixer, failing tests first, one independent review, one
 
 ## Task
 
-The user's message was only "continue". Before going on, the main thread checked a weakness it had noted earlier: a routing minimum for risky work applies only when an optional flag, `--area`, is passed to `dispatch`. It measured recent trial runs and local sessions:
+Before going on, the main thread checked a weakness it had noted earlier: a routing minimum for risky work applies only when an optional flag, `--area`, is passed to `dispatch`. It measured recent trial runs and local sessions:
 
 ```
 dispatch calls: 35  with --area: 0
