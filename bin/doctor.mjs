@@ -10,6 +10,7 @@ import { promisify } from 'node:util';
 
 import { builtinAdvisorNote } from '../lib/advisor.mjs';
 import { aliasReport } from '../lib/model-aliases.mjs';
+import { listingStaleNote } from '../lib/harness-listings.mjs';
 import { normalizeHarness } from '../lib/harness.mjs';
 import { resolveCapabilities } from '../lib/capability-resolver.mjs';
 import { discoverProject } from '../lib/project-discovery.mjs';
@@ -232,7 +233,8 @@ async function flowReport(root, harness, home, env) {
   const advisorNote = harness === 'claude' ? await builtinAdvisorNote(root, { env: { ...env, CLAUDE_CODE_DISABLE_ADVISOR_TOOL: process.env.CLAUDE_CODE_DISABLE_ADVISOR_TOOL }, home }) : null;
   if (advisorNote) notes.push(advisorNote);
   const { note: aliasNote, ...modelAliases } = harness === 'claude' ? await aliasReport() : {};
-  if (aliasNote) notes.push(aliasNote);
+  const mapNote = harness === 'claude' ? aliasNote : await listingStaleNote(harness);
+  if (mapNote) notes.push(mapNote);
   if (stale.length > 0) notes.push(`the flow hooks in ${stale.join(' and ')} have no post-tool hook for the question tool, so \`tools skip review|delegation\` stays refused even after the user answers; run install again (with --global for the user-scope file) to add it`);
   if (untested.length > 0) notes.push(`the flow hooks in ${untested.join(' and ')} do not report a shell call's result, so a DEPLOY run's \`git push\` and \`npm publish\` stay refused even after the tests pass; run install again (with --global for the user-scope file) to add it`);
   if (engagement.mode === 'opted_out') notes.push(`this project opted out of orchestrate-core (${project.signal}); the hooks stay silent here and no ledger is written`);

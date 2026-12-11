@@ -38,7 +38,7 @@ async function sandbox(t) {
   await chmod(join(bin, 'claude'), 0o755);
   const log = join(root, 'claude.log');
   const base = Object.fromEntries(Object.entries(process.env).filter(([key]) => !/^(ANTHROPIC_|CLAUDE)/.test(key)));
-  const env = { ...base, PATH: `${bin}${delimiter}${process.env.PATH}`, LLM_ORCHESTRATOR_STATE: state, FAKE_LOG: log };
+  const env = { ...base, PATH: `${bin}${delimiter}${process.env.PATH}`, LLM_ORCHESTRATOR_STATE: state, LLM_ORCHESTRATOR_MODEL_MAP: 'off', FAKE_LOG: log };
   const cli = (args, extra = {}) => spawnSync(process.execPath, [CLI, ...args], { cwd: project, env: { ...env, ...extra }, encoding: 'utf8' });
   const probe = (extra) => cli(PROBE.split(' '), extra);
   const dispatch = (extra, json = true) => {
@@ -77,7 +77,7 @@ test('alias probe passes --no-session-persistence, so it leaves no session folde
   for (const call of probes) assert.ok(call.args.includes('--no-session-persistence'), call.args.join(' '));
 });
 
-test('--probe keeps an unavailable alias as null, writes nothing when all fail, and is claude only', async (t) => {
+test('--probe keeps an unavailable alias as null, writes nothing when all fail, and takes no other source', async (t) => {
   const s = await sandbox(t);
   const none = s.probe({ FAKE_FAIL: 'haiku,sonnet,opus,fable' });
   assert.equal(none.status, 1);
@@ -85,7 +85,7 @@ test('--probe keeps an unavailable alias as null, writes nothing when all fail, 
   const some = s.probe({ FAKE_FAIL: 'fable' });
   assert.equal(some.status, 0, some.stderr);
   assert.equal(JSON.parse(some.stdout).aliases.fable, null);
-  assert.equal(s.cli(['models', 'discover', '--harness', 'codex', '--probe']).status, 1);
+  assert.equal(s.cli(['models', 'discover', '--harness', 'codex', '--probe', '--config']).status, 1);
   assert.match(s.cli(['models', 'discover', '--help']).stdout, /--probe[\s\S]*few cents/);
 });
 

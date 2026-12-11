@@ -11,16 +11,20 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { chmod, mkdir, mkdtemp, readdir, realpath, rm, symlink, writeFile } from 'node:fs/promises';
+import { chmod, mkdir, mkdtemp, readdir, readFile, realpath, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 import { handleHook } from '../lib/flow-gate.mjs';
 import { mentions, quoteRemoved } from '../lib/shell-mentions.mjs';
 import { DOCS_RULE, skippableIds, toolUseFacts } from '../lib/tool-use.mjs';
+import { RAISED } from './fixtures/raised-budgets.mjs';
 
 const GATE = join(dirname(fileURLToPath(import.meta.url)), '..', 'bin', 'gate.mjs');
+const FLOW_GATE = join(dirname(GATE), '..', 'lib', 'flow-gate.mjs');
+// For a session whose test measures no timing (`s.nodeArgs`): the gate child with its time budgets raised.
+const RAISED_BUDGETS = ['--import', pathToFileURL(join(dirname(fileURLToPath(import.meta.url)), 'fixtures', 'raised-budgets.mjs')).href];
 const CLI = 'node "/rt/bin/llm-orchestrator.mjs"';
 const SKIPS = skippableIds().filter((id) => id !== 'review' && id !== 'delegation').join(',');
 const GIT_ENV = { GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1', GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@invalid', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@invalid' };
@@ -172,7 +176,7 @@ function viaCli(s, event, extra = {}) {
     LLM_ORCHESTRATOR_STATE: s.state, LLM_ORCHESTRATOR_SKIP_TOOLS: SKIPS, CLAUDE_PROJECT_DIR: s.project,
   };
   const payload = { hook_event_name: event, session_id: s.id, cwd: s.project, ...extra };
-  const result = spawnSync(process.execPath, [GATE], { input: JSON.stringify(payload), encoding: 'utf8', env, timeout: CLI_TIMEOUT_MS, killSignal: 'SIGKILL' });
+  const result = spawnSync(process.execPath, [...(s.nodeArgs ?? []), GATE], { input: JSON.stringify(payload), encoding: 'utf8', env, timeout: CLI_TIMEOUT_MS, killSignal: 'SIGKILL' });
   const timedOut = result.error?.code === 'ETIMEDOUT' || result.signal === 'SIGKILL';
   let answer = null;
   try { answer = result.stdout.trim() ? JSON.parse(result.stdout.trim()) : null; } catch { answer = { unparsed: result.stdout }; }
@@ -204,7 +208,10 @@ function reviewViaCli(s) {
 
 test('A: through bin/gate.mjs, a split interpreter or test word ends its call as the bare spelling does (PostToolUse prefilter)', async (t) => {
   // The reviewer's test run, and then a main-thread inline-code call after a passed review: the close that follows
-  // decides the same whatever spelling ran.
+  // decides the same whatever spelling ran. Under CPU load the gate's fixed budgets change decisions, and this test
+  // is about spelling, not time: the children get them raised.
+  const source = await readFile(FLOW_GATE, 'utf8');
+  for (const [pattern] of RAISED) assert.match(source, pattern, 'flow-gate.mjs no longer declares a budget the test raises');
   const outcomes = new Map();
   for (const [label, test, code] of [
     ['bare', 'npm test', 'python3 -c "print(1)"'],
@@ -212,6 +219,7 @@ test('A: through bin/gate.mjs, a split interpreter or test word ends its call as
     ...spellings('python3').map((spelled, at) => [`python3 ${at}`, 'npm test', `${spelled} -c "print(1)"`]),
   ]) {
     const s = await session(t, { id: `p${outcomes.size}` });
+    s.nodeArgs = RAISED_BUDGETS;
     await s.implement();
     const reviewer = { agent_id: `cli-review-${++cliCalls}`, agent_type: 'llm-orchestrator:code-reviewer' };
     cliBash(s, 'llm-orchestrator dispatch --task-type REFACTOR --area none --phase review --role code-reviewer');

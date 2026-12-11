@@ -815,6 +815,10 @@ more instructions:
   prompt or session start of any harness say once that the running package is older than the working tree: update
   the plugin and restart, or the fixes under edit are not active in the session. Equal or newer, another package
   or no `package.json` says nothing.
+- **Long commands.** The first shell call of a run started in the background (Claude Code's `run_in_background`, the
+  only background flag the gate reads) gets one `Long command:` sentence, context only and never a refusal: estimate
+  the duration, check the status periodically, re-estimate at each check. The rules for every harness are in
+  [Long-running commands](../policies/execution.md#long-running-commands).
 - Subagents are counted once each: resuming one (SendMessage) is not a new dispatch. Each is also
   classified by its agent type — one of the orchestrator's roles, or a generic agent such as
   `general-purpose` — and the dispatch reminder names the roles of the task's flow. The audit
@@ -1310,15 +1314,17 @@ Prices and measured costs are dated evidence, not live tariffs; refresh `models/
 ### One command before every dispatch
 
 ```bash
-llm-orchestrator dispatch --task-type FEATURE --phase implementation --role backend-fixer --area api-crud --tags api,validation
+llm-orchestrator dispatch --task-type FEATURE --phase implementation --role backend-fixer --area api-crud --tags api,validation --harness claude
 ```
 
+An excerpt of the output, taken with `--dry-run` (without it the `budget:` line says what was recorded):
+
 ```text
-dispatch: S T2 — claude-sonnet-5-5 (effort medium), role backend-fixer
-why: default routing (standard_implementation) → S T2; agent default for backend-fixer → S T2
+dispatch: S T2 — claude-haiku-5-5 (effort high), role backend-fixer, about $0.1586 per task
+why: default routing (standard_implementation) → S T2; agent default for backend-fixer → S T2; FEATURE/implementation flow phase → S T2; risk floor api-crud implementation S T2 already met by S T2; review floor → S T3; equal-score: claude-haiku-5-5 high (score 30, $0.1586/task) replaces claude-sonnet-5-5 medium (score 31, $0.7807/task) (tier W for S): within 2 point(s) of the bar 31, saves $0.6221/task
 learning: normal — no stored strategy and no trigger for the advisor; run as routed
-budget: recorded as task; frontier 0 in window (0.0% of cap 10%)
-next: pass the model and the thinking level in the dispatch itself; a subagent does not inherit them
+budget: dry run: nothing written
+next: start the subagent with model "haiku" (runs claude-haiku-5-5 by the package's model map of 2026-12-11) (Agent tool `model` parameter) and ask for high effort (the equal-score seat's effort, not the pair's T2) in its prompt; a subagent does not inherit them
 ```
 
 It runs `route`, `strategy decide` and `budget spend` in order, so the cost-effective choice is the
@@ -1332,12 +1338,41 @@ three commands remain available on their own. `--files a,b` names the paths the 
 they imply (security code such as `lib/flow-gate.mjs`, a guard, a sanitizer) replaces `--area none` or a lower area, unless
 `--area-reason "<why>"` says why the named area stands.
 
-On Claude Code the subagent is started by alias (`haiku`, `sonnet`, `opus`, `fable`). Run
-`llm-orchestrator models discover --harness claude --probe` once (it spends a few cents; nothing runs
-it automatically) and the brief says what the alias runs, says when the routed model is not that one,
-and `--json` carries it as `model_effective`. `ANTHROPIC_DEFAULT_<ALIAS>_MODEL` wins over the cache;
-a new Claude Code version or provider environment makes it stale, which `dispatch` and `doctor`
-report without blocking. Provider configuration that lives only in a settings file is not seen.
+On Claude Code the subagent is started by alias (`haiku`, `sonnet`, `opus`, `fable`). The brief
+says what the alias runs, says when the routed model is not that one, and `--json` carries it as
+`model_effective`. It is resolved in this order: `ANTHROPIC_DEFAULT_<ALIAS>_MODEL`; this machine's
+probe for the same Claude Code version and provider environment
+(`llm-orchestrator models discover --harness claude --probe`, which spends a few cents; nothing runs
+it automatically); the package's `models/harness-models.json`, only on the first-party provider (no
+Bedrock, Vertex, Foundry or `ANTHROPIC_BASE_URL`); else unknown. Provider configuration that lives
+only in a settings file is not seen.
+
+**Model map and probes.** `models discover --harness <codex|opencode|kilo> --probe` records the free
+local listing (no model call) in the state root: model ids and efforts only. `install` (dry run too)
+asks the user to run the probe for each installed harness that has none valid: none, another harness
+version or provider environment, or older than 28 days, with no fresh package entry for the same
+version. It runs none itself. When the map in use (this machine's, else the package's) is older than
+28 days, `dispatch` prints a `next:` line and `doctor` notes it: it asks the user to update the
+package, or, when the map in use is this machine's probe, to run that probe again.
+`LLM_ORCHESTRATOR_MODEL_MAP` names another map file, or `off`.
+
+`models/harness-models.json` is committed and ships in the package: only model ids a first-party public
+source vouches for, never a custom provider or a configuration value. `bin/model-map.mjs` rewrites it
+(Claude is probed, at a cost, only for another Claude Code version or an entry older than 14 days; a
+probe that fails or gives nothing is not repeated for the same version within 24 hours, recorded in the
+state root as `model-map-probe.json`). The sources:
+
+| Harness | Source of the public ids |
+| --- | --- |
+| claude | each alias id must appear whole, with or without its `[1m]` suffix, in `platform.claude.com/docs/en/about-claude/models/overview.md`; a rejected one is warned by alias name |
+| codex | the catalog shipped inside the Codex binary (`codex debug models`, bundled only), asked with an empty `HOME` and `CODEX_HOME`; `models_cache.json` is not read |
+| opencode | `opencode.models` of `models.dev/api.json`, without the entries marked `deprecated`; `opencode models` is not run, the binary only gives the version |
+| kilo | the listing from an empty home, intersected with `api.kilo.ai/api/gateway/models` |
+
+The fetches are plain GETs that send nothing about the user. A harness that is absent or fails, or
+whose source cannot be read or vouches for nothing, keeps its previous entry. `.githooks/pre-commit`
+runs the refresh on every commit except a partial one (`git commit <path>`). A clone turns the hook on
+with `git config core.hooksPath .githooks`.
 
 **Declared deviations, evidence and verdicts.** Every brief ends with up to six short evidence lines (earlier tasks of
 the class, the cost against the tier below, for an exploration what it measures and how `strategy explored --result

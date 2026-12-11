@@ -10,6 +10,9 @@ import { spawnSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { AVAILABILITY_RANK, HARNESSES } from '../lib/router.mjs';
 import { ALIASES, overrideKey, probeAliases } from '../lib/model-aliases.mjs';
+import { LISTED_HARNESSES, looksLikeKey, looksLikeModelId, parseJsonObject, probeListing } from '../lib/harness-listings.mjs';
+
+export { looksLikeModelId };
 
 const STATUSES = new Set(['available', 'unknown', 'unavailable']);
 const AVAILABILITIES = new Set(['exposed', 'configured', 'verified']);
@@ -23,11 +26,6 @@ const MAX_OUTPUT_BYTES = 1024 * 1024;
 const MAX_MODELS = 512;
 const MAX_EFFORTS_PER_MODEL = 32;
 const MAX_LIMITATIONS = 128;
-// A model id: letters, digits and `. _ - / : @ [ ]`, at most 120 characters. Anything
-// else in a model field — a URL, a userinfo, a key — is counted and never echoed.
-const MODEL_ID = /^[A-Za-z0-9][A-Za-z0-9._:/@[\]-]{0,119}$/;
-const KEY_PREFIX = /^(?:sk-|xai-|AKIA|ghp_|AIza|eyJ)/;
-const OPAQUE_RUN = /[A-Za-z0-9_]{32,}/g;
 const PROVIDER_ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
 const USAGE = 'Usage: llm-orchestrator models discover --harness <codex|claude|opencode|kilo> [--input <snapshot.json> | --native | --config [--home <dir>] | --probe] [--output <path>]\n'
   + '  --input <snapshot.json>  validate an active-session snapshot\n'
@@ -37,9 +35,11 @@ const USAGE = 'Usage: llm-orchestrator models discover --harness <codex|claude|o
   + '  --home <dir>             with --config: read configuration under this directory instead of the user home;\n'
   + '                           it overrides CLAUDE_CONFIG_DIR, CODEX_HOME and XDG_CONFIG_HOME, which are honoured otherwise\n'
   + '  --output <path>          write there instead of stdout\n'
-  + '  --probe                  claude only: ask what haiku, sonnet, opus and fable run, one short model call each\n'
-  + '                           (this spends a few cents), cache the map in the state root and print it. It runs CLAUDE_CODE_EXECPATH\n'
-  + '                           or `claude`; provider configuration that lives only in a settings file is not seen\n';
+  + '  --probe                  record on this machine what the harness has. claude: ask what haiku, sonnet, opus and fable\n'
+  + '                           run, one short model call each (this spends a few cents), cache the map in the state root and\n'
+  + '                           print it. It runs CLAUDE_CODE_EXECPATH or `claude`; provider configuration that lives only in a\n'
+  + '                           settings file is not seen. codex, opencode, kilo: read the free local model listing (no model\n'
+  + '                           call), keeping model ids and efforts only\n';
 const RFC3339_UTC = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?Z$/;
 
 function fail(message) {
@@ -77,7 +77,7 @@ function parseArguments(argv) {
   }
   if (!HARNESSES.includes(options.harness)) fail('A supported --harness is required.');
   if ([Boolean(options.input), options.native, options.config].filter(Boolean).length > 1) fail('Use only one of --input, --native or --config.');
-  if (options.probe && (options.harness !== 'claude' || options.input || options.native || options.config || options.output)) fail('--probe works with --harness claude and no other source or --output.');
+  if (options.probe && (options.input || options.native || options.config || options.output)) fail('--probe takes no other source or --output.');
   if (options.home && !options.config) fail('--home requires --config.');
   return options;
 }
@@ -101,26 +101,6 @@ function assertExactKeys(value, allowed, location) {
 
 function assertText(value, location) {
   if (!isSafeText(value)) fail(`${location} must be non-sensitive text.`);
-}
-
-/**
- * Conservative model-id grammar. A value is refused when it is not made of id characters,
- * is longer than 120 characters, carries a URL scheme, puts an `@` in front of a host
- * (`user:secret@host/path`), has a segment that starts like a known key (`sk-`, `xai-`,
- * `AKIA`, `ghp_`, `AIza`, a JWT's `eyJ`), or contains an unbroken run of 32 or more
- * letters and digits mixing both — a token, not a name.
- */
-export function looksLikeModelId(value) {
-  if (typeof value !== 'string' || !MODEL_ID.test(value) || value.includes('://')) return false;
-  const at = value.indexOf('@');
-  if (at !== -1 && (value.slice(0, at).includes(':') || /[/.:@]/.test(value.slice(at + 1)))) return false;
-  return !looksLikeKey(value);
-}
-
-/** A segment that starts like a known key, or an unbroken 32+ run mixing letters and digits. */
-function looksLikeKey(value) {
-  if (value.split(/[/:@.[\]]/).some((segment) => KEY_PREFIX.test(segment))) return true;
-  return (value.match(OPAQUE_RUN) ?? []).some((run) => /[0-9]/.test(run) && /[A-Za-z]/.test(run));
 }
 
 function validateInventory(value, expectedHarness) {
@@ -250,48 +230,6 @@ function discoverNative(harness) {
  * object, no auth file is opened, and a parse failure reports a fixed
  * message so file contents are never echoed. Nothing here calls a model.
  * ------------------------------------------------------------------ */
-
-/** Strip // and block comments and trailing commas, leaving string contents untouched. */
-function stripJsonc(text) {
-  let out = '';
-  let index = 0;
-  let inString = false;
-  while (index < text.length) {
-    const char = text[index];
-    if (inString) {
-      out += char;
-      if (char === '\\' && index + 1 < text.length) { out += text[index + 1]; index += 2; continue; }
-      if (char === '"') inString = false;
-      index += 1;
-      continue;
-    }
-    if (char === '"') { inString = true; out += char; index += 1; continue; }
-    if (char === '/' && text[index + 1] === '/') { while (index < text.length && text[index] !== '\n') index += 1; continue; }
-    if (char === '/' && text[index + 1] === '*') { const end = text.indexOf('*/', index + 2); index = end === -1 ? text.length : end + 2; continue; }
-    if (char === ',') {
-      let ahead = index + 1;
-      while (ahead < text.length) {
-        if (/\s/.test(text[ahead])) { ahead += 1; continue; }
-        if (text[ahead] === '/' && text[ahead + 1] === '/') { while (ahead < text.length && text[ahead] !== '\n') ahead += 1; continue; }
-        if (text[ahead] === '/' && text[ahead + 1] === '*') { const end = text.indexOf('*/', ahead + 2); ahead = end === -1 ? text.length : end + 2; continue; }
-        break;
-      }
-      if (text[ahead] === '}' || text[ahead] === ']') { index += 1; continue; }
-    }
-    out += char;
-    index += 1;
-  }
-  return out;
-}
-
-function parseJsonObject(text) {
-  try {
-    const value = JSON.parse(stripJsonc(text));
-    return value && typeof value === 'object' && !Array.isArray(value) ? value : null;
-  } catch {
-    return null;
-  }
-}
 
 function modelId(value) {
   return looksLikeModelId(value) && isSafeText(value) ? value : null;
@@ -666,6 +604,10 @@ async function readBoundedSnapshot(path) {
 
 async function main() {
   const options = parseArguments(process.argv.slice(2));
+  if (options.probe && LISTED_HARNESSES.includes(options.harness)) {
+    process.stdout.write(`${JSON.stringify(await probeListing(options.harness))}\n`);
+    return;
+  }
   if (options.probe) {
     const map = await probeAliases();
     process.stdout.write(`${JSON.stringify(map)}\n`);

@@ -27,7 +27,8 @@ import { isDecisionPhase } from '../lib/learning.mjs';
 import { cardBlock, requireCard } from '../lib/card-delivery.mjs';
 import { noteAdvisorEvent } from '../lib/advisor.mjs';
 import { AREA_TYPES, isShortFlow, REVIEW_RUNS, SCRIPT_AFTER_REVIEW, SHORT_FLOW_DISPATCH } from '../lib/flow-gate.mjs';
-import { aliasOf, ASK_TO_PROBE, resolveAlias, sameModel } from '../lib/model-aliases.mjs';
+import { listingStaleNote } from '../lib/harness-listings.mjs';
+import { aliasOf, ASK_TO_PROBE, resolveAlias, sameModel, staleNote } from '../lib/model-aliases.mjs';
 import { CLI_COMMAND } from '../lib/harness.mjs';
 import { resolveProjectRoot } from '../lib/project-root.mjs';
 import { areaBelow, complexityFor, complexityLine, decideRouting } from '../lib/complexity.mjs';
@@ -391,9 +392,12 @@ if (args.length === 0 || args.includes('--help') || args.includes('-h')) {
     const alias = family ? await resolveAlias(family) : null;
     const effective = alias?.model ?? null;
     next.push(family
-      ? `start the subagent with model "${family}"${effective ? ` (runs ${effective} here)` : ''} (Agent tool \`model\` parameter) and ask for ${swap && seat?.effort ? `${seat.effort} effort (the equal-score seat's effort, not the pair's ${routed.thinking_level})` : `${routed.thinking_level} thinking`} in its prompt; a subagent does not inherit them`
+      ? `start the subagent with model "${family}"${effective ? ` (runs ${effective} ${alias.source === 'package' ? `by the package's model map of ${alias.observedAt}` : 'here'})` : ''} (Agent tool \`model\` parameter) and ask for ${swap && seat?.effort ? `${seat.effort} effort (the equal-score seat's effort, not the pair's ${routed.thinking_level})` : `${routed.thinking_level} thinking`} in its prompt; a subagent does not inherit them`
       : 'pass the model and the thinking level in the dispatch itself; a subagent does not inherit them');
     if (effective && !sameModel(seat.model, effective)) next.push(`routed model ${seat.model} is not selectable here, ${effective} runs; do not switch to a bigger tier because of this`);
+    // The map in use is old: the one this alias came from, or the harness's committed entry.
+    const aged = harness === 'claude' ? staleNote('claude', alias?.source === 'env' ? null : alias?.observedAt, { local: alias?.source === 'probe' }) : await listingStaleNote(harness);
+    if (aged) next.push(aged);
     if (alias && !effective) {
       next.push(alias.status === 'ok'
         ? `the last probe found no model for "${family}" here`
