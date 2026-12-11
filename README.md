@@ -152,14 +152,14 @@ same holds when a question tool fails or gets no answer. Review and delegation s
 5. **Prove and remember.** Fresh test output, then a memory checkpoint and a strategy card if a
    top-tier model helped.
 
-What one routing decision looks like:
+What one routing decision looks like (excerpt of `llm-orchestrator dispatch --task-type FEATURE --phase implementation --role backend-fixer --area api-crud --tags api,validation --harness claude --dry-run`):
 
 ```text
-dispatch: S T2 — claude-sonnet-5-5 (effort medium), role backend-fixer
-why: default routing (standard_implementation) → S T2; agent default for backend-fixer → S T2
+dispatch: S T2 — claude-haiku-5-5 (effort high), role backend-fixer, about $0.1586 per task
+why: default routing (standard_implementation) → S T2; agent default for backend-fixer → S T2; FEATURE/implementation flow phase → S T2; risk floor api-crud implementation S T2 already met by S T2; review floor → S T3; equal-score: claude-haiku-5-5 high (score 30, $0.1586/task) replaces claude-sonnet-5-5 medium (score 31, $0.7807/task) (tier W for S): within 2 point(s) of the bar 31, saves $0.6221/task
 learning: normal — no stored strategy and no trigger for the advisor; run as routed
-budget: recorded as task; frontier 0 in window (0.0% of cap 10%)
-next: pass the model and the thinking level in the dispatch itself; a subagent does not inherit them
+budget: dry run: nothing written
+next: start the subagent with model "haiku" (runs claude-haiku-5-5 by the package's model map of 2026-12-11) (Agent tool `model` parameter) and ask for high effort (the equal-score seat's effort, not the pair's T2) in its prompt; a subagent does not inherit them
 ```
 
 ## Quick start

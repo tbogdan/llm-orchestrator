@@ -223,6 +223,8 @@ The protocol is harness-neutral; only the mechanisms differ.
 Resolve your harness here before dispatching. Do not import another harness's permission syntax,
 agent roster or worktree layout, and never launch a second harness to obtain a capability.
 
+Long commands are launched, checked and split by [Long-running commands](policies/execution.md#long-running-commands).
+
 ## Workflow selection
 
 After classification, load `workflows/<type>.md` for the selected lowercase type, and nothing else.

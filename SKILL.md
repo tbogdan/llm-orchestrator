@@ -273,6 +273,8 @@ The final report shows the surface table that `run close` prints (surface, verdi
 | [policies/cleanup.md](policies/cleanup.md) | closing a flow that created a branch or worktree |
 | `workflows/<type>.md` | after classification, for the selected type only |
 
+A command you wait on for more than a few minutes follows [Long-running commands](policies/execution.md#long-running-commands).
+
 Load only the selected workflow and the policies you need. Do not copy the full catalog or the
 benchmark tables into every worker brief.
 

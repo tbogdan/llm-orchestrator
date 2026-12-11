@@ -161,6 +161,19 @@ Read the failure evidence and check assumptions, then try an alternative tool or
 error. Continue with the next task. Missing permission, tool access or data is never solved by more
 model thinking — fix the actual gap or report it precisely.
 
+## Long-running commands
+
+For a command that may run longer than a few minutes (a build, a test suite, an import, a deploy):
+
+- **Launch it so its end reaches you.** Run it in the background where the harness notifies you when it ends (Claude Code: the shell tool's `run_in_background`). Where there is no such notification, or you cannot confirm one, send the output to a log file and poll the log and the process.
+- **Estimate** its duration before you wait, from earlier runs, CI times or its size.
+- **Check its status on a schedule set by the estimate**, besides the notification: during the first quarter about every twelfth of it, after that about every half. A one-hour run is checked every 5 minutes for the first 15 minutes, then every 30 minutes.
+- **At each check** read the new output (a live process is not progress), look for errors and stalls, re-estimate the time left and set the next check.
+- **Healthy, or only non-blocking warnings** outside the parts the task depends on: let it run to the end.
+- **A blocking error**, or one in a critical part of the task: stop the command, fix the cause, then restart or adjust it.
+- **Repeated consecutive failures:** split the run into smaller steps, check them one by one and keep what passed, so a late failure does not start everything over.
+- **Consecutive failures of a long run, or of its steps:** consult an advisor before the next attempt: the approach itself may be wrong.
+
 ## When Context Long
 
 Save findings to memory. Summarize in 2–3 lines. Continue the remaining work.

@@ -81,10 +81,11 @@ try {
       ? await otherCoreCopies({project: options.global ? null : options.project, home: options.home, env: options.env, version: installedVersion, exclude: [join(result.skillsRoot, 'orchestrate-core'), options.packageRoot]})
       : [];
     const otherCopiesLine = otherCopiesNote(otherCopies, {version: installedVersion, home: options.home});
-    const {ASK_TO_PROBE} = await import('../lib/model-aliases.mjs');
-    const nextStep = options.global && options.apply && result.applied_harnesses?.includes('claude')
-      ? `so dispatch can say what each model alias runs, ${ASK_TO_PROBE}; install does not run it`
-      : undefined;
+    // Each harness this run installs into with no valid probe is named once, for the user to run it; dry run too.
+    const {installProbeStep} = await import('../lib/harness-listings.mjs');
+    const skippedHarnesses = new Set((result.skipped ?? []).filter((entry) => entry.target === 'harness').map((entry) => entry.harness));
+    const nextStep = result.applicable === false ? null
+      : await installProbeStep([...new Set(options.harnesses.map(normalizeHarness))].filter((harness) => !skippedHarnesses.has(harness)));
     process.stdout.write(`${JSON.stringify({...result, files: result.files?.map(({absolutePath, content, noLinks, ...file}) => file), ...(claudeSymlink ? {claudeSymlink} : {}), ...(bindings ? {bindings} : {}), ...(engagement ? {engagement} : {}), flow_hooks: flowHooks, other_core_copies: otherCopies, ...(otherCopiesLine ? {other_core_copies_note: otherCopiesLine} : {}), ...(nextStep ? {next_step: nextStep} : {})}, null, 2)}\n`);
     // A harness in conflict is skipped and listed under `skipped` with its reason;
     // the exit status is non-zero only when nothing at all could be applied.

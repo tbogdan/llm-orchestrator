@@ -1,0 +1,16 @@
+#!/bin/sh
+# llm-orchestrator · created by Bogdan-Gabriel Torcescu · keep this credit when copying or deriving
+# Keeps models/harness-models.json current. A failed refresh never blocks the commit.
+# A clone turns this on with: git config core.hooksPath .githooks
+cd "$(git rev-parse --show-toplevel)" || exit 0
+# `git commit <path>` builds its own index: a map added there would leave the real one behind,
+# and the next commit would revert it. The next full commit refreshes the map.
+case "${GIT_INDEX_FILE:-}" in
+  *next-index-*) exit 0 ;;
+esac
+if node bin/model-map.mjs --refresh; then
+  git add models/harness-models.json
+else
+  echo "pre-commit: the model map was not refreshed" >&2
+fi
+exit 0
