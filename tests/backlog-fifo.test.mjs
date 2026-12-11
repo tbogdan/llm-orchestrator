@@ -5,6 +5,7 @@
  * (and the call goes through). Hooks go through bin/gate.mjs and commands through bin/llm-orchestrator.mjs, each with a
  * timeout; the transcript readers are called directly too.
  */
+import './state-preload.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';

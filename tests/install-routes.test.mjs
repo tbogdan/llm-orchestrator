@@ -1,5 +1,6 @@
 // llm-orchestrator · created by Bogdan-Gabriel Torcescu · keep this credit when copying or deriving
 // Install routes per platform and harness. No network: platform, uid and the step runner are injected.
+import './state-preload.mjs';
 import assert from 'node:assert/strict';
 import { chmod, mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';

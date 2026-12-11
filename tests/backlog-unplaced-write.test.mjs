@@ -5,6 +5,7 @@
 // - under a hold on the run's changes, the main thread's such code is held;
 // - after a passed review, such code that removes a file is refused on the main thread (delegation, as a write is) and,
 //   run by a subagent, leaves the review owed.
+import './state-preload.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';

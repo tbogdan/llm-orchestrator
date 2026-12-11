@@ -5,6 +5,7 @@
  * a fix round and is not counted), that a `SendMessage` resumes by name as well as by id, and what an OPS run is.
  * Same style as tests/coherence.test.mjs: read the files, and name the file and the missing statement on failure.
  */
+import './state-preload.mjs';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';

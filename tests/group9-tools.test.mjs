@@ -5,6 +5,7 @@
 // the home directory (T2), OpenCode's OPENCODE_CONFIG_DIR (T3), an exact waiver note (T4), no temporary directory left
 // behind (T5). No real `codex`, `kilo` or `opencode` binary is run: Codex's listing is injected, MCP servers are local
 // fakes, HTTP goes through an injected fetch.
+import './state-preload.mjs';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { mkdir, mkdtemp, readFile, rm, stat, symlink, writeFile } from 'node:fs/promises';

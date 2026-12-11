@@ -3,6 +3,7 @@
 // is no evidence of simplicity: the complexity is the MODERATE default, and the brief tells the model to write the agreed
 // scope into its own brief. A short request that names a path or code still reads as before. The confirmation words are English
 // only: the orchestrator has no word list of another language, the model maps the user's language onto them.
+import './state-preload.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 

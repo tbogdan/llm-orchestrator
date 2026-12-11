@@ -1,6 +1,7 @@
 // llm-orchestrator · created by Bogdan-Gabriel Torcescu · keep this credit when copying or deriving
 // Risk floors apply only with `dispatch --area`: in a typed change run a dispatch that names no
 // area (or `none`) pays for no subagent start.
+import './state-preload.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdir, mkdtemp, readFile, rm } from 'node:fs/promises';

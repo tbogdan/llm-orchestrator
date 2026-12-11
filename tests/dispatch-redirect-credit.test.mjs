@@ -8,6 +8,7 @@
 // Rows R1..R9 are in the test names. Rows are driven through `parseRoutingCalls`, `parseRunCommand`,
 // `parseDispatchFacts` and, end to end, `handleHook` in a real temporary project (the PreToolUse path that answers
 // "unrouted"). Nothing here pins how the implementation keeps the refusal reason between two hook calls.
+import './state-preload.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdir, mkdtemp, rm } from 'node:fs/promises';

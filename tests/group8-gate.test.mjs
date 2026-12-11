@@ -10,6 +10,7 @@
 //   - Codex: PostToolUse { session_id, turn_id, cwd, hook_event_name, model, permission_mode, tool_name, tool_input,
 //     tool_response, tool_use_id } (codex-rs/hooks/src/schema.rs); there is no PostToolUseFailure, and `tool_response` is
 //     the tool's result value: its exit code is in it, or in its text (`Exit code: N`, `Process exited with code N`).
+import './state-preload.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdir, mkdtemp, readFile, rm } from 'node:fs/promises';

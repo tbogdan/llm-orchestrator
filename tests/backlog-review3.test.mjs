@@ -10,6 +10,7 @@
  * 5. `removeSealed` that cannot remove the seal still removes the state, so the next session of that id reads as tampered.
  * Every hook goes through `handleHook` (or bin/gate.mjs over stdin, with a timeout), with an isolated state root.
  */
+import './state-preload.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';

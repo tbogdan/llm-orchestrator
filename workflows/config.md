@@ -29,11 +29,11 @@ Infrastructure API MCPs, harness config skill.
 
 | Phase | Roles | Pair | `dispatch --phase` |
 |---|---|---|---|
-| Plan | orchestrator | S T2 | — |
+| Plan | orchestrator (the main thread; no dispatch) | S T2 | — |
 | Standard config change | backend-fixer | S T2 | `change` |
 | DB migration (migration + provenance) | db-migration-author | S T3; X T3 under the `schema-migration` floor | `migration` |
 | Migration on money tables | db-migration-author | X T3 implementation + **X T4 review** | `migration`, `review` |
-| Validate | test-engineer | W/S T1 | — |
+| Validate | orchestrator (the main thread runs the project's checks; no dispatch) | — | — |
 | Review | code-reviewer (independent) | S T3; risk floors override upward | `review` |
 
 ## Gates

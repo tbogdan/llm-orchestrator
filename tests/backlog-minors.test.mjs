@@ -6,6 +6,7 @@
  * `+` or `;` command that counted as one. Every hook goes through `handleHook` or `normalizePayload`, with an isolated
  * state root.
  */
+import './state-preload.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';

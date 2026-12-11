@@ -13,6 +13,7 @@
 //   - code on the command line, patches and restores are judged like edits; a risk-area file is refused ("review");
 //   - `registries/signals.json` `ops_state_commands` (and `ssh` with a changing remote command) owe a check like a change;
 //     a subagent's command counts as the check; the refusal says the check is a shell command and names MCP.
+import './state-preload.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';

@@ -4,6 +4,7 @@
 // (once), and a later question closing ends the turn as an English question does: it is not held again by the work-items block or the
 // close nudge on the same stop. English controls show both blocks still fire on a closing with no question.
 // The non-English sentence is an INPUT SAMPLE (data): the orchestrator has no lexicon for it.
+import './state-preload.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';

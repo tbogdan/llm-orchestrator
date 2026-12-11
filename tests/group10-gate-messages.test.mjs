@@ -2,6 +2,7 @@
 // Group 10, writer 2: the gate's messages (audit rows G1..G9 but G10, F2, F3). Each message states the next command with
 // the values it accepts; G3 (a Codex shell read of a skill) is the one relaxation, and its table of what stays uncredited
 // came first. Gate rows go through `handleHook` in real temporary projects and homes.
+import './state-preload.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';

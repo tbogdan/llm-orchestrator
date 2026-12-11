@@ -6,6 +6,7 @@
 //       bare `todo add`, with the same command prefixed by the session key.
 //   C7b a frontier refusal never keeps an equal-score swap onto the tier the cap refused.
 //   C7e the cost band is the ladder's own: Codex seats are priced on another scale than Claude's.
+import './state-preload.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 

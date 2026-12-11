@@ -18,6 +18,7 @@
 // 14. Main-thread inline code that removes, renames or copies a project file is a change (os.system stays a script run).
 // 15. Another session's follow-ups name --other-session; `todo assess` needs it too; unknown routing input is blocked routing.
 // 16. The reference documents the work-item rules, routing, keys, dispatch order and installer links.
+import './state-preload.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';

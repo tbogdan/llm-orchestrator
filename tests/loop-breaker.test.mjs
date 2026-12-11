@@ -4,6 +4,7 @@
 // breaker", names `systematic-debugging` while it is not loaded and `dispatch --task-type BUG_FIX --phase hypothesis`
 // while the decision phase is not dispatched; the refusal of `run close` for the surface says "surface" and names the
 // surface the request named; `tools skip surface` is the waiver (an answered question first).
+import './state-preload.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdir, mkdtemp, readFile, rm } from 'node:fs/promises';

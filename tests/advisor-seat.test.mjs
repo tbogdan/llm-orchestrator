@@ -17,6 +17,7 @@
 //     `degraded: advisor`; the dispatch still exits 0.
 //   - The gate: after the advisor dispatch, an Agent start of the advisor on "fable" is not refused; one on a lower model
 //     ("opus", "sonnet") is refused and the reason names "fable".
+import './state-preload.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';

@@ -1,5 +1,6 @@
 // llm-orchestrator · created by Bogdan-Gabriel Torcescu · keep this credit when copying or deriving
 // A review counts only when the reviewer ran something after the last change.
+import './state-preload.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 

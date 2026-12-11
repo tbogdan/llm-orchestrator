@@ -5,6 +5,7 @@
  * (seconds on one line), and every word was placed again with `path.resolve` on a path of a thousand characters. Both are
  * counted here, which no machine load changes, and the reading is timed with a margin a loaded machine keeps.
  */
+import './state-preload.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';

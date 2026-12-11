@@ -20,6 +20,7 @@
 // gate's own session file before each turn end and close: the property is about WHICH items block, not about run lifecycle.
 // SEQUENCES is a constant sized so the file stays well under 60 s on a laptop; OWN_PROPERTY_SEQUENCES overrides it, OWN_PROPERTY_SEED
 // replays one seed with its step log.
+import './state-preload.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdir, mkdtemp, readFile, realpath, rm } from 'node:fs/promises';

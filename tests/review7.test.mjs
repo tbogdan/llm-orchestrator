@@ -19,6 +19,7 @@
 //       ("is a directory, not a file", naming todo.json) and exits non-zero. NOTE: this contradicts the control in
 //       tests/review6.test.mjs ("`todo list` with todo.json a DIRECTORY exits 0, shows no items"); that test is not edited here.
 // Everything goes through the real gate (`handleHook`), the real classifier and the real CLI in a temporary project with its own state and home.
+import './state-preload.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';

@@ -27,6 +27,7 @@
 //
 // Every registry is a small synthetic one (the shape of models/top-models.json entries), with the real keys of the Claude
 // ladder because the routing matrix names them. Test names start with `E1:` ..
+import './state-preload.mjs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 

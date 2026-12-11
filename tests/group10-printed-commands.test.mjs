@@ -5,6 +5,7 @@
 // `<TYPE>` and `<harness>` where the message names none, as the session knows them. The filled command then goes through
 // the real CLI (`bin/llm-orchestrator.mjs`) in a temporary project, state root and home, on all four harnesses, and the
 // parser must not reject it. A state answer (no run open, no such card) is not a rejection; a dispatch must succeed.
+import './state-preload.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';

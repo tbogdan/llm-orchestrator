@@ -4,6 +4,7 @@
  * named mechanism, the wiring points at it, and the pre-evaluation object has a
  * place to accumulate the questions.
  */
+import './state-preload.mjs';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';

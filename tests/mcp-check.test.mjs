@@ -1,5 +1,6 @@
 // llm-orchestrator · created by Bogdan-Gabriel Torcescu · keep this credit when copying or deriving
 // `tools check`: a real MCP handshake against local fake servers. No network: HTTP goes through an injected fetch.
+import './state-preload.mjs';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { mkdir, mkdtemp, readFile, stat, writeFile } from 'node:fs/promises';

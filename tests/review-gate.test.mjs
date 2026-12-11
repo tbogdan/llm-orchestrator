@@ -1,6 +1,7 @@
 // llm-orchestrator · created by Bogdan-Gabriel Torcescu · keep this credit when copying or deriving
 // Independent review at close: a typed FEATURE, BUG_FIX or REFACTOR run with a change no reviewer
 // has seen is not closed.
+import './state-preload.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdir, mkdtemp, readFile } from 'node:fs/promises';

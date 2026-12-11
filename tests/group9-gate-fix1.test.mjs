@@ -1,6 +1,7 @@
 // llm-orchestrator · created by Bogdan-Gabriel Torcescu · keep this credit when copying or deriving
 // Group 9, fix round 1, shard G: rows G1 .. G15 (the acceptance matrix of the review). Each test failed on the tree the
 // review saw; the row is in the name. A row that relaxes a refusal also asserts what stays refused.
+import './state-preload.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';

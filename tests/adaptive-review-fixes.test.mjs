@@ -5,6 +5,7 @@
 //      hashes are built from project-relative paths;
 //   M4 a step-up answers a new failure once, and a complaint that exists only in another session's ledger row steps nothing up;
 //   M5 a phase that seats a read-only role by name keeps its pair.
+import './state-preload.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';

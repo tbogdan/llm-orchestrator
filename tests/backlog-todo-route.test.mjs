@@ -1,6 +1,7 @@
 // llm-orchestrator · created by Bogdan-Gabriel Torcescu · keep this credit when copying or deriving
 // Backlog minors: whose open items ask for --impact, the item cap per session, closing another session's item, the flow
 // estimate taking the same terms as `route --phase`, and a blocked routing (not a throw) for an unknown risk-floor area.
+import './state-preload.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';

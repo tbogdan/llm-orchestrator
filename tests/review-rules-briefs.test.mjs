@@ -2,6 +2,7 @@
 // What a dispatch brief tells the model about the review rounds of an enforcement task: the reviewer's charter (block on
 // regressions and the acceptance matrix; a new bypass goes to known gaps, except in security), the frozen acceptance matrix
 // the failing tests are written from, and where the nits after an APPROVE go. Everything goes through the real `dispatch`.
+import './state-preload.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 

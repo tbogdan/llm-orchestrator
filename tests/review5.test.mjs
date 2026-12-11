@@ -22,6 +22,7 @@
 // run's items are settled (the refusal came from the open item)" (its first assertion pins the old refusal), and
 // tests/review4.test.mjs "F1 <route>: the same item refuses a replacing `run start` of that next typed run" (3 routes).
 // Everything goes through the real gate (`handleHook`) and the real CLI in a temporary project with its own state and home.
+import './state-preload.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';

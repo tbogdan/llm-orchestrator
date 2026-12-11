@@ -12,6 +12,7 @@
 // The non-English sentences below are INPUT SAMPLES (data): the orchestrator itself has no lexicon for any of them.
 //
 // `questionNudgeFor` is read from the module namespace so that the missing export fails the tests that need it, not the load.
+import './state-preload.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdir, mkdtemp, rm } from 'node:fs/promises';

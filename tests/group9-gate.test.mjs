@@ -2,6 +2,7 @@
 // Group 9, shard A: flow-gate rows A1 .. A6. Everything goes through `handleHook` in real temporary projects with the
 // payloads the harnesses send, or through `normalizePayload` / `detectHeadless` where the row is about how one call reads.
 // One test (or a few) per row; the row is in the name.
+import './state-preload.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';

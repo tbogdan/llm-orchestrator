@@ -5,6 +5,7 @@
 //       SIMPLE and MODERATE keep their bands, and `too cheap` is unchanged.
 //   M2  the flow ledger of a plan prices its reference `flow_estimate` with the area and the risk of the plan's shards, so a
 //       payments plan carries the payments floors.
+import './state-preload.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';

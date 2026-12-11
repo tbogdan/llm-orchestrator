@@ -9,6 +9,7 @@
 // After a passed review each line runs, its children are waited for, and the run is closed.
 // Property: a close the gate allows has the work tree exactly as the reviewer saw it.
 // Non-vacuity: a plain inline read with Pre and Post leaves the close allowed.
+import './state-preload.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';

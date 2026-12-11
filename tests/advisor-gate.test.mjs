@@ -1,6 +1,7 @@
 // llm-orchestrator · created by Bogdan-Gabriel Torcescu · keep this credit when copying or deriving
 // The advisor loop: a consult that happened owes a strategy card at close, the built-in Claude Code
 // advisor is warned about, near-miss cards are listed, and a refused light FEATURE closes the light path.
+import './state-preload.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';

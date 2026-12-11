@@ -6,6 +6,7 @@
  * is checked against it here, and the resolver must never let another design skill
  * stand in for it silently.
  */
+import './state-preload.mjs';
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
 import { cp, mkdir, mkdtemp, rm } from 'node:fs/promises';

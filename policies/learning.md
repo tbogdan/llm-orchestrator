@@ -48,7 +48,7 @@ in a subdirectory reads and writes the same ones.
 **The task class** is `--task-type`, `--phase` and `--area`, and the CLI refuses a value it does
 not know, listing the accepted ones:
 
-- `--task-type` is one of the nine task types of the protocol.
+- `--task-type` is one of the ten task types of the protocol.
 - `--phase` is a phase of the flow, under its name in `registries/routing-matrix.json` or its label
   in the workflow's "Roles and routing by phase" table. `plan`, `Plan / design` and `planning` are
   the same phase; so are `synthesis`, `Hypothesis / synthesis` and `Evidence synthesis`. The

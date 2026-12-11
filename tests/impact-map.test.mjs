@@ -17,6 +17,7 @@
 //   A4 `review record --verdict APPROVE --findings N` (N > 0) says each finding goes on the work-item list and blocks the
 //      close; `run close` is refused while the APPROVE findings outnumber the finding items added in the run.
 // Everything goes through the real gate (`handleHook`) and the real CLI (tests/fixtures/dod-bench.mjs).
+import './state-preload.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';

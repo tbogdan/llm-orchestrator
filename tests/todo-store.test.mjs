@@ -13,6 +13,7 @@
 //   openItems(project, runId)                   -> items still `open` that were opened in that run
 //   handoffItems(project)                       -> items with status `handoff`, whatever run opened them
 // `project` is the project root (the directory that holds `.orchestrator-run/`).
+import './state-preload.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';

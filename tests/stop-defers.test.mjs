@@ -10,6 +10,7 @@
 // behaviour a Romanian row used to pin keeps an English row.
 //
 // `deferNudgeFor` is read from the module namespace so that the missing export fails the tests that need it, not the load.
+import './state-preload.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdir, mkdtemp } from 'node:fs/promises';

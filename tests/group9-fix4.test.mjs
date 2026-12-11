@@ -2,6 +2,7 @@
 // Group 9, fix round 4: rows L1 .. L5. Each test failed on the tree before the round; the row is in the name. The last
 // test is the invariant L1 guards: whatever a hook payload holds, the gate answers inside the hook timeout, and what it
 // could not finish reading gets the strict answer.
+import './state-preload.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';

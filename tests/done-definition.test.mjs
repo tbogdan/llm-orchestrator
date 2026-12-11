@@ -1,6 +1,7 @@
 // llm-orchestrator · created by Bogdan-Gabriel Torcescu · keep this credit when copying or deriving
 // The definition-of-done helpers (lib/done-definition.mjs) and the todo exception they rely on, through their public
 // functions: the glob matcher, the money-path rule, what holds a close, the impact.json shape, and the deferral handoff.
+import './state-preload.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';

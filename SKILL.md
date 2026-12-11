@@ -68,8 +68,8 @@ Skipping the core does not make the work merely worse — it makes it invalid.
 
 ## Light run
 
-The fast path for a single-part task: one cause, a few files, no risk area (auth, payments,
-migrations, secrets, deploy, production). A feature that adds or changes a public interface, or
+The fast path for a single-part task: one cause, a few files, no risk area (`auth`, `payments`,
+`schema-migration`, `security`) and no secrets, deploy or production change. A feature that adds or changes a public interface, or
 touches more than one behaviour, is not single-part. `... run start --light --type <TYPE>` (not `FEATURE`, `DEPLOY`, `INCIDENT` or
 `OPS`), work directly, run the test or check after the last edit, `... run close`. No skill load,
 pre-evaluation, dispatch, tool reminders or memory and strategy checks. It is the first run of its

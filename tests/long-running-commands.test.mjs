@@ -1,6 +1,7 @@
 // llm-orchestrator · created by Bogdan-Gabriel Torcescu · keep this credit when copying or deriving
 // Policy contract for long-running commands (A1, A2): the section exists in policies/execution.md and the
 // entrypoint and protocol point to it. The text is the contract the agents read, so it is checked as written.
+import './state-preload.mjs';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';

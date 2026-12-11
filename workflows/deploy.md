@@ -35,7 +35,7 @@ Performance profiling skills, infrastructure API MCPs.
 | Phase | Roles | Pair | `dispatch --phase` |
 |---|---|---|---|
 | Pre-checks, compatibility, migration readiness | test-engineer, db-migration-author | W T0 collection; S T3 for migration readiness | `pre_checks` |
-| Deploy execution | test-engineer under explicit authorization | W T0 (discovered project command) | — |
+| Deploy execution | orchestrator (the main thread under explicit authorization with the discovered project command; no dispatch) | — | — |
 | Smoke | test-engineer | W T0 | `smoke` |
 | Soak / telemetry interpretation | production-telemetry-collector | W T0 collection, S T2 interpretation | `soak` |
 

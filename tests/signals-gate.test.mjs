@@ -5,6 +5,7 @@
 // `llm-orchestrator signal --prompt-kind new|followup|reopened [--topic <key>]` for that prompt. The gate never
 // reads the prompt to decide that; a registry phrase list is only a safety net (`--reason` is then required to
 // call such a prompt `followup` or `new`). Everything goes through `handleHook` and the real CLI.
+import './state-preload.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';

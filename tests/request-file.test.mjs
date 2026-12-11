@@ -1,6 +1,7 @@
 // llm-orchestrator · created by Bogdan-Gabriel Torcescu · keep this credit when copying or deriving
 // The user's request reaches the subagents that write or review the change: the gate keeps it in
 // .orchestrator-run/request.md and refuses such a subagent whose prompt does not point at it.
+import './state-preload.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';

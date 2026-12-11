@@ -12,6 +12,7 @@
 // Tests marked [control] pass on the tree this was written against (they pin behaviour the redesign keeps); every other test fails
 // there for the reason its name gives. Everything goes through the real gate (`handleHook`) and the real CLI in a temporary project
 // with its own state root and home.
+import './state-preload.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';

@@ -6,6 +6,7 @@
 // - a spelling the CLI refuses (`--type=FEATURE`, `-t FEATURE`) opens no run in the gate either;
 // - in a typed run that delegates, inline code on the main thread that removes, renames or copies a project file is
 //   refused as a write is (and as `rm` is), while code that only starts a process stays a script run.
+import './state-preload.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';

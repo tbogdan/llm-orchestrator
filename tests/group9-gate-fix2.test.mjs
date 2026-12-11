@@ -1,6 +1,7 @@
 // llm-orchestrator · created by Bogdan-Gabriel Torcescu · keep this credit when copying or deriving
 // Group 9, fix round 2, gate rows H1 .. H5. Each test failed on the tree the review saw, except the H5 (b) row, which
 // holds a form HEAD already let through; the row is in the name. A row that relaxes also asserts what stays counted.
+import './state-preload.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdir, mkdtemp, readFile, rm } from 'node:fs/promises';

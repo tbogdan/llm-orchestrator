@@ -27,6 +27,7 @@
 //   - At streak >= 4 the refusal also says to ask the user through the question tool: redesign, descope or continue.
 //   - The closed run's history row carries `review_streak` (the largest streak of the run), and validates against
 //     `schemas/flow-ledger.schema.json#/$defs/historyLine`.
+import './state-preload.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';

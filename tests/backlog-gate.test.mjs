@@ -9,6 +9,7 @@
 //   show (a PHP variable function, `call_user_func` with a string, `->`, `::`, `new`, a URL);
 // - a state path the code computes from pieces is not detected: a known limit, recorded below.
 // Everything goes through the public hook entry, `handleHook`, or its payload reader, `normalizePayload`.
+import './state-preload.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdir, mkdtemp, realpath, rm, symlink, writeFile } from 'node:fs/promises';

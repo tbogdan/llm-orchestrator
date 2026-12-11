@@ -10,6 +10,7 @@
 // shape asked (the first of `a|b` alternatives, optional `[...]` parts included). Acting forms run in their asking form: no
 // `--apply`, `--yes`, `--run` or `--probe`; a dispatch runs with `--dry-run`. A state answer (no run open, no such item) is not a
 // rejection; a usage text, an unknown subcommand, option or value is.
+import './state-preload.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';

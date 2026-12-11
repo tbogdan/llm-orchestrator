@@ -2,6 +2,7 @@
 // Enforced flow: in a typed FEATURE, BUG_FIX or REFACTOR run the main thread delegates its
 // changes, `run close` waits for a reviewer started after the last change, and only the user
 // can waive either. Everything goes through `handleHook`, the way a harness hook calls the gate.
+import './state-preload.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';

@@ -2,6 +2,7 @@
 // `llm-orchestrator todo add|list|done|drop|handoff|assess` (bin/todo.mjs, forwarded by bin/llm-orchestrator.mjs).
 // RED phase of the work-items design: each test spawns the real CLI against a temporary project, so each fails until
 // the command exists and keeps the rules below. A refusal is a non-zero exit, nothing on stdout, and one line on stderr.
+import './state-preload.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { execFile, spawnSync } from 'node:child_process';

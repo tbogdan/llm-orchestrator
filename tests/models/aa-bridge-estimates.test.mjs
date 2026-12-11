@@ -20,6 +20,7 @@
 //   tests/fixtures/aa-v5.0.2-research.json the v5.0.2 research file (scores rounded to whole numbers, as the registry does)
 //
 // Test names start with `B1:` .. so a failing line says which rule it is.
+import '../state-preload.mjs';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';

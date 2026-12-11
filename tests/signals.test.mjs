@@ -2,6 +2,7 @@
 // Topic keys and per-topic signals: pure functions over hashed stems and hashed paths, no I/O.
 // Whether a user prompt reopens a topic is never decided here from words: the session model classifies it
 // (`signal --prompt-kind`, tests/signals-gate.test.mjs) and `recordRound(..., 'complaint')` records that.
+import './state-preload.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';

@@ -2,6 +2,7 @@
 // The gate's own state files are written by the gate and the package CLI only; a hold on the main thread's changes does not
 // reach a write outside the project; a release reads whether the test run's own exit status was visible; and a waiver of the
 // impact map follows a question about it. Everything goes through `handleHook`.
+import './state-preload.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdir, mkdtemp, realpath, rm } from 'node:fs/promises';

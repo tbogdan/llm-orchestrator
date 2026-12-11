@@ -2,6 +2,7 @@
 // The `security` area is read off the paths a change touches: gates, guards, sanitizers, permissions, ACLs, sandboxes,
 // CSRF/XSS, crypto and HMAC are security code. A dispatch that names a smaller area for such files routes at the security
 // floor unless `--area-reason` says why. Everything goes through the real `dispatch` command.
+import './state-preload.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 

@@ -1,6 +1,7 @@
 // llm-orchestrator · created by Bogdan-Gabriel Torcescu · keep this credit when copying or deriving
 // A3: the flow hook adds a "Long command:" hint the first time a run launches a shell call in the background.
 // Driven through decide() the way tests/flow-gate.test.mjs drives it. The hint never refuses anything.
+import './state-preload.mjs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 

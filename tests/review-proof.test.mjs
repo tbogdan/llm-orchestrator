@@ -7,6 +7,7 @@
 // back, anything else leaves the change, and the refusal names a differing file. A script file never qualifies.
 // Everything goes through `handleHook` against a real git repository; the test performs each command's effect itself,
 // between the pre and post events, as a harness would run it.
+import './state-preload.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';

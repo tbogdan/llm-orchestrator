@@ -54,7 +54,7 @@
     ".claude-plugin"
   ],
   "scripts": {
-    "test": "node --test tests/*.test.mjs tests/models/*.test.mjs",
+    "test": "node --import=./tests/state-preload.mjs --test tests/*.test.mjs tests/models/*.test.mjs",
     "attribution:check": "node bin/attribution-check.mjs"
   },
   "publishConfig": {

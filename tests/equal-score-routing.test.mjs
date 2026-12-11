@@ -17,6 +17,7 @@
 //
 // Every registry here is a small synthetic one (the shape of models/top-models.json entries) so the tests do not depend
 // on the data. The models carry the real keys of the Claude ladder because the routing matrix names them.
+import './state-preload.mjs';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';

@@ -5,6 +5,7 @@
 // (see the report): every note and the rotation notice arrive as `additionalContext` of the UserPromptSubmit answer.
 //   rotation notice: says "rotated" and names `run start`; owes-review note: names `run close` and "review";
 //   long-run note: says "hours" and names `run close`; re-type note: names FEATURE and "interface".
+import './state-preload.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdir, mkdtemp, readFile, rm } from 'node:fs/promises';

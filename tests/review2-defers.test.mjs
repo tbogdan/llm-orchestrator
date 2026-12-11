@@ -9,6 +9,7 @@
 // hold"), so no test here changes that.
 // AMENDED by the language-neutral rule: the orchestrator speaks English and has no lexicon for another language. The Romanian
 // sentences below are sample input only: each reads by structure (`question` when it ends in a question mark, null otherwise).
+import './state-preload.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 

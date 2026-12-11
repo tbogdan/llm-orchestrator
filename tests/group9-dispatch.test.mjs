@@ -2,6 +2,7 @@
 // Group 9, dispatch rows. C1: on Claude Code without the plugin the roles are installed under bare names, so the brief
 // `dispatch` prints names them bare, the way the gate's refusals do. S2: Codex, OpenCode and Kilo install bare names
 // only. S1: a role routes the same whether or not it carries the `llm-orchestrator:` prefix.
+import './state-preload.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';

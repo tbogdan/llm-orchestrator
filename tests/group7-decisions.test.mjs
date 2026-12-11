@@ -28,6 +28,7 @@
 //   - R7-7 evidence lines: an earlier-tasks count (a line with `earlier`, `previous` or `prior` and the count), a cost
 //     difference line (a `$` amount and a comparison word), a `to deviate:` line naming a flag, and for explore the settle
 //     command `strategy explored ... --result same|different` and what is measured; at most 6 evidence lines of 180 chars.
+import './state-preload.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';

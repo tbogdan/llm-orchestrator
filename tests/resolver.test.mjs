@@ -1,3 +1,4 @@
+import './state-preload.mjs';
 import { discoverTools } from '../lib/tool-discovery.mjs';
 import assert from 'node:assert/strict';
 import test from 'node:test';

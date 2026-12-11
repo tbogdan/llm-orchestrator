@@ -16,6 +16,7 @@
  * 8. `chmod 000 .orchestrator-run` lets a reviewed close through while `chmod 000 .orchestrator-run/sessions` refuses it.
  * Each class has its must-allow neighbours: no ordinary command is newly refused.
  */
+import './state-preload.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
