@@ -25,7 +25,7 @@ The main thread added the request to the work list, then opened the run:
 ```
 ⟨1 line omitted⟩
 {"run":"start","type":"DEPLOY","trivial":false,"shards":null,"reason":null,"inline":null}
-3 follow-ups from earlier runs: t11 "⟨title⟩"; t13 "⟨title⟩"; t56 "surface release deferred: not pushed, not released, not published; npm publish needs ⟨the user's confirmation step⟩". Assess each against this request: do it now (`llm-orchestrator todo done <id> --evidence "<the check>"`) or hand it off again with a reason (`llm-orchestrator todo handoff <id> --reason "<why>"`).
+3 follow-ups from earlier runs: t11 "⟨title⟩"; t13 "⟨title⟩"; t56 "surface release deferred: not pushed, not released, not published; npm publish needs ⟨the user's confirmation step⟩". Assess each against this request ⟨rest of the line omitted⟩
 ⟨rest of the output omitted⟩
 ```
 
@@ -89,10 +89,13 @@ site 200
 
 ## Close
 
+The close output shown here is the current format of the close message, not text recorded in this run; the run's own close printed the same kinds of lines.
+
 ```
 {"run":"close"}
-Handed off in this run (1); report each in the final answer with its reason:
-- t58 "surface npm deferred: npm publish of ⟨new version⟩: ⟨publish script⟩ --publish-only needs the user's ⟨confirmation step⟩" (owner-only (the user does it): npm publish of ⟨new version⟩: ⟨publish script⟩ --publish-only needs the user's ⟨confirmation step⟩)
+NOT done (3); name each as not done in the final answer:
+⟨2 lines omitted: t11 and t13, handed off in earlier runs⟩
+- t58 "surface npm deferred: npm publish of ⟨new version⟩: ⟨publish script⟩ --publish-only needs the user's ⟨confirmation step⟩": handed off to the user: owner-only (the user does it): npm publish of ⟨new version⟩: ⟨publish script⟩ --publish-only needs the user's ⟨confirmation step⟩
 Surface table (report it in the final answer):
 - release | changed
 - site | changed

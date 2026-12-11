@@ -162,7 +162,7 @@ async function sequence(seed, { log = null } = {}) {
     const apply = (otherSession) => {
       if (action === 'done') return doneItem(project, id, { evidence: 'checked', otherSession });
       if (action === 'drop') return dropItem(project, id, { reason: 'not needed', otherSession });
-      return handoffItem(project, id, { reason: 'later', otherSession });
+      return handoffItem(project, id, { owner: 'user', reason: 'the user approves the production change', otherSession });
     };
     await withSessionEnv(session, async () => {
       if (foreign) {

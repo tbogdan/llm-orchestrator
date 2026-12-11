@@ -91,7 +91,7 @@ test('C2: docs/REFERENCE.md "Whose items" says --impact counts this session\'s o
 
 // ------------------------------------------------------------------ C3. opted-out settles, the finding command's prefix, a subagent's bare add
 
-for (const [action, args] of [['done', ['--evidence', 'checked']], ['drop', ['--reason', 'not needed']], ['handoff', ['--reason', 'later']], ['assess', ['--impact', 'none']]]) {
+for (const [action, args] of [['done', ['--evidence', 'checked']], ['drop', ['--reason', 'not needed']], ['handoff', ['--owner', 'user', '--reason', 'the user approves the production change']], ['assess', ['--impact', 'none']]]) {
   test(`C3: in an opted-out project \`todo ${action} t1\` writes no .orchestrator-run/ and exits 0 with one line`, async (t) => {
     const b = await dodBench(t, { optOut: true });
     const result = b.cli(['todo', action, 't1', ...args, '--project', b.project]);

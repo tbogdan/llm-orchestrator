@@ -55,7 +55,7 @@ does not want it, run `tools skip <tool> --reason "<why>"` and carry `degraded: 
 Never skip a tool on your own judgment.
 
 Questions: native, batched, once — every question to the user (mandatory-tool gap, batched
-"skip or fix?" minor findings, destructive confirmation, surviving scope ambiguity) goes through the
+out-of-scope confirmation, destructive confirmation, surviving scope ambiguity) goes through the
 harness's native question mechanism (user.native_question), batched into ONE question at the decision
 point. Never free text at the end of a message; no answer means `blocked_pending_user`, never
 implied approval. Subagents never ask the user: they return `question_for_user` in the handoff.

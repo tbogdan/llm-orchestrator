@@ -289,7 +289,7 @@ test('N2: `run close` lists a follow-up an EARLIER run opened that this run hand
   await b.open();
   b.finding('opened by an earlier run, still open');
   await b.retag('t1', 'run-of-another-session');
-  b.todo('handoff', 't1', '--reason', 'waits on the vendor, handed off again here');
+  b.todo('handoff', 't1', '--owner', 'user', '--reason', 'the user asks the vendor for the fix, handed off again here');
   const closed = b.cli(['run', 'close']);
   assert.equal(closed.status, 0, closed.stderr);
   assert.match(closed.stdout, /opened by an earlier run, still open/, 'the handoff made in this run is reported');
@@ -299,22 +299,23 @@ test('N2: `run close` lists a follow-up an EARLIER run opened that this run hand
 test('N2: `run close` lists a follow-up that an earlier run had handed off and this run handed off AGAIN with a new reason', async (t) => {
   const b = await bench(t);
   b.finding('handed off before and again now');
-  b.todo('handoff', 't1', '--reason', 'first reason');
+  b.todo('handoff', 't1', '--owner', 'user', '--reason', 'the user creates a new npm token');
   await b.open();
-  b.todo('handoff', 't1', '--reason', 'second reason, in this run');
+  b.todo('handoff', 't1', '--owner', 'user', '--reason', 'the user creates a new npm token and adds it to their config');
   const closed = b.cli(['run', 'close']);
   assert.equal(closed.status, 0, closed.stderr);
   assert.match(closed.stdout, /handed off before and again now/);
 });
 
-test('N2 control: a follow-up an earlier run handed off and this run did not touch is not in the close answer', async (t) => {
+test('N2 control: a follow-up an earlier run handed to the user and this run did not touch is still listed as NOT done', async (t) => {
   const b = await bench(t);
   b.finding('left alone by this run');
-  b.todo('handoff', 't1', '--reason', 'earlier run');
+  b.todo('handoff', 't1', '--owner', 'user', '--reason', 'the user publishes the package');
   await b.open();
   const closed = b.cli(['run', 'close']);
   assert.equal(closed.status, 0, closed.stderr);
-  assert.ok(!closed.stdout.includes('left alone by this run'));
+  // "No hand-off at all", a deliberate change of this test: what waits on the user is listed at every close until it is done.
+  assert.match(closed.stdout, /^NOT done[^\n]*\n- t1 "left alone by this run": handed off to the user: the user publishes the package$/m);
 });
 
 // ------------------------------------------------------------------ N3: the intake nudge does not need a typed run
@@ -332,7 +333,7 @@ test('N3: with no typed run open an item handed off earlier also triggers the nu
   const b = await bench(t);
   await b.start();
   b.finding('the export retries forever on a locked file');
-  b.todo('handoff', 't1', '--reason', 'needs a change to the shared file lock');
+  b.todo('handoff', 't1', '--owner', 'user', '--reason', 'the user changes the lock setting in their own config');
   const note = said(await b.prompt(NEW_REQUEST));
   assert.match(note, /the export retries forever on a locked file/);
   assert.match(note, /handed off/i);

@@ -304,7 +304,7 @@ test('A4: `review record --verdict APPROVE --findings 2` says each finding goes 
   assert.match(recorded.stdout, /todo add --kind finding/);
   assert.match(recorded.stdout, /(block|hold)s?[^.]*\b(run )?close|close[^.]*(blocked|held|refused)/i, 'it says the findings hold the close');
   assert.match(recorded.stdout, /dropp?(ed)? with a reason/i);
-  assert.match(recorded.stdout, /owner/i, 'a handoff names its owner');
+  assert.match(recorded.stdout, /--owner user/, 'the only handoff names the user as its owner');
 });
 
 test('A4: `run close` is refused while the APPROVE findings outnumber the finding items added in the run, naming `todo add --kind finding`', async (t) => {

@@ -263,7 +263,7 @@
         "todo_open": { "type": "integer", "minimum": 0, "description": "Work items opened in this run that were still open when it ended (a count; titles are never kept)." },
         "todo_done": { "type": "integer", "minimum": 0, "description": "Work items opened in this run that were done." },
         "todo_dropped": { "type": "integer", "minimum": 0, "description": "Work items opened in this run that were dropped with a reason." },
-        "todo_handoff": { "type": "integer", "minimum": 0, "description": "Findings opened in this run that were handed off to a later run." },
+        "todo_handoff": { "type": "integer", "minimum": 0, "description": "Findings opened in this run that were handed off to the user (an action the user alone can do)." },
         "dispatch_calls": { "type": "integer", "minimum": 0 },
         "unrouted_dispatches": { "type": "integer", "minimum": 0 },
         "denied_dispatches": { "type": "integer", "minimum": 0 },

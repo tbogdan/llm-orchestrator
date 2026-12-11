@@ -39,11 +39,17 @@ green.
 
 ## Minor findings, concerns and out-of-scope calls
 
-- A review finding marked "minor" or "concern" is **NEVER** silently skipped or parked. Ask the user
-  explicitly: **"skip or fix?"** — with a one-line cost of each option.
+- A review finding marked "minor" or "concern" is **NEVER** silently skipped or parked: fix it in the
+  run. No "skip or fix?" question is needed to fix it.
+- There is no hand-off to a later run or batch. A finding that is not a defect, or that the user
+  answered "skip" to, is recorded as a drop (`llm-orchestrator todo drop <id> --reason "<why>"`).
+  Only an action the user alone can do (a key, a publish, their own config) is handed off, to the user:
+  `llm-orchestrator todo handoff <id> --owner user --reason "<what the user must do>"`. `run close`
+  lists both under **NOT done**, and the final report repeats that list.
 - Anything that looks out of scope for the current task gets explicit user confirmation before being
-  treated as out of scope. "Parked with a ruling" without the user's yes is not allowed.
-- These questions are **batched** (one list, one native question call), not dribbled one at a time,
+  treated as out of scope. "Parked with a ruling" without the user's yes is not allowed; with the
+  yes, record the drop.
+- These confirmations are **batched** (one list, one native question call), not dribbled one at a time,
   and they use the harness's native question mechanism — see [questions](questions.md).
 - This rule takes precedence over the "never end with a question" rule in
   [execution](execution.md) — it is one of that rule's four exceptions.

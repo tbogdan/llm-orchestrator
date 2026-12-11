@@ -4,7 +4,7 @@
 /**
  * `llm-orchestrator todo add|list|done|drop|handoff|assess` — the project's work items (`.orchestrator-run/todo.json`). A task
  * from the user and any gap, issue or bug seen on the way stays on the list until it is done with evidence, dropped with a
- * reason or, for a finding, handed off to a later run with a reason. A refusal prints one line on stderr and exits 1.
+ * reason or handed off to the user (only an action the user alone can do). A refusal prints one line on stderr and exits 1.
  */
 import { addItem, assessItem, doneItem, dropItem, handoffItem, IMPACTS, ITEM_NOTE_MAX, KINDS, listItems, NOTE_MAX, SEVERITIES, SOURCES, TITLE_MAX } from '../lib/todo.mjs';
 import { resolveProjectRoot } from '../lib/project-root.mjs';
@@ -13,7 +13,7 @@ const USAGE = `Usage: llm-orchestrator todo add --kind <${KINDS.join('|')}> --ti
        llm-orchestrator todo list [--all] [--json] [--project ROOT]
        llm-orchestrator todo done <id> --evidence "<the check that proved it>" [--other-session] [--project ROOT]
        llm-orchestrator todo drop <id> --reason "<why it is not needed>" [--other-session] [--project ROOT]
-       llm-orchestrator todo handoff <id> --reason "<why it cannot be done in this run>" [--other-session] [--project ROOT]
+       llm-orchestrator todo handoff <id> --owner user --reason "<what the user must do>" [--other-session] [--project ROOT]
        llm-orchestrator todo assess <id> --impact <${IMPACTS.join('|')}> [--direction "<adjusted direction>"] [--other-session] [--project ROOT]
 
 The project's work items, in .orchestrator-run/todo.json (local, never in a report). Titles are your own short words (at most ${TITLE_MAX}
@@ -22,10 +22,13 @@ cover) at most ${ITEM_NOTE_MAX}. The source "assistant" marks work the assistant
 A gap, issue or bug noticed on the way is added at once as a finding (--kind finding --source discovery|check|research|self|review),
 even when it is separate from the task. A task from the user (--source user, the default for a task) added while other items are
 open needs --impact: none, extends, or conflicts (and then --direction, the adjusted direction of the work in progress).
-An item is finished by work plus the check that proved it (done --evidence), dropped with a reason, or, for a finding only,
-handed off with a reason (listed at the next run start and in the final report). A handed-off finding can be done, dropped or
-handed off again later. A task is never handed off, with one exception: a surface deferred to the user
-(impact set --verdict deferred --owner user) is added already handed off to its owner. The default source is user for a task and self for a finding.
+An item is finished by work plus the check that proved it (done --evidence) or dropped with a reason (not a defect, not
+needed, or the user answered skip). A finding is fixed in the run: there is no hand-off to a later run. Only an action the
+user alone can do (a key, a publish, their own config) is handed off, with --owner user and what the user must do; it is
+listed under NOT done at run close and again at the next run start, and can later be done or dropped, or handed to the user again.
+A dropped finding is listed under NOT done once: at the close of the run that dropped it, else at the next run start or close.
+A task is never handed off, with one exception: a surface deferred to the user
+(impact set --verdict deferred --owner user) is added already handed off to the user. The default source is user for a task and self for a finding.
 An item carries the key of the session that added it (from LLM_ORCHESTRATOR_SESSION, CLAUDE_CODE_SESSION_ID or CLAUDE_SESSION_ID):
 it holds that session's turn end and its run close until it is settled. Every session sees every item; an item with no key
 is visible only and holds no session. done, drop, handoff and assess refuse an item another session added unless --other-session is
@@ -40,7 +43,7 @@ const ACTIONS = {
   list: { valued: ['project'], flags: ['all', 'json'], id: false },
   done: { valued: ['evidence', 'project'], flags: ['other-session'], id: true },
   drop: { valued: ['reason', 'project'], flags: ['other-session'], id: true },
-  handoff: { valued: ['reason', 'project'], flags: ['other-session'], id: true },
+  handoff: { valued: ['reason', 'owner', 'project'], flags: ['other-session'], id: true },
   assess: { valued: ['impact', 'direction', 'project'], flags: ['other-session'], id: true },
 };
 
@@ -101,7 +104,7 @@ async function run(options, project) {
     case 'drop':
       return `dropped ${(await dropItem(project, options.id, { reason: options.reason, otherSession })).id}`;
     case 'handoff':
-      return `handed off ${(await handoffItem(project, options.id, { reason: options.reason, otherSession })).id}`;
+      return `handed off ${(await handoffItem(project, options.id, { reason: options.reason, owner: options.owner, otherSession })).id}`;
     default:
       return `assessed ${(await assessItem(project, options.id, { impact: options.impact, direction: options.direction, otherSession })).id}`;
   }

@@ -12,9 +12,9 @@ import { homedir } from 'node:os';
 import { closeRunTask, openRunTask } from '../lib/budget.mjs';
 import { currentRun, releaseUnstarted, sessionOfEnv } from '../lib/decisions.mjs';
 import { doneDefinitionBrief, readDoneDefinition, readRunRecord, surfaceTable } from '../lib/done-definition.mjs';
-import { canonicalType, followUpNoteFor, handedOffNoteFor, INLINE_REASON, NO_INLINE_TYPES, opsLines, parseRunArgs, projectEngagement, TASK_TYPES } from '../lib/flow-gate.mjs';
+import { canonicalType, followUpNoteFor, INLINE_REASON, NO_INLINE_TYPES, notDoneNoteFor, opsLines, parseRunArgs, projectEngagement, TASK_TYPES } from '../lib/flow-gate.mjs';
 import { samePath } from '../lib/project-root.mjs';
-import { handoffItems } from '../lib/todo.mjs';
+import { leftItems, listItems, markListed, takeShown } from '../lib/todo.mjs';
 
 const USAGE = `Usage: llm-orchestrator run start --type <${TASK_TYPES.join('|')}> [--shards N] [--inline "stateful:<what>"]
        llm-orchestrator run start --type OPS --shards N --pre "<state before>" --rollback "<how to undo>"   (ssh, server, deploy and cost work)
@@ -28,14 +28,20 @@ source files (use FEATURE or BUG_FIX for those) and closes only after a command 
 
 /**
  * The run's task id for the dispatch ledger. Best effort: a read-only project still opens and closes runs.
- * Returns what the answer says of the work items: the findings earlier runs handed off (a start), or the ones this run
- * handed off (a close, read before the run's id goes). Nothing when the list cannot be read.
+ * Returns what the answer says of the work items: those earlier runs handed off (a start), or everything left unfixed (a
+ * close, read before the run's id goes), and how to mark the drops it names as listed once it is written (`listed`).
+ * Nothing when the list cannot be read.
  */
 async function markRun(action) {
   let note = null;
+  let listed = async () => {};
   try {
     const { root, state } = await projectEngagement(process.env.CLAUDE_PROJECT_DIR ?? process.cwd());
-    if (state !== 'opted_out') note = [await todoNote(root, action), await doneNote(root, action)].filter(Boolean).join('\n') || null;
+    if (state !== 'opted_out') {
+      const todo = await todoNote(root, action);
+      listed = todo.listed;
+      note = [todo.note, await doneNote(root, action)].filter(Boolean).join('\n') || null;
+    }
     // The dispatches of the run that ends here (a close, or a start that replaces it) which no subagent ever started stop
     // counting in the budget window: they reserved nothing. A failure here never blocks the run command.
     await releaseUnstarted(root).catch(() => 0);
@@ -44,22 +50,32 @@ async function markRun(action) {
   } catch (error) {
     process.stderr.write(`note: the run's task id was not ${action === 'close' ? 'removed' : 'written'}: ${error.message}\n`);
   }
-  return note;
+  return { note, listed };
 }
 
-/** The note about the work items that follows the JSON line: follow-ups at a start, this run's handoffs at a close. */
+/**
+ * The note about the work items that follows the JSON line: at a start, the follow-ups and the drops no list has named yet (no
+ * run open then, or a run that ended or is replaced here with none); at a close, the NOT done list. `listed` marks the drops
+ * the note names as listed, and is called only once the note is on stdout. Under the flow hooks it marks only the drops the
+ * hook's own answer named for this line (`takeShown`): what a pipe or a redirect hid from the model, or what the line itself
+ * dropped after the hook read it, stays unlisted and is named again at the next start or close.
+ */
 async function todoNote(root, action) {
+  // One use of the hook's note per run command, whatever the list holds.
+  const shown = await takeShown(root).catch(() => []);
   try {
-    const handed = await handoffItems(root);
-    if (action === 'start') {
-      return handed.length > 0 ? followUpNoteFor('llm-orchestrator', handed, sessionOfEnv()) : null;
-    }
-    const run = await currentRun(root).catch(() => null);
-    // Handed off in this run, whichever run opened the item (`run_closed` holds the run of the last handoff).
-    const mine = run ? handed.filter((item) => item.run_closed === run) : [];
-    return mine.length > 0 ? handedOffNoteFor(mine) : null;
+    const all = await listItems(root, { all: true });
+    const run = action === 'close' ? await currentRun(root).catch(() => null) : null;
+    const left = leftItems(all, { run, session: sessionOfEnv() });
+    const named = left.filter((item) => item.unlisted && (shown === null || shown.includes(item.id))).map((item) => item.id);
+    // Best effort: a list that cannot be written names them again next time.
+    const listed = () => markListed(root, named).catch(() => {});
+    if (action === 'close') return { note: left.length > 0 ? notDoneNoteFor(left) : null, listed };
+    const handed = left.filter((item) => item.status === 'handoff');
+    const dropped = left.filter((item) => item.status === 'dropped');
+    return { note: [handed.length > 0 ? followUpNoteFor('llm-orchestrator', handed, sessionOfEnv()) : null, dropped.length > 0 ? notDoneNoteFor(dropped) : null].filter(Boolean).join('\n') || null, listed };
   } catch {
-    return null;
+    return { note: null, listed: async () => {} };
   }
 }
 
@@ -92,6 +108,14 @@ async function warnUntrustedCodexHooks() {
   } catch { /* a warning only */ }
 }
 
+/** A refused call still takes the hook's note for its line: the note is one use per run command, and a left-over one would vouch for the next. */
+async function releaseShown() {
+  try {
+    const { root } = await projectEngagement(process.env.CLAUDE_PROJECT_DIR ?? process.cwd());
+    await takeShown(root);
+  } catch { /* nothing to release */ }
+}
+
 const args = process.argv.slice(2);
 if (args.length === 0 || args.includes('--help') || args.includes('-h')) {
   process.stdout.write(`${USAGE}\n`);
@@ -121,9 +145,11 @@ if (args.length === 0 || args.includes('--help') || args.includes('-h')) {
     process.stderr.write(`${USAGE}\n`);
     process.exitCode = 1;
   } else {
-    const note = await markRun(parsed.action);
+    const { note, listed } = await markRun(parsed.action);
     if (parsed.action === 'start') await warnUntrustedCodexHooks();
     process.stdout.write(`${JSON.stringify({ run: parsed.action, ...(parsed.action === 'start' ? { type: parsed.type, trivial: parsed.trivial, shards: parsed.shards, reason: parsed.reason, inline: parsed.inline, ...(parsed.light ? { light: true } : {}), ...(parsed.type === 'OPS' ? { pre: parsed.pre, rollback: parsed.rollback } : {}) } : {}) })}\n`);
-    if (note) process.stdout.write(`${note}\n`);
+    // A drop is listed once its line is written: an output that cannot be written names it again next time.
+    if (note) process.stdout.write(`${note}\n`, (error) => { if (!error) listed(); });
   }
 }
+if (process.exitCode === 1 && (args[0] === 'start' || args[0] === 'close')) await releaseShown();
