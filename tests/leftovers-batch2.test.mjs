@@ -14,6 +14,7 @@
 //   C7 (a) `route --flow` applies the per-dispatch raises (COMPLEX, risk floors); (d) a Codex dispatch prints API ids
 //      [guard]; (e) the cost band brackets the current flow costs of every harness.
 //      (b) and (c) have no test here: see the handoff (no reachable input in the shipped data).
+import './state-preload.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';

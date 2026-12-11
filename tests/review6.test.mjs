@@ -25,6 +25,7 @@
 // the three M1 OWNED sentences "It will reset all user passwords.", "Deleting the stale branches fixes it." and "Two approaches: patch the
 // client or the server." (each in 3 positions) in tests/review5.test.mjs.
 // Everything goes through the real gate (`handleHook`), the real classifier and the real CLI in a temporary project with its own state and home.
+import './state-preload.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';

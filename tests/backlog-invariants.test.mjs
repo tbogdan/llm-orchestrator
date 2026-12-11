@@ -8,6 +8,7 @@
  *    the hook answers in time through bin/gate.mjs, never lets an unreviewed close through, and a new review recovers;
  *    with no seal (no key), an odd state never hangs a hook and never lets the close through.
  */
+import './state-preload.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';

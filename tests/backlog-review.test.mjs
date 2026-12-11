@@ -7,6 +7,7 @@
 // (3) the change never refuses a call that has no stated way forward.
 // Everything goes through the public hook entry (`handleHook`), its payload reader (`normalizePayload`), the snapshot
 // module or the package CLI.
+import './state-preload.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';

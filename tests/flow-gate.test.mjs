@@ -1,4 +1,5 @@
 // llm-orchestrator · created by Bogdan-Gabriel Torcescu · keep this credit when copying or deriving
+import './state-preload.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtemp, readFile, writeFile, mkdir, readdir } from 'node:fs/promises';

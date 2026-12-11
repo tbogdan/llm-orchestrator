@@ -1,6 +1,7 @@
 // llm-orchestrator · created by Bogdan-Gabriel Torcescu · keep this credit when copying or deriving
 // Findings of the independent review of tasks 3 and 4: when the hold fires, which session `signal` answers,
 // loop credit, tokens of subagents, and what the ledger and the session state may hold (keyed hashes, no prompt text).
+import './state-preload.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';

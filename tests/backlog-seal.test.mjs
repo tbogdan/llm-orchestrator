@@ -6,6 +6,7 @@
  * exact junk list, H a slash between words in a question, I the subagent wait per harness, K a `.*` inside inline code, L
  * the refusals' fixes. Every hook goes through `handleHook` or `normalizePayload`, with an isolated state root.
  */
+import './state-preload.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';

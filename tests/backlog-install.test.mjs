@@ -3,6 +3,7 @@
 // keeps, it reports. Its own whole files are still created and upgraded through a linked folder that stays inside the
 // supported root (a dotfile manager's `~/.config`), and a linked root itself stays supported. The Kilo plugin names its
 // harness to the commands Kilo's shell runs. Temporary home and project directories only.
+import './state-preload.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';

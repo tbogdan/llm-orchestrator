@@ -3,6 +3,7 @@
 // (X1), the bounded open-call scan (X2) and the docs (D1). Everything goes through `handleHook` in real temporary
 // projects with the payloads Claude Code sends. Each relaxation is shown next to a probe of the same steps on a run that
 // does not qualify, where HEAD's behaviour (the reminder, the refusal) is unchanged.
+import './state-preload.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdir, mkdtemp, readFile, rm } from 'node:fs/promises';

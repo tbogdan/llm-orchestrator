@@ -10,6 +10,7 @@
 // - the same calls on a file outside the project, a command that changes nothing (`npm test`), and the dispatched
 //   subagent's own calls stay allowed (invariant I3);
 // - a command string the code computes is not on the line: a known limit, recorded below.
+import './state-preload.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';

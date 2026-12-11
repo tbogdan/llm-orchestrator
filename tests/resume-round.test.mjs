@@ -2,6 +2,7 @@
 // Resuming a subagent with `SendMessage` is a round. A resumed implementer starts no new Agent call, so the fix-round
 // rules (the debugging skill, the decision phase, the advisor) never saw it; they must apply to the resume too. A resumed
 // reviewer is no review: a new one must start. Everything goes through `handleHook`, with the payloads Claude Code sends.
+import './state-preload.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdir, mkdtemp, readFile } from 'node:fs/promises';

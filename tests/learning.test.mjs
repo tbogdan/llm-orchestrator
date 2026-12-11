@@ -4,6 +4,7 @@
  * its locked spend, the card store's validation, matching, counters and locking,
  * and the one decision that ties them together.
  */
+import './state-preload.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { chmod, mkdir, mkdtemp, readFile, readdir, realpath, stat, writeFile } from 'node:fs/promises';

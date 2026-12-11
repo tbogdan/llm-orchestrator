@@ -7,6 +7,7 @@
  * project profile schema rejected the `bindings: null` that discovery emits for
  * a project without an orchestration bindings section.
  */
+import './state-preload.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';

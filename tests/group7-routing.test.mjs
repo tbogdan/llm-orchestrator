@@ -6,6 +6,7 @@
 //   R7-4  Django-style test_settings.py and settings_test.py are no test paths (a light run still refuses a risk word there)
 //   R7-5  `dispatch --phase re_review` on security or auth routes one tier below the first review's, never below the floor
 // Everything goes through the real `dispatch` command, the real flow gate and the real lib functions.
+import './state-preload.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdir, mkdtemp, rm } from 'node:fs/promises';

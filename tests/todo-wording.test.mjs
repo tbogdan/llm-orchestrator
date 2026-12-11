@@ -3,6 +3,7 @@
  * Work items exist: after a review APPROVE, nits go on the todo list (`todo add --kind finding ...`), not "to the
  * next run". The deviate line of a building dispatch and the dispatch policy must say so.
  */
+import './state-preload.mjs';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';

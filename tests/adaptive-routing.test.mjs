@@ -15,6 +15,7 @@
 //     `{ complexity, stepUp: 0|1, area, why: string[] }` with `area` 'none' when no risk applies;
 //   - the JSON brief carries `decided: string[]` and `dispatch.complexity.source === 'signals'` when signals
 //     raised the level; the text brief prints one `decided: <why>` line per automatic decision.
+import './state-preload.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';

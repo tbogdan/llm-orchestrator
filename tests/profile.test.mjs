@@ -15,6 +15,7 @@
 //     below its risk floor; quality: a writing role's thinking level goes up one notch (S T2 to S T3), nothing else moves;
 //   - the JSON brief carries `profile: { name, source }`; the text brief prints `profile: <name> (<source words>)`,
 //     and for a change made by a prompt the line says `prompt`.
+import './state-preload.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';

@@ -1,6 +1,7 @@
 // llm-orchestrator · created by Bogdan-Gabriel Torcescu · keep this credit when copying or deriving
 // Around adaptive routing: the gate records the files touched in risk areas (session state only), the area they imply,
 // `llm-orchestrator profile set|show`, and `strategy decide` reading the same signals as dispatch.
+import './state-preload.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';

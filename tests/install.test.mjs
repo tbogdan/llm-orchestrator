@@ -1,3 +1,4 @@
+import './state-preload.mjs';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { mkdtemp, mkdir, readFile, symlink, writeFile, unlink } from 'node:fs/promises';

@@ -18,6 +18,7 @@
 //   p99 classify time < 5 ms of CPU on 4000-character messages (CPU time: a busy machine does not stretch it).
 // `known_miss` tags the English rows the classifier this corpus was written against got wrong (the review7 F1 rows). A miss that is
 // not tagged is a regression and fails at once; a tagged row is RED until the classifier reads it.
+import './state-preload.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';

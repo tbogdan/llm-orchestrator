@@ -10,6 +10,7 @@
 //   - the new commands (`impact set|none|show`, `e2e --answer`) are documented one per line in docs/REFERENCE.md, dispatched
 //     by the entry point and listed in its help; the money rules (sandbox minimum, enable-in-production) are documented.
 // Each test reads the real files or runs the real CLI; nothing is mocked.
+import './state-preload.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';

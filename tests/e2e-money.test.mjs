@@ -18,6 +18,7 @@
 //      provider-webhook-specialist briefs for it carry the minimum, and so does agents/provider-webhook-specialist.md.
 // The map of part A is settled (`impact none`) before each close below, so the only hold left is the e2e one; its own
 // status is not asserted here (tests/impact-map.test.mjs pins it).
+import './state-preload.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';

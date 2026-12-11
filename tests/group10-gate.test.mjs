@@ -3,6 +3,7 @@
 // hold, the close and routing refusal texts, a here-string at the start of a `bash -c` script, a version-only edit of
 // package.json, `--norc` / `--noprofile`). Each relaxing row (A2, A6, A7) carries a table of what stays refused,
 // written before the change. Gate rows go through `handleHook` in real temporary projects and homes.
+import './state-preload.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { link, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';

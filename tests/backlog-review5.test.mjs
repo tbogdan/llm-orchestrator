@@ -16,6 +16,7 @@
  *    0500 leaves no `.old` folder behind.
  * Each class has its must-allow neighbours: no ordinary command is newly refused.
  */
+import './state-preload.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';

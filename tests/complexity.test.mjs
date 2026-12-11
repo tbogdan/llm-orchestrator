@@ -2,6 +2,7 @@
 // A hard task is told apart from the request text: dispatch and `strategy decide` infer the complexity,
 // a COMPLEX code run needs its decision phase dispatched before a subagent writes the change, and the
 // charters tell a writer or reviewer to check a claim about an object by executing code.
+import './state-preload.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';

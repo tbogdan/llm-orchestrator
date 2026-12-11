@@ -12,6 +12,7 @@
 // And the nits: N1 a stale `e2e --answer yes` reused a done item; N3 the findings line lacked the session key and named an
 // owner `todo handoff` has none of; N4 an unreadable impact.json stranded the run; N5 any finding item counted for an APPROVE;
 // N6 `impact set --owner assistant` added its item before the map was written.
+import './state-preload.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';

@@ -39,7 +39,7 @@ AI coding agents are fast, and they have four bad habits. This package replaces 
 
 | Without it | With it |
 |---|---|
-| The agent starts editing before it understands the task. | It classifies the task first (bug, feature, incident, refactor, investigation, review, deploy, config or research) and follows that task's own plan. |
+| The agent starts editing before it understands the task. | It classifies the task first (bug, feature, incident, refactor, investigation, review, deploy, config, research or operations) and follows that task's own plan. |
 | One long session does everything on the most expensive model. | The work is split into parts. A small part goes to a small model; a risky part gets a stronger model and a stricter reviewer. |
 | Every session starts from zero. | Decisions, evidence and lessons go into memory. A new session, or one that lost its context, picks up where the last one stopped. |
 | "Done" means "I think it works". | Seven checkpoints, in order. A failing test exists before the fix. Done needs fresh test output, not the agent's own summary. |
@@ -58,8 +58,8 @@ wider: 2 agents for a moderate task, up to 4 for a critical one.
 **Cost-effective by default.** Before every subagent starts, one command (`dispatch`) picks its
 model tier, thinking level and model: the cheapest that clears the risk level of that part. It also
 checks whether a saved checklist already covers this kind of work, and records the dispatch against
-the 10% cap for top-tier models. When a cheaper model at higher thinking scores the same, or within 2 points (`--score-margin`), as the mapped one, the cheaper seat is taken, except where the work needs judgment or the seat is a review. Risk raises the reviewer, not the builder: a one-line change to a
-refund rule is built cheaply and reviewed by a senior model.
+the 10% cap for top-tier models. When a cheaper model at higher thinking scores the same, or within 2 points (`--score-margin`), as the mapped one, the cheaper seat is taken, except where the work needs judgment or the seat is a review. A risk area raises both the builder and the reviewer: a one-line change to a
+refund rule is built on the X tier and reviewed there with more thinking, by an agent that did not write it.
 
 **Top-tier models as consultants.** A frontier model (such as Fable or Astra) is asked for advice at a
 plan, a design, a diagnosis or a synthesis. It answers in one short note; the everyday model does the
@@ -135,7 +135,7 @@ same holds when a question tool fails or gets no answer. Review and delegation s
 
 ## How it works
 
-1. **Classify.** Which of nine task types is this? Each has its own plan and checkpoints.
+1. **Classify.** Which of ten task types is this? Each has its own plan and checkpoints.
 2. **Plan.** Split the work into parts with clear owners, so no two agents edit the same file.
 3. **Route.** For each part: model, thinking level, a saved strategy card if one exists, and the
    budget check.
@@ -161,6 +161,55 @@ learning: normal — no stored strategy and no trigger for the advisor; run as r
 budget: dry run: nothing written
 next: start the subagent with model "haiku" (runs claude-haiku-5-5 by the package's model map of 2026-12-11) (Agent tool `model` parameter) and ask for high effort (the equal-score seat's effort, not the pair's T2) in its prompt; a subagent does not inherit them
 ```
+
+## Watch one task go through
+
+Condensed from a real run; anonymized.
+
+**What the orchestrator did** in this bug fix: opened a run with 2 shards, had a failing test run before any code changed, sent the change to a separate read-only reviewer that found 2 majors, had both fixed (the fixer reported 868 of 868 tests passing) and closed the run. Orchestrator lines are as printed, with private or shortened values written as ⟨...⟩ and left-out lines marked as omitted.
+
+**Task.** A routing minimum for risky work applied only when `dispatch` got `--area`. Recent trial runs and local sessions showed:
+
+```text
+dispatch calls: 35  with --area: 0
+local sessions: dispatch calls: 403  with --area: 137
+```
+
+**Run opened.**
+
+```text
+{"run":"start","type":"BUG_FIX","trivial":false,"shards":2,"reason":null,"inline":null}
+```
+
+**Dispatch.** The fixer gets a model and a thinking level before it starts:
+
+```text
+dispatch: S T3 — claude-sonnet-5 (effort high), role backend-fixer, about $1.79 per task
+next: start the subagent with model "sonnet" (runs claude-sonnet-5-5 here) (Agent tool `model` parameter) and ask for T3 thinking in its prompt; a subagent does not inherit them
+```
+
+**Red test.** Written and run before any code changed:
+
+```text
+exit 1
+# Subtest: risk area: in a FEATURE run a dispatch without --area pays for no subagent
+not ok 1 - risk area: in a FEATURE run a dispatch without --area pays for no subagent
+⟨remaining subtests omitted⟩
+```
+
+**Review verdict.** A separate read-only reviewer found two majors, and both went back to the fixer:
+
+```text
+**Verdict: approve with changes.** I found no deadlock.
+```
+
+**Close.**
+
+```text
+{"run":"close"}
+```
+
+The full runs, with prompts, safeguards and totals: [bug fix](docs/examples/bug-fix.md), [feature blocked by review](docs/examples/feature.md), [release held back twice](docs/examples/deploy.md).
 
 ## Quick start
 

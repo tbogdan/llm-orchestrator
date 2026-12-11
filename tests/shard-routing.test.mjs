@@ -4,6 +4,7 @@
  * dispatch time, against the live inventory. These tests pin the four
  * properties that make that real rather than advisory.
  */
+import './state-preload.mjs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 

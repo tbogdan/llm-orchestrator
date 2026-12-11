@@ -7,6 +7,7 @@
 //   M2  an item belongs to the session that added it: its Stop block and its `run close` refusal are that session's, not the
 //       project's current run's (`todo add` records the adding session's key; an item with no key falls back to the run id)
 // Everything goes through the real gate (`handleHook`) and the real CLI in a temporary project with its own state and home.
+import './state-preload.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';

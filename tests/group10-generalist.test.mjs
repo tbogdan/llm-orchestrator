@@ -3,6 +3,7 @@
 // fallback role `general` as the agent `generalist` (no built-in has that name), the gate accepts it like any role and
 // treats it as the `general` role, and the harness's own `general` stays refused as in v1.12.21. Every test works in
 // temporary projects and home directories only.
+import './state-preload.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';

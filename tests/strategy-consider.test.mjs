@@ -24,6 +24,7 @@
 //     consult line. After `consider --none` the consult proceeds (`learning.action === "advisor"`).
 //   - At an advisor trigger, before any consider, the dispatch text prints a line with `strategy match --near` and a line
 //     with `strategy consider`.
+import './state-preload.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';

@@ -3,6 +3,7 @@
 // synonym, through `route`, `strategy decide` and `dispatch`. The v1.12.21 answers are frozen in
 // tests/fixtures/vocabulary-v1.12.21.json (tests/vocabulary-matrix.mjs --freeze), so no git is needed. It fails on any
 // call v1.12.21 accepted that is now refused, and on any writer or reviewer priced lower than in v1.12.21.
+import './state-preload.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';

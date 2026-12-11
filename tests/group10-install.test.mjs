@@ -3,6 +3,7 @@
 // doctor and the install report (B2), the Codex trust warning of `run start` and `dispatch` (B3) and the bash 3.2
 // heredoc gap in the reference (B4). Every test works in temporary home directories: HOME points at one, CODEX_HOME,
 // XDG_CONFIG_HOME and CLAUDE_CONFIG_DIR are removed, and nothing outside the temporary tree is read or written.
+import './state-preload.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';

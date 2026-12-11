@@ -45,7 +45,7 @@ const safeguards = {
 };
 
 // The fast path, said before the checklist it excuses a single-part task from.
-const LIGHT_EXCEPTION = `Exception: a single-part task that is not a new feature (one cause, one behaviour, no public interface change, a few files, no risk area such as auth, payments, migrations or production) skips the skill and the steps below: open \`llm-orchestrator run start --light --type <TYPE>\` (spelled as the session's hook notice gives the CLI), work directly, run the test or check, then \`run close\`.`;
+const LIGHT_EXCEPTION = `Exception: a single-part task that is not a new feature (one cause, one behaviour, no public interface change, a few files, no risk area (auth, payments, migrations, security, production)) skips the skill and the steps below: open \`llm-orchestrator run start --light --type <TYPE>\` (spelled as the session's hook notice gives the CLI), work directly, run the test or check, then \`run close\`.`;
 
 // The `task` command carries the mandatory declare-first checklist: every
 // mandatory core capability must be declared as present, gap-declared, or

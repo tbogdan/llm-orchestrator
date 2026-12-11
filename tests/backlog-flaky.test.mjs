@@ -1,6 +1,7 @@
 // llm-orchestrator · created by Bogdan-Gabriel Torcescu · keep this credit when copying or deriving
 // Backlog guards: a long path through the startup-file reading stays cheap, and a `=` inside a commit message changes no
 // hook decision. Time is this process's CPU time, which a busy machine does not stretch the way it stretches wall time.
+import './state-preload.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdir, mkdtemp, rm } from 'node:fs/promises';

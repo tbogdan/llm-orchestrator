@@ -1,6 +1,7 @@
 // llm-orchestrator · created by Bogdan-Gabriel Torcescu · keep this credit when copying or deriving
 // Group 9, fix round 3: rows K1 .. K10. Each test failed on the tree the two reviews saw; the row is in the name. The
 // K4 row relaxes back to HEAD and also asserts what stays counted.
+import './state-preload.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';

@@ -7,6 +7,7 @@
 //
 // The synthetic swap record is written the way `bin/dispatch.mjs` writes it (`noteDecision`: kind, role, phase, family,
 // tier, areas), because the real registry is data in flux; the CLI's own swap is covered by tests/equal-score-routing.test.mjs.
+import './state-preload.mjs';
 import assert from 'node:assert/strict';
 import { mkdir, mkdtemp, readFile, realpath, rm } from 'node:fs/promises';
 import { spawnSync } from 'node:child_process';

@@ -1,6 +1,7 @@
 // llm-orchestrator · created by Bogdan-Gabriel Torcescu · keep this credit when copying or deriving
 // Where a gate is narrower than it was: a release refused for a piped test run says why; and a waiver of the impact map or
 // the end-to-end test follows a question that names it. Everything goes through `handleHook`.
+import './state-preload.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdir, mkdtemp, readFile, realpath, rm } from 'node:fs/promises';

@@ -18,6 +18,7 @@
 // a typed run opens and closes without the old item holding it ..." (the item the trivial run's session added keeps holding the
 // close of that session's next typed run). See the report for the others checked.
 // Everything goes through the real gate (`handleHook`) and the real CLI in a temporary project with its own state and home.
+import './state-preload.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';

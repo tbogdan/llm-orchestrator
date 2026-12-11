@@ -2,6 +2,7 @@
 // Refresh rules for models/harness-models.json: claude probe gating by numeric version (B1), a probe with one
 // silent alias keeps that alias (B2), a shrunken free listing keeps the previous entry and date (B3).
 // Every model CLI here is a stand-in on a sandbox PATH: nothing real is called and nothing is spent.
+import './state-preload.mjs';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { chmod, mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';

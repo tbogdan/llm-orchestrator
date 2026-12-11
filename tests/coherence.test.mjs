@@ -4,6 +4,7 @@
  * docs/COHERENCE.md, and fails when a name drifts between its source of truth
  * and any file that restates it.
  */
+import './state-preload.mjs';
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
 import { readFileSync, readdirSync, existsSync } from 'node:fs';

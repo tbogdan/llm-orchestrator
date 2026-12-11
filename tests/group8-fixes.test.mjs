@@ -1,6 +1,7 @@
 // llm-orchestrator · created by Bogdan-Gabriel Torcescu · keep this credit when copying or deriving
 // Group 8, limits reported by the earlier shards (G1 .. G8). Gate rows go through `handleHook` in real temporary projects
 // with the payloads the harnesses send; each narrowing has a probe that shows what stays as HEAD had it.
+import './state-preload.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdir, mkdtemp, readFile, rm } from 'node:fs/promises';

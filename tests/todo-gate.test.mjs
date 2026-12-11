@@ -11,6 +11,7 @@
 //   7. text      SKILL.md, protocol.md, policies/execution.md, docs/REFERENCE.md and README.md state the rules
 // Everything goes through the real gate (`handleHook`) and the real CLI in a temporary project with its own state and home.
 // The gate decides on what the CLI wrote: the open run is the `run start` the hook saw AND the one the CLI recorded.
+import './state-preload.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';

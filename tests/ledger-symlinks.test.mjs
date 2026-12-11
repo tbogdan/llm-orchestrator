@@ -2,6 +2,7 @@
 // Security: a write under `.orchestrator-run/` that targets a fixed name must never follow a symlink planted there (a
 // checked-out repository can ship one): the link may be replaced or the write refused, but the file it points at
 // outside the ledger stays exactly as it was.
+import './state-preload.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { lstat, mkdir, mkdtemp, readdir, readFile, readlink, rm, symlink, writeFile } from 'node:fs/promises';

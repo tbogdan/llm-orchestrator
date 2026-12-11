@@ -8,6 +8,7 @@
 //     tool_use_id, ... }. It carries no exit code: only a call that succeeded fires it.
 //   - PostToolUseFailure of Bash (a command that exited non-zero): { hook_event_name: 'PostToolUseFailure', tool_name,
 //     tool_input, tool_use_id, error: 'Exit code 1\n<output>', is_interrupt: false, duration_ms }.
+import './state-preload.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';

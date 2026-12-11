@@ -2,6 +2,7 @@
 // The order a code run is held to: an advisor answer is followed by a consult before a subagent writes,
 // a FEATURE gets its failing test before its implementer, and a later implementer over work already
 // done waits for `systematic-debugging`. The charters say what a reproduction is built from.
+import './state-preload.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';

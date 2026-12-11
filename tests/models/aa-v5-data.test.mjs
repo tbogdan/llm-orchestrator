@@ -8,6 +8,7 @@
 // interpolated, and v5.0.2 is never mixed with v4.3.2.
 //
 // The fixture holds only public benchmark scores, list prices and source URLs, so it is committed and no test is skipped.
+import '../state-preload.mjs';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';

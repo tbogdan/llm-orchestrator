@@ -4,6 +4,7 @@
  * V1 (OpenCode 1.x, Kilo) calls `server()`; V2 (OpenCode 2.x) calls `setup(ctx)`.
  * The gate is a fake CLI under a fake runtime root: it records what it was sent.
  */
+import './state-preload.mjs';
 import assert from 'node:assert/strict';
 import { mkdtemp, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';

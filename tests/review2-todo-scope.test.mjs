@@ -6,6 +6,7 @@
 //   N2  `run close` lists the handoffs made in THIS run, also of an item that an earlier run opened
 //   N3  a real prompt gets the work-items nudge when items are open, also with no typed run open
 // Everything goes through the real gate (`handleHook`) and the real CLI in a temporary project with its own state and home.
+import './state-preload.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';

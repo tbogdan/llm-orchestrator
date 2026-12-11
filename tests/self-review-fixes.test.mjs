@@ -1,6 +1,7 @@
 // llm-orchestrator · created by Bogdan-Gabriel Torcescu · keep this credit when copying or deriving
 // RED-phase spec for the defects the self-review of 9 Dec 2026 found (S1-S8, S10, S13). Every test goes through the
 // real gate (`handleHook`) or the real CLI, in a temporary project with its own state root and home.
+import './state-preload.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';

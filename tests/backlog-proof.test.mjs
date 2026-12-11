@@ -5,6 +5,7 @@
 // - what git reads for the repository is in the snapshot: `.git/info/attributes` and every `.git/modules/**` config and hook;
 // - a symlink that resolves outside every root gives no proof;
 // - only the root's own ledger is left out: a `.orchestrator-run` deeper in the tree is project code like any other.
+import './state-preload.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';

@@ -1,3 +1,4 @@
+import './state-preload.mjs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readFileSync as readRegistryFile } from 'node:fs';

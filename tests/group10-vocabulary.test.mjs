@@ -2,6 +2,7 @@
 // One vocabulary for every entry point (audit of 9 Dec, writer 1: C1–C5, C7–C11, F1). Task types, phases, roles, areas,
 // risks and harnesses are read the same way by `route`, `dispatch`, `strategy`, `budget` and the gate's credit, and every
 // refusal names the values that are accepted. Commands run in temporary projects with their own home and state root.
+import './state-preload.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';

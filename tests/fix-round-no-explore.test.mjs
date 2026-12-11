@@ -2,6 +2,7 @@
 // A fix round over delivered work is a mechanical correction of a known diff: it never gets an exploratory upgrade to the
 // frontier tier ("explore"). A first round of a class that came back still can. Real `strategy decide` and `dispatch`,
 // with the session state the gate writes for a topic whose review is done and whose fix is owed.
+import './state-preload.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 

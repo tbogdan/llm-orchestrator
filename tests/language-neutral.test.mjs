@@ -11,6 +11,7 @@
 //      non-English letter and no marker word, and docs/REFERENCE.md or policies/execution.md states the rule in one place.
 //   3. SIGNALS REGISTRY: registries/signals.json `confirmation_words` and `complaint_patterns` hold English entries only.
 // Every failure names file:line, so the fixer sees exactly what to remove.
+import './state-preload.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync, statSync, existsSync } from 'node:fs';

@@ -1,6 +1,7 @@
 // The evidence lines of a dispatch brief name the cost of the seat; a seat on an estimated point (a labelled
 // cross-version bridge estimate, see tests/estimated-points-routing.test.mjs) must say so there too, as the brief's own
 // `dispatch:` line does (`~$X ... (estimated, not measured)`). A measured seat's line is unchanged.
+import './state-preload.mjs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 

@@ -5,6 +5,7 @@
 // agent folder, never over a file the package did not write and never through a link; uninstall removes it only when
 // unchanged. The invariant: after any install, upgrade or uninstall over a tree with linked agent files and folders,
 // every file the user owns still has its bytes. Temporary home directories only.
+import './state-preload.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
@@ -21,6 +22,10 @@ const REPO = join(import.meta.dirname, '..');
 const CLI = join(REPO, 'bin', 'llm-orchestrator.mjs');
 const HARNESSES = ['opencode', 'kilo'];
 const AGENTS = { claude: '.claude/agents', opencode: '.opencode/agent', kilo: '.kilo/agent' };
+// A CLI run with the developer's PATH finds their `kilo` and `codex`, and install asks each its version (60 s allowed
+// apiece): no harness binary is on this one. A run that still stalls fails here instead of holding the suite.
+const spawnOptions = { encoding: 'utf8', timeout: 120_000 };
+const PATH = '/usr/bin:/bin';
 const sha = (text) => createHash('sha256').update(text).digest('hex');
 const exists = (path) => lstat(path).then(() => true, () => false);
 const put = async (path, text) => { await mkdir(dirname(path), { recursive: true }); await writeFile(path, text); };
@@ -32,7 +37,7 @@ async function fixture(t) {
   t.after(() => rm(root, { recursive: true, force: true }));
   const [project, home] = ['project', 'home'].map((name) => join(root, name));
   await Promise.all([mkdir(project), mkdir(home)]);
-  const call = (args) => spawnSync(process.execPath, [CLI, ...args], { encoding: 'utf8', cwd: root, env: { PATH: process.env.PATH, HOME: home } });
+  const call = (args) => spawnSync(process.execPath, [CLI, ...args], { ...spawnOptions, cwd: root, env: { PATH, HOME: home } });
   const run = (args) => {
     const result = call(args);
     assert.equal(result.status, 0, `${args.join(' ')}: ${result.stderr}${result.stdout}`);
@@ -141,7 +146,7 @@ for (const harness of HARNESSES) {
     const refusal = denialFor('llm-orchestrator', 'generic_role', { harness });
     const fromGate = refusal.match(/when no specialist fits, `([^`]+)`/)?.[1];
     const out = spawnSync(process.execPath, [CLI, 'dispatch', '--task-type', 'INVESTIGATION', '--phase', 'evidence_collection', '--role', 'general', '--area', 'none', '--dry-run', '--harness', harness, '--project', fx.home],
-      { encoding: 'utf8', cwd: fx.home, env: { PATH: process.env.PATH, HOME: fx.home, LLM_ORCHESTRATOR_STATE: join(fx.home, 'state') } });
+      { ...spawnOptions, cwd: fx.home, env: { PATH, HOME: fx.home, LLM_ORCHESTRATOR_STATE: join(fx.home, 'state') } });
     assert.equal(out.status, 0, out.stderr);
     const fromDispatch = out.stdout.match(/, role ([a-z-]+)[,\n]/)?.[1];
     assert.equal(fromGate, 'generalist', refusal);

@@ -35,6 +35,7 @@ Read-only exploration agent, general-purpose agent, link and consistency validat
 | Extraction | explore, general | W T0–T1 | `source_collection` |
 | Synthesis + corroboration | orchestrator | S T2–T3 | `synthesis` |
 | Challenge | adversarial-skeptic | S T3 | `corroboration` |
+| Document | orchestrator (the main thread writes the report; no dispatch) | — | — |
 
 Fan-out follows the independent questions, with the minimums from
 [dispatch](../policies/dispatch.md). Each collector writes its own evidence artifact.

@@ -1,6 +1,7 @@
 // llm-orchestrator · created by Bogdan-Gabriel Torcescu · keep this credit when copying or deriving
 // The `explore` phase: every task type routes it for the read-only `explore` role and for no other, and its dispatch
 // pays for an `explore` subagent start alone. Gate rows go through `handleHook` in real temporary projects.
+import './state-preload.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';

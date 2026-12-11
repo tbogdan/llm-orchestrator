@@ -2,6 +2,7 @@
 // Group 9, fix round 5: rows N1 .. N7. Each test failed on the tree before the round; the row is in the name. The
 // invariant (N5, N6): every scan of model- or repository-controlled text a hook runs outside the reading deadline grows
 // at most linearly with its input, and what the gate cannot finish reading gets the strict answer in time.
+import './state-preload.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
