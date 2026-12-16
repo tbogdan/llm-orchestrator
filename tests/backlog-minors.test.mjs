@@ -125,7 +125,7 @@ test('1: a refusal of a call the gate read in time does not carry the unread sen
   assert.notEqual(decision(await refactor.sh('ls')), 'deny');
 });
 
-test('1: a call the gate lets through unread in a run, whose count it would drop (a reviewer\'s `npm test`), carries the sentence as context', async (t) => {
+test('1: a reviewer\'s unread `npm test` is refused with the sentence, and the unread end of a run test carries it as context', async (t) => {
   const s = await session(t);
   await s.send('SubagentStart', IMPLEMENTER);
   assert.notEqual(decision(await s.pre('Edit', { file_path: join(s.project, 'src/a.mjs'), old_string: '1', new_string: '2' }, IMPLEMENTER)), 'deny', 'setup: the implementer edit');
@@ -140,10 +140,10 @@ test('1: a call the gate lets through unread in a run, whose count it would drop
   const read = await s.pre('Bash', { command: 'npm test' }, reviewer);
   assert.notEqual(decision(read), 'deny');
   assert.ok(!context(read).includes(UNREAD_SENTENCE) && !reasonOf(read).includes(UNREAD_SENTENCE), 'a call read in time carries no unread sentence');
-  // Unread before it runs: allowed (a reviewer's call is not refused for it), but it counts toward nothing, and says so.
+  // Unread before it runs: refused (what an unread shell line reaches is not known), a reviewer's too, with the sentence.
   const unread = await s.pre('Bash', { command: 'npm test' }, reviewer, UNREAD);
-  assert.notEqual(decision(unread), 'deny', 'a reviewer\'s unread call is let through');
-  assert.ok(context(unread).endsWith(UNREAD_SENTENCE), `the unread reviewer call carries the sentence: ${JSON.stringify(unread)}`);
+  assert.equal(decision(unread), 'deny', 'a reviewer\'s unread shell line is refused');
+  assert.ok(reasonOf(unread).endsWith(UNREAD_SENTENCE), `the unread reviewer call carries the sentence: ${JSON.stringify(unread)}`);
   // Unread after it ran: its result is dropped, and the model is told so.
   const ended = await s.send('PostToolUse', { tool_name: 'Bash', tool_input: { command: 'npm test' }, tool_response: { stdout: '', stderr: '', interrupted: false }, tool_use_id: 'r-post', ...reviewer }, UNREAD);
   assert.ok(context(ended).endsWith(UNREAD_SENTENCE), `the unread end of the reviewer's test run carries the sentence: ${JSON.stringify(ended)}`);

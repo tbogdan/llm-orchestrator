@@ -133,7 +133,9 @@ test('state: reading the state files with cat or jq is not refused as a gate sta
     const s = await session(t, { type });
     for (const command of [`cat ${SESSION_FILE}`, `jq . ${SKIPS_FILE}`, `jq -r '.runs' ${SESSION_FILE}`]) {
       const answer = await s.bash(command, extra);
-      if (decision(answer) === 'deny') refused.push(`${context}: ${command}: ${reasonOf(answer).slice(0, 80)}`);
+      // With no run open on the main thread, jq is outside the hold's grammar (round 5): refused as that, never as a state write.
+      const held = context === 'no run, main thread' && command.startsWith('jq ');
+      if (held ? !/no orchestrate-core run is open, and this shell line/.test(reasonOf(answer)) : decision(answer) === 'deny') refused.push(`${context}: ${command}: ${reasonOf(answer).slice(0, 80)}`);
     }
   }
   assert.deepEqual(refused, []);

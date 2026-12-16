@@ -322,12 +322,13 @@ test('G6: the short-flow end prints the tdd dispatch with its area', () => {
 
 // ------------------------------------------------------------------ G7: a wrapped run start
 
-test('G7: a run start inside `timeout`, `nice` or `bash -c` opens the run, as the shell runs it', async (t) => {
+test('G7: a run start inside `timeout`, `nice` or `bash -c` is refused with no run open, and the refusal says to run it as written', async (t) => {
   for (const wrap of [(c) => `timeout 60 ${c}`, (c) => `nice ${c}`, (c) => `bash -lc '${c}'`]) {
     const r = await rig(t, { request: 'Fix the off-by-one in src/page.mjs pagination.' });
-    await r.shell(wrap('llm-orchestrator run start --light --type BUG_FIX'));
-    await r.tool('Write', { file_path: join(r.root, 'src/page.mjs'), content: 'x' });
-    assert.equal(denied(await r.tool('Write', { file_path: join(r.root, 'src/page.mjs'), content: 'y' })) ?? null, null, wrap('X'));
+    const text = denied(await r.shell(wrap('llm-orchestrator run start --light --type BUG_FIX'))) ?? '';
+    assert.match(text, /not behind `sudo` or `xargs`, on another host, or piped into a shell/, wrap('X'));
+    assert.match(text, /passes only in that plain form, not through `npx`, `timeout`, `nice` or `bash -c`/, wrap('X'));
+    assert.equal(denied(await r.shell('llm-orchestrator run start --light --type BUG_FIX')) ?? null, null, wrap('X'));
   }
 });
 

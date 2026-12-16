@@ -277,6 +277,18 @@
     "cross-system-redesign": {"implementation": "F T3", "review": "F T4", "independent_review": true},
     "test-boilerplate": {"implementation": "W T0-T1", "review": null, "independent_review": false}
   },
+  "review_skills": {
+    "security": {
+      "checklist": "policies/security-review-checklist.md",
+      "source": "trailofbits/skills",
+      "tool": "trailofbits-security",
+      "recommended_skills": [
+        {"name": "differential-review", "use": "run on the diff under review"},
+        {"name": "fp-check", "use": "run on each finding before it is reported"},
+        {"name": "static-analysis", "use": "semgrep and CodeQL runs, when those tools are installed", "optional": true}
+      ]
+    }
+  },
   "risk_to_review_floor": {
     "low": "S T1",
     "medium": "S T2",

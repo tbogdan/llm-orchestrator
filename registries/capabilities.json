@@ -47,6 +47,7 @@
     { "id": "database.migration_checks", "description": "Run relevant migration checks" },
     { "id": "concurrency.review", "description": "Review concurrency and transaction correctness" },
     { "id": "forge.remote", "description": "Perform an explicitly requested forge remote operation" },
+    { "id": "review.security", "description": "Review a security-area change for exploitable vulnerabilities: a differential review of the diff, then a false-positive check of each finding" },
     { "id": "review.independent", "description": "Obtain independent review at the task risk floor" },
     { "id": "harness.docs", "description": "Retrieve harness-specific versioned documentation" },
     { "id": "schema.validation", "description": "Validate a versioned contract schema" },

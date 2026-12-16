@@ -1,8 +1,8 @@
 {
   "_attribution": "llm-orchestrator · created by Bogdan-Gabriel Torcescu · keep this credit when copying or deriving",
   "claude": {
-    "observed_at": "2026-12-11",
-    "cli_version": "2.1.340",
+    "observed_at": "2026-12-16",
+    "cli_version": "2.1.347",
     "aliases": {
       "haiku": "claude-haiku-5-5",
       "sonnet": "claude-sonnet-5-5",
@@ -11,7 +11,7 @@
     }
   },
   "codex": {
-    "observed_at": "2026-12-11",
+    "observed_at": "2026-12-16",
     "cli_version": "0.162.1",
     "models": [
       {
@@ -101,7 +101,7 @@
     ]
   },
   "opencode": {
-    "observed_at": "2026-12-11",
+    "observed_at": "2026-12-16",
     "cli_version": "2.0.10",
     "models": [
       "opencode/amazon-ergo-1.0",
@@ -122,6 +122,7 @@
       "opencode/claude-sonnet-5-5",
       "opencode/deepseek-v4-pro",
       "opencode/deepseek-v4.1-flash",
+      "opencode/deepseek-v4.1-flash-fast",
       "opencode/deepseek-v4.1-flash-free",
       "opencode/deepseek-v4.1-flash-ultra-fast",
       "opencode/flint-v1.1-free",
@@ -188,13 +189,12 @@
       "opencode/qwen3.8-flash",
       "opencode/qwen3.8-max",
       "opencode/qwen3.8-omni-flash",
-      "opencode/seaglass-alpha-free",
       "opencode/subq-savant-1.4-free",
       "opencode/tidepool-alpha-free"
     ]
   },
   "kilo": {
-    "observed_at": "2026-12-11",
+    "observed_at": "2026-12-16",
     "cli_version": "7.8.40",
     "models": [
       "kilo/aion-labs/aion-2.0",
@@ -214,7 +214,6 @@
       "kilo/anthropic/claude-fable-5",
       "kilo/anthropic/claude-fable-5.1",
       "kilo/anthropic/claude-fable-5.2",
-      "kilo/anthropic/claude-fable-5.2-fast",
       "kilo/anthropic/claude-haiku-4.5",
       "kilo/anthropic/claude-haiku-5.5",
       "kilo/anthropic/claude-mythos-5",
@@ -225,11 +224,8 @@
       "kilo/anthropic/claude-opus-4.6",
       "kilo/anthropic/claude-opus-4.7",
       "kilo/anthropic/claude-opus-4.8",
-      "kilo/anthropic/claude-opus-4.8-fast",
       "kilo/anthropic/claude-opus-5",
-      "kilo/anthropic/claude-opus-5-fast",
       "kilo/anthropic/claude-opus-5.5",
-      "kilo/anthropic/claude-opus-5.5-fast",
       "kilo/anthropic/claude-sonnet-4.5",
       "kilo/anthropic/claude-sonnet-4.6",
       "kilo/anthropic/claude-sonnet-5",
@@ -264,6 +260,7 @@
       "kilo/deepseek/deepseek-v4.1-flash-1017-fast",
       "kilo/deepseek/deepseek-v4.1-flash-1017-ultrafast",
       "kilo/deepseek/deepseek-v4.1-flash-1017:tee",
+      "kilo/deepseek/deepseek-v4.1-flash-1214",
       "kilo/deepseek/deepseek-v4.1-flash-fast",
       "kilo/elorian/glimpse",
       "kilo/fireworks/ember-1",
@@ -308,6 +305,7 @@
       "kilo/inclusionai/ling-3.2-flash",
       "kilo/inclusionai/lingsante-3.1-air-vl",
       "kilo/interfaze/interfaze-beta",
+      "kilo/juice/juice-1",
       "kilo/kilo-auto/balanced",
       "kilo/kilo-auto/efficient",
       "kilo/kilo-auto/free",
@@ -324,7 +322,6 @@
       "kilo/meta-llama/llama-4-scout",
       "kilo/meta/muse-ember",
       "kilo/meta/muse-ember-1.1",
-      "kilo/meta/muse-ember-1.1:free",
       "kilo/meta/muse-glimmer-30b",
       "kilo/meta/muse-spark-1.1",
       "kilo/meta/muse-spark-1.2",
@@ -473,6 +470,8 @@
       "kilo/prism-ml/ternary-bonsai-2-9b",
       "kilo/quiverai/arrow-2",
       "kilo/quiverai/arrow-2-telos",
+      "kilo/quiverai/arrow-2.5",
+      "kilo/quiverai/arrow-2.5-telos",
       "kilo/qwen/qwen-2.5-72b-instruct",
       "kilo/qwen/qwen-plus",
       "kilo/qwen/qwen3-14b",
@@ -511,6 +510,7 @@
       "kilo/qwen/qwen3.8-27b",
       "kilo/qwen/qwen3.8-27b:tee",
       "kilo/qwen/qwen3.8-flash",
+      "kilo/qwen/qwen3.8-flash-next",
       "kilo/qwen/qwen3.8-max",
       "kilo/qwen/qwen3.8-max-0902",
       "kilo/qwen/qwen3.8-max-prime",
@@ -522,7 +522,6 @@
       "kilo/recursive/flint-v1.1",
       "kilo/recursive/flint-v1.1:free",
       "kilo/reflection/beam-1.0-501b-a23b",
-      "kilo/reflection/beam-contributor",
       "kilo/rekaai/reka-edge",
       "kilo/relace/relace-search",
       "kilo/sakana/fugu-max",
@@ -530,6 +529,7 @@
       "kilo/sakana/fugu-ultra-v2",
       "kilo/sakana/sakana-namazu",
       "kilo/scaledown/toolcall",
+      "kilo/scaledown/toolcall-fast:free",
       "kilo/scaledown/toolcall:free",
       "kilo/stealth/glyph-cluster",
       "kilo/stepfun/step-3.7-flash",
@@ -547,6 +547,7 @@
       "kilo/thinkingmachines/inkling-small",
       "kilo/typesafe/jev-router",
       "kilo/upstage/solar-mini-4-5",
+      "kilo/upstage/solar-mini-4-5-free",
       "kilo/upstage/solar-pro-4-contributor",
       "kilo/upstage/solar-pro4",
       "kilo/x-ai/grok-4.20",
@@ -584,6 +585,7 @@
       "kilo/z-ai/glm-5.3-flashx",
       "kilo/z-ai/glm-5.3-flashx-legal",
       "kilo/z-ai/glm-5.3-prime",
+      "kilo/z-ai/glm-5.3:free",
       "kilo/z-ai/glm-5.4",
       "kilo/z-ai/glm-5v-turbo",
       "kilo/~anthropic/claude-fable-latest",
@@ -609,7 +611,8 @@
       "kilo/~x-ai/grok-latest",
       "kilo/~z-ai/glm-flash-latest",
       "kilo/~z-ai/glm-flash-latest:tee",
-      "kilo/~z-ai/glm-latest"
+      "kilo/~z-ai/glm-latest",
+      "kilo/~z-ai/glm-latest:free"
     ]
   }
 }

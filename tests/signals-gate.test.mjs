@@ -52,7 +52,8 @@ async function session(t, { rounds = 1 } = {}) {
   let now = T0;
   let agents = 0;
   const send = (hook_event_name, extra = {}) => handleHook({
-    payload: { hook_event_name, session_id: 's1', cwd: project, ...extra }, project, env: hookEnv, home: HOME, cli: CLI, now: (now += 1000),
+    // A long reading deadline: these tests judge the signals, not the unread path (a loaded machine refuses unread calls).
+    payload: { hook_event_name, session_id: 's1', cwd: project, ...extra }, project, env: hookEnv, home: HOME, cli: CLI, now: (now += 1000), readDeadline: 60_000,
   });
   const pre = (tool_name, tool_input, extra = {}) => send('PreToolUse', { tool_name, tool_input, ...extra });
   const bash = (command, extra) => pre('Bash', { command }, extra);

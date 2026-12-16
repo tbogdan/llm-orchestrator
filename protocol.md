@@ -181,6 +181,10 @@ The `advisor` role is seated on tier F; with the cap spent it runs on tier X and
 Two consecutive review BLOCKs in a run hold the next implementer until an advisor or a plan subagent started
 after the last BLOCK (`review_streak`; details in [dispatch](policies/dispatch.md)).
 A frontier review that a risk floor requires always runs and is counted.
+A security-area review brief always carries `policies/security-review-checklist.md`; with the Trail of Bits skills
+installed the reviewer runs `differential-review` on the diff and `fp-check` on each finding, without them the dispatch
+declares the gap (and names `semgrep --config auto` when semgrep is on PATH). A HIGH finding with confidence >= 8 that
+fp-check confirms blocks; a confirmed MEDIUM is a todo item fixed in the run.
 
 ## Work items
 

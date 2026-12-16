@@ -117,6 +117,57 @@ llm-orchestrator tools install serena context7 --harness codex --yes    # runs t
 llm-orchestrator tools check --harness codex [--json]   # do the configured MCP servers answer?
 ```
 
+**Once for all installs.** When the user agrees that missing recommended and required tools may be installed
+automatically from now on, the agent runs `llm-orchestrator tools accept-auto-install` once, and the flow gate records
+that acceptance in its own ledger (its state root, `auto-install-accepted.json`, written by the hook only; `--revoke`
+clears it). The command itself writes nothing, and no file is authority for the CLI: `tools install` runs only with
+`--yes`. With the acceptance on record the agent installs with `--yes` without asking again, and the gate refuses a
+main-thread `tools install` without `--yes` with "acceptance on record; re-run with --yes".
+`tools install --all-missing --harness <h> --yes` installs everything `tools missing` lists.
+Consent is tied to the question's structure, not to words of any language: the agent asks through the question tool
+with an option whose label contains the literal token `accept-auto-install` and an option to decline without it. The
+flow gate lets `tools accept-auto-install` through only from the main thread, once, right after the user chose that
+option (an unrelated answer or the decline does not count). Any other write that names the record or
+`lib/auto-install.mjs` is refused. `tools missing` and `doctor` (`recommended.auto_install`) show the record.
+
+This protects against an accidental or casual self-grant; it is not a hard boundary. Known gaps: code running as the
+same user can install by itself (through the harness CLIs, or by passing `--yes`, which the gate does not police
+without a record); `LLM_ORCHESTRATOR_NO_ENFORCE` turns the gate off; a wiped state root forgets the acceptance (fails
+closed: the user is asked again).
+
+**Routes per harness.** Every installable tool has a route on each harness: `command` (CLI steps the install runs),
+`config` (a block merged into the harness config; a `.jsonc` file is edited in place with its comments kept, and an
+entry the user already has is never changed), `manual` (exact steps printed, never run) or `none` (nothing to install
+there, with the reason). A plugin or marketplace that is already there counts as configured, not failed. On OpenCode,
+a config that already has `plugins` / `marketplaces` (2.x) gets the plugin in that shape (unverified: no OpenCode CLI
+was available to check). Partial routes say so in their notes: Kilo gets Superpowers and Caveman as skills only (no
+hooks); rtk's Kilo setup patches one project at a time; rtk's global OpenCode setup also patches Claude Code.
+
+| Tool | claude | codex | opencode | kilo |
+|---|---|---|---|---|
+| `mempalace` | command | command | command + config | command + config |
+| `skill-discovery` | command | command | command | command |
+| `verification-before-completion` (via `superpowers-workflows`) | command | command | config | command |
+| `incident-orchestration` | none | none | none | none |
+| `serena` | command | command | command + config | command + config |
+| `impeccable` | command | command | command | command |
+| `copywriting` | command | command | command | command |
+| `copy-editing` (via `copywriting`) | command | command | command | command |
+| `marketing-psychology` | command | command | command | command |
+| `product-marketing` (via `copywriting`) | command | command | command | command |
+| `humanizer` | command | command | command | command |
+| `design-system` | command | command | command | command |
+| `xcodebuildmcp` | command | command | config | config |
+| `cloudflare-builds` | command | command | config | config |
+| `caveman` | command | command | command | command |
+| `superpowers-workflows` | command | command | config | command |
+| `rtk` | command | command | command | command |
+| `sequential-thinking` | command | command | config | config |
+| `exa-search` | command | command | config | config |
+| `context7` | command | command | config | config |
+| `playwright` | command | command | command + config | command + config |
+| `trailofbits-security` | command | command | command | command |
+
 `tools missing` checks that a tool is present, not that it works: a configured server that fails to start
 still counts as present. `tools check --harness <h>` starts each recommended MCP server configured for that
 harness, sends `initialize` and `tools/list` (and, for Playwright, one `browser_navigate` to `about:blank`), and
@@ -363,6 +414,18 @@ more instructions:
   a `llm-orchestrator dispatch` (or `budget spend`) paid for it; one dispatch pays for one subagent.
   Otherwise the `PreToolUse` hook answers `permissionDecision: "deny"` with the command to run, and
   the OpenCode/Kilo plugin throws the same sentence. A subagent's own helpers are not checked.
+  When several starts in a row find no dispatch of any kind left (a parallel fan-out), only the first gets the full
+  refusal. Each further one before the next counted dispatch gets a short one: how many starts were refused
+  since the last counted dispatch, and that each start needs its own `dispatch`. A counted dispatch brings back the full text,
+  and so, once, does a dispatch tried since the last refusal that was refused for a new reason or paid for nothing (the full text says why); a start refused
+  while another role's credit is left (an `explore` dispatch) always gets the full text.
+  A start that owes more than one step (the fix-loop breaker, a review streak, the look before an advisor consult, the
+  decision phase, the advisor consult, the failing test, a fix round's debugging load, a strategy card) is refused with
+  the first step's own text, then one "Also owed before this start:" list: a short line with its command for each
+  further step, in the order the gate checks them. A step that an earlier one may settle is left out of the list: the
+  decision phase after a breaker or a review streak (their plan dispatch is that phase), the advisor consult after a
+  review streak, and the debugging load after a breaker that asks for it. Each step still refuses on its own once it is
+  the first one left.
   `LLM_ORCHESTRATOR_NO_ENFORCE=1` turns the refusal back into a once-per-run reminder; `doctor`
   counts `denied_dispatches`.
 - **Other refusals, each where a reminder alone was ignored in real sessions.** A typed `run start` is
@@ -370,13 +433,22 @@ more instructions:
   leaves out routing, roles and tools). `--inline` is refused on a plan of more than one shard, and
   on `FEATURE` always. On a
   trivial run that has outgrown one line, the next edit is refused until the run is reopened as
-  typed. With no run open, a file change or a command other than reading is refused after the first
-  reminder of the prompt; reading and searching stay allowed, and so does a file tool that writes only outside
-  the project (the harness's memory folder, a scratch or temp directory): no reminder, no refusal, no run owed. In a typed run on Claude Code, an
+  typed. With no run open, a shell line runs only when the no-run hold's fixed grammar takes all of it (see "The no-run
+  hold grammar" below), the first work call of a prompt included: a line outside the grammar is refused at once, and
+  that refusal is the prompt's reminder. A file tool that changes a project file with no run open is refused after the
+  first reminder of the prompt, as before; a file tool that writes only outside the project (the harness's memory
+  folder, a scratch or temp directory) needs no run: no reminder, no refusal. `npm test`, `flutter test`, `git fetch`,
+  deploy scripts, interpreters and every other program off the list stay refused with no run open, by design.
+  In every rule, not this hold alone, `git -c` is a read only with a `color.*`, `core.quotepath` or `log.*` setting, and
+  the option that takes a setting from the environment (config-env) never is: other settings can name a program git runs
+  (`core.fsmonitor`, `core.pager`, an alias). For the same reason a command with a `GIT_*` variable set in front of it, or
+  through `env`, is no read, `GIT_PAGER=cat` and `GIT_OPTIONAL_LOCKS=0` aside. (With no run open the grammar takes none of
+  these: no `-c`, no config-env option, no variable in front of git.) In a typed run on Claude Code, an
   `Agent` call with a generic type (`general-purpose`, or none) is refused in favour of a named
   role; on OpenCode and Kilo so is the built-in `general` (the package's `general` role is the agent `generalist`
   there, which starts like any role). At turn end, a typed run that ends on a plain-text question is sent back once to ask it
-  through the question tool; a closing offer to fix defects found in its own work ("want me to fix these?") is `defers`, not a
+  through the question tool (the classifier matches English tokens only, so a word of another language spelled like one, Romanian
+  "Decide ..." say, can cost one extra such nudge); a closing offer to fix defects found in its own work ("want me to fix these?") is `defers`, not a
   question, and is sent back to fix them (see the turn-end bullet below). A mandatory tool reminded and still unused three work calls later
   holds back changes (reads stay allowed; on Claude Code so does a file-tool write that lands only in
   `~/.claude/projects/<project>/memory/`, with no `.`, `..` or symlink on the way) until it is used — by the main thread or a subagent — or
@@ -726,7 +798,21 @@ more instructions:
   findings and nits go on the work list (`todo add --kind finding --source review`), fixed in this run or dropped
   with a reason. A re-review on `security` or `auth` is routed one tier below the first review
   (X T4 becomes X T3), never below the area's implementation floor, and stays an independent review; payments and
-  the other areas keep their review floor. A request file holding only a confirmation ("yes, continue"), or a
+  the other areas keep their review floor. The security review gate (`dispatch --phase review|re_review --area security`,
+  source `review_skills.security` in `registries/routing-matrix.json`, lines from `lib/security-review.mjs`): the brief
+  always tells the main thread to put the package checklist `policies/security-review-checklist.md` (adapted from
+  Anthropic's MIT security-review prompt: categories, hard exclusions, severity HIGH/MEDIUM/LOW, confidence 1-10, report
+  only confidence >= 8, records `{severity, confidence, file:line, scenario, fp_verdict}`) in the reviewer brief. When the
+  Trail of Bits skills `differential-review` and `fp-check` are installed (a skill folder in any harness skills root, or
+  a plugin in a harness plugin cache), the reviewer runs `differential-review` on the diff, then `fp-check` on each
+  finding. When they are not, the brief prints `declared gap:` with `tools install trailofbits-security --harness <h> --yes`
+  to run after the user's yes, and, if `semgrep` is on PATH, `semgrep --config auto <changed files>` as the executed
+  check (else it says there is none). The verdict rule: BLOCK on a HIGH finding with confidence >= 8 and fp_verdict TRUE
+  POSITIVE; a confirmed MEDIUM goes on the todo list and is fixed in the run. The skills are a recommended tool
+  (`review.security`; `setup`, `tools missing` and `doctor` report `differential-review` and `fp-check` present or not);
+  `tools install trailofbits-security` runs `claude plugin marketplace add trailofbits/skills` and `claude plugin install
+  <skill>@trailofbits` (Codex: `codex plugin marketplace add` / `codex plugin add`), only with `--yes`; OpenCode and Kilo
+  get copy instructions. Their CC-BY-SA-4.0 text is not bundled. A request file holding only a confirmation ("yes, continue"), or a
   confirmation with a short reference ("yes, continue with group 6", "ok, go ahead with the plan"), is read as
   MODERATE by dispatch and the gate alike (so a FEATURE owes `tdd`); one that adds work ("yes, and also add X to
   Y") is an instruction. A fix round over delivered work never takes the exploratory upgrade to a larger model.
@@ -790,7 +876,15 @@ more instructions:
   cannot finish reading a call in that time, or the reading throws, the call is taken as a line past the read bound is:
   a change to files it does not name, in a risk area (refused on the main thread of an enforced run; it voids a passed
   review), a source change (refused in an OPS run), and a release (held in a DEPLOY run until a test passes, whether or
-  not it names push or publish); never a check, a test run or an orchestrator command. Every refusal of such a call ends
+  not it names push or publish); never a check, a test run or an orchestrator command. Such a call is also never cleared:
+  an unread shell line, and an unread call of any tool that carries a command or a path-like field (`Read`, `Grep`,
+  `Glob`, `execute_command`, `shell_command`, `list_files`, `search_files` and the like),
+  is refused with or without a run, a subagent's and a reviewer's included, because what it reaches (a link to the signal
+  key, say) is not known without reading it; nothing of it ran, so it counts for nothing. An edit tool, and a tool that
+  names no path (code run through an MCP tool), keep the change rules above. A `PreToolUse` call whose identity itself (event, session, agent, tool name) could not be read within 50 ms, inside
+  the 500 ms read limit, is refused too: in an engaged project every such call, and outside one every such call of a
+  session steered into an engaged project, whatever the tool's name; never under an opt-out. On a machine that stays overloaded, every such call is refused, `run close` and the opt-out
+  included, until the load drops and the call is read in time. Every refusal of such a call ends
   with the sentence `The flow gate did not finish reading this call within its time limit: run it again, shorter or when
   the machine is less busy.`, and a call of an open run the gate lets through unread (a reviewer's `npm test`, which then
   counts toward no review; a tool's end whose result is then dropped) carries the same sentence as context. A call read in
@@ -1001,13 +1095,113 @@ that can be neither written nor removed stays, and the next hook reads the state
 The state root itself (the seals, the key) is the gate's state as much as the ledger: file tools and shell writes into it
 are refused, in-place edits of a seal (`sed -i`, `perl -pi`, `ruby -i`) included, and reading it is not, except the key.
 
+**The no-run hold grammar.** With no run open, a shell line passes only when the fixed grammar of
+`lib/hold-grammar.mjs` parses all of it, so every word is a literal, every program is on the list, and every path the
+line names resolves, symlinks followed, to a place that neither is, lies inside, nor contains the state root. One
+predicate decides it (`holdVerdict`), for the first work call of a prompt and every later one alike; no other exemption
+(an `llm-orchestrator` call, a skill read, a read-only line) opens a shell line on its own, so `cat $(echo sk); echo
+llm-orchestrator` is refused like `cat $(echo sk)`. Windows sessions get no allowance: every shell line but one that
+opens a run with the orchestrator's CLI is refused until a run is open.
+
+The words. The whole line is refused on a newline other than one that ends a command or a heredoc body line, a NUL or a
+`\r`, a character outside ASCII, a line longer than 1500 characters (heredoc bodies aside, at most 20000), and any of
+these unquoted: `$`, a backtick, `\`, `(`, `)`, `{`, `}`, `[`, `]`, `<` (but a heredoc), `>` (but the redirects below),
+`!`, `#`, a single `&`, `*`, `?`, a word that starts with `=` or `^`, and `~` other than alone or before `/` (no `~user`,
+`~+`, `~-`). An unquoted word holds only letters, digits and `_ @ % + = , . : / -`. Single quotes are literal (no newline
+inside); double quotes may hold neither `$` nor a backtick (`\$`, `\"`, `\\` and `` \` `` are literal). Joined pieces
+(`a'b'"c"`) are one word. `^` and `~` inside a word are allowed only in a git revision (`HEAD~2`, `main^`). Commands are
+joined by `&&`, `||`, `;`, `|` and a newline, at most 12. Redirects: `2>&1`, `>/dev/null`, `2>/dev/null`, `> T` and
+`>> T`; no input redirect, here-string, process substitution or `&`.
+
+The programs. The first word is a bare name or an absolute path in `/usr/bin`, `/bin`, `/usr/local/bin` or
+`/opt/homebrew/bin`; a leading `rtk` is set aside, and under it only `git`, `ls`, `read` (as `cat`) and `proxy` with a
+listed program.
+
+| Program | Allowed |
+|---|---|
+| `cat` | `-n -b -s -A -E -T -v`; path words |
+| `head`, `tail` | `-N`, `-n N`, `-c N`; no `-f`/`-F`; path words |
+| `wc` | `-l -w -c -m -L`; path words |
+| `ls` | `-a -A -l -h -t -r -S -d -1 -F -p -s -G -c -u -U -k -n -i -T`; no `-R`, `-L`, `-@`; path words |
+| `grep` | `-i -v -n -c -l -L -o -w -x -E -F -H -h -s -q -I -a`, `-A/-B/-C/-m N`, `-e PAT`, the long options include, exclude, exclude-dir, color and binary-files (each written with `=`); no `-f`, `-P`, `-R`, `-S`; the first other word is the pattern, the rest are paths |
+| `grep -r` | only when each start passes the path test (no path is `.`), and not while the key has a hard link |
+| `find` | start paths (none is `.`), then only `-name -iname -path -ipath -type -maxdepth -mindepth -mtime -mmin -atime -size -newer -print -print0 -empty -not -o -a`; no `-exec`, `-ok`, `-delete`, `-fprint*`, `-fls`, `-L`, `-follow` |
+| `sed` | `-n` with only `N,Mp` forms joined by `;`, or one `s` command (delimiter `/`, `#`, `,` or `\|`, flags `g I i` and digits); `-E`/`-r`; no `-i`, `-f`, `-s`, no `e` or `w` |
+| `sort` | `-r -n -u -f -k -b -V`; no `-o`, `-T` |
+| `uniq` | `-c -d -u`, stdin only |
+| `cut` | `-d X`, `-f LIST`, `-c LIST` |
+| `tr` | `-d -s -c`, at most two words |
+| `echo`, `true`, `pwd`, `date`, `uname`, `whoami`, `sleep N` | no path use |
+| `cd` | one literal existing folder, followed for later relative paths; refused on a line with `\|\|` or inside a pipeline. No `..` in a `cd` word or in any word after a `cd` on the line: the shell's `cd` is logical (`cd lk/..` lands beside the link `lk`), the path test physical |
+| `git` | globals `-p` and `-P`, and the long options no-pager and no-optional-locks, only (never `-C`, `-c`, or the git-dir, work-tree and exec-path options); `status`, `log`/`show`/`diff` with output flags (never the output, no-index, ext-diff or textconv options), `branch` with list flags, `remote [-v]`, `rev-parse`, `rev-list`, `merge-base`, `describe`, `tag -l`, `ls-files`, `shortlog -sn`, `stash list`, `grep` (not with no-index); pathspecs only after `--`; the repository's root must keep clear of the state root. Long options are named here without their dashes |
+| orchestrator CLI | the CLI run as `node "<abs>/llm-orchestrator.mjs"` (this package's own CLI as the hook prints it, or an installed copy outside a temp directory), by its bare name, or as an absolute `.mjs` path, each followed by literal arguments, path-like ones through the path test; one optional `LLM_ORCHESTRATOR_SESSION=<id>` in front (or `export`ed), no other variable |
+
+Never in the grammar: Python and every other interpreter, `node` (but the orchestrator CLI form), npm, pnpm and test
+runners, `awk`, `jq`, `xargs`, `ssh`, `curl`, `docker`, `gh`, `ps`, `pgrep`, `command`, loops, `if`, `source`, `.`,
+`export` (but the session prefix), `env`, `timeout`, `nice`, `time`, `bash -n`, `tee`, `dd`, `ln`, `cp`, `mv`, `rm`,
+`touch`, `mkdir`, `printf`.
+
+No path word is empty (`cat ""` names the folder the line stands in for some programs). The path test, one rule for every word that can name a place: each path word, each `cd` target, each redirect target, the
+implicit `.` of a path-less `grep -r` or `find`, and any other word that names a file that exists (`--file=sk`, a pattern,
+an option's value). A leading `~` is the hook's HOME; a relative word is read from where the line stands, every place a
+`cd` on it may have left it; each existing part is resolved by the file system (a `..` from the real folder reached, a
+dangling link to where it points), the rest appended as written; the result is compared, letter case folded, with the
+state root and its real path. Refused when it is the state root, lies inside it, or contains it (`~`, `~/.local`, `/`);
+when it is the key by another name (the same device and inode: a hard link); and anything under `/proc`, `/sys` or
+`/dev` but `/dev/null`.
+
+Writes are only redirects of these programs and the heredoc `cat > T <<'TAG'` or `cat >> T <<"TAG"` (a quoted
+delimiter, no `<<-`; the terminator must be there; the body is data, and the lines after the terminator are read as
+grammar lines). A target is `/dev/null`; a literal path whose real place is in a temp directory (`/tmp`, `/var/tmp`,
+`/var/folders`, under `/private` too), outside the project and the harness's folders, a target that is itself a link
+resolving into one; or, on Claude Code, a literal path in `~/.claude/projects/<project>/memory/` with no `..`, link or hard
+link on the way. Every target passes the path test too, so a redirect into the key under the state root is refused even
+when HOME lies in a temp directory. `cd ~/.claude/projects/<p> && cat >> memory/x.md <<'EOF'` … `EOF`, then `tail -c
+120 memory/x.md`, runs.
+
+The refusal says which shapes run with no run open (read-only git, `ls`, `cat`/`head`/`tail`/`wc`, `grep`, `find`, the
+filters, scratch and memory writes), that anything else needs a run, and gives the commands that open one:
+`llm-orchestrator run start --light --type <TYPE>` for a single-part task, `run start --type <TYPE> --shards <n>`, or
+`run start --trivial "<reason>"`. Every command the gate prints for the model parses under the grammar, so it cannot hold
+itself out. Known limits: a repository's own git config can run code on a read-only git command (`core.fsmonitor`, a
+`textconv` driver, an alias the line does not name); `PATH` may put another program in front of a listed name; and
+another process may swap a file or link between the check and the read.
+
 **The key is never read.** `<state root>/signal-key` keys every seal, so whoever holds it can write a state the gate
-accepts. A read of it by any tool is refused, from the main thread and from subagents, with its own reason: the Read tool;
+accepts. With no run open, the no-run hold grammar above is the guarantee for shell lines: a line it takes cannot name the
+key, the state root or a folder above it, and the reading below does not refuse such a line a second time. With a run
+open, and for the Read, Grep and Glob tools at any time, the gate reads each call for the key on a best-effort basis
+(`readsSignalKey`), and that reading can be got round: a substitution, a variable, or a recursive read such as `grep -r
+x ~` can still reach the key there. What follows describes that best-effort reading. Other known gaps of it: a path that inline code computes
+(`os.path.join`, joined strings); zsh's glob groups and qualifiers (`(s|x)ignal-key`, `*(.)`), its `^` and `~` operators
+and its `<->` number ranges; and bash's extglob (`@(s)ignal-key`). A read of the key it finds is
+refused, from the main thread and from subagents, with its own reason: the Read tool;
 the Grep tool on the key, on the state root or on a folder above the root and below the home directory (never the home
 directory itself); the Glob tool whose pattern, from its path, may match the key (`signal*` or `**/*` in the root); a shell
 word that may expand to it from where its command stands (`~`, `~+`, `$HOME`, `$LLM_ORCHESTRATOR_STATE` and
 `$XDG_STATE_HOME` put in place, the line's own `cd`, `pushd` and `popd` followed), a literal path or a pattern matched
-segment by segment (`…/signal*`, `…/s?gnal-key`, `…/*`, `…/[s]ignal-key`, `cd <root> && cat *`), a redirect from it
+segment by segment (`…/signal*`, `…/s?gnal-key`, `…/*`, `…/[s]ignal-key`, `cd <root> && cat *`). A bracket is never
+read inside: a `[` is either a plain `[`, or any one character followed by a jump to just after any later `]` at least two
+places on. So every bracket stands for any one character, whatever it holds: a range in either order, a negation, a class
+(`[[:alpha:]]`), a quoted dash or `]`, and a `/` (zsh keeps a `/` inside a bracket as a member: `[s/a]ignal-key`, and a
+`/../` there is not folded away). `[!]ignal-key`, `[x-z]ignal-key` and `signal-k[e]y` are key reads; `[x-z]ignal-keyz`
+is not (one letter too many). A bracket takes a `/` only where a `*` does (find's `-path`, a `**` pattern), and not a
+leading dot unless a `*` would. A pattern too long to match in the time allowed is read as one that may name the key.
+Letter case does not count, on every platform, since a case-insensitive volume opens `SIGNAL-KEY` as the key: a path, a
+pattern or a filter is compared with the key and with the folders above it after the case of both is folded (`SIGNAL-KEY`,
+`S*-KEY`, `~/.LOCAL/State/Portable-Orchestrator/signal-key`, a `cd` into that folder, `grep -r x ~/.LOCAL/state`, the
+Read, Grep and Glob tools on such a path). The comparison of names never asks the file system; links are followed
+besides it. Every word of a shell line is also tested where it really
+leads: with no wildcard, the whole path resolved by the file system, a raw `..` read on the real folder before anything
+is collapsed (`cat <project>/lk/../portable-orchestrator/signal-key` with `lk` a link to the state root, `cat sk` with `sk`
+a link to the key); with a wildcard, the literal folder before the first segment with `*`, `?` or `[` resolved the same
+way (`cat <project>/lk/s*`, `cat <project>/lk2/s*` through a link to a link), and for that segment the real target of
+each link in that folder, at most 200 entries read (`cat <project>/l*/signal-key`). Limits: a link reached only at a
+deeper wildcard level (`cat <project>/*/*/signal-key` where the second level is a link) is not followed, and a link
+swapped between the check and the read is not seen. For the same reason find's `-name`
+and `-path` are read as `-iname` and `-ipath`, and an rg glob without case as well. So a
+list comprehension such as `[json.loads(l) for l in open('results-n1.jsonl')]` in a quoted pattern is not taken for the key
+from a folder as deep as the state root), a redirect from it
 (`base64 < …/signal-key`), and its absolute path anywhere on the line, inline code included (`cat`, `head`, `xxd`,
 `openssl dgst -hmac … <key>`, `cp <key> …`, `python3 -c "open('…/signal-key')"`); and a command that reads a whole tree
 (`grep -r`, `rg`, `ag`, `cp -r`, `scp -r`, `tar`, `zip -r`, `7z`, `rsync`, `diff -r`, `find … -exec`) handed the root or a
@@ -1017,7 +1211,10 @@ exclude option or filter makes such a read allowed, in any spelling. A recursive
 the home directory and `/` included, whose include filter may match the key is refused too (grep's include option given
 `signal-key` from `~`, `rg -g '*-key' x ~`, `find ~ -name signal-key -exec cat {} +`, find's `-path`, `-ipath`,
 `-wholename` and `-iwholename` matched against the key's path as find prints it from that folder, `find ~ -path '*/signal-key'
--exec cat {} +`); find's `-regex` and `-iregex` from such a folder are refused whatever they say. An option's value
+-exec cat {} +`); find's `-regex` and `-iregex` from such a folder are refused whatever they say. Since a bracket stands for
+any one character, such a filter with a bracket that may cover a letter of the key's name is refused from the home
+directory or `/` as well: `find ~ -name '[A-Z]*' -exec cat {} +`, `rg -g '[0-9]*' x ~`, `find ~ -name '*[0-9]' -exec cat {} +`.
+`find ~ -name '[a-z]*.js'` and `'*.[ch]'` stay allowed: they cannot end in `-key`. An option's value
 after `=` is read as the word it names (du's or wc's files0-from option given the key from the root), a filter's pattern
 (include, exclude, glob) excepted. `ls` of the root (`ls <root>/*` too), `echo` of a pattern, `du -sh` of the root, and
 `cat` of a seal or of another state file stay reads like any other; a names-only program (`ls`, `stat`, `du`, `echo`,

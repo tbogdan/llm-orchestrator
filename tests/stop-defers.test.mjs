@@ -175,7 +175,7 @@ async function session({ run = false } = {}) {
   const send = (payload, env = {}) => handleHook({ payload: { session_id: 's-defers', cwd: project, ...payload }, project, now: (at += 2000), env, home: '/nonexistent-home' });
   const stop = (message, extra = {}, env = {}) => send({ hook_event_name: 'Stop', last_assistant_message: message, ...extra }, env);
   const prompt = () => send({ hook_event_name: 'UserPromptSubmit' });
-  const work = () => send({ hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command: 'npm test' } });
+  const work = () => send({ hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command: 'git status' } });
   await prompt();
   await send({ hook_event_name: 'PreToolUse', tool_name: 'Skill', tool_input: { skill: 'orchestrate-core' } });
   if (run) await send({ hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command: 'llm-orchestrator run start --type FEATURE --shards 2' } });

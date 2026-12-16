@@ -337,7 +337,7 @@ test('S5: an edit outside the project root does not mark the session as working 
 
 test('S5: with no run open, an edit of a file inside the project is still refused', async (t) => {
   const b = await noRun(t);
-  assert.match(await refusedProjectEdit(b) ?? '', /no orchestrate-core run open/);
+  assert.match(await refusedProjectEdit(b) ?? '', /no orchestrate-core run (is )?open/);
 });
 
 // ------------------------------------------------------------------ S6: the phase the generic_role refusal advertises is accepted

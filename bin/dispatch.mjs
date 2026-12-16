@@ -44,6 +44,7 @@ import { readDispatches, signatureHash } from '../lib/budget.mjs';
 import { approvedClosed, considerFor, noteDecision, reviewStreak, runDecisions, sessionOfEnv } from '../lib/decisions.mjs';
 import { claudeRolesBare, evidenceLines, readBrief, underDeclaration, withBareRoles, withBrief } from '../lib/dispatch-evidence.mjs';
 import { isMoneyArea, SANDBOX_MINIMUM } from '../lib/done-definition.mjs';
+import { securityReviewLines } from '../lib/security-review.mjs';
 
 const run = promisify(execFile);
 const here = dirname(fileURLToPath(import.meta.url));
@@ -431,6 +432,9 @@ if (args.length === 0 || args.includes('--help') || args.includes('-h')) {
     } else if (reviewing) {
       next.push(`block criteria: a BLOCK needs a violated stated invariant, data loss, a security hole or a reproducible regression; any other finding is a todo item (\`${CLI_COMMAND} todo add --kind finding --source review --title "<finding>"\`)`);
     }
+
+    // A security-area review: the built-in checklist always, the Trail of Bits skills when installed, else a declared gap.
+    if (reviewing && options.area === 'security') next.push(...await securityReviewLines({ project, harness, files }));
 
     // Consecutive review BLOCKs: what steps up, what the next implementer waits for, and the checklist before the next review.
     const escalationLines = [];

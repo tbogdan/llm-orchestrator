@@ -203,6 +203,9 @@ lines and a pre-review checklist, and review briefs carry the BLOCK criteria. At
 through the question tool whether to redesign, descope or continue. Only the user waives the hold, until the
 next BLOCK: `tools skip review_streak`.
 
+**Security review.** Every security-area review brief carries the [security review checklist](policies/security-review-checklist.md);
+the dispatch says whether the Trail of Bits `differential-review` and `fp-check` skills run or are a declared gap.
+
 ### When a mandatory item is not installed (portability rule)
 
 1. **State the gap FIRST**, before any work: name the missing mandatory item and the phase it
@@ -271,6 +274,7 @@ The final report shows the surface table that `run close` prints (surface, verdi
 | [policies/state.md](policies/state.md) | writing any task state or handoff |
 | [policies/verification.md](policies/verification.md) | G4/G5/G6 and any completion claim |
 | [policies/cleanup.md](policies/cleanup.md) | closing a flow that created a branch or worktree |
+| [policies/security-review-checklist.md](policies/security-review-checklist.md) | briefing a reviewer of a security-area change (it goes into that brief) |
 | `workflows/<type>.md` | after classification, for the selected type only |
 
 A command you wait on for more than a few minutes follows [Long-running commands](policies/execution.md#long-running-commands).

@@ -311,7 +311,34 @@
       },
       "additionalProperties": false
     },
-    "dispatch_metadata_fields": { "type": "array", "items": { "type": "string" } }
+    "dispatch_metadata_fields": { "type": "array", "items": { "type": "string" } },
+    "review_skills": {
+      "type": "object",
+      "description": "Per risk area: the checklist every reviewer brief of that area carries (a package path) and the recommended review skills, by name, with their source and the preferred-tools id that installs them.",
+      "patternProperties": {
+        "^[a-z0-9-]+$": {
+          "type": "object",
+          "required": ["checklist", "source", "tool", "recommended_skills"],
+          "properties": {
+            "checklist": { "type": "string", "minLength": 1 },
+            "source": { "type": "string", "minLength": 1 },
+            "tool": { "type": "string", "minLength": 1 },
+            "recommended_skills": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "type": "object",
+                "required": ["name", "use"],
+                "properties": { "name": { "type": "string", "minLength": 1 }, "use": { "type": "string", "minLength": 1 }, "optional": { "type": "boolean" } },
+                "additionalProperties": false
+              }
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    }
   },
   "additionalProperties": false
 }
