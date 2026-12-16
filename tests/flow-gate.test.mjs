@@ -47,7 +47,8 @@ function run(events) {
 
 // ------------------------------------------------------------------ nudge
 test('a main-thread work tool with no open run gets the nudge, once per prompt', () => {
-  const { outputs } = run([claude('UserPromptSubmit'), bash('grep -rn foo src'), bash('ssh prod ls'), tool('Edit', { file_path: '/p/a.js' })]);
+  // An ssh whose remote line only reads (`ssh prod ls`) is let through by the no-run hold (field-friction A2): a remote change is not.
+  const { outputs } = run([claude('UserPromptSubmit'), bash('grep -rn foo src'), bash("ssh prod 'rm -rf /tmp/x'"), tool('Edit', { file_path: '/p/a.js' })]);
   assert.equal(outputs[1]?.additionalContext, LOAD_NUDGE);
   // After the reminder, work that changes something is refused until a run is open.
   assert.equal(outputs[2]?.kind, 'deny', 'a command after the reminder');
@@ -69,7 +70,7 @@ test('reading the orchestration instructions and calling the CLI never trigger t
     tool('Read', { file_path: '/p/AGENTS.md' }),
     tool('Read', { file_path: '/home/u/.agents/skills/orchestrate-core/workflows/bug-fix.md' }),
     bash('cat protocol.md'),
-    bash('npx llm-orchestrator route --task BUG_FIX'),
+    bash('llm-orchestrator route --task BUG_FIX'),
     tool('Skill', { skill: 'orchestrate-core' }),
     tool('TodoWrite', { todos: [] }),
     tool('AskUserQuestion', { questions: [] }),
@@ -156,7 +157,7 @@ test('Codex apply_patch and OpenCode tool payloads normalize to the same events'
 });
 
 // ------------------------------------------------------------------ guarantees
-test('with no run open the gate never blocks a turn or exits non-zero, and refuses only changes after the reminder', async () => {
+test('with no run open the gate never blocks a turn or exits non-zero, and refuses only lines outside the hold grammar', async () => {
   const project = await mkdtemp(join(tmpdir(), 'flow-gate-'));
   await mkdir(join(project, '.git'));
   const payloads = [
@@ -176,8 +177,8 @@ test('with no run open the gate never blocks a turn or exits non-zero, and refus
     assert.doesNotMatch(result.stdout, /"decision"/i, `forbidden turn decision for ${input}`);
     assert.equal(result.stderr, '', `stderr for ${input}`);
     if (result.stdout.includes('"permissionDecision"')) {
-      // The one refusal with no run open: work that changes something, after the reminder.
-      assert.match(JSON.parse(result.stdout).hookSpecificOutput.permissionDecisionReason, /no orchestrate-core run open, after the reminder/, input);
+      // The one refusal with no run open: a shell line outside the hold grammar (`rm -rf /`), even on the first call.
+      assert.match(JSON.parse(result.stdout).hookSpecificOutput.permissionDecisionReason, /no orchestrate-core run is open, and this shell line is not one of the shapes/, input);
       continue;
     }
     if (result.stdout.trim()) {
@@ -187,7 +188,7 @@ test('with no run open the gate never blocks a turn or exits non-zero, and refus
       spoke.push(parsed.hookSpecificOutput.hookEventName);
     }
   }
-  assert.deepEqual(spoke, ['SessionStart', 'PreToolUse', 'PreToolUse'], 'the guarantee must be exercised on a steered project, not a silent one');
+  assert.deepEqual(spoke, ['SessionStart', 'PreToolUse'], 'the guarantee must be exercised on a steered project, not a silent one');
 });
 
 test('a corrupt or unwritable ledger fails open: exit 0, no output', async () => {
@@ -249,7 +250,8 @@ test('an event delivered twice (plugin + CLI install) is counted once', () => {
 });
 
 test('the runnable form the nudge prints is recognised as the run command', () => {
-  const cli = 'node "/Users/u/.agents/skills/orchestrate-core/bin/llm-orchestrator.mjs"';
+  // The hold accepts only this package's own CLI (or an installed one) by absolute path.
+  const cli = `node "${CLI}"`;
   const { session, outputs } = run([claude('UserPromptSubmit'), bash(`${cli} run start --type REFACTOR`), bash(`${cli} route --task REFACTOR`)]);
   assert.equal(session.run.task_type, 'REFACTOR');
   assert.ok(outputs.every((output) => output === null));
@@ -262,7 +264,7 @@ test('after the entrypoint is loaded, discovery reads before run start are not a
     tool('Skill', { skill: 'orchestrate-core' }),
     tool('Read', { file_path: '/home/u/.claude/skills/orchestrate-core/protocol.md' }),
     tool('Grep', { pattern: 'toggleTodo' }),
-    bash('command -v rtk && rtk --version'),
+    bash('ls'),
     bash('git status'),
     bash('llm-orchestrator run start --type BUG_FIX --shards 2'),
     bash('llm-orchestrator run close'),
@@ -273,7 +275,8 @@ test('after the entrypoint is loaded, discovery reads before run start are not a
 
 test('with the entrypoint loaded, an edit or a mutating command before run start still gets the nudge', () => {
   const first = (work) => run([claude('UserPromptSubmit'), tool('Skill', { skill: 'orchestrate-core' }), work]).outputs[2];
-  assert.equal(first(bash('npm install left-pad'))?.additionalContext, NUDGE);
+  // A line outside the hold grammar is refused on its first call, with the run commands in the reason.
+  assert.equal(first(bash('npm install left-pad'))?.why, 'no_run_work');
   // A recognised change to project files is refused instead, before any reminder.
   for (const work of [tool('Edit', { file_path: '/p/a.js' }), bash('cat a.js > b.js')]) assert.equal(first(work)?.why, 'no_run_change', JSON.stringify(work));
   // A subagent start before any run is not nudged: it is denied (routing is enforced).
@@ -789,7 +792,14 @@ test('hookEventName is the event that fired, on every channel the gate speaks th
     const project = await projectDir('flow-gate-event-');
     const send = (payload) => handleHook({ payload: { session_id: 'e', ...payload }, project, env: {}, home: '/nonexistent-home', cli: cliPath });
     const notice = await send({ hook_event_name: first });
-    assert.deepEqual(notice, { hookSpecificOutput: { hookEventName: first, additionalContext: entrypointNoticeFor(cliPath) } });
+    // The home is empty, so every mandatory tool is missing there (the check reads that home, not the machine's);
+    // tools offered at install only (the security review skills) are not asked about at session start.
+    assert.deepEqual(Object.keys(notice.hookSpecificOutput).sort(), ['additionalContext', 'hookEventName']);
+    assert.equal(notice.hookSpecificOutput.hookEventName, first);
+    const context = notice.hookSpecificOutput.additionalContext;
+    assert.ok(context.startsWith(entrypointNoticeFor(cliPath)), context);
+    assert.match(context, /Tools this workflow relies on are missing:\n- Superpowers \(mandatory\)/);
+    assert.doesNotMatch(context, /Trail of Bits|trailofbits-security/);
     assert.equal(await send({ hook_event_name: 'UserPromptSubmit' }), null);
     const nudge = await send(HOOK_WORK);
     assert.equal(nudge.hookSpecificOutput.hookEventName, 'PreToolUse');
@@ -1168,8 +1178,8 @@ test('a command that writes, or is unknown, is never taken for a read', () => {
 
 test('with no run open, after the reminder a read goes through and a write is refused', () => {
   const after = (command) => run([claude('UserPromptSubmit'), bash('grep x a'), bash(command)]).outputs[2]?.why ?? null;
-  for (const command of ['grep -n "a => b" f', '/opt/homebrew/bin/rtk grep x a', 'sed -n 1,20p f']) assert.equal(after(command), null, command);
-  for (const command of ['echo $(rm -rf lib)', 'find . -name "*.log" -delete', 'git branch -D main']) assert.equal(after(command), 'no_run_work', command);
+  for (const command of ['grep -n "a => b" f', 'rtk git log -1', 'sed -n 1,20p f']) assert.equal(after(command), null, command);
+  for (const command of ['echo $(rm -rf lib)', 'find . -name "*.log" -delete', 'git branch -D main']) assert.match(after(command) ?? '', /^no_run_(work|change)$/, command);
 });
 
 test('an absolute-path rtk is recognised like a bare one: run commands, instruction reads and the wrapped word', () => {
@@ -1224,9 +1234,10 @@ test('routing steps run through a variable are counted, and the run it starts is
   assert.deepEqual(parseRoutingCalls(`${O}; node "$O" dispatch --area none --task-type RESEARCH --phase synthesis --role orchestrator`), { route: 1, decide: 1, spend: 1, advisor: 0, capture: 0 });
   assert.equal(parseRoutingCalls(`${O}; node $O strategy add --title t`).capture, 1);
   assert.equal(parseRoutingCalls(`${O}; node $O budget spend --task t`).spend, 1);
-  const { session, outputs } = run([claude('UserPromptSubmit'), tool('Skill', { skill: 'orchestrate-core' }), bash(`${O}; node $O run start --type RESEARCH --shards 3`), bash('npm test')]);
-  assert.equal(session.run?.task_type, 'RESEARCH');
-  assert.equal(outputs[3], null);
+  // With no run open the hold refuses a line that names its program through a variable, so the run is not opened.
+  const { session, outputs } = run([claude('UserPromptSubmit'), tool('Skill', { skill: 'orchestrate-core' }), bash(`${O}; node $O run start --type RESEARCH --shards 3`)]);
+  assert.equal(outputs[2]?.why, 'no_run_work');
+  assert.equal(session.run ?? null, null);
 });
 
 // ------------------------------------------------------------------ a session standing outside any project
@@ -1276,16 +1287,18 @@ test('shell commands and patches point into a project too', async () => {
   const { cwd, repo, state, use, shell } = await outsideWorld();
   const calls = [
     () => shell(`cd ${repo} && ls`, { session: 'cd' }),
-    () => shell(`git -C "${repo}" status`, { session: 'git' }),
-    () => shell(`/opt/homebrew/bin/rtk grep -rn foo ${join(repo, 'src')}`, { session: 'rtk' }),
-    () => shell('cd ../repo; npm test', { session: 'relative-cd' }),
+    () => shell(`cat "${join(repo, 'src', 'a.js')}"`, { session: 'git' }),
+    () => shell(`grep -rn foo ${join(repo, 'src')}`, { session: 'rtk' }),
+    () => shell('cd ../repo && ls', { session: 'relative-cd' }),
     () => use('Grep', { pattern: 'a', path: repo }, { session: 'grep' }),
     () => use('apply_patch', { command: `*** Begin Patch\n*** Add File: ${join(repo, 'src', 'new.js')}\n+x\n*** End Patch` }, { session: 'patch' }),
   ];
   for (const [index, call] of calls.entries()) {
     const output = await call();
     // The patch changes the repository with no run open: it is refused, with the reminder.
-    if (index === 5) assert.match(output?.hookSpecificOutput?.permissionDecisionReason ?? '', /No orchestrate-core run is open/);
+    // A `..` after a `cd` is outside the no-run hold (the shell's `cd` is logical): refused, and still steered.
+    if (index === 3) assert.match(output?.hookSpecificOutput?.permissionDecisionReason ?? '', /no orchestrate-core run is open, and this shell line/);
+    else if (index === 5) assert.match(output?.hookSpecificOutput?.permissionDecisionReason ?? '', /No orchestrate-core run is open/);
     else assert.ok(noticed(output), `call ${index}`);
   }
   const chosen = await Promise.all((await readdir(join(state, 'gate-sessions'))).map((name) => readFile(join(state, 'gate-sessions', name), 'utf8')));
@@ -1457,17 +1470,16 @@ test('with no run open a project change is refused at once on Claude Code and Co
   }
   const allowed = [
     tool('Write', { file_path: '/elsewhere/a.js' }),
-    bash('echo x > /elsewhere/a.js'),
-    bash(`python3 -c "open('/elsewhere/a.js','w').write('x')"`),
-    bash('npm install'),
     bash('ls'),
-    bash('llm-orchestrator run start --trivial "typo" && echo x > a.js'),
     tool('Edit', { file_path: '/p/a.js' }, { harness: 'opencode' }),
     tool('Edit', { file_path: '/p/a.js' }, { harness: 'kilo' }),
     tool('Write', { file_path: '/p/.orchestrator-off' }),
     { ...tool('Edit', { file_path: '/p/a.js' }), noEnforce: true },
   ];
   for (const event of allowed) assert.notEqual(first(event)?.kind, 'deny', event.command ?? event.tool);
+  // Outside the project but not a temp or memory folder, or not a grammar line: the hold refuses it.
+  // A run start joined to a change in one line: the hold does not wait for the start; open the run first.
+  for (const command of ['llm-orchestrator run start --trivial "typo" && echo x > a.js', 'echo x > /elsewhere/a.js', `python3 -c "open('/elsewhere/a.js','w').write('x')"`, 'npm install']) assert.equal(first(bash(command))?.why, 'no_run_work', command);
 });
 
 test('a for loop with literal items pays for each dispatch; an open list counts once', () => {

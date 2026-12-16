@@ -14,5 +14,15 @@ Registries reference third-party MCP servers and CLI tools by name only
 (e.g. context7, sequential-thinking, rtk); this package does not vendor
 their source and does not claim authorship over them.
 
+Third-party material:
+
+- policies/security-review-checklist.md is adapted from the security-review
+  command of https://github.com/anthropics/claude-code-security-review,
+  Copyright (c) 2025 Anthropic, under the MIT License; the full MIT notice is
+  kept at the end of that file.
+- The Trail of Bits skills (https://github.com/trailofbits/skills,
+  CC-BY-SA-4.0) are recommended and installed from their own source on the
+  user's yes; none of their text is bundled here.
+
 Redistributions and derivative works must carry this NOTICE, as section 4 of
 the License requires. Please keep the in-file attribution markers.

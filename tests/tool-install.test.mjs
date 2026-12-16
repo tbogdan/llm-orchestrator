@@ -56,7 +56,7 @@ test('without --yes nothing runs; with it the steps run in order, stop at the fi
   assert.equal(ran.at(-1), 'rtk gain', 'verify runs last');
 });
 
-test('a config block is merged into a plain JSON config with a backup, and a JSONC file is left for a manual edit', async () => {
+test('a config block is merged into a plain JSON config with a backup, and into a JSONC file by insertion, comments kept', async () => {
   const home = await mkdtemp(join(tmpdir(), 'tool-install-'));
   await mkdir(join(home, '.config', 'opencode'), { recursive: true });
   await writeFile(join(home, '.config', 'opencode', 'opencode.json'), JSON.stringify({ theme: 'dark', mcp: { servers: { other: { type: 'local', command: ['x'] } } } }));
@@ -68,10 +68,14 @@ test('a config block is merged into a plain JSON config with a backup, and a JSO
   assert.ok(result.backup.endsWith('.bak-2026-12-02'));
   await mkdir(join(home, '.config', 'kilo'), { recursive: true });
   await writeFile(join(home, '.config', 'kilo', 'kilo.jsonc'), '{\n  // mine\n  "mcp": {}\n}\n');
+  // A commented file is merged by insertion only: the comments stay (t157); a value the user has is never changed.
   const jsonc = await applyConfigBlock({ path: '~/.config/kilo/kilo.jsonc', block: { mcp: { exa: { type: 'remote' } } } }, { home });
-  assert.equal(jsonc.applied, false);
-  assert.match(await readFile(join(home, '.config', 'kilo', 'kilo.jsonc'), 'utf8'), /\/\/ mine/, 'a commented file is never rewritten');
-  const fresh = await applyConfigBlock({ path: '~/.config/kilo/kilo.json', block: { mcp: { exa: { type: 'remote', enabled: true } } } }, { home });
+  assert.equal(jsonc.applied, true);
+  assert.equal(jsonc.comments_kept, true);
+  assert.match(await readFile(join(home, '.config', 'kilo', 'kilo.jsonc'), 'utf8'), /\/\/ mine[\s\S]*"exa"/, 'the comment stays');
+  const differs = await applyConfigBlock({ path: '~/.config/kilo/kilo.jsonc', block: { mcp: { exa: { type: 'local' } } } }, { home });
+  assert.equal(differs.applied, false, 'an entry that differs is left for a manual edit');
+  const fresh = await applyConfigBlock({ path: '~/.config/kilo2/kilo.json', block: { mcp: { exa: { type: 'remote', enabled: true } } } }, { home });
   assert.equal(fresh.applied, true);
   assert.equal(fresh.backup, null);
 });

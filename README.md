@@ -114,10 +114,21 @@ agent to use them, and tells you when one is missing, with the exact install com
 | [Impeccable](https://impeccable.style) | A design pass before building and a polish pass before review. | Any UI work |
 | [Copywriting skills](https://github.com/coreyhaines31/marketingskills) | Clear text for people, with no invented claims. | Copy, emails, docs, release notes |
 | [Playwright](https://github.com/microsoft/playwright-mcp) | Reproduces and confirms a UI bug in a real browser. | UI bugs |
+| [Trail of Bits skills](https://github.com/trailofbits/skills) (`differential-review`, `fp-check`) | A security review of the diff, then a false-positive check of each finding before it can block. Recommended; installed on your yes (Claude Code and Codex), copy instructions for OpenCode and Kilo. | Security-area reviews |
+
+Every security-area review brief also carries a built-in checklist, `policies/security-review-checklist.md`
+(adapted from Anthropic's MIT [security-review prompt](https://github.com/anthropics/claude-code-security-review)),
+whether or not the Trail of Bits skills are installed.
 
 Each row links to the tool's official source. When one is missing, the agent tells you what it adds
 and asks once; say yes and it installs it for you (`llm-orchestrator tools install <tool> --harness
-<ide> --yes`). A tool you do not want is skipped with one command, `llm-orchestrator tools skip <tool>`. The work
+<ide> --yes`). If you would rather not be asked each time, say so once: the agent stores that with
+`llm-orchestrator tools accept-auto-install` (only after you chose the `accept-auto-install` option in its question;
+the flow gate records it, `--revoke` takes it back), and missing tools then install without asking
+(`tools install --all-missing --yes`). This guards against an accidental self-grant, not a hard boundary; see the
+reference for the known gaps. Every tool has a route on Claude Code, Codex, OpenCode and Kilo (commands, a config
+entry, or exact manual steps); the per-harness table is in the [reference](docs/REFERENCE.md#installing-the-core-tools).
+A tool you do not want is skipped with one command, `llm-orchestrator tools skip <tool>`. The work
 continues and every report says what was skipped. Install routes and the rules behind each reminder
 are in the [reference](docs/REFERENCE.md#the-8-mandatory-core-tools).
 

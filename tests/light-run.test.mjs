@@ -392,7 +392,8 @@ test('2: a light run is refused over, or right after, any other run of the promp
   assert.equal(last([...refused, LIGHT]), 'deny:light_not_first');
   assert.equal(last([...refused, bash('llm-orchestrator run close; llm-orchestrator run start --light --type BUG_FIX')]), 'deny:light_not_first');
   const { outputs } = play([PROMPT, SKILL, TYPED, CLOSE, bash('make x')]);
-  assert.doesNotMatch(outputs.at(-1).additionalContext, /--light/, 'the nudge does not offer what would be refused');
+  const nudge = outputs.at(-1);
+  assert.doesNotMatch(nudge.additionalContext ?? denialFor(undefined, nudge.why, nudge), /--light/, 'the nudge does not offer what would be refused');
 });
 
 // A cleanly closed light run is one finished part: the next part may be light too
@@ -411,7 +412,7 @@ test('a light run closed verified allows the check after it and another light ru
     'npx prettier --write src', 'npx eslint --fix src', 'npx jest -u', 'npx tsc', './gen.sh test',
     'npm run test:update', 'npm run test:fix', 'yarn test:update-snapshots', 'tsc --noEmit false --outDir lib', 'npx tsc --noEmit=false',
     'go test -coverprofile=lib/a.go ./...', 'go test -cpuprofile lib/a.go', 'go test --memprofile=lib/a.go']) {
-    assert.equal(last([...done, bash(command)]), 'deny:no_run_work', command);
+    assert.match(last([...done, bash(command)]) ?? '', /^deny:no_run_(work|change)$/, command);
   }
   assert.deepEqual(play([...done, CHECK, PROMPT]).history.length, 1, 'a check after the close is not a skipped flow');
 });

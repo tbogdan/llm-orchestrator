@@ -11,19 +11,27 @@ import { resolveProjectRoot } from '../lib/project-root.mjs';
 import { CLI_COMMAND } from '../lib/harness.mjs';
 import { defaultStateRoot } from '../lib/strategy-store.mjs';
 import { INSTALL_HARNESSES, installTools, missingTools, toolNotices } from '../lib/tool-install.mjs';
+import { acceptanceLine, consentFor, readGateAcceptance } from '../lib/auto-install.mjs';
 import { addSkip, GATE_CHECKS, projectTools, readSkips, removeSkip, SKIP_ENV, skippableIds, toolUseRules } from '../lib/tool-use.mjs';
 
 const USAGE = `Usage: llm-orchestrator tools status [--project ROOT] [--json]
        llm-orchestrator tools missing [--harness <claude|codex|opencode|kilo>] [--project ROOT] [--json]
        llm-orchestrator tools install <tool> [<tool>…] --harness <claude|codex|opencode|kilo> [--yes] [--json]
+       llm-orchestrator tools install --all-missing --harness <claude|codex|opencode|kilo> [--yes] [--json]
+       llm-orchestrator tools accept-auto-install [--revoke] [--json]
        llm-orchestrator tools check --harness <claude|codex|opencode|kilo> [--trust-project] [--project ROOT] [--json]
        llm-orchestrator tools skip <tool> [--reason TEXT] [--global] [--project ROOT]
        llm-orchestrator tools unskip <tool> [--global] [--project ROOT]
 
 "missing" lists the tools this project lacks: why each matters, where it comes from (source and licence)
 and the exact install steps for the harness. "install" prints those steps; with --yes it runs them, stops
-at the first failure and checks the result. A server that is already configured is no failure: it is kept as
-written. Run it with --yes only after the user agreed.
+at the first failure and checks the result. A server, marketplace or plugin that is already there is no failure: it
+is kept as written. Run it with --yes only after the user agreed. --all-missing installs what "missing" lists.
+"accept-auto-install" asks the flow gate to record the user's one-time acceptance of automatic installs. The gate's hook
+records it in its own ledger, only when the main thread runs the command right after the user chose a question option
+whose label contains the literal token accept-auto-install; this command writes nothing itself. With the acceptance on
+record the assistant runs "install --yes" without asking again; "install" itself always needs --yes. --revoke withdraws
+it. This protects against an accidental or casual self-grant, not a hard boundary (see docs/REFERENCE.md).
 "missing" checks presence only: a configured server may still be dead. "check" starts every recommended MCP
 server configured for the harness, initialises it and lists its tools (Playwright also opens about:blank);
 a failure names the server and the error and exits 1. A server that a file of the repository defines or
@@ -76,6 +84,8 @@ function parse(args) {
     if (flag === '--json') options.json = true;
     else if (flag === '--global') options.global = true;
     else if (flag === '--yes') options.yes = true;
+    else if (flag === '--all-missing') options.allMissing = true;
+    else if (flag === '--revoke') options.revoke = true;
     else if (flag === '--trust-project') options.trustProject = true;
     else if (flag === '--reason' || flag === '--project' || flag === '--harness') {
       const value = rest[index + 1];
@@ -96,11 +106,16 @@ if (args.length === 0 || args.includes('--help') || args.includes('-h')) {
 } else {
   try {
     const options = parse(args);
-    if (!['status', 'skip', 'unskip', 'missing', 'install', 'check'].includes(options.action)) throw new Error(USAGE);
+    if (!['status', 'skip', 'unskip', 'missing', 'install', 'check', 'accept-auto-install'].includes(options.action)) throw new Error(USAGE);
     if (options.harness && !INSTALL_HARNESSES.includes(options.harness)) throw new Error(`--harness must be one of ${INSTALL_HARNESSES.join(', ')}`);
     const project = await resolveProjectRoot(options.project ?? process.env.CLAUDE_PROJECT_DIR ?? process.cwd());
     const stateRoot = defaultStateRoot();
-    if (options.action === 'check') {
+    if (options.action === 'accept-auto-install') {
+      if (options.tool) throw new Error(`Unexpected argument ${options.tool}`);
+      // The record is the gate's: its hook writes or clears it when it lets this command through. Nothing is written here.
+      const report = { requested: options.revoke ? 'revoke' : 'accept', recorded_by: 'flow gate hook', note: 'Without the flow gate hook (or with LLM_ORCHESTRATOR_NO_ENFORCE) nothing is recorded.' };
+      process.stdout.write(options.json ? `${JSON.stringify(report)}\n` : `${options.revoke ? 'Revoke' : 'Acceptance'} requested: the flow gate records it under its hook, only after the user chose the accept-auto-install option (a revoke always). ${report.note}\n`);
+    } else if (options.action === 'check') {
       if (!options.harness) throw new Error('tools check needs --harness');
       if (options.tool) throw new Error(`Unexpected argument ${options.tool}`);
       const report = await checkMcpServers({ harness: options.harness, project, trustProject: Boolean(options.trustProject) });
@@ -110,27 +125,41 @@ if (args.length === 0 || args.includes('--help') || args.includes('-h')) {
       const harness = options.harness ?? 'claude';
       const missing = await missingTools(project, { harness });
       const notices = await toolNotices(project);
+      const acceptance = await readGateAcceptance();
       const verify = `${CLI_COMMAND} tools check --harness ${harness}`;
       const presenceOnly = `This checks presence only; to see that the configured MCP servers answer, run: ${verify}\n`;
-      if (options.json) process.stdout.write(`${JSON.stringify({ project, harness, missing, notices, checks: 'presence only', verify_with: verify })}\n`);
-      else if (!missing.length) process.stdout.write(`Nothing missing: every mandatory and recommended tool for this project is present.\n${presenceOnly}`);
+      if (options.json) process.stdout.write(`${JSON.stringify({ project, harness, missing, notices, auto_install: acceptance, checks: 'presence only', verify_with: verify })}\n`);
+      else if (!missing.length) process.stdout.write(`Nothing missing: every mandatory and recommended tool for this project is present.\n${acceptanceLine(acceptance)}\n${presenceOnly}`);
       else {
         for (const tool of missing) {
           process.stdout.write(`${tool.name} — ${tool.level}\n  why: ${tool.importance ?? tool.capability}\n  source: ${tool.source_url ?? 'not registered'}${tool.license ? ` (${tool.license})` : ''}\n`);
           if (tool.prerequisites?.length) process.stdout.write(`  needs: ${tool.prerequisites.join('; ')}\n`);
           for (const command of tool.commands ?? []) process.stdout.write(`  run: ${command}\n`);
           if (tool.manual) process.stdout.write(`  add to ${tool.manual.path}: ${JSON.stringify(tool.manual.block)}\n`);
-          if (!tool.supported) process.stdout.write(`  no install route for ${options.harness ?? 'claude'}${tool.install_hint ? `; hint: ${tool.install_hint}` : ''}\n`);
+          for (const step of tool.manual_steps ?? []) process.stdout.write(`  by hand: ${step}\n`);
+          for (const note of tool.notes ?? []) process.stdout.write(`  note: ${note}\n`);
+          if (tool.route === 'none' && tool.none_reason) process.stdout.write(`  nothing to install on ${harness}: ${tool.none_reason}\n`);
+          else if (!tool.supported) process.stdout.write(`  no install route for ${harness}${tool.install_hint ? `; hint: ${tool.install_hint}` : ''}\n`);
         }
-        process.stdout.write(`Install all of them after the user agrees: ${CLI_COMMAND} tools install ${missing.filter((tool) => tool.supported).map((tool) => tool.id).join(' ')} --harness ${options.harness ?? 'claude'} --yes\n`);
+        const automated = missing.filter((tool) => tool.automated).map((tool) => tool.id);
+        if (automated.length) process.stdout.write(`Install all of them after the user agrees: ${CLI_COMMAND} tools install ${automated.join(' ')} --harness ${harness} --yes (or \`${CLI_COMMAND} tools install --all-missing --harness ${harness} --yes\`)\n`);
+        else process.stdout.write(`None of them installs automatically on ${harness}: do the steps above by hand.\n`);
+        process.stdout.write(`${acceptanceLine(acceptance)}\n`);
         process.stdout.write(presenceOnly);
       }
       if (!options.json) for (const notice of notices) process.stdout.write(`Note: ${notice}\n`);
     } else if (options.action === 'install') {
-      if (!options.tool) throw new Error('tools install needs at least one tool');
+      if (!options.tool && !options.allMissing) throw new Error('tools install needs at least one tool, or --all-missing');
+      if (options.tool && options.allMissing) throw new Error('tools install takes tool names or --all-missing, not both');
       if (!options.harness) throw new Error('tools install needs --harness');
-      const results = await installTools([options.tool, ...(options.more ?? [])], { harness: options.harness, yes: Boolean(options.yes), cwd: project });
-      if (options.json) process.stdout.write(`${JSON.stringify({ harness: options.harness, applied: Boolean(options.yes), results })}\n`);
+      // Only --yes runs anything: no file stands for it.
+      const { yes } = consentFor({ yes: options.yes });
+      const ids = options.allMissing
+        ? [...new Set((await missingTools(project, { harness: options.harness })).map((tool) => tool.id))]
+        : [options.tool, ...(options.more ?? [])];
+      const results = await installTools(ids, { harness: options.harness, yes, cwd: project });
+      options.yes = yes;
+      if (options.json) process.stdout.write(`${JSON.stringify({ harness: options.harness, applied: yes, results })}\n`);
       else {
         for (const result of results) {
           process.stdout.write(`${result.name ?? result.id}: ${result.status}${result.reason ? ` — ${result.reason}` : ''}${result.verified === false ? ' (verify failed)' : result.verified ? ' (verified)' : ''}\n`);

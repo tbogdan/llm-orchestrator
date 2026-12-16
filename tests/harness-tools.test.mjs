@@ -30,10 +30,10 @@ const present = (list, id) => list.find((item) => item.id === id)?.present;
 
 test('registry: every OpenCode MCP block uses the 1.x shape that 1.x, 2.x and Kilo all read', () => {
   const blocks = installableTools().flatMap((tool) => {
-    const own = tool.install_steps.opencode;
+    const own = tool.install_steps?.opencode;
     return own && !Array.isArray(own) && own.block?.mcp ? [[tool.id, own]] : [];
   });
-  assert.deepEqual(blocks.map(([id]) => id).sort(), ['context7', 'exa-search', 'mempalace', 'playwright', 'sequential-thinking', 'serena']);
+  assert.deepEqual(blocks.map(([id]) => id).sort(), ['cloudflare-builds', 'context7', 'exa-search', 'mempalace', 'playwright', 'sequential-thinking', 'serena', 'xcodebuildmcp']);
   for (const [id, own] of blocks) {
     assert.equal(own.block.mcp.servers, undefined, `${id}: mcp.servers is OpenCode 2.x only`);
     const [name, server] = Object.entries(own.block.mcp)[0];
@@ -47,7 +47,7 @@ test('registry: every OpenCode MCP block uses the 1.x shape that 1.x, 2.x and Ki
 
 test('registry: Kilo MCP blocks use mcp.<name> with enabled, and every block is a plain-JSON-safe object', () => {
   for (const tool of installableTools()) {
-    const own = tool.install_steps.kilo;
+    const own = tool.install_steps?.kilo;
     if (!own || Array.isArray(own) || !own.block?.mcp) continue;
     const [, server] = Object.entries(own.block.mcp)[0];
     assert.equal(server.enabled, true, tool.id);

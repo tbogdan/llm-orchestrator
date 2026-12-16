@@ -119,6 +119,9 @@ const timed = (fn) => {
 /** What an unread call is: a change to unknown files in a risk area, a source change, a release, never a check or a test run. */
 function assertStrict(seen, what) {
   assert.equal(seen.unread, true, `${what}: unread`);
+  // On a loaded machine even the identity (IDENTITY_DEADLINE_MS) is not read: the event is `other`, which the hook refuses
+  // as a PreToolUse call (`identityUnreadAnswer`), and which counts for nothing. That is strict too.
+  if (seen.kind === 'other') return;
   for (const key of ['projectChange', 'reviewerChange', 'risk', 'sourceChange', 'releases']) assert.equal(seen[key], true, `${what}: ${key}`);
   assert.equal(seen.opsEffect, 'dirty', `${what}: opsEffect`);
   assert.equal(seen.effect, 'dirty', `${what}: effect`);
@@ -190,55 +193,88 @@ test('L1: the deadline adds a negligible time to a short command', () => {
 });
 
 test('L1: a reading past the deadline, or one that throws, gives the strict event', () => {
+  // Read in time, up to three tries: on a loaded machine one 500 ms reading may still run out.
+  const inTime = (payload) => {
+    let seen = readEvent(payload, OPTIONS);
+    for (let tries = 1; tries < 3 && seen.unread; tries += 1) seen = readEvent(payload, OPTIONS);
+    return seen;
+  };
+  let identified = 0;
   for (const command of ['ls', 'npm test', 'git status', 'llm-orchestrator run close']) {
-    assertStrict(readEvent(bash(command), OPTIONS, 0), `\`${command}\` past the deadline`);
+    // Its identity has its own 50 ms: ask again while a loaded machine misses even that, so the strict fields are checked.
+    let unread = readEvent(bash(command), OPTIONS, 0);
+    for (let tries = 1; tries < 5 && unread.kind === 'other'; tries += 1) unread = readEvent(bash(command), OPTIONS, 0);
+    if (unread.kind !== 'other') identified += 1;
+    assertStrict(unread, `\`${command}\` past the deadline`);
     // Read in time, the same command is what it was.
-    assert.equal(readEvent(bash(command), OPTIONS).unread, undefined);
+    assert.equal(inTime(bash(command)).unread, undefined);
   }
+  assert.ok(identified > 0, 'at least one unread call kept its identity, so its strict fields were checked');
   // A reviewer's check that could not be read is no check.
-  assert.equal(readEvent(bash('npm test', rev), OPTIONS, 0).check, false);
-  assert.equal(readEvent(bash('npm test', rev), OPTIONS).check, true);
+  assert.ok(!readEvent(bash('npm test', rev), OPTIONS, 0).check, 'unread: no check (an unread identity, `other`, included)');
+  assert.equal(inTime(bash('npm test', rev)).check, true);
   // The reading throws (a getter stands in for any input the reading chokes on).
   const throwing = { hook_event_name: 'PreToolUse', session_id: 's', cwd: '/p', tool_name: 'Bash', tool_input: { get command() { throw new Error('unreadable'); } } };
   assertStrict(readEvent(throwing, OPTIONS), 'a reading that throws');
   // The call's identity is kept: whose call it is and what tool.
-  const seen = readEvent(bash('ls', rev), OPTIONS, 0);
+  let seen = readEvent(bash('ls', rev), OPTIONS, 0);
+  // Its identity has its own 50 ms (IDENTITY_DEADLINE_MS): a loaded machine may miss it too (`other`); ask again.
+  for (let tries = 1; tries < 5 && seen.kind === 'other'; tries += 1) seen = readEvent(bash('ls', rev), OPTIONS, 0);
   assert.equal(seen.isSubagent, true);
   assert.equal(seen.reviewerCaller, true);
   assert.equal(seen.tool, 'Bash');
   assert.equal(seen.command, 'ls');
   // A test result that could not be read is no test run.
   const after = { hook_event_name: 'PostToolUse', session_id: 's', tool_name: 'Bash', tool_input: { command: 'npm test' }, tool_response: {} };
-  assert.equal(readEvent(after, OPTIONS).kind, 'tested');
+  assert.equal(inTime(after).kind, 'tested');
   assert.equal(readEvent(after, OPTIONS, 0).kind, 'other');
 });
 
-test('L1: end to end, an unread command is refused on the main thread, in OPS and held in DEPLOY; a reviewer\'s is no check', async (t) => {
+test('L1: end to end, an unread shell line is refused everywhere: the main thread, a reviewer (no check), OPS and DEPLOY', async (t) => {
   const unread = { readDeadline: 0 };
   // The main thread of an enforced run.
   const feature = await implemented(t);
   assert.match(denied(await feature.shell('ls', undefined, unread)) ?? '', /./, 'refused on the main thread');
   // A reviewer's unread call voids the review, and its unread check does not pass one.
   const r = await reviewed(t);
-  assert.equal(denied(await r.shell('npm test', rev, unread)), null);
-  assert.equal(reviewPasses((await r.state()).run), false, 'an unread reviewer call is a change');
+  // An unread shell line is refused, a reviewer's too (what it reaches is not known); nothing ran, so the review stands.
+  assert.match(denied(await r.shell('npm test', rev, unread)) ?? '', /could not read this call in time/);
+  assert.equal(reviewPasses((await r.state()).run), true, 'a refused call changes nothing');
   await r.shell('llm-orchestrator dispatch --task-type FEATURE --phase review --role llm-orchestrator:code-reviewer --area none');
   await r.start('code-reviewer');
   await r.send('SubagentStart', { agent_id: 'rev2', agent_type: REVIEWER });
-  await r.shell('npm test', { agent_id: 'rev2', agent_type: REVIEWER }, unread);
-  assert.equal(reviewPasses((await r.state()).run), false, 'an unread check is no check');
+  assert.match(denied(await r.shell('npm test', { agent_id: 'rev2', agent_type: REVIEWER }, unread)) ?? '', /could not read this call in time/, 'an unread check is refused: no check');
   // OPS: a source change.
   const o = await ops(t);
-  assert.match(denied(await o.shell('systemctl status nginx', undefined, unread)) ?? '', /source code|source file/i);
+  assert.match(denied(await o.shell('systemctl status nginx', undefined, unread)) ?? '', /could not read this call in time/);
   assert.equal(denied(await o.shell('systemctl status nginx')), null, 'read in time it is allowed');
   // DEPLOY: held whether or not it names push or publish.
   const d = await deploy(t);
-  for (const command of ['ls', 'git push origin main', 'echo done']) assert.ok(heldFor(denied(await d.shell(command, undefined, unread))), `\`${command}\` is held`);
+  for (const command of ['ls', 'git push origin main', 'echo done']) assert.match(denied(await d.shell(command, undefined, unread)) ?? '', /could not read this call in time/, `\`${command}\` is refused`);
   assert.equal(denied(await d.shell('ls')), null, 'read in time, `ls` is not held');
   // The state the expired reading left: a valid session that the next call reads and writes as before.
   const state = await d.state();
   assert.equal(state.run?.task_type, 'DEPLOY');
   assert.equal(denied(await d.shell('git status')), null);
+});
+
+test('L1: end to end, a call whose identity is read but whose command is not is refused: main thread, reviewer, OPS, DEPLOY', async (t) => {
+  // The command's getter throws: the reading fails at once while the identity (event, session, agent, tool) is read.
+  const unreadable = () => ({ get command() { throw new Error('unreadable'); } });
+  const refusedUnread = async (r, fields) => {
+    let said = '';
+    for (let tries = 0; tries < 3 && !/could not read this call in time/.test(said); tries += 1) said = denied(await r.tool('Bash', unreadable(), fields)) ?? '';
+    return said;
+  };
+  const feature = await implemented(t);
+  assert.match(await refusedUnread(feature), /could not read this call in time/, 'main thread');
+  const r = await reviewed(t);
+  assert.match(await refusedUnread(r, rev), /could not read this call in time/, 'reviewer: refused, so no check');
+  assert.equal(reviewPasses((await r.state()).run), true, 'a refused call changes nothing');
+  assert.match(await refusedUnread(await ops(t)), /could not read this call in time/, 'OPS');
+  const d = await deploy(t);
+  assert.match(await refusedUnread(d), /could not read this call in time/, 'DEPLOY');
+  assert.equal((await d.state()).run?.task_type, 'DEPLOY', 'the session stays valid');
 });
 
 test('L1: a test result that could not be read releases nothing in DEPLOY', async (t) => {

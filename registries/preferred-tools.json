@@ -25,7 +25,7 @@
         "claude": [
           "uv tool install mempalace",
           "claude plugin marketplace add MemPalace/mempalace",
-          "claude plugin install --scope user mempalace@mempalace"
+          "claude plugin install --scope user mempalace@mempalace -y"
         ],
         "codex": [
           "uv tool install mempalace",
@@ -75,7 +75,15 @@
         "init": "mempalace init {seed} --yes --auto-mine",
         "note": "A fresh install has no palace and its MCP server answers \"No palace found\". When `mempalace status` says so, one palace is initialised from an empty seed directory under the llm-orchestrator state directory (never the user's project); an existing palace is left alone."
       },
-      "install_evidence": "official README checked 2026-12-01"
+      "install_evidence": "official README checked 2026-12-01. OpenCode 2.x (`plugins` / `marketplaces` keys): shape taken from a real 2.x user config; unverified against the OpenCode CLI (not installed here)",
+      "opencode_v2": {
+        "marketplace": "mempalace",
+        "source": "github:MemPalace/mempalace",
+        "plugins": [
+          "mempalace@mempalace"
+        ],
+        "keep_commands": true
+      }
     },
     {
       "id": "native-memory",
@@ -100,7 +108,28 @@
       "source": "preferred core profile",
       "display_name": "Skill discovery",
       "recommendation_kind": "product",
-      "installable": true
+      "installable": true,
+      "source_url": "https://github.com/vercel-labs/skills",
+      "license": "MIT",
+      "install": "`npx skills add vercel-labs/skills --skill find-skills -g -a <agent> -y`",
+      "install_steps": {
+        "claude": [
+          "npx skills add vercel-labs/skills --skill find-skills -g -a claude-code -y"
+        ],
+        "codex": [
+          "npx skills add vercel-labs/skills --skill find-skills -g -a codex -y"
+        ],
+        "opencode": [
+          "npx skills add vercel-labs/skills --skill find-skills -g -a opencode -y"
+        ],
+        "kilo": [
+          "npx skills add vercel-labs/skills --skill find-skills -g -a kilo -y"
+        ]
+      },
+      "install_evidence": "vercel-labs/skills docs (commands.md: add -g, -a <agent>, -s <skills...>, -y; agents.md agent ids claude-code, codex, opencode, kilo; creating-skills.md: .claude-plugin/marketplace.json discovery), read 2026-12-16; npx skills 1.11.0 flags verified locally by the coordinator; not run; skills/find-skills exists in the repo (checked 2026-12-16)",
+      "prerequisites": [
+        "Node.js"
+      ]
     },
     {
       "id": "harness-native-question",
@@ -152,7 +181,11 @@
       "display_name": "Verification before completion",
       "recommendation_kind": "product",
       "installable": true,
-      "install": "/plugin marketplace add anthropics/claude-plugins-official && /plugin install superpowers@claude-plugins-official"
+      "install": "Ships with Superpowers: `claude plugin marketplace add anthropics/claude-plugins-official` then `claude plugin install superpowers@claude-plugins-official -y` (other harnesses: the superpowers-workflows routes)",
+      "install_via": "superpowers-workflows",
+      "source_url": "https://github.com/obra/superpowers",
+      "license": "MIT",
+      "install_evidence": "part of the superpowers skill set (skills/verification-before-completion in obra/superpowers); installed by the superpowers-workflows routes"
     },
     {
       "id": "production-telemetry-collector",
@@ -173,7 +206,28 @@
       "source": "preferred incident implementation",
       "display_name": "Incident orchestration",
       "recommendation_kind": "product",
-      "installable": true
+      "installable": true,
+      "source_url": "https://github.com/tbogdan/llm-orchestrator",
+      "license": "Apache-2.0",
+      "install_steps": {
+        "claude": {
+          "route": "none",
+          "reason": "bundled: the incident skills (incident-start, incident-evidence, incident-fix, incident-verify, incident-close) ship with llm-orchestrator itself and are installed by `llm-orchestrator install`; nothing separate to install"
+        },
+        "codex": {
+          "route": "none",
+          "reason": "bundled: the incident skills (incident-start, incident-evidence, incident-fix, incident-verify, incident-close) ship with llm-orchestrator itself and are installed by `llm-orchestrator install`; nothing separate to install"
+        },
+        "opencode": {
+          "route": "none",
+          "reason": "bundled: the incident skills (incident-start, incident-evidence, incident-fix, incident-verify, incident-close) ship with llm-orchestrator itself and are installed by `llm-orchestrator install`; nothing separate to install"
+        },
+        "kilo": {
+          "route": "none",
+          "reason": "bundled: the incident skills (incident-start, incident-evidence, incident-fix, incident-verify, incident-close) ship with llm-orchestrator itself and are installed by `llm-orchestrator install`; nothing separate to install"
+        }
+      },
+      "install_evidence": "bundled with this package (commands/ and the plugin skills)"
     },
     {
       "id": "route-data-flow-tracer",
@@ -390,7 +444,9 @@
       "install": "`npx skills add coreyhaines31/marketingskills --skill copywriting copy-editing marketing-psychology product-marketing`",
       "source_url": "https://github.com/coreyhaines31/marketingskills",
       "license": "MIT",
-      "notes": "For text that already exists: a point edit changes only the line asked for; a review or polish runs the full sweep."
+      "notes": "For text that already exists: a point edit changes only the line asked for; a review or polish runs the full sweep.",
+      "install_via": "copywriting",
+      "install_evidence": "same marketingskills pack as copywriting; official README checked 2026-12-01"
     },
     {
       "id": "marketing-psychology",
@@ -441,7 +497,9 @@
       "install": "`npx skills add coreyhaines31/marketingskills --skill copywriting copy-editing marketing-psychology product-marketing`",
       "source_url": "https://github.com/coreyhaines31/marketingskills",
       "license": "MIT",
-      "notes": "Creates `.agents/product-marketing.md` — product, audience, positioning, voice — which the rest of the pack reads. Run it once per project before the first substantial piece of copy."
+      "notes": "Creates `.agents/product-marketing.md` — product, audience, positioning, voice — which the rest of the pack reads. Run it once per project before the first substantial piece of copy.",
+      "install_via": "copywriting",
+      "install_evidence": "same marketingskills pack as copywriting; official README checked 2026-12-01"
     },
     {
       "id": "humanizer",
@@ -454,10 +512,29 @@
       "display_name": "Humanizer",
       "recommendation_kind": "product",
       "installable": true,
-      "install": "`npx skills add blader/humanizer --global --agent '*'`",
+      "install": "`npx skills add blader/humanizer -g -a <agent> -y`",
       "source_url": "https://github.com/blader/humanizer",
       "license": "MIT",
-      "notes": "Removes AI writing patterns while keeping every fact and leaving code blocks alone. A complement for docs prose, where the marketing pack's page-and-conversion intake fits poorly."
+      "notes": "Removes AI writing patterns while keeping every fact and leaving code blocks alone. A complement for docs prose, where the marketing pack's page-and-conversion intake fits poorly.",
+      "install_steps": {
+        "claude": [
+          "npx skills add blader/humanizer -g -a claude-code -y"
+        ],
+        "codex": [
+          "npx skills add blader/humanizer -g -a codex -y"
+        ],
+        "opencode": [
+          "npx skills add blader/humanizer -g -a opencode -y"
+        ],
+        "kilo": [
+          "npx skills add blader/humanizer -g -a kilo -y"
+        ]
+      },
+      "install_evidence": "vercel-labs/skills docs (commands.md: add -g, -a <agent>, -s <skills...>, -y; agents.md agent ids claude-code, codex, opencode, kilo; creating-skills.md: .claude-plugin/marketplace.json discovery), read 2026-12-16; npx skills 1.11.0 flags verified locally by the coordinator; not run; repository blader/humanizer (MIT) checked 2026-12-16; flag form from the skills CLI docs, not from a cached `skills add --help`",
+      "prerequisites": [
+        "Node.js"
+      ],
+      "offer": "install"
     },
     {
       "id": "design-system",
@@ -469,7 +546,42 @@
       "source": "UI complement to impeccable (never a substitute)",
       "display_name": "Design system",
       "recommendation_kind": "product",
-      "installable": true
+      "installable": true,
+      "source_url": "https://github.com/nextlevelbuilder/ui-ux-pro-max-skill",
+      "license": "MIT",
+      "install": "In Claude Code: `/plugin marketplace add nextlevelbuilder/ui-ux-pro-max-skill` then `/plugin install ui-ux-pro-max@ui-ux-pro-max-skill` (the plugin carries design-system); elsewhere `npm install -g ui-ux-pro-max-cli` then `uipro init --ai <assistant>`",
+      "install_steps": {
+        "claude": [
+          "claude plugin marketplace add nextlevelbuilder/ui-ux-pro-max-skill",
+          "claude plugin install ui-ux-pro-max@ui-ux-pro-max-skill -y"
+        ],
+        "codex": [
+          "codex plugin marketplace add nextlevelbuilder/ui-ux-pro-max-skill",
+          "codex plugin add ui-ux-pro-max@ui-ux-pro-max-skill"
+        ],
+        "opencode": [
+          {
+            "command": "npm install -g ui-ux-pro-max-cli"
+          },
+          {
+            "command": "uipro init --ai opencode",
+            "note": "uipro init writes into the project it runs in (per project); the README documents --global only for claude, cursor, copilot, antigravity and zcode"
+          }
+        ],
+        "kilo": [
+          {
+            "command": "npm install -g ui-ux-pro-max-cli"
+          },
+          {
+            "command": "uipro init --ai kilocode",
+            "note": "uipro init writes into the project it runs in (per project); the README documents --global only for claude, cursor, copilot, antigravity and zcode"
+          }
+        ]
+      },
+      "install_evidence": "nextlevelbuilder/ui-ux-pro-max-skill README and .claude-plugin/marketplace.json (marketplace ui-ux-pro-max-skill, plugin ui-ux-pro-max), read 2026-12-16; the Codex route assumes Codex reads Claude marketplaces as the codex CLI help shows; not run",
+      "prerequisites": [
+        "Node.js"
+      ]
     },
     {
       "id": "ui-styling",
@@ -522,6 +634,58 @@
       "installable": true,
       "platforms": [
         "ios"
+      ],
+      "source_url": "https://github.com/getsentry/MobileBuildMCP",
+      "license": "MIT",
+      "install": "`claude mcp add --scope user MobileBuildMCP -- npx -y mobilebuildmcp@latest mcp` (formerly XcodeBuildMCP)",
+      "install_steps": {
+        "claude": [
+          "claude mcp add --scope user MobileBuildMCP -- npx -y mobilebuildmcp@latest mcp"
+        ],
+        "codex": [
+          "codex mcp add MobileBuildMCP -- npx -y mobilebuildmcp@latest mcp"
+        ],
+        "opencode": {
+          "commands": [],
+          "path": "~/.config/opencode/opencode.json",
+          "block": {
+            "mcp": {
+              "MobileBuildMCP": {
+                "type": "local",
+                "command": [
+                  "npx",
+                  "-y",
+                  "mobilebuildmcp@latest",
+                  "mcp"
+                ],
+                "enabled": true
+              }
+            }
+          }
+        },
+        "kilo": {
+          "commands": [],
+          "path": "~/.config/kilo/kilo.jsonc",
+          "block": {
+            "mcp": {
+              "MobileBuildMCP": {
+                "type": "local",
+                "command": [
+                  "npx",
+                  "-y",
+                  "mobilebuildmcp@latest",
+                  "mcp"
+                ],
+                "enabled": true
+              }
+            }
+          }
+        }
+      },
+      "install_evidence": "getsentry/MobileBuildMCP README and the MCP Clients page (getsentry/xcodebuildmcp.com app/docs/_content/clients.mdx: claude mcp add, codex mcp add, OpenCode mcp block), read 2026-12-16; not run",
+      "prerequisites": [
+        "macOS with Xcode",
+        "Node.js 18+"
       ]
     },
     {
@@ -534,7 +698,46 @@
       "source": "preferred edge-deploy implementation",
       "display_name": "Cloudflare Builds",
       "recommendation_kind": "product",
-      "installable": true
+      "installable": true,
+      "source_url": "https://github.com/cloudflare/mcp-server-cloudflare",
+      "license": "Apache-2.0",
+      "install": "`claude mcp add --scope user --transport http cloudflare-builds https://builds.mcp.cloudflare.com/mcp`",
+      "install_steps": {
+        "claude": [
+          "claude mcp add --scope user --transport http cloudflare-builds https://builds.mcp.cloudflare.com/mcp"
+        ],
+        "codex": [
+          "codex mcp add cloudflare-builds --url https://builds.mcp.cloudflare.com/mcp"
+        ],
+        "opencode": {
+          "commands": [],
+          "path": "~/.config/opencode/opencode.json",
+          "block": {
+            "mcp": {
+              "cloudflare-builds": {
+                "type": "remote",
+                "url": "https://builds.mcp.cloudflare.com/mcp",
+                "enabled": true
+              }
+            }
+          }
+        },
+        "kilo": {
+          "commands": [],
+          "path": "~/.config/kilo/kilo.jsonc",
+          "block": {
+            "mcp": {
+              "cloudflare-builds": {
+                "type": "remote",
+                "url": "https://builds.mcp.cloudflare.com/mcp",
+                "enabled": true
+              }
+            }
+          }
+        }
+      },
+      "notes": "A remote server with an OAuth sign-in to Cloudflare on first use.",
+      "install_evidence": "cloudflare/mcp-server-cloudflare README (Workers Builds server URL), read 2026-12-16; codex `mcp add NAME --url URL` and claude `mcp add --transport http` from the CLI help (16 Dec); not run"
     },
     {
       "id": "feature-dev-code-architect",
@@ -566,7 +769,7 @@
       "install_steps": {
         "claude": [
           "claude plugin marketplace add JuliusBrussee/caveman",
-          "claude plugin install caveman@caveman"
+          "claude plugin install caveman@caveman -y"
         ],
         "codex": [
           "codex plugin marketplace add JuliusBrussee/caveman",
@@ -576,10 +779,20 @@
           "npx -y github:JuliusBrussee/caveman -- --only opencode --non-interactive"
         ],
         "kilo": [
-          "npx skills add JuliusBrussee/caveman -a kilo -g -y"
+          {
+            "command": "npx skills add JuliusBrussee/caveman -a kilo -g -y",
+            "note": "Kilo gets the skills only, through the skills CLI: no hooks and no plugin wiring"
+          }
         ]
       },
-      "install_evidence": "official README checked 2026-12-01"
+      "install_evidence": "official README checked 2026-12-01. OpenCode 2.x (`plugins` / `marketplaces` keys): shape taken from a real 2.x user config; unverified against the OpenCode CLI (not installed here)",
+      "opencode_v2": {
+        "marketplace": "caveman",
+        "source": "github:JuliusBrussee/caveman",
+        "plugins": [
+          "caveman@caveman"
+        ]
+      }
     },
     {
       "id": "native-concise-policy",
@@ -619,7 +832,7 @@
       "install_steps": {
         "claude": [
           "claude plugin marketplace add anthropics/claude-plugins-official",
-          "claude plugin install superpowers@claude-plugins-official"
+          "claude plugin install superpowers@claude-plugins-official -y"
         ],
         "codex": [
           "codex plugin marketplace add anthropics/claude-plugins-official",
@@ -636,11 +849,21 @@
           "note": "OpenCode 1.x key `plugin`; OpenCode 2.x normalizes the legacy `plugin` key into `plugins` (packages/core/src/config/normalize.ts), so one key works on both. `plugins` is not written: OpenCode 1.19 reports it as unsupported and older 1.x rejects unknown keys. superpowers 6.4.1+ is needed on 2.x, 6.3.0 and earlier load only on 1.x"
         },
         "kilo": [
-          "npx skills add obra/superpowers -a kilo -g -y"
+          {
+            "command": "npx skills add obra/superpowers -a kilo -g -y",
+            "note": "Kilo gets the skills only, through the skills CLI: no hooks and no plugin wiring"
+          }
         ]
       },
-      "install_evidence": "official README checked 2026-12-01",
-      "notes": "No Kilo route: the superpowers docs (README.opencode.md) cover Claude Code, Codex and OpenCode only, so on Kilo it is a declared gap."
+      "install_evidence": "official README checked 2026-12-01. OpenCode 2.x (`plugins` / `marketplaces` keys): shape taken from a real 2.x user config; unverified against the OpenCode CLI (not installed here)",
+      "notes": "No Kilo route: the superpowers docs (README.opencode.md) cover Claude Code, Codex and OpenCode only, so on Kilo it is a declared gap.",
+      "opencode_v2": {
+        "marketplace": "claude-plugins-official",
+        "source": "github:anthropics/claude-plugins-official",
+        "plugins": [
+          "superpowers@claude-plugins-official"
+        ]
+      }
     },
     {
       "id": "native-workflow-selection",
@@ -699,10 +922,16 @@
           "rtk init -g --codex"
         ],
         "opencode": [
-          "rtk init -g --opencode --auto-patch"
+          {
+            "command": "rtk init -g --opencode --auto-patch",
+            "note": "`rtk init -g --opencode` also patches Claude Code's global settings"
+          }
         ],
         "kilo": [
-          "rtk init --agent kilocode --auto-patch"
+          {
+            "command": "rtk init --agent kilocode --auto-patch",
+            "note": "`rtk init --agent kilocode` patches the project it runs in (per project), not every Kilo session"
+          }
         ]
       },
       "verify": "rtk gain",
@@ -734,7 +963,7 @@
       "display_name": "Sequential Thinking",
       "recommendation_kind": "product",
       "installable": true,
-      "install": "claude mcp add sequential-thinking -- npx -y @modelcontextprotocol/server-sequential-thinking",
+      "install": "`claude mcp add --scope user sequential-thinking -- npx -y @modelcontextprotocol/server-sequential-thinking`",
       "source_url": "https://github.com/modelcontextprotocol/servers/tree/main/src/sequentialthinking",
       "license": "Apache-2.0 AND MIT",
       "importance": "Written, revisable step-by-step reasoning for plans, diagnoses and tradeoffs.",
@@ -886,7 +1115,7 @@
       "display_name": "Context7",
       "recommendation_kind": "product",
       "installable": true,
-      "install": "claude mcp add context7 -- npx -y @upstash/context7-mcp",
+      "install": "`claude mcp add --scope user --transport http context7 https://mcp.context7.com/mcp`",
       "source_url": "https://github.com/upstash/context7",
       "license": "MIT",
       "importance": "Current documentation for the exact library version in use, instead of stale training data.",
@@ -1206,6 +1435,62 @@
       ],
       "scope": "harness",
       "source": "native delegation runtime"
+    },
+    {
+      "id": "trailofbits-security",
+      "offer": "install",
+      "aliases": [
+        "differential-review",
+        "fp-check",
+        "static-analysis",
+        "differential-review:differential-review",
+        "fp-check:fp-check"
+      ],
+      "kind": "skill",
+      "capabilities": [
+        "review.security"
+      ],
+      "scope": "user",
+      "source": "recommended companion for the security review gate (registries/routing-matrix.json review_skills.security)",
+      "display_name": "Trail of Bits security review skills (differential-review, fp-check)",
+      "recommendation_kind": "product",
+      "installable": true,
+      "install": "In Claude Code: `/plugin marketplace add trailofbits/skills` then `/plugin install differential-review@trailofbits` and `/plugin install fp-check@trailofbits`. In Codex: `codex plugin marketplace add trailofbits/skills` then `codex plugin add differential-review@trailofbits` and `codex plugin add fp-check@trailofbits`. Optional: `static-analysis@trailofbits` (semgrep, CodeQL)",
+      "source_url": "https://github.com/trailofbits/skills",
+      "license": "CC-BY-SA-4.0",
+      "importance": "A security-area review runs differential-review on the diff and fp-check on each finding, so a BLOCK rests on a verified, exploitable finding; without them the reviewer works from the built-in checklist alone (a declared gap).",
+      "prerequisites": [
+        "Claude Code or Codex with plugin marketplaces; optional static-analysis needs semgrep or CodeQL on PATH"
+      ],
+      "install_steps": {
+        "claude": [
+          "claude plugin marketplace add trailofbits/skills",
+          "claude plugin install differential-review@trailofbits -y",
+          "claude plugin install fp-check@trailofbits -y"
+        ],
+        "codex": [
+          "codex plugin marketplace add trailofbits/skills",
+          "codex plugin add differential-review@trailofbits",
+          "codex plugin add fp-check@trailofbits"
+        ],
+        "opencode": [
+          "npx skills add trailofbits/skills -s differential-review fp-check -g -a opencode -y"
+        ],
+        "kilo": [
+          "npx skills add trailofbits/skills -s differential-review fp-check -g -a kilo -y"
+        ]
+      },
+      "install_evidence": "Claude Code: trailofbits/skills README (marketplace section) and .claude-plugin/marketplace.json name \"trailofbits\", checked 2026-12-16; the `claude plugin` CLI form mirrors the README slash commands as for the other marketplace entries. Codex: README Codex section, and the codex CLI help (16 Dec): `codex plugin marketplace add <SOURCE>` takes owner/repo[@ref], `codex plugin add PLUGIN@MARKETPLACE` exists. That Codex names the marketplace `trailofbits` is inferred from marketplace.json (the README's `<plugin-name>@trailofbits` agrees); not observed in a real Codex install. OpenCode and Kilo: the skills CLI reads .claude-plugin/marketplace.json (vercel-labs/skills docs (commands.md: add -g, -a <agent>, -s <skills...>, -y; agents.md agent ids claude-code, codex, opencode, kilo; creating-skills.md: .claude-plugin/marketplace.json discovery), read 2026-12-16; npx skills 1.11.0 flags verified locally by the coordinator; not run). OpenCode 2.x (`plugins` / `marketplaces` keys): shape taken from a real 2.x user config; unverified against the OpenCode CLI (not installed here)",
+      "notes": "Recommended, never mandatory; referenced by name only, their CC-BY-SA-4.0 text is not bundled. OpenCode and Kilo get the skills only, through the skills CLI (it reads the repo marketplace manifest).config/opencode/skills or ~/.config/kilo/skills), after reading them. Every security review brief also carries the package checklist policies/security-review-checklist.md, installed or not.",
+      "repository": "https://github.com/trailofbits/skills",
+      "opencode_v2": {
+        "marketplace": "trailofbits",
+        "source": "github:trailofbits/skills",
+        "plugins": [
+          "differential-review@trailofbits",
+          "fp-check@trailofbits"
+        ]
+      }
     }
   ]
 }

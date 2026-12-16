@@ -15,7 +15,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { handleHook } from '../lib/flow-gate.mjs';
+import { handleHook, normalizePayload } from '../lib/flow-gate.mjs';
 import { skippableIds } from '../lib/tool-use.mjs';
 
 const CLI = 'node "/rt/bin/llm-orchestrator.mjs"';
@@ -110,12 +110,26 @@ const STARTS = {
   'a lower-case type': 'llm-orchestrator run start --type feature --shards 1',
 };
 
+// With no run open a shell line runs only inside the hold's grammar (round 5): the CLI called directly opens the run, and
+// a start behind a runner, a shell, `eval`, a variable or `timeout` is refused there, though the gate still reads it as a start.
+const DIRECT = new Set(['the bare name', 'a lower-case type']);
+const HOLD = /no orchestrate-core run is open, and this shell line is not one of the shapes/;
+
 for (const [name, command] of Object.entries(STARTS)) {
-  test(`run start through ${name} opens the FEATURE run`, async (t) => {
+  if (DIRECT.has(name)) {
+    test(`run start through ${name} opens the FEATURE run`, async (t) => {
+      const s = await session(t);
+      refused(await s.edit(), NO_RUN, 'setup: an edit with no run');
+      allowed(await s.sh(command), command);
+      refused(await s.edit(), DELEGATE, `after \`${command}\` the run is open, so a main-thread edit is the delegation refusal`);
+    });
+    continue;
+  }
+  test(`run start through ${name} is read as a start, and with no run open is refused by the hold grammar`, async (t) => {
     const s = await session(t);
-    refused(await s.edit(), NO_RUN, 'setup: an edit with no run');
-    allowed(await s.sh(command), command);
-    refused(await s.edit(), DELEGATE, `after \`${command}\` the run is open, so a main-thread edit is the delegation refusal`);
+    assert.equal(normalizePayload({ hook_event_name: 'PreToolUse', session_id: 's1', cwd: s.project, tool_name: 'Bash', tool_input: { command } }).run?.action, 'start', command);
+    refused(await s.sh(command), HOLD, command);
+    refused(await s.edit(), NO_RUN, `after a refused \`${command}\` there is no run`);
   });
 }
 

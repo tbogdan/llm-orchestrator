@@ -300,13 +300,15 @@ test('10: `echo "$(python3 …)" | ssh host` runs a script and changes the serve
   assert.equal(decision(await s.close()), 'deny', 'the close waits for a check after the remote script');
 });
 
-test('11: `curl -o /dev/null` reads; `curl -o <file>` does not', async (t) => {
+test('11: `curl -o /dev/null` reads; `curl -o <file>` does not; with no run open curl is outside the hold grammar (round 5)', async (t) => {
   const s = await session(t);
   // No run: a refused change sets the session's hold on further work.
   assert.equal(decision(await s.pre('Edit', { file_path: join(s.project, 'src/a.mjs'), old_string: 'a', new_string: 'b' })), 'deny', 'setup: the edit with no run is refused');
-  allowed(await s.bash(`curl -sS -o /dev/null -w '%{http_code}' http://localhost:3000/health`), 'a health check that throws the body away');
-  allowed(await s.bash('curl -s --output /dev/null http://localhost:3000/health'), 'the long option');
-  assert.equal(decision(await s.bash('curl -sS -o page.html http://localhost:3000/')), 'deny', 'a download into a file is no read');
+  // With no run open a shell line runs only inside the hold's grammar, and curl is never in it, whatever it writes.
+  for (const command of [`curl -sS -o /dev/null -w '%{http_code}' http://localhost:3000/health`, 'curl -s --output /dev/null http://localhost:3000/health', 'curl -sS -o page.html http://localhost:3000/']) {
+    // A download into the project is refused as a project change; the others by the hold grammar.
+    assert.match(reasonOf(await s.bash(command)), /no orchestrate-core run is open, and this shell line|No orchestrate-core run is open/, command);
+  }
   assert.equal(facts('curl -sS -o /dev/null http://x').readOnly, true);
   assert.equal(facts('curl -sSo/dev/null http://x').readOnly, true);
   assert.equal(facts('curl -o out.html http://x').readOnly, false);

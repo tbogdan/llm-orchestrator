@@ -75,7 +75,8 @@ test('shell and MCP writes count as edits, also in the closing command itself', 
   assert.equal(last(run(write('echo x > src/a.mjs'), CLOSE)), 'deny:close_incomplete');
   assert.equal(last(run(kilo('mcp__filesystem__write_file', { path: '/p/src/a.mjs', content: 'x' }), CLOSE)), 'deny:close_incomplete');
   assert.equal(last(run(write("sed -i 's/a/b/' src/a.mjs && llm-orchestrator run close"))), 'deny:close_incomplete');
-  assert.equal(last([PROMPT, SKILL, write('llm-orchestrator run start --type FEATURE --shards 1 && echo x > src/a.mjs'), CLOSE]), 'deny:close_incomplete');
+  // A run start joined to a write in one line is refused by the no-run hold: the run is opened first, on its own.
+  assert.equal(last([PROMPT, SKILL, write('llm-orchestrator run start --type FEATURE --shards 1 && echo x > src/a.mjs')]), 'deny:no_run_work');
 });
 
 test('no review is owed without edits, for other types, or for trivial and light runs', () => {

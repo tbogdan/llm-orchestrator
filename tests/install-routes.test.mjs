@@ -409,3 +409,45 @@ test('E2 a Codex URL add leaves alone an entry that has its own command line', a
   assert.deepEqual(calls, []);
   assert.equal(await fx.read(), text);
 });
+
+test('t168: the kept Claude entry is rewritten with the file\'s own CRLF line ending and indent', async () => {
+  const home = await scratch();
+  const file = join(home, '.claude.json');
+  const original = JSON.stringify({ numStartups: 3, mcpServers: { playwright: PINNED } }, null, 4).replace(/\n/g, '\r\n') + '\r\n';
+  await writeFile(file, original);
+  const [result] = await installTools(['playwright'], { harness: 'claude', yes: true, home, env: {}, run: failing([], alreadyThere), ...linuxRoot });
+  assert.deepEqual(result.kept_servers[0].added, FLAGS);
+  const text = await readFile(file, 'utf8');
+  assert.equal(text.replace(/\r\n/g, '').includes('\n'), false, 'no bare LF');
+  assert.ok(text.endsWith('}\r\n'));
+  assert.match(text, /^\{\r\n {4}"numStartups": 3,\r\n {4}"mcpServers"/);
+  assert.deepEqual(JSON.parse(text).mcpServers.playwright.args, [...PINNED.args, ...FLAGS]);
+});
+
+test('t167: a link planted at the old guessable temporary path is never followed', async () => {
+  const { symlink, readdir } = await import('node:fs/promises');
+  const home = await scratch();
+  const file = join(home, '.claude.json');
+  await writeFile(file, `${JSON.stringify({ mcpServers: { playwright: PINNED } }, null, 2)}\n`);
+  const victim = join(home, 'victim.txt');
+  await writeFile(victim, 'untouched');
+  await symlink(victim, `${file}.tmp-${process.pid}`);
+  await installTools(['playwright'], { harness: 'claude', yes: true, home, env: {}, run: failing([], alreadyThere), ...linuxRoot });
+  assert.equal(await readFile(victim, 'utf8'), 'untouched');
+  assert.deepEqual(JSON.parse(await readFile(file, 'utf8')).mcpServers.playwright.args, [...PINNED.args, ...FLAGS]);
+  assert.deepEqual((await readdir(home)).filter((name) => name.includes('.tmp-') && !name.endsWith(`.tmp-${process.pid}`)), [], 'no temporary file left');
+});
+
+test('t172: a dangling link at the backup path is kept as is and never written through', async () => {
+  const { symlink, lstat, readlink } = await import('node:fs/promises');
+  const home = await scratch();
+  const file = join(home, '.claude.json');
+  await writeFile(file, `${JSON.stringify({ mcpServers: { playwright: PINNED } }, null, 2)}\n`);
+  const target = join(home, 'planted-target.txt');
+  const backup = `${file}.bak-${new Date().toISOString().slice(0, 10)}`;
+  await symlink(target, backup);
+  await installTools(['playwright'], { harness: 'claude', yes: true, home, env: {}, run: failing([], alreadyThere), ...linuxRoot });
+  await assert.rejects(readFile(target), { code: 'ENOENT' }, 'the link target is not written');
+  assert.ok((await lstat(backup)).isSymbolicLink());
+  assert.equal(await readlink(backup), target);
+});

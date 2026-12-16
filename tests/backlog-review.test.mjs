@@ -345,14 +345,14 @@ test('H: ssh with no remote command changes nothing unless stdin is fed', () => 
 });
 
 // ------------------------------------------------------------------ I: the inline ledger read refusal
-test('I: inline code that names the ledger is refused as code naming it, with cat or jq as the way to read it', async (t) => {
+test('I: inline code that names the ledger is refused as code naming it, with cat as the way to read it (jq is outside the no-run hold)', async (t) => {
   const s = await session(t);
   await s.send('SubagentStart', IMPLEMENTER);
   const answer = await s.pre('Bash', { command: 'python3 -c "print(open(\'.orchestrator-run/todo.json\').read())"' }, IMPLEMENTER);
   assert.equal(decision(answer), 'deny');
   assert.match(reasonOf(answer), /names the flow gate's ledger/);
   assert.match(reasonOf(answer), /`cat`/);
-  assert.match(reasonOf(answer), /`jq`/);
+  assert.doesNotMatch(reasonOf(answer), /`jq`/);
   assert.doesNotMatch(reasonOf(answer), /^Change refused/);
 });
 
