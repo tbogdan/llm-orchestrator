@@ -12,7 +12,7 @@ import { spawn, spawnSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { link, lstat, mkdir, mkdtemp, readdir, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { handleHook } from '../lib/flow-gate.mjs';
@@ -248,15 +248,18 @@ test(`hold grammar (property, seed ${SEED}, ${CASES} cases): no line the gate le
   assert.deepEqual([...kinds].filter((kind) => !refusedKinds.has(kind)), [], 'every generator class has refusals');
 });
 
-test('an orchestrator CLI inside the working folder is refused; the same installed copy run from elsewhere passes', async () => {
+test('an orchestrator CLI counts only under an install root; a copy elsewhere, whatever its name, is refused', async () => {
   const { parseHoldLine, holdVerdict } = await import('../lib/hold-grammar.mjs');
   const root = fileURLToPath(new URL('..', import.meta.url)).replace(/\/$/, '');
   const cli = join(root, 'bin', 'llm-orchestrator.mjs');
-  const context = (cwd) => ({ cwd, home: tmpdir(), stateRoot: join(tmpdir(), 'no-such-state-root') });
+  const context = (extra) => ({ cwd: '/', home: tmpdir(), stateRoot: join(tmpdir(), 'no-such-state-root'), ...extra });
   const parsed = parseHoldLine(`node ${cli} todo list`);
   assert.equal(parsed.ok, true, JSON.stringify(parsed));
-  const inside = holdVerdict(parsed, context(root));
-  assert.equal(inside.allowed, false);
-  assert.equal(inside.why, 'orchestrator path');
-  assert.equal(holdVerdict(parsed, context('/')).allowed, true);
+  const elsewhere = holdVerdict(parsed, context({ installRoots: [join(tmpdir(), 'no-such-install-root')] }));
+  assert.equal(elsewhere.allowed, false);
+  assert.equal(elsewhere.why, 'orchestrator path');
+  assert.equal(holdVerdict(parsed, context({ installRoots: [dirname(root)] })).allowed, true);
+  assert.equal(holdVerdict(parsed, context({ installRoots: [dirname(root).toUpperCase()] })).allowed, process.platform === 'darwin');
+  assert.equal(holdVerdict(parsed, context({ installRoots: [], ownCli: cli })).allowed, true);
+  assert.equal(holdVerdict(parsed, context({ installRoots: [dirname(root)], cwd: root })).allowed, false, 'a copy under the working folder');
 });
