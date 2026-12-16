@@ -247,3 +247,16 @@ test(`hold grammar (property, seed ${SEED}, ${CASES} cases): no line the gate le
   assert.ok(counts.refused / counts.total >= 0.15, `at least 15% refused (${counts.refused}/${counts.total})`);
   assert.deepEqual([...kinds].filter((kind) => !refusedKinds.has(kind)), [], 'every generator class has refusals');
 });
+
+test('an orchestrator CLI inside the working folder is refused; the same installed copy run from elsewhere passes', async () => {
+  const { parseHoldLine, holdVerdict } = await import('../lib/hold-grammar.mjs');
+  const root = fileURLToPath(new URL('..', import.meta.url)).replace(/\/$/, '');
+  const cli = join(root, 'bin', 'llm-orchestrator.mjs');
+  const context = (cwd) => ({ cwd, home: tmpdir(), stateRoot: join(tmpdir(), 'no-such-state-root') });
+  const parsed = parseHoldLine(`node ${cli} todo list`);
+  assert.equal(parsed.ok, true, JSON.stringify(parsed));
+  const inside = holdVerdict(parsed, context(root));
+  assert.equal(inside.allowed, false);
+  assert.equal(inside.why, 'orchestrator path');
+  assert.equal(holdVerdict(parsed, context('/')).allowed, true);
+});

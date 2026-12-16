@@ -194,7 +194,7 @@ test('t155: the semgrep fallback names the files: --files when given', async (t)
   writeFileSync(join(tools, 'semgrep'), '#!/bin/sh\nexit 0\n');
   chmodSync(join(tools, 'semgrep'), 0o755);
   const result = securityReview(f, { PATH: `${tools}:${NODE_DIR}` }, ['--files', 'lib/a.mjs,lib/b c.mjs']);
-  assert.equal(linesWith(result.stdout, /semgrep --config auto lib\/a\.mjs 'lib\/b c\.mjs'/).length, 1, result.stdout);
+  assert.equal(linesWith(result.stdout, /semgrep --config auto -- lib\/a\.mjs 'lib\/b c\.mjs'/).length, 1, result.stdout);
   assert.doesNotMatch(result.stdout, /<changed files>/);
 });
 
