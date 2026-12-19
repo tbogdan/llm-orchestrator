@@ -14,7 +14,8 @@ prints one brief:
 2. **strategy decide** — inject a strategy card distilled from an earlier run and stay on that
    tier, consult the advisor once, explore an upgrade that is in budget, or run as routed;
 3. **budget spend** — the dispatch recorded under the frontier cap; a refused frontier dispatch
-   falls back one tier and the brief says so.
+   falls back one tier and the brief says so. A cheaper equal-score swap onto F is recorded as kind
+   `equal-score`: never refused, not counted against the cap.
 
 In a `FEATURE`, `BUG_FIX` or `REFACTOR` run the brief also prints a `next:` line for a role that writes the
 change (RW) or reviews it: put the user's request file (`.orchestrator-run/request-<session>.md`, written by the flow gate
@@ -29,11 +30,12 @@ and `CONFIG` a `dispatch` without it exits 1 with nothing recorded (`--dry-run` 
 get a note that no floor was applied. In a typed run of those four, `budget spend` or `record` pays
 for a subagent only with `--area <area|none>`, and an invalid value never pays.
 `--files a,b` names the paths the shard changes; an area they imply (security code: gates, guards, sanitizers, permissions, ACLs, RBAC, CORS, CSP, sandboxes, CSRF/XSS, crypto, ciphers, HMAC) replaces a `none` or lower `--area` unless `--area-reason "<why>"` keeps the named one, and a `decided:` line names the files.
+**The run's area is a shard's floor only without the shard's own evidence.** The files this session already touched in a risk area (the run's area) raise a shard that names no `--area`, and one that gives `--area none` with no `--files` (nothing shows it stays out of them). A shard that gives `--area none` and `--files` that imply no risk area is seated at its own floor: the run's area does not apply to it. A review or re-review covers the run's changes and keeps the run's area. Either way a `decided:` line says whether the run's area was applied and why; `--area-reason` still keeps a named area. A security, auth or payments floor is never lowered for a shard whose `--files` or declared `--area` name that area, and the review's under-declared check (below) routes at the area of the files the run actually changed.
 
 **Enforcement tasks (area `security` or `auth`).** The decision phase freezes an acceptance matrix (must refuse, must allow, known gaps), and the `tdd` brief has the tests written from it, one test per row.
 **Reviewer charter** (a review or re-review on area `security` or `auth`, or any review after a failed one): block on regressions and failing matrix rows; a new heuristic bypass is a known-gap candidate, not a block, except a security escape.
 **A re-review on `security` or `auth`** (`--phase re_review`) checks the fixes of a round the first review already read in full, so it is routed one tier below the first review (X T4 becomes X T3), never below the area's implementation floor, and the reviewer stays independent. The brief's `why` lines say so. Other areas, payments included, keep their review floor.
-**After an APPROVE** every review brief says minor findings (nits) go on the todo list, one item each (`todo add --kind finding --source review`), and are fixed in this run (a dispatch with `--reopen "<reason>"` starts the implementer again) or dropped with a reason; no "skip or fix?" question is needed to fix.
+**Review findings.** Every review brief says: APPROVE only when the review found nothing; any real defect, a minor one or a nit included, is a BLOCK (`review record --verdict BLOCK --findings N`; an APPROVE with findings is refused). The reviewer reports every finding in one pass; the next implementer round fixes every finding, and a new reviewer reviews again until a review finds nothing (with no `--reopen` and no fix-loop breaker on that first round after the BLOCK). No finding goes to the todo list or to a later round, and no "skip or fix?" question is needed to fix one. An item that is no defect (a documented known gap, an action only the user can do, a false positive) is not counted as a finding.
 **A `SendMessage` that resumes an implementer** after a review or a user complaint is a fix round, held like a restart (fix-loop breaker, decision phase, advisor, `systematic-debugging`) and counted. A resume with no review or complaint since the implementer last started is mid-work: it is no fix round and is not counted. A `SendMessage` resumes a subagent by its id or by the name it was started with. One sent to a reviewer is no review by itself: a reviewer resumed after the last change counts once it executes a check that writes nothing into the project. Codex's `send_input` (by the spawned agent's `id`) counts exactly as a `SendMessage`. A resume by a type several implementers of the run share names none of them and counts no round, except while a fix round is owed: then it is that round, held and counted, with a note. A fix round over delivered work never takes an exploratory upgrade.
 **A confirmation is not a task.** A request file holding only a confirmation ("yes, continue"), or a confirmation with a short reference to what it confirms ("yes, continue with group 6", "ok, go ahead with the plan"), is no evidence of complexity (MODERATE default), and the brief asks for the agreed scope in the subagent's brief. A confirmation that adds work ("yes, and also add X to Y") is an instruction and is read as one.
 **An OPS run** (`run start --type OPS --pre "<state before>" --rollback "<how to undo>"`) is the type for ssh, server and deploy work. It is opened with the state it starts from (`--pre`) and the way back (`--rollback`), changes no project source file and no risk-area file (that is a reviewed FEATURE or BUG_FIX run), and closes only after a check command ran after the last change.
@@ -41,7 +43,8 @@ for a subagent only with `--area <area|none>`, and an invalid value never pays.
 Pass the model and thinking level from the brief in the dispatch itself: a subagent does not inherit
 them. `--dry-run` decides without writing the ledger. **Enforced:** the flow gate refuses a
 subagent start with no typed run open, or with no `dispatch` (or `budget spend`) before it — one
-dispatch pays for one subagent — and `doctor` reports `denied_dispatches`.
+dispatch pays for one subagent — and `doctor` reports `denied_dispatches`. Run each `dispatch` as the only command in
+its Bash call: a call the gate refuses runs none of its commands, and a `dispatch` chained on it pays for nothing.
 `LLM_ORCHESTRATOR_NO_ENFORCE=1` turns the refusal into a reminder. Running `route`, `strategy decide` and `budget spend` separately is the same
 thing in three steps.
 
@@ -93,9 +96,7 @@ starts it at 0. At 2 the next fix round is not one more of the same kind:
 - Seats: an implementer goes one tier up (an X seat takes one thinking level more instead; never tier F), the
   `test-engineer` takes one thinking level more on its tier, and the reviewer keeps its seat. With no higher
   seat the brief says `degraded: escalation`.
-- Review briefs: every review brief states the BLOCK criteria from round 1. From a streak of 2 they carry
-  "BLOCK only for a violated stated invariant, data loss, security, or a reproducible regression; everything
-  else goes to the todo list", ask for all findings in one pass and for the invariant in one sentence.
+- Review briefs: every review brief states the BLOCK criteria from round 1 (any real defect, a minor one or a nit included, is a BLOCK). From a streak of 2 they carry registries/learning.json `review_streak.block_criteria` ("any real defect, a minor one or a nit included, is a BLOCK ...; APPROVE only when the review found nothing; no finding goes to the todo list or to a later round"), ask for all findings in one pass and for the invariant in one sentence.
 - At 4 in a row the refusal says to ask the user through the question tool: redesign, descope or continue.
 
 No deadlock: the advisor path (`dispatch --role advisor`, `strategy consider`, the start) and the plan path
@@ -142,10 +143,17 @@ declared with the area of the files the implementers changed. When the declared 
 the real floor, a `decided:` line says so, and the ledger line records `under_declared` (area names only) once a run.
 
 **The reviewer's verdict.** `llm-orchestrator review record --verdict APPROVE|BLOCK [--findings N]` records it (every
-review brief says so). After an APPROVE, a new implementer start in the run is refused unless its dispatch says
-`--reopen "<reason>"`: nits after an APPROVE go on the todo list (`todo add --kind finding --source review`), fixed in
-this run or dropped with a reason. After a BLOCK the next round starts as usual.
-An APPROVE with findings sends each finding to the work-item list (`llm-orchestrator todo add --kind finding --source review --title "<finding>"`), and each holds the run close until it is done or dropped with a reason (only an action the user alone can do is handed off to the user, `todo handoff <id> --owner user --reason "<what the user must do>"`); only findings with source `review` count; the gate refuses `run close` while the findings an APPROVE recorded outnumber the finding items the run added.
+review brief says so). APPROVE means the review found nothing: `review record --verdict APPROVE --findings N` with N > 0
+is refused (exit 1). A reviewer that ended owes a verdict recorded since it started: `run close` is refused until it is
+recorded. Where the harness reports the reviewer's final message, the gate reads it with the one reader (`readVerdict`,
+lib/security-review.mjs): what it records (a BLOCK, an APPROVE, or an owed entry) is decided by the reviewer grammar in
+policies/verification.md (Reviewer grammar), and a recorded verdict lifts an owed entry. After an APPROVE that stands, a new implementer start in the run is
+refused unless its dispatch says `--reopen "<reason>"` (a defect seen after it is fixed that way, then reviewed again); an
+APPROVE recorded over a BLOCK with no fix and no later reviewer delivers nothing, and that BLOCK's fix round needs no `--reopen`. After a BLOCK with findings, the first implementer round after it is the fix round: it owes neither `--reopen` nor the fix-loop breaker (no plan
+dispatch, no class-level brief); the review's finding list is its decision. It owes one step: the `systematic-debugging`
+skill, loaded by the main thread when it is not loaded in the run and not waived (`fix_round`); once loaded it is not
+owed again. From the second BLOCK in a row the review streak holds as below.
+An APPROVE recorded with findings by an older version is still read: each of its findings goes on the work-item list (`llm-orchestrator todo add --kind finding --source review --title "<finding>"`) and they hold the run close (the gate refuses `run close`) while those findings outnumber the review finding items the run added.
 
 **Money runs: the end-to-end question and the sandbox minimum.** A typed FEATURE, BUG_FIX, REFACTOR or DEPLOY run is a
 money run when a dispatch named a money area (`payments`, `in-app-purchase`, `store-billing`, `refund`, `entitlement`),

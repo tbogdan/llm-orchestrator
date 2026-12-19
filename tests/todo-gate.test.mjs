@@ -6,7 +6,7 @@
 //   2. close     `run close` is refused while an item opened in this run is still open, every time; handoffs are printed
 //   3. stop      a turn end with open items of the run is blocked, bounded, with its own counter, off by env
 //   4. run start the brief lists the follow-ups handed off by earlier runs
-//   5. review    `review record` and the review dispatch send nits to the todo list, not to "the next run"
+//   5. review    `review record` refuses an APPROVE with findings and the review dispatch makes any finding a BLOCK
 //   6. ledger    the history row carries the counts of the run's items and the Stop blocks sent
 //   7. text      SKILL.md, protocol.md, policies/execution.md, docs/REFERENCE.md and README.md state the rules
 // Everything goes through the real gate (`handleHook`) and the real CLI in a temporary project with its own state and home.
@@ -22,6 +22,8 @@ import { fileURLToPath } from 'node:url';
 
 import * as gate from '../lib/flow-gate.mjs';
 import { handleHook, MAX_STOP_CONTINUES } from '../lib/flow-gate.mjs';
+import { HOLD_RULES } from '../lib/review-state.mjs';
+import { REVIEW_FIX_ROUND_RULE } from '../lib/review-tokens.mjs';
 import { skippableIds } from '../lib/tool-use.mjs';
 import { fixture, linesWith } from './dispatch-fixture.mjs';
 import { validate } from './schema-validator.mjs';
@@ -495,44 +497,48 @@ test('run start: with no handed-off item the answer carries no follow-up note (a
   assert.ok(!started.stdout.includes('open-item-title') && !started.stdout.includes('done-item-title'), started.stdout);
 });
 
-// ------------------------------------------------------------------ 5. review: nits go on the list, not to "the next run"
+// ------------------------------------------------------------------ 5. review: a finding is a BLOCK, fixed in the next round of this run
 
-test('review record --verdict APPROVE --findings 2 says nits go on the todo list (todo add --kind finding --source review) and are done in this run, dropped with a reason, or handed off to the user', async (t) => {
+test('review record --verdict APPROVE --findings 2 is refused: any finding is a BLOCK; a non-defect is said in the review text, an action only the user can do is handed to the user', async (t) => {
   const b = await bench(t);
   await b.open();
   const recorded = b.cli(['review', 'record', '--verdict', 'APPROVE', '--findings', '2']);
-  assert.equal(recorded.status, 0, recorded.stderr);
-  assert.match(recorded.stdout, /todo add --kind finding --source review/);
-  assert.match(recorded.stdout, /done in this run/i);
-  assert.match(recorded.stdout, /handed off to the user[^)]*--owner user --reason/i);
+  assert.equal(recorded.status, 1, recorded.stdout);
+  assert.match(recorded.stderr, /is a BLOCK, not an APPROVE/);
+  assert.ok(recorded.stderr.replace(/\s+/g, ' ').includes(REVIEW_FIX_ROUND_RULE), recorded.stderr);
+  assert.match(recorded.stderr, /todo handoff <id> --owner user --reason/);
+  assert.match(recorded.stderr, /--source check\|self/, 'an action only the user can do is added with a source other than review');
+  assert.match(recorded.stderr, /review text/, 'a non-defect is said in the review text');
+  assert.doesNotMatch(recorded.stderr, /todo drop <id>/, 'never: add a review item and drop it');
 });
 
-test('review record no longer sends nits "to the next run as follow-ups"', async (t) => {
+test('review record never sends a finding "to the next run as follow-ups": a BLOCK says its findings are fixed in the next round', async (t) => {
   const b = await bench(t);
   await b.open();
-  const recorded = b.cli(['review', 'record', '--verdict', 'APPROVE', '--findings', '2']);
+  const recorded = b.cli(['review', 'record', '--verdict', 'BLOCK', '--findings', '2']);
   assert.equal(recorded.status, 0, recorded.stderr);
-  assert.match(recorded.stdout, /todo add/, 'the new rule is said');
+  assert.ok(recorded.stdout.includes(HOLD_RULES.fix), recorded.stdout);
   assert.doesNotMatch(recorded.stdout, /go to the next run/i);
   assert.doesNotMatch(recorded.stdout, /follow-ups?/i);
+  assert.doesNotMatch(recorded.stdout, /todo add/, 'a finding is fixed, not listed for later');
 });
 
-test('dispatch --phase review: the next-lines say minor findings and nits go on the todo list and are done in this run, dropped with a reason, or handed off to the user', async (t) => {
+test('dispatch --phase review: the next-lines say any finding, minor ones and nits included, is a BLOCK fixed in the next round', async (t) => {
   const f = await fixture(t);
   const run = f.dispatch(['--task-type', 'FEATURE', '--phase', 'review', '--role', 'llm-orchestrator:code-reviewer', '--area', 'none']);
   assert.equal(run.status, 0, run.stderr);
-  const lines = linesWith(run.stdout, /todo add --kind finding --source review/);
-  assert.equal(lines.length >= 1, true, `no line sends the findings to the todo list:\n${run.stdout}`);
-  assert.match(lines[0], /this run/i);
-  assert.match(lines[0], /handed off to the user/i);
-  assert.match(lines[0], /--owner user --reason/);
+  const lines = linesWith(run.stdout, /minor/, /nit/, /BLOCK/);
+  assert.equal(lines.length >= 1, true, `no line says a minor finding is a BLOCK:\n${run.stdout}`);
+  assert.ok(lines[0].includes(REVIEW_FIX_ROUND_RULE), lines[0]);
+  assert.match(lines[0], /one pass/i);
+  assert.match(lines[0], /action only the user can do/i);
 });
 
-test('dispatch --phase review: no line says nits "go to the next run as follow-ups" any more', async (t) => {
+test('dispatch --phase review: no line sends a finding to the todo list, the next run or follow-ups', async (t) => {
   const f = await fixture(t);
   const run = f.dispatch(['--task-type', 'FEATURE', '--phase', 'review', '--role', 'llm-orchestrator:code-reviewer', '--area', 'none']);
   assert.equal(run.status, 0, run.stderr);
-  assert.match(run.stdout, /todo add --kind finding --source review/, 'the new rule is said');
+  assert.equal(linesWith(run.stdout, /todo add --kind finding/).length, 0, run.stdout);
   assert.equal(linesWith(run.stdout, /go to the next run/i).length, 0, run.stdout);
   assert.equal(linesWith(run.stdout, /as follow-ups/i).length, 0, run.stdout);
 });

@@ -32,7 +32,8 @@ Permission profile: RO — Read-only. Investigation, evidence collection, review
 
 ## Done when
 - Every objection is marked confirmed, refuted or unverified, with the check that decided it.
-- A verdict is given: holds, holds with conditions, or does not hold.
+- A verdict is given and written as the gate reads it: holds is `verdict: APPROVE` with no record; holds with conditions or does not hold is `verdict: BLOCK`, with one record per condition or confirmed objection (a condition is a finding, never an APPROVE).
+- Started as a review seat, your final message ends as a reviewer's does: one record per confirmed objection (a line with the key rank, a colon and blocker, major, minor or nit; a file:line line with the place and what is wrong) and a last line exactly `verdict: APPROVE` or `verdict: BLOCK`, at the start of the line (three spaces of indent at most), outside any code fence, with nothing after the token but markup or a trailing `.` or `!`; APPROVE only with zero records (APPROVE when it holds, nothing confirmed); the words verdict, rank or severity in any form (inside another word, split, spaced, in fullwidth or other compatibility letters, or escaped) on any line but the last leave your verdict owed, so use those three words only in real records and the last line: in prose say finding, level or outcome instead; any line but the last that holds &, a backslash, <, ]( or ][, or any character that is a compatibility form, case form or singleton of an ASCII letter or digit, such as a fullwidth, circled, math, ligature or superscript letter or digit, a trademark sign, a fraction, a subscript, a Roman numeral, a parenthesized digit, an ordinal indicator, the Kelvin sign, long s, dotless i or sharp s, a Unicode tag character or a bidi control, leaves it owed too.
 
 ## Never
 - Never rubber-stamp; a verdict without at least one attempted falsification is invalid.

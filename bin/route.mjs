@@ -4,7 +4,7 @@
 import { readFileSync } from 'node:fs';
 import { canonicalArea, canonicalComplexity, canonicalHarness, canonicalRisk, canonicalTaskType, readDispatch, readScoreMargin, splitEquals, AREAS } from '../lib/vocabulary.mjs';
 import { loadLearning } from '../lib/budget.mjs';
-import { classify, configuredOnly, trustConfigured, rankModels, admittedModels, cheapestThinkingFor, equalScoreDecision, estimatedNote, isReviewerRole, inventoryLadder, estimateFlow, explain, TASK_TYPES, COMPLEXITIES, RISKS, HARNESSES, loadMatrix, loadTopModels, registryProviders, canonicalProvider } from '../lib/router.mjs';
+import { classify, configuredOnly, trustConfigured, rankModels, admittedModels, cheapestThinkingFor, equalScoreDecision, seatEscalated, estimatedNote, isReviewerRole, inventoryLadder, estimateFlow, explain, TASK_TYPES, COMPLEXITIES, RISKS, HARNESSES, loadMatrix, loadTopModels, registryProviders, canonicalProvider } from '../lib/router.mjs';
 
 // The accepted providers are whatever the model registry carries, never a fixed pair.
 const PROVIDERS = registryProviders();
@@ -144,7 +144,7 @@ function equalScoreOutcome(mapped, options) {
     bar: decision.bar,
     reason: decision.reason,
     mapped: mapped ? { model: mapped.model, api_id: mapped.api_id, effort: mapped.effort, score: mapped.score, est_usd_per_task: mapped.est_usd_per_task, ...estimatedMark(mapped) } : null,
-    swap: row ? { model: row.model, api_id: row.api_id, registry_api_id: row.registry_api_id, effort: row.effort, score: row.score, est_usd_per_task: row.est_usd_per_task, saved_usd: decision.swap.saved_usd, tier: loadTopModels().models.find((entry) => entry.key === row.model)?.tier ?? null, ...estimatedMark(row) } : null,
+    swap: row ? { model: row.model, api_id: row.api_id, registry_api_id: row.registry_api_id, effort: row.effort, score: row.score, est_usd_per_task: row.est_usd_per_task, saved_usd: decision.swap.saved_usd, score_gain: decision.swap.score_gain, same_price: decision.swap.same_price === true, tier: loadTopModels().models.find((entry) => entry.key === row.model)?.tier ?? null, ...estimatedMark(row) } : null,
   };
 }
 
@@ -220,8 +220,8 @@ function execute(argv) {
     : [];
   // The equal-score rule, on the seat this pair maps and on the review floor's seat: what dispatch applies.
   const reviewer = isReviewerRole(values.role ?? null);
-  // A seat the review streak stepped up takes no downward swap.
-  const swapOptions = { provider, harness, inventory, explicitFable51, includeCandidates, area: values.area ?? null, complexity, phase: result.phase, margin: scoreMargin, escalated: Boolean(result.escalation && !result.escalation.degraded) };
+  // A seat the review streak or a step-up raised takes no downward swap.
+  const swapOptions = { provider, harness, inventory, explicitFable51, includeCandidates, area: values.area ?? null, complexity, phase: result.phase, margin: scoreMargin, escalated: seatEscalated(result) };
   const equalScore = equalScoreOutcome(admittedModels(ranked)[0] ?? null, { ...swapOptions, pair: result.pair, independentReview: result.independent_review, reviewSeat: result.review_seat || reviewer, seat: result.review_seat || reviewer ? 'review' : 'write' });
   const equalScoreReview = result.review_floor
     ? equalScoreOutcome(admittedModels(reviewRanked)[0] ?? null, { ...swapOptions, pair: result.review_floor, independentReview: result.independent_review, reviewSeat: true, seat: 'review' })

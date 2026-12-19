@@ -330,6 +330,6 @@ test('a global prompt the user edited is left alone and blocks only the Codex ha
 
 test('Superpowers on Codex comes from the claude-plugins-official marketplace, not the ChatGPT-login remote one', () => {
   const plan = installPlanFor(findTool('superpowers-workflows'), 'codex');
-  assert.deepEqual(plan.commands, ['codex plugin marketplace add anthropics/claude-plugins-official', 'codex plugin add superpowers@claude-plugins-official']);
+  assert.deepEqual(plan.commands, ['codex plugin marketplace add anthropics/claude-plugins-official --ref 03ee161f621d745fa84a4b88e935cebdbf446fd3', 'codex plugin add superpowers@claude-plugins-official']);
   assert.equal(plan.commands.some((command) => /openai-curated-remote/.test(command)), false);
 });

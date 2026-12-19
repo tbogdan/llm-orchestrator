@@ -28,7 +28,7 @@ const fixture = (name) => fileURLToPath(new URL(`../fixtures/discovery/${name}/`
 const execFileAsync = promisify(execFile);
 // Impeccable 4.5.2 SKILL.md command table, minus `craft` (a deprecated alias for ordinary new work).
 const IMPECCABLE_COMMANDS = new Set(['shape', 'init', 'document', 'extract', 'critique', 'audit', 'polish', 'bolder', 'quieter', 'distill', 'harden', 'onboard', 'animate', 'colorize', 'typeset', 'layout', 'delight', 'overdrive', 'clarify', 'adapt', 'optimize', 'live', 'generate']);
-const INSTALL = '`npx impeccable install` (shell, project root); or in Claude Code: `/plugin marketplace add pbakaus/impeccable` then `/plugin install impeccable@impeccable`';
+const INSTALL = '`npx -y impeccable@4.13.16 install` (shell, project root); or in Claude Code: `/plugin marketplace add pbakaus/impeccable#skill-v4.13.19` then `/plugin install impeccable@impeccable`';
 const COMPLEMENTS = ['ui-ux-pro-max', 'frontend-design', 'design-system', 'ui-styling', 'web-design-guidelines'];
 const requirement = () => json('registries/core-profile.json').requirements.find((entry) => entry.id === 'ui.design_system');
 const tool = () => json('registries/preferred-tools.json').tools.find((entry) => entry.id === 'impeccable');

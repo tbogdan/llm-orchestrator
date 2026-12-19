@@ -648,6 +648,33 @@ test('schema: a run holding `unrouted_streak` and `unrouted_attempt` validates a
   }
 });
 
+test('schema: a run holding `refused_dispatch` and `dropped_dispatch` validates against the flow-ledger schema', async (t) => {
+  const { readFile } = await import('node:fs/promises');
+  const { validate } = await import('./schema-validator.mjs');
+  const ledger = JSON.parse(await readFile(fileURLToPath(new URL('../schemas/flow-ledger.schema.json', import.meta.url)), 'utf8'));
+  const runSchema = deref({ ...ledger.$defs.run, $defs: ledger.$defs });
+  const saved = async (r) => JSON.parse(await readFile(join(r.root, '.orchestrator-run', 'sessions', 's1.json'), 'utf8')).run;
+  // A dispatch the CLI refuses: the run keeps why.
+  const refused = await rig(t);
+  await refused.open('FEATURE', 3);
+  await refused.shell('llm-orchestrator dispatch --task-type FEATURE --phase nonsense --role backend-fixer --area none');
+  const withRefusal = await saved(refused);
+  assert.equal(typeof withRefusal.refused_dispatch, 'string', 'the run keeps the refusal');
+  assert.deepEqual(validate(runSchema, withRefusal), [], 'the run with a refused dispatch validates');
+  // A dispatch on a line the gate refuses whole: the run keeps that it was dropped.
+  const dropped = await rig(t);
+  await dropped.open('FEATURE', 3);
+  const line = denied(await dropped.shell('llm-orchestrator dispatch --task-type FEATURE --phase tdd --role test-engineer --area none && echo hi > .orchestrator-run/x.json'));
+  assert.ok(line, 'control: the line is refused');
+  const withDrop = await saved(dropped);
+  assert.equal(withDrop.dropped_dispatch, true, 'the run keeps the dropped dispatch');
+  assert.deepEqual(validate(runSchema, withDrop), [], 'the run with a dropped dispatch validates');
+  for (const bad of [{ dropped_dispatch: 'yes' }, { refused_dispatch: 5 }, { refused_dispatch: 'x'.repeat(501) }]) {
+    assert.notDeepEqual(validate(runSchema, { ...withDrop, ...bad }), [], JSON.stringify(bad).slice(0, 60));
+  }
+  assert.deepEqual(validate(runSchema, { ...withDrop, refused_dispatch: 'x'.repeat(500) }), [], 'the longest refusal the gate keeps');
+});
+
 // ------------------------------------------------------------------ round 3: a bracket's content is never read
 
 /**

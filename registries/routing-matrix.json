@@ -254,6 +254,8 @@
     }
   },
   "writing_phases": ["implementation", "fix", "change", "migration"],
+  "read_only_phases": ["evidence", "specialist_evidence", "reproduce", "evidence_collection", "source_collection", "pre_checks", "pre_check", "smoke", "soak"],
+  "mechanical_phases": ["mechanical", "mechanical_steps"],
   "risk_floors": {
     "text": {"implementation": "S T1", "review": "S T2", "independent_review": false},
     "i18n": {"implementation": "S T1", "review": "S T2", "independent_review": false},
@@ -388,7 +390,7 @@
     "too_expensive_above_usd_per_task": 1.0,
     "too_cheap_below_usd_per_task": 0.25,
     "complex_ceiling_factor": 2,
-    "note": "Tier shares are a sanity check on classification, not the metric. Above the ceiling the router is escalating work a cheaper tier would have solved; below the floor mechanical models are probably running tasks that need judgment. The top-level band is the Claude ladder's (and the default): its MODERATE FEATURE, BUG_FIX and REFACTOR flows cost $0.47-0.53 and its SIMPLE ones $0.56-0.69 per task under Artificial Analysis v5.0.2 prices. A model ladder whose seats are priced on another scale has its own band in by_ladder. The ceiling is a MODERATE-flow expectation: a COMPLEX or CRITICAL flow is priced on S T3 seats at least in every phase (and X T3-T4 on a risk floor), so it is flagged too expensive only above complex_ceiling_factor times the ladder's ceiling ($1.00 x 2 = $2.00 on the default band, $0.23 x 2 = $0.46 on Codex); a COMPLEX FEATURE flow costs about $1.64 on the Claude ladder, which is the work it takes, not an escalation. SIMPLE and MODERATE keep the ceiling, and the floor (too cheap) is the same for every complexity.",
+    "note": "Tier shares are a sanity check on classification, not the metric. Above the ceiling the router is escalating work a cheaper tier would have solved; below the floor mechanical models are probably running tasks that need judgment. The top-level band is the Claude ladder's (and the default): its MODERATE FEATURE, BUG_FIX and REFACTOR flows cost $0.47-0.53 and its SIMPLE ones $0.56-0.69 per task under Artificial Analysis v5.0.2 prices. A model ladder whose seats are priced on another scale has its own band in by_ladder. The ceiling is a MODERATE-flow expectation: a COMPLEX or CRITICAL flow is priced on S T3 seats at least in every deciding or writing phase (evidence collection and mechanical phases keep their own pair; X T3-T4 on a risk floor), so it is flagged too expensive only above complex_ceiling_factor times the ladder's ceiling ($1.00 x 2 = $2.00 on the default band, $0.23 x 2 = $0.46 on Codex); a COMPLEX FEATURE flow costs about $1.24 on the Claude ladder, which is the work it takes, not an escalation. SIMPLE and MODERATE keep the ceiling, and the floor (too cheap) is the same for every complexity.",
     "by_ladder": {
       "codex": {
         "healthy_band_usd_per_task": [0.09, 0.16],

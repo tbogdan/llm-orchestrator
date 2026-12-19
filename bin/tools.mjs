@@ -10,7 +10,7 @@ import { checkMcpServers, formatMcpCheck } from '../lib/mcp-check.mjs';
 import { resolveProjectRoot } from '../lib/project-root.mjs';
 import { CLI_COMMAND } from '../lib/harness.mjs';
 import { defaultStateRoot } from '../lib/strategy-store.mjs';
-import { INSTALL_HARNESSES, installTools, missingTools, toolNotices } from '../lib/tool-install.mjs';
+import { INSTALL_HARNESSES, installTools, missingTools, toolNotices, unpinnedLines } from '../lib/tool-install.mjs';
 import { acceptanceLine, consentFor, readGateAcceptance } from '../lib/auto-install.mjs';
 import { addSkip, GATE_CHECKS, projectTools, readSkips, removeSkip, SKIP_ENV, skippableIds, toolUseRules } from '../lib/tool-use.mjs';
 
@@ -26,11 +26,13 @@ const USAGE = `Usage: llm-orchestrator tools status [--project ROOT] [--json]
 "missing" lists the tools this project lacks: why each matters, where it comes from (source and licence)
 and the exact install steps for the harness. "install" prints those steps; with --yes it runs them, stops
 at the first failure and checks the result. A server, marketplace or plugin that is already there is no failure: it
-is kept as written. Run it with --yes only after the user agreed. --all-missing installs what "missing" lists.
+is kept as written. Run it with --yes only after the user agreed. --all-missing installs what "missing" lists, except a tool with a step
+that fetches the newest code (no version or commit can be named): that one needs a yes of its own, by name.
 "accept-auto-install" asks the flow gate to record the user's one-time acceptance of automatic installs. The gate's hook
 records it in its own ledger, only when the main thread runs the command right after the user chose a question option
 whose label contains the literal token accept-auto-install; this command writes nothing itself. With the acceptance on
-record the assistant runs "install --yes" without asking again; "install" itself always needs --yes. --revoke withdraws
+record the assistant runs "install --all-missing --yes" without asking again, except for a tool that fetches the newest code: it
+asks about that one by name first; "install" itself always needs --yes. --revoke withdraws
 it. This protects against an accidental or casual self-grant, not a hard boundary (see docs/REFERENCE.md).
 "missing" checks presence only: a configured server may still be dead. "check" starts every recommended MCP
 server configured for the harness, initialises it and lists its tools (Playwright also opens about:blank);
@@ -135,6 +137,7 @@ if (args.length === 0 || args.includes('--help') || args.includes('-h')) {
           process.stdout.write(`${tool.name} — ${tool.level}\n  why: ${tool.importance ?? tool.capability}\n  source: ${tool.source_url ?? 'not registered'}${tool.license ? ` (${tool.license})` : ''}\n`);
           if (tool.prerequisites?.length) process.stdout.write(`  needs: ${tool.prerequisites.join('; ')}\n`);
           for (const command of tool.commands ?? []) process.stdout.write(`  run: ${command}\n`);
+          for (const line of unpinnedLines(tool)) process.stdout.write(`  ${line}\n`);
           if (tool.manual) process.stdout.write(`  add to ${tool.manual.path}: ${JSON.stringify(tool.manual.block)}\n`);
           for (const step of tool.manual_steps ?? []) process.stdout.write(`  by hand: ${step}\n`);
           for (const note of tool.notes ?? []) process.stdout.write(`  note: ${note}\n`);
@@ -142,7 +145,7 @@ if (args.length === 0 || args.includes('--help') || args.includes('-h')) {
           else if (!tool.supported) process.stdout.write(`  no install route for ${harness}${tool.install_hint ? `; hint: ${tool.install_hint}` : ''}\n`);
         }
         const automated = missing.filter((tool) => tool.automated).map((tool) => tool.id);
-        if (automated.length) process.stdout.write(`Install all of them after the user agrees: ${CLI_COMMAND} tools install ${automated.join(' ')} --harness ${harness} --yes (or \`${CLI_COMMAND} tools install --all-missing --harness ${harness} --yes\`)\n`);
+        if (automated.length) process.stdout.write(`Install all of them after the user agrees: ${CLI_COMMAND} tools install ${automated.join(' ')} --harness ${harness} --yes (or \`${CLI_COMMAND} tools install --all-missing --harness ${harness} --yes\`, which leaves out every tool that fetches the newest code)\n`);
         else process.stdout.write(`None of them installs automatically on ${harness}: do the steps above by hand.\n`);
         process.stdout.write(`${acceptanceLine(acceptance)}\n`);
         process.stdout.write(presenceOnly);
@@ -157,7 +160,7 @@ if (args.length === 0 || args.includes('--help') || args.includes('-h')) {
       const ids = options.allMissing
         ? [...new Set((await missingTools(project, { harness: options.harness })).map((tool) => tool.id))]
         : [options.tool, ...(options.more ?? [])];
-      const results = await installTools(ids, { harness: options.harness, yes, cwd: project });
+      const results = await installTools(ids, { harness: options.harness, yes, pinnedOnly: Boolean(options.allMissing), cwd: project });
       options.yes = yes;
       if (options.json) process.stdout.write(`${JSON.stringify({ harness: options.harness, applied: yes, results })}\n`);
       else {
@@ -166,13 +169,17 @@ if (args.length === 0 || args.includes('--help') || args.includes('-h')) {
           for (const step of result.steps ?? []) process.stdout.write(`  $ ${step.command} → ${step.skipped || step.already_configured ? 'already configured, kept' : `exit ${step.code}`}${step.code ? `\n${step.output.split('\n').slice(-5).map((line) => `    ${line}`).join('\n')}` : ''}\n`);
           for (const kept of result.kept_servers ?? []) if (kept.added.length) process.stdout.write(`  config: added ${kept.added.join(' ')} to ${kept.server} in ${kept.path} (previous file kept as ${kept.backup})\n`);
           for (const entry of result.codex_startup_timeout ?? []) if (entry.applied) process.stdout.write(`  config: startup_timeout_sec ${entry.unchanged ? 'already set' : 'added'} for ${entry.server} in ${entry.path}\n`);
-          if (result.status === 'planned') for (const command of result.commands) process.stdout.write(`  would run: ${command}\n`);
+          if (['planned', 'needs_explicit_yes'].includes(result.status)) for (const command of result.commands) process.stdout.write(`  would run: ${command}\n`);
+          for (const line of unpinnedLines(result)) process.stdout.write(`  ${line}\n`);
+          if (result.status === 'planned' && result.sign_in) process.stdout.write(`  sign-in needed afterwards: ${result.sign_in}\n`);
           for (const note of result.notes ?? []) process.stdout.write(`  note: ${note}\n`);
           for (const step of result.manual_steps ?? []) process.stdout.write(`  manual step: ${step}\n`);
           if (result.palace) process.stdout.write(`  palace: ${result.palace.status === 'initialized' ? `initialised from the empty seed ${result.palace.seed}` : result.palace.status === 'existing' ? 'an existing palace was found and left alone' : result.palace.status}\n`);
           if (result.config?.applied) process.stdout.write(`  config: ${result.config.unchanged ? 'already in' : 'added to'} ${result.config.path}${result.config.backup ? ` (previous file kept as ${result.config.backup})` : ''}\n`);
           else if (result.manual) process.stdout.write(`  ${result.config ? `could not edit ${result.config.path} (${result.config.reason}); ` : ''}add to ${result.manual.path}: ${JSON.stringify(result.manual.block)}\n`);
         }
+        const left = results.filter((result) => result.status === 'needs_explicit_yes').map((result) => result.id);
+        if (left.length) process.stdout.write(`Left out, each needs the user's yes by name: ${CLI_COMMAND} tools install ${left.join(' ')} --harness ${options.harness} --yes\n`);
         if (!options.yes) process.stdout.write('Nothing was installed. Add --yes once the user agreed.\n');
         else process.stdout.write(`Reload the session (Claude Code: /reload or a new session; Codex, OpenCode, Kilo: restart) so the new tools load.\nThen see that the MCP servers answer: ${CLI_COMMAND} tools check --harness ${options.harness}\n`);
       }

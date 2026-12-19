@@ -58,7 +58,7 @@ wider: 2 agents for a moderate task, up to 4 for a critical one.
 **Cost-effective by default.** Before every subagent starts, one command (`dispatch`) picks its
 model tier, thinking level and model: the cheapest that clears the risk level of that part. It also
 checks whether a saved checklist already covers this kind of work, and records the dispatch against
-the 10% cap for top-tier models. When a cheaper model at higher thinking scores the same, or within 2 points (`--score-margin`), as the mapped one, the cheaper seat is taken, except where the work needs judgment or the seat is a review. A risk area raises both the builder and the reviewer: a one-line change to a
+the 10% cap for top-tier models. When a cheaper model at higher thinking scores the same, or within 2 points (`--score-margin`), as the mapped one, the cheaper seat is taken, except where the work needs judgment or the seat is a review; a cheaper seat on a top-tier model is recorded apart and does not use the 10% cap. A risk area raises both the builder and the reviewer: a one-line change to a
 refund rule is built on the X tier and reviewed there with more thinking, by an agent that did not write it.
 
 **Top-tier models as consultants.** A frontier model (such as Fable or Astra) is asked for advice at a
@@ -114,7 +114,7 @@ agent to use them, and tells you when one is missing, with the exact install com
 | [Impeccable](https://impeccable.style) | A design pass before building and a polish pass before review. | Any UI work |
 | [Copywriting skills](https://github.com/coreyhaines31/marketingskills) | Clear text for people, with no invented claims. | Copy, emails, docs, release notes |
 | [Playwright](https://github.com/microsoft/playwright-mcp) | Reproduces and confirms a UI bug in a real browser. | UI bugs |
-| [Trail of Bits skills](https://github.com/trailofbits/skills) (`differential-review`, `fp-check`) | A security review of the diff, then a false-positive check of each finding before it can block. Recommended; installed on your yes (Claude Code and Codex), copy instructions for OpenCode and Kilo. | Security-area reviews |
+| [Trail of Bits skills](https://github.com/trailofbits/skills) (`differential-review`, `fp-check`) | A security review of the diff, then a false-positive check of each finding before it can block. Recommended; installed on your yes: as plugins on Claude Code and Codex, as skills on OpenCode and Kilo. | Security-area reviews |
 
 Every security-area review brief also carries a built-in checklist, `policies/security-review-checklist.md`
 (adapted from Anthropic's MIT [security-review prompt](https://github.com/anthropics/claude-code-security-review)),
@@ -126,8 +126,9 @@ and asks once; say yes and it installs it for you (`llm-orchestrator tools insta
 `llm-orchestrator tools accept-auto-install` (only after you chose the `accept-auto-install` option in its question;
 the flow gate records it, `--revoke` takes it back), and missing tools then install without asking
 (`tools install --all-missing --yes`). This guards against an accidental self-grant, not a hard boundary; see the
-reference for the known gaps. Every tool has a route on Claude Code, Codex, OpenCode and Kilo (commands, a config
-entry, or exact manual steps); the per-harness table is in the [reference](docs/REFERENCE.md#installing-the-core-tools).
+reference for the known gaps. Install steps name an exact version or commit; the few that can only
+fetch the newest code say so and are still asked about, one by one. Every separate tool has a route on Claude Code,
+Codex, OpenCode and Kilo (commands, a config entry, or exact manual steps), while the incident skills ship with this package; the per-harness table is in the [reference](docs/REFERENCE.md#installing-the-core-tools).
 A tool you do not want is skipped with one command, `llm-orchestrator tools skip <tool>`. The work
 continues and every report says what was skipped. Install routes and the rules behind each reminder
 are in the [reference](docs/REFERENCE.md#the-8-mandatory-core-tools).
@@ -170,7 +171,7 @@ dispatch: S T2 — claude-haiku-5-5 (effort high), role backend-fixer, about $0.
 why: default routing (standard_implementation) → S T2; agent default for backend-fixer → S T2; FEATURE/implementation flow phase → S T2; risk floor api-crud implementation S T2 already met by S T2; review floor → S T3; equal-score: claude-haiku-5-5 high (score 30, $0.1586/task) replaces claude-sonnet-5-5 medium (score 31, $0.7807/task) (tier W for S): within 2 point(s) of the bar 31, saves $0.6221/task
 learning: normal — no stored strategy and no trigger for the advisor; run as routed
 budget: dry run: nothing written
-next: start the subagent with model "haiku" (runs claude-haiku-5-5 by the package's model map of 2026-12-11) (Agent tool `model` parameter) and ask for high effort (the equal-score seat's effort, not the pair's T2) in its prompt; a subagent does not inherit them
+next: start the subagent with model "haiku" (runs claude-haiku-5-5 by the package's model map of 2026-12-16) (Agent tool `model` parameter) and ask for high effort (the equal-score seat's effort, not the pair's T2) in its prompt; a subagent does not inherit them
 ```
 
 ## Watch one task go through
@@ -208,11 +209,13 @@ not ok 1 - risk area: in a FEATURE run a dispatch without --area pays for no sub
 ⟨remaining subtests omitted⟩
 ```
 
-**Review verdict.** A separate read-only reviewer found two majors, and both went back to the fixer:
+**Review verdict.** A separate read-only reviewer found two majors, and both went back to the fixer. This run was recorded before the rule that any real defect, a minor one or a nit included, is a BLOCK, so the reviewer wrote:
 
 ```text
 **Verdict: approve with changes.** I found no deadlock.
 ```
+
+Under the current rule this review is a BLOCK with two findings (`review record --verdict BLOCK --findings 2`): the next implementer round fixes every finding, and a new reviewer reviews again until a review finds nothing; `run close` is refused until then.
 
 **Close.**
 

@@ -121,9 +121,22 @@ llm-orchestrator tools check --harness codex [--json]   # do the configured MCP 
 automatically from now on, the agent runs `llm-orchestrator tools accept-auto-install` once, and the flow gate records
 that acceptance in its own ledger (its state root, `auto-install-accepted.json`, written by the hook only; `--revoke`
 clears it). The command itself writes nothing, and no file is authority for the CLI: `tools install` runs only with
-`--yes`. With the acceptance on record the agent installs with `--yes` without asking again, and the gate refuses a
+`--yes`. With the acceptance on record the agent installs with `--yes` without asking again, unless the install output says a
+tool fetches the newest code: the agent asks about that tool by name first. The gate refuses a
 main-thread `tools install` without `--yes` with "acceptance on record; re-run with --yes".
-`tools install --all-missing --harness <h> --yes` installs everything `tools missing` lists.
+`tools install --all-missing --harness <h> --yes` installs what `tools missing` lists, except a tool with a step that
+fetches the newest code: the acceptance does not cover it, so the agent asks about that tool by name and runs
+`tools install <tool> --harness <h> --yes` only on a yes.
+
+**Exact versions.** Every third-party fetch in an install step names one: an npm or PyPI version, a git commit (the
+skills CLI, `npx github:`, OpenCode plugins, `codex plugin marketplace add owner/repo@commit`), or a release tag (`claude plugin
+marketplace add owner/repo#tag`, since Claude Code takes a branch or tag there, not a commit). The pin covers the
+named package, not its own dependencies, and a tag can be moved by its owner. What cannot be pinned carries an
+`unpinned` reason in the registry, and `tools missing`, `tools install` and the question to the user show it: rtk from
+Homebrew, Google Chrome for Playwright, the two marketplaces without release tags on Claude Code
+(`claude-plugins-official` for Superpowers, `trailofbits`), and the OpenCode 2.x marketplace entries. A server, plugin
+or marketplace you already have is kept at the version you wrote, pinned or not; a marketplace of the same name from
+another repository fails the step.
 Consent is tied to the question's structure, not to words of any language: the agent asks through the question tool
 with an option whose label contains the literal token `accept-auto-install` and an option to decline without it. The
 flow gate lets `tools accept-auto-install` through only from the main thread, once, right after the user chose that
@@ -135,12 +148,13 @@ same user can install by itself (through the harness CLIs, or by passing `--yes`
 without a record); `LLM_ORCHESTRATOR_NO_ENFORCE` turns the gate off; a wiped state root forgets the acceptance (fails
 closed: the user is asked again).
 
-**Routes per harness.** Every installable tool has a route on each harness: `command` (CLI steps the install runs),
+**Routes per harness.** Every installable tool has one of these on each harness: `command` (CLI steps the install runs),
 `config` (a block merged into the harness config; a `.jsonc` file is edited in place with its comments kept, and an
 entry the user already has is never changed), `manual` (exact steps printed, never run) or `none` (nothing to install
 there, with the reason). A plugin or marketplace that is already there counts as configured, not failed. On OpenCode,
 a config that already has `plugins` / `marketplaces` (2.x) gets the plugin in that shape (unverified: no OpenCode CLI
-was available to check). Partial routes say so in their notes: Kilo gets Superpowers and Caveman as skills only (no
+was available to check). `cloudflare-builds` ends as `needs_sign_in`: it is configured, and answers only
+after the sign-in the output names. Partial routes say so in their notes: Kilo gets Superpowers and Caveman as skills only (no
 hooks); rtk's Kilo setup patches one project at a time; rtk's global OpenCode setup also patches Claude Code.
 
 | Tool | claude | codex | opencode | kilo |
@@ -224,17 +238,17 @@ can `npx`.
 
 | Capability | Tool | Install |
 |---|---|---|
-| `orchestration.bootstrap`, `skill.check`, `verification.checks` | using-superpowers | `/plugin marketplace add anthropics/claude-plugins-official` then `/plugin install superpowers@claude-plugins-official`; Codex: `codex plugin marketplace add anthropics/claude-plugins-official` then `codex plugin add superpowers@claude-plugins-official` (the `openai-curated-remote` route needs a ChatGPT login) |
-| `memory.recall`, `memory.checkpoint` | mempalace | `/plugin marketplace add MemPalace/mempalace` then `/plugin install mempalace@mempalace` |
-| `reasoning.checkpoints` | sequential-thinking | `claude mcp add sequential-thinking -- npx -y @modelcontextprotocol/server-sequential-thinking` |
-| `communication.concise` | caveman | `/plugin marketplace add JuliusBrussee/caveman` then `/plugin install caveman@caveman` |
-| `shell.rtk` | rtk | macOS: `brew install rtk` (Homebrew core; **not** `cargo install rtk`); Linux: the upstream install script, `curl -fsSL https://raw.githubusercontent.com/rtk-ai/rtk/master/install.sh \| sh` (it installs into `~/.local/bin`) |
-| `docs.current` | context7 | `claude mcp add context7 -- npx -y @upstash/context7-mcp` |
+| `orchestration.bootstrap`, `skill.check`, `verification.checks` | using-superpowers | `/plugin marketplace add anthropics/claude-plugins-official` then `/plugin install superpowers@claude-plugins-official`; Codex: `codex plugin marketplace add anthropics/claude-plugins-official@03ee161f621d745fa84a4b88e935cebdbf446fd3` then `codex plugin add superpowers@claude-plugins-official` (the `openai-curated-remote` route needs a ChatGPT login) |
+| `memory.recall`, `memory.checkpoint` | mempalace | `/plugin marketplace add MemPalace/mempalace#v3.12.0` then `/plugin install mempalace@mempalace` |
+| `reasoning.checkpoints` | sequential-thinking | `claude mcp add --scope user sequential-thinking -- npx -y @modelcontextprotocol/server-sequential-thinking@2.2.1` |
+| `communication.concise` | caveman | `/plugin marketplace add JuliusBrussee/caveman#v5.1.0` then `/plugin install caveman@caveman` |
+| `shell.rtk` | rtk | macOS: `brew install rtk` (Homebrew core; **not** `cargo install rtk`); Linux: the upstream install script, `curl -fsSL https://raw.githubusercontent.com/rtk-ai/rtk/53db0fe8254ac6589b4c7f8ff8e4d00b880a3a56/install.sh \| RTK_VERSION=v1.4.0 sh` (it installs into `~/.local/bin`) |
+| `docs.current` | context7 | the Context7 HTTP MCP server `https://mcp.context7.com/mcp`, nothing downloaded (`llm-orchestrator tools install context7 --harness <h>` adds it) |
 | `research.retrieve` | exa | the Exa HTTP MCP server `https://mcp.exa.ai/mcp`, no key and no sign-in (`llm-orchestrator tools install exa-search --harness <h>` adds it; on Codex `codex mcp add` may start a browser sign-in, so that step is limited to 20 s and counts once `[mcp_servers.exa]` is in `config.toml` — run `codex mcp login exa` if the server asks) |
 | `tool.discovery` | harness-native tool search | built in, nothing to install |
-| `content.copywriting` (text written for people; recommended, never blocking) | copywriting + copy-editing; marketing-psychology for persuasive text at G0/G2 (angle) and G5 (honesty check) | `npx skills add coreyhaines31/marketingskills --skill copywriting copy-editing marketing-psychology product-marketing` (MIT; those four skills, for the harnesses it detects — the whole pack is offered as a Claude Code and Codex plugin marketplace). Complement for README and release-note prose: `npx skills add blader/humanizer` (MIT) |
-| `code.semantic_edit` (any task on code) | serena | `uv tool install -p 3.13 serena-agent && serena init`, then `serena setup claude-code` or `serena setup codex`; any other harness: register `serena start-mcp-server` as an MCP server (client list in its docs) (GPL-3.0-or-later; docs at https://oraios.github.io/serena) |
-| `ui.design_system` (frontend/UI tasks) | impeccable | `npx impeccable install` from the project root (detects Claude Code, Codex, Cursor, Gemini CLI, OpenCode, Copilot, … and installs into each; refresh with `npx impeccable update`), or on Claude Code `/plugin marketplace add pbakaus/impeccable` then `/plugin install impeccable@impeccable` (skill id `impeccable:impeccable`). A harness the installer does not detect (Kilo is not in its published list) is a declared gap. Start a new project with `/impeccable init` |
+| `content.copywriting` (text written for people; recommended, never blocking) | copywriting + copy-editing; marketing-psychology for persuasive text at G0/G2 (angle) and G5 (honesty check) | `npx -y skills@1.11.0 add coreyhaines31/marketingskills#90606af73c0848bc7d86e011a2e305c83961e0b3 --skill copywriting copy-editing marketing-psychology product-marketing` (MIT; those four skills, for the harnesses it detects — the whole pack is offered as a Claude Code and Codex plugin marketplace). Complement for README and release-note prose: `npx -y skills@1.11.0 add blader/humanizer#a7d8ee075f06e624024beac0d4485b179a5e16ab` (MIT) |
+| `code.semantic_edit` (any task on code) | serena | `uv tool install -p 3.13 serena-agent==2.1.0 && serena init`, then `serena setup claude-code` or `serena setup codex`; any other harness: register `serena start-mcp-server` as an MCP server (client list in its docs) (GPL-3.0-or-later; docs at https://oraios.github.io/serena) |
+| `ui.design_system` (frontend/UI tasks) | impeccable | `npx -y impeccable@4.13.16 install` from the project root (detects Claude Code, Codex, Cursor, Gemini CLI, OpenCode, Copilot, … and installs into each; `npx impeccable update` moves to the newest release), or on Claude Code `/plugin marketplace add pbakaus/impeccable#skill-v4.13.19` then `/plugin install impeccable@impeccable` (skill id `impeccable:impeccable`). On Kilo, which its installer does not list, the skills CLI installs it: `npx -y skills@1.11.0 add pbakaus/impeccable#6df22262fda8ad18dafced5b4f5ab5c77c5250e3 -a kilo -g -y`. Start a new project with `/impeccable init` |
 
 The `/plugin ...` lines are Claude Code commands, typed in a session. The `claude mcp add ...` lines
 are shell commands; on Codex, OpenCode or Kilo, register the same MCP server through that harness's
@@ -414,6 +428,13 @@ more instructions:
   a `llm-orchestrator dispatch` (or `budget spend`) paid for it; one dispatch pays for one subagent.
   Otherwise the `PreToolUse` hook answers `permissionDecision: "deny"` with the command to run, and
   the OpenCode/Kilo plugin throws the same sentence. A subagent's own helpers are not checked.
+  A Bash call the gate refuses runs none of its commands, so a `dispatch` chained with other commands on it pays for
+  nothing: the refusal of that call says so, the next refused start names it as the cause, and the text output of a
+  `dispatch` that is not a dry run ends with a `credit:` line saying to run each `dispatch` as the only command in its
+  Bash call (`--dry-run` and `--json` print no such line). The next refused start names only the run's last dispatch:
+  either one dropped on a refused line (it never ran and was not counted) or one the CLI refused (it ran and paid for
+  nothing), never both. A `dispatch` the CLI accepts, credited or not, takes the CLI refusal away; any `dispatch` that
+  runs, accepted or refused by the CLI, takes the drop away; a dry run or a usage-only call touches neither.
   When several starts in a row find no dispatch of any kind left (a parallel fan-out), only the first gets the full
   refusal. Each further one before the next counted dispatch gets a short one: how many starts were refused
   since the last counted dispatch, and that each start needs its own `dispatch`. A counted dispatch brings back the full text,
@@ -706,7 +727,13 @@ more instructions:
   parallel writers of one round with no review between them never trigger it, and a topic classified `new`
   is not an earlier round. A match with only another session's closed run (ledger rows, no round of this
   session) is not decided by words: the first writer start is held for `signal --prompt-kind`; `new` releases
-  that topic for the session, `followup` or `reopened` makes the breaker apply. Headless runs satisfy it with those two steps. Waiver: after an answered
+  that topic for the session, `followup` or `reopened` makes the breaker apply. Headless runs satisfy it with those two steps.
+  One round owes no breaker (and no `systematic-debugging` load): the first implementer start (or resume) after a BLOCK of
+  the run that named findings (`review record --verdict BLOCK --findings N`, N >= 1, or the gate's security records), when no
+  implementer started since that BLOCK (the run keeps `implementer_at`, when its last implementer started or was
+  resumed) and the BLOCK still stands (an APPROVE recorded over it with no fix and no later reviewer does not count,
+  so that round takes no `--reopen` either); that review's finding list is the round's decision. From the second BLOCK in a row
+  (`review_streak.escalate_at`) the breaker and the review streak hold as before. Waiver: after an answered
   question, `tools skip loop_breaker`; `LLM_ORCHESTRATOR_NO_ENFORCE=1` turns the refusal off.
 - **Review streak.** The streak is the number of trailing BLOCK verdicts of the open run
   (`review record --verdict BLOCK` rows in `.orchestrator-run/decisions.jsonl`, in a `FEATURE`, `BUG_FIX` or
@@ -725,9 +752,9 @@ more instructions:
   then `strategy consider` and the advisor's start, or
   `llm-orchestrator dispatch --task-type FEATURE --phase plan --role llm-orchestrator:orchestrator --area none`
   and the plan subagent's start. A `test-engineer` start is never held by it. Every review brief states the BLOCK
-  criteria from the first round; at a streak of 2 or more it carries the full sentence ("BLOCK only for a violated
-  stated invariant, data loss, security, or a reproducible regression; everything else goes to the todo list"),
-  asks for all findings in one pass and for the invariant in one sentence. At 4 in a row (`user_decides_at`) the
+  criteria from the first round (any real defect, a minor one or a nit included, is a BLOCK); at a streak of 2 or more it carries
+  `review_streak.block_criteria` ("any real defect, a minor one or a nit included, is a BLOCK ...; APPROVE only when the
+  review found nothing; no finding goes to the todo list or to a later round"), asks for all findings in one pass and for the invariant in one sentence. At 4 in a row (`user_decides_at`) the
   refusal also says to ask the user, through the question tool, whether to redesign, descope or continue.
   Waiver: after an answered question, `tools skip review_streak`; it holds until the next BLOCK, not for the
   rest of the run. `LLM_ORCHESTRATOR_NO_ENFORCE=1` turns the refusal off. The closed run's history row carries
@@ -756,14 +783,15 @@ more instructions:
   `review_failed`, and on Claude Code `tokens` per model (input, output, cache read, main and subagent
   transcripts together) and `tokens_subagents`, read at run close with a 1 s budget; an unreadable transcript only leaves `tokens` out.
   `llm-orchestrator report [--project <dir>]` prints rounds per topic (one id and counts) and tokens per model from the ledger.
-- **Subagents per shard.** On Claude Code and Codex the hooks also listen to `SubagentStop`. Each stop adds one shard to the
+- **Subagents per shard.** On Claude Code and Codex the hooks also listen to `SubagentStop`; OpenCode and Kilo (the package's
+  plugin) send no `SubagentStop`, only `SubagentStart` when a child session is created. Each stop adds one shard to the
   run (`shards`, at most 100 per run): its role, and when the subagent's transcript is readable its tool calls, its tokens per
   model and its duration since its start. `report` prints them under "Subagents per shard", with "not available" for a figure
   the harness did not give, and marks a shard over 80 tool calls as too large: such work is split into smaller shards. The
   hook answers a `SubagentStop` with nothing, since any answer there keeps the subagent running. While a subagent the gate
   saw start has not stopped, the close reminder at the turn end is not given, for at most 30 minutes from its start on a
-  harness that delivers `SubagentStop` to the hooks (Claude Code, and OpenCode through the package's plugin), 5 on any other
-  (Codex, Kilo), so a harness that sends none never holds it for good. A start with no recorded time counts from the
+  harness that delivers `SubagentStop` to the hooks (Claude Code), 5 on any other (Codex), so a harness that sends none never
+  holds it for good. On OpenCode and Kilo a turn end cannot be continued, so there is no close reminder to hold. A start with no recorded time counts from the
   session's start. A new prompt clears that list.
 - **Routed dispatches.** See the refusal above and "Cost-aware routing". `doctor` counts
   dispatches, refused and unrouted dispatches, and runs that dispatched without a strategy decision.
@@ -794,9 +822,7 @@ more instructions:
   last 64 events is taken as a repeat of that event and dropped, so it is seen again only after that. On `security` and `auth` work the decision
   phase freezes an acceptance matrix (must refuse, must allow, known gaps) and `tdd` writes one test per row; the
   reviewer charter, printed for every review and re-review on `security` or `auth`, blocks on regressions and
-  failing rows, a new heuristic bypass goes to the known gaps except a security escape; after an APPROVE, minor
-  findings and nits go on the work list (`todo add --kind finding --source review`), fixed in this run or dropped
-  with a reason. A re-review on `security` or `auth` is routed one tier below the first review
+  failing rows, a new heuristic bypass goes to the known gaps except a security escape; for the rest, any real defect, a minor one or a nit included, is a BLOCK; the next implementer round fixes every finding, and a new reviewer reviews again until a review finds nothing. A re-review on `security` or `auth` is routed one tier below the first review
   (X T4 becomes X T3), never below the area's implementation floor, and stays an independent review; payments and
   the other areas keep their review floor. The security review gate (`dispatch --phase review|re_review --area security`,
   source `review_skills.security` in `registries/routing-matrix.json`, lines from `lib/security-review.mjs`): the brief
@@ -807,12 +833,20 @@ more instructions:
   a plugin in a harness plugin cache), the reviewer runs `differential-review` on the diff, then `fp-check` on each
   finding. When they are not, the brief prints `declared gap:` with `tools install trailofbits-security --harness <h> --yes`
   to run after the user's yes, and, if `semgrep` is on PATH, `semgrep --config auto <changed files>` as the executed
-  check (else it says there is none). The verdict rule: BLOCK on a HIGH finding with confidence >= 8 and fp_verdict TRUE
-  POSITIVE; a confirmed MEDIUM goes on the todo list and is fixed in the run. The skills are a recommended tool
+  check (else it says there is none). The verdict rule: BLOCK when a finding of any severity is reported (HIGH, MEDIUM or LOW). The gate
+  counts every plain severity or rank record whatever its `confidence` or `fp_verdict`: a finding below confidence 8 is
+  not reported, and a cleared false positive is left out of the message as a record and explained in prose without the key words;
+  the next implementer round fixes every finding, and a new reviewer reviews again until a review finds nothing; none goes on the todo list. The gate applies the BLOCK part itself where the
+  harness reports a subagent's end with its last message (`SubagentStop`, `last_assistant_message`): it reads the reviewer's final message by the reviewer grammar (policies/verification.md, Reviewer grammar; the Verdict reader table below): the plain forms are read on every raw line, so a record inside a quote, a code fence, a table row or a sentence of prose counts, and a JSON or JSON-like record counts by its plain key line (`"severity": "HIGH"` is a plain form), and one record that meets the rule makes that review a BLOCK, whatever verdict it gave or `review record` says. It counts once in the review streak, `review record` prints why, and `run close` is refused (`security_block`) until it lifts by the review lift rule: A BLOCK, read from a reviewer's message or recorded by command, lifts only when a change was recorded after it, a reviewer started after that change, and an APPROVE follows: that reviewer's final message ending with `verdict: APPROVE`, or `review record --verdict APPROVE` recorded after that reviewer started; an APPROVE recorded by command between a blocking reviewer's start and its end is set aside. The user may also waive it (`tools skip review`). A record block is a BLOCK like any other in the fold
+  (`reviewState`): a review that ends with no record and no verdict, or one that started before the change, lifts nothing. No field drops a record: a status, a FALSE POSITIVE or a confidence below 8 on a record still counts it, so a fixed or sub-threshold finding is written in prose with no keys. This security reading works only where `SubagentStop` arrives with
+  `last_assistant_message`: it is verified on Claude Code (its hook reference names the field; the gate's tests feed that
+  shape) and not verified on Codex (its hooks receive `SubagentStop`, but whether the event carries the reviewer's last
+  message has not been checked; without it the recorded verdict stands). OpenCode and Kilo send no `SubagentStop` at all:
+  there the recorded verdict stands. The skills are a recommended tool
   (`review.security`; `setup`, `tools missing` and `doctor` report `differential-review` and `fp-check` present or not);
   `tools install trailofbits-security` runs `claude plugin marketplace add trailofbits/skills` and `claude plugin install
   <skill>@trailofbits` (Codex: `codex plugin marketplace add` / `codex plugin add`), only with `--yes`; OpenCode and Kilo
-  get copy instructions. Their CC-BY-SA-4.0 text is not bundled. A request file holding only a confirmation ("yes, continue"), or a
+  get the skills through the skills CLI (no plugin wiring). Their CC-BY-SA-4.0 text is not bundled. A request file holding only a confirmation ("yes, continue"), or a
   confirmation with a short reference ("yes, continue with group 6", "ok, go ahead with the plan"), is read as
   MODERATE by dispatch and the gate alike (so a FEATURE owes `tdd`); one that adds work ("yes, and also add X to
   Y") is an instruction. A fix round over delivered work never takes the exploratory upgrade to a larger model.
@@ -896,11 +930,14 @@ more instructions:
   for a loaded machine; the internal deadlines are the same as under the earlier 3 s timeout. No environment
   variable, file or payload field changes the deadline. Bounded on their own: the `ps` walk of headless detection
   (800 ms), a git config file (1 MB), the transcript tail (1 MB) and the token usage read at close (1 s, ending 2.5 s
-  into the hook). Outside the deadline, the hook still scans some text it was given or found: the dispatch prompt for
+  into the hook). Outside the deadline, some text it was given or found is still scanned: the dispatch prompt for
   the request path or a MemPalace drawer id, the prompt and the kept request (at most 200 KB, the proposal a
   confirmation carries included) for its shape, files, topic, surfaces, complexity and risk words, the instruction files
   for the opt-out and skip lines, and the project's MCP config files for the brief. Each of these is read in one pass, in
-  time linear in its size (the payload itself is at most 1 MB); none waits on the deadline, so none can end it.
+  time linear in its size (a hook payload is parsed up to `MAX_HOOK_PAYLOAD_BYTES` (lib/review-tokens.mjs); past it the gate
+  does not parse it: every SubagentStop with an agent id is handled as an end whose message is past the limit, so a
+  reviewer's end is owed (`over_limit`) and another agent's end is recorded as a stop, and every other payload fails
+  open); none waits on the deadline, so none can end it.
 - **The restart notice.** When a newer version of the Claude Code plugin is installed than the one this session's
   hooks run, the first prompt (or session start) says once: restart the session to load the new version. Only
   Claude Code's `installed_plugins.json` is read, so only a Claude Code session hears it.
@@ -1134,7 +1171,37 @@ listed program.
 | `echo`, `true`, `pwd`, `date`, `uname`, `whoami`, `sleep N` | no path use |
 | `cd` | one literal existing folder, followed for later relative paths; refused on a line with `\|\|` or inside a pipeline. No `..` in a `cd` word or in any word after a `cd` on the line: the shell's `cd` is logical (`cd lk/..` lands beside the link `lk`), the path test physical |
 | `git` | globals `-p` and `-P`, and the long options no-pager and no-optional-locks, only (never `-C`, `-c`, or the git-dir, work-tree and exec-path options); `status`, `log`/`show`/`diff` with output flags (never the output, no-index, ext-diff or textconv options), `branch` with list flags, `remote [-v]`, `rev-parse`, `rev-list`, `merge-base`, `describe`, `tag -l`, `ls-files`, `shortlog -sn`, `stash list`, `grep` (not with no-index); pathspecs only after `--`; the repository's root must keep clear of the state root. Long options are named here without their dashes |
-| orchestrator CLI | the CLI run as `node "<abs>/llm-orchestrator.mjs"` (this package's own CLI as the hook prints it, or an installed copy outside a temp directory), by its bare name, or as an absolute `.mjs` path, each followed by literal arguments, path-like ones through the path test; one optional `LLM_ORCHESTRATOR_SESSION=<id>` in front (or `export`ed), no other variable |
+| orchestrator CLI | the CLI run as `node "<abs>/llm-orchestrator.mjs"` (this package's own CLI as the hook prints it, or a copy an [install root](#orchestrator-install-roots) vouches for), by its bare name, or as an absolute `.mjs` path, each followed by literal arguments, path-like ones through the path test; one optional `LLM_ORCHESTRATOR_SESSION=<id>` in front (or `export`ed), no other variable |
+
+<a id="orchestrator-install-roots"></a>**Install roots.** A copy of the CLI runs with no run open only when its real path (links followed) lies in a place an
+installer writes to, and its package.json names `llm-orchestrator`. Only the orchestrator's own layouts count, never a
+user's other skills or plugins: `plugins/cache/<marketplace>/llm-orchestrator` and `skills/orchestrate-core`,
+`skills/llm-orchestrator`, `skills/orchestrate` of `~/.claude` and `~/.codex` (also under `CLAUDE_CONFIG_DIR` and
+`CODEX_HOME`); in `opencode` and `kilo` under `~/.config` (also under `XDG_CONFIG_HOME`) those three `skills` folders,
+`plugin/llm-orchestrator`, `plugins/llm-orchestrator`, the flow plugin `plugin(s)/orchestrate-flow.js` and
+`node_modules/llm-orchestrator`; the three skill folders in `~/.agents/skills` and `~/.kilo/skills`; or exactly
+`<folder>/node_modules/llm-orchestrator/bin/llm-orchestrator.mjs` where the folder is the global one of the running node, of
+`/opt/homebrew`, `/usr/local`, `/usr` or Linuxbrew, of an nvm, fnm or volta node, of pnpm or bun, or one `~/.npm/_npx/<hash>`. A variable
+that is relative, or is the home directory, the project or a folder above either, is ignored; one that names a folder not
+there yet is placed by the part of its path that exists, as the default folders are, so it is a root before it exists. A
+session may stand above an install root (the home directory); one that stands in the folder that holds the layout
+(`plugins`, `skills`, …) or below is refused. Every other copy is refused on purpose, because the session could have
+written it: a project's `node_modules`, a git checkout, a temp directory, a user's own skill. That includes a copy put by
+`install --skills-root <custom>` in a folder outside every listed layout: the hold refuses it (run the CLI with a run
+open, or install to a listed folder). A harness folder whose real place lies inside the project (`~/.claude` linked into
+it) is the project's, not a root, unless the project holds the home directory.
+
+The same list is the one no tool call writes into (`install_root_write`): a write in a layout, or at a folder above one
+below home (`~/.claude/skills`, `~/.claude/plugins/cache/<marketplace>`; a move or a link there replaces the layout whole),
+is refused, with or without a run; a user's own skills and plugins stay writable. The refusal of a write to a folder
+above a root, such as a new file directly in `~/.claude/skills`, is intended: that folder holds the layout, and the deny
+text names the install root it protects. Known gaps, each a reproducer in
+`tests/hold-install-roots.test.mjs`, run as todo: `git clone` into a root, `npm i -g <local>`, inline code with a computed
+path (G1-G3); a hard link to a root's file made elsewhere and then written there (G4); `rsync`, `tar -C`, `install -D`,
+`ditto`, `unzip -d`, `dd of=` and `git -C <root> checkout` (G5); a path whose `..` follows a link, read as written but
+written through the link (G6); the installer routes `npx <local .tgz>` and `claude plugin marketplace add <local dir>`
+followed by `claude plugin install`, with a run open (G1/G2 variants: a child process the hook never sees writes the
+root). Closing all of them needs a content digest of the installed copy on the trust side, which is not done.
 
 Never in the grammar: Python and every other interpreter, `node` (but the orchestrator CLI form), npm, pnpm and test
 runners, `awk`, `jq`, `xargs`, `ssh`, `curl`, `docker`, `gh`, `ps`, `pgrep`, `command`, loops, `if`, `source`, `.`,
@@ -1394,7 +1461,7 @@ node bin/llm-orchestrator.mjs route --task FEATURE --phase implementation --harn
 - `--include-candidates` ranks the fifteen measured candidates alongside the incumbents. They are held out by default, and an exposed candidate in a runtime inventory is admitted for noncritical lanes only — never for an independent-review seat, a T4/T5 pair or a risk-floor review row, and not for the implementation seat of a dispatch that requires an independent reviewer. The same seats are closed to a free variant (`…:free`) and to a gateway variant (an id whose vendor segments do not name the model's provider, such as `ollama/kimi-k3`), and an unmeasured model is never promoted into one while a measured model is available: the measured model keeps the seat and the unmeasured one is listed as the alternative, `unmeasured: not seated for critical review`.
 - `--trust-configured` seats models that an inventory only marks `configured` — read from the harness configuration by `models discover --config`, dispatch not proven. Without it such an inventory seats nothing and the output says why; with it every seat carries the label "configured, not verified in this session".
 - `--review-streak <n>` (`route`) routes a seat as at that many consecutive review BLOCKs: from 2 an implementer of a `FEATURE`, `BUG_FIX` or `REFACTOR` goes one tier up (one thinking level on X, never tier F), a `test-engineer` one thinking level up; `dispatch` passes it from the run's verdicts.
-- `--score-margin <n|off>` (`route` and `dispatch`; default 2, `off` switches the rule off, `0` takes exact ties only) sets the equal-score rule. Dispatch seats the cheapest measured (model, effort) whose score is at least the mapped seat's score minus the margin, across the tiers W < S < X < F in either direction. A downward swap is made only for SIMPLE or MODERATE work outside a judgment phase. A review or critical seat takes only the same tier or higher, and never an estimated or candidate row; a swap onto tier F counts against the frontier cap. An estimated row (shown with `~`) may replace a measured mapped seat only on a non-critical writing seat. The brief always carries an `equal-score` line (swap, none or off); the full rule is in [policies/routing.md](policies/routing.md), "Equal score, cheaper seat".
+- `--score-margin <n|off>` (`route` and `dispatch`; default 2, `off` switches the rule off, `0` takes exact ties only) sets the equal-score rule. Dispatch seats the cheapest measured (model, effort) whose score is at least the mapped seat's score minus the margin, across the tiers W < S < X < F in either direction; a (model, effort) at the same price (within 1%) with a strictly higher score takes the seat too, under the same rules (its line says `same price, higher score` and saves $0). A downward swap is made only for SIMPLE or MODERATE work outside a judgment phase; a phase complexity does not raise (`read_only_phases`, `mechanical_phases`, `explore`) is judged as MODERATE for that check. A review or critical seat takes only the same tier or higher, and never an estimated or candidate row. A swap onto tier F from a pair routed below it, cheaper than the mapped seat or the same price at a higher score, is not frontier work: it is written as ledger kind `equal-score` (with `swapped_from` and `saves_usd`, and `score_gain` for a same-price swap), never refused by the frontier cap and left out of the frontier count the cap and the exploration headroom read; real dispatch, `--dry-run` and `route` give the same seat whatever the cap state, and the advisor never takes a swap. An estimated row (shown with `~`) may replace a measured mapped seat only on a non-critical writing seat. The brief always carries an `equal-score` line (swap, none or off); the full rule is in [policies/routing.md](policies/routing.md), "Equal score, cheaper seat".
 - `--cheapest-thinking` (with `--max-score-loss <n>`, default 2) returns the lowest-cost (model, effort) whose measured score is within that many displayed points of the incumbent config for the resolved pair — the thinking-cost optimisation, in one line.
 - `--provider <name>` ranks one provider's models. Any provider in the registry is accepted (`route --list` prints them: openai, anthropic, google, xai, meta, moonshot and the rest) — the list is read from the registry, not hard-coded.
 - `--flow` takes the options `--phase` takes (`--role`, `--profile`, `--step-up`, `--area`, `--risk`, `--complexity`, `--harness`, `--provider`, ...) and applies them to every phase; it exits 2 when a phase is blocked.
@@ -1521,7 +1588,7 @@ dispatch: S T2 — claude-haiku-5-5 (effort high), role backend-fixer, about $0.
 why: default routing (standard_implementation) → S T2; agent default for backend-fixer → S T2; FEATURE/implementation flow phase → S T2; risk floor api-crud implementation S T2 already met by S T2; review floor → S T3; equal-score: claude-haiku-5-5 high (score 30, $0.1586/task) replaces claude-sonnet-5-5 medium (score 31, $0.7807/task) (tier W for S): within 2 point(s) of the bar 31, saves $0.6221/task
 learning: normal — no stored strategy and no trigger for the advisor; run as routed
 budget: dry run: nothing written
-next: start the subagent with model "haiku" (runs claude-haiku-5-5 by the package's model map of 2026-12-11) (Agent tool `model` parameter) and ask for high effort (the equal-score seat's effort, not the pair's T2) in its prompt; a subagent does not inherit them
+next: start the subagent with model "haiku" (runs claude-haiku-5-5 by the package's model map of 2026-12-16) (Agent tool `model` parameter) and ask for high effort (the equal-score seat's effort, not the pair's T2) in its prompt; a subagent does not inherit them
 ```
 
 It runs `route`, `strategy decide` and `budget spend` in order, so the cost-effective choice is the
@@ -1533,7 +1600,12 @@ is useful and in budget, and whether an independent reviewer is required. In a `
 the cap falls back one tier and says so. Add `--dry-run` to decide without writing the ledger. The
 three commands remain available on their own. `--files a,b` names the paths the shard changes: an area
 they imply (security code such as `lib/flow-gate.mjs`, a guard, a sanitizer) replaces `--area none` or a lower area, unless
-`--area-reason "<why>"` says why the named area stands.
+`--area-reason "<why>"` says why the named area stands. The files this session already touched in a risk area (the
+run's area) raise a shard that names no `--area`, or `--area none` with no `--files`; a shard that gives `--area none`
+and `--files` implying no risk area keeps its own floor, while a review keeps the run's area. A review seat never goes
+below its files' area or the run's area: `--area-reason` keeps a lower area for a shard of its own only, and a review that
+names a lower `--area` (or `--area none` with a reason) still routes at the run's area. A `decided:` line says
+whether the run's area was applied and why.
 
 On Claude Code the subagent is started by alias (`haiku`, `sonnet`, `opus`, `fable`). The brief
 says what the alias runs, says when the routed model is not that one, and `--json` carries it as
@@ -1584,11 +1656,126 @@ dispatch. A start whose model only an earlier, weaker-routed dispatch printed is
 one, to start first: after `sonnet` (area none) then `opus` (area security), the `opus` start goes first. `--brief-file <path>` routes on the brief too (the larger complexity of request and brief) and prints a marker
 line; the start that uses that dispatch must carry the brief's first line or that marker. A review dispatch routes at the floor of the files
 the implementers changed when the implementation declared a lower area, and records `under_declared`.
-`llm-orchestrator review record --verdict APPROVE|BLOCK [--findings N]` records the reviewer's verdict; after an
-APPROVE a new implementer start is refused (nits go on the work list, see [Work items](#work-items)) unless its dispatch says `--reopen "<reason>"`.
+Known gap (t234): a shard dispatched with `--area none` and false `--files` can edit files of a risk area below that area's
+floor. Nothing refuses the write: only the review's `under_declared` check catches it afterwards and routes the review at the
+real floor. The closing step, a flow-gate check on each write against the area its dispatch declared, is not done.
+`llm-orchestrator review record --verdict APPROVE|BLOCK [--findings N]` records the reviewer's verdict. APPROVE means the
+review found nothing: an APPROVE with `--findings N`, N > 0, is refused (exit 1) and says to record a BLOCK. After an
+APPROVE that stands (no BLOCK left open before it) a new implementer start is refused unless its dispatch says
+`--reopen "<reason>"`; after an APPROVE recorded over a BLOCK the command says that `run close` decides, never that the work
+is delivered. The first implementer round after
+a BLOCK with findings (or a security records BLOCK) of the run, with no implementer started since that BLOCK, owes no
+`--reopen` and no fix-loop breaker (no plan dispatch, no class-level brief): the review's finding list is its decision. It
+owes one step, the `systematic-debugging` load in the main thread (`fix_round`) when the skill is not loaded in the run and
+not waived; once loaded it is not owed again. From the second BLOCK in a row the review streak holds as before.
 A dispatch of a money area (`payments`, `in-app-purchase`, `store-billing`, `refund`, `entitlement`) prints a `next:` line naming
 `llm-orchestrator e2e`, and the test-engineer and provider-webhook-specialist briefs carry the sandbox minimum (see
 [Definition of done](#definition-of-done)).
+
+### Reviewer grammar: bounds and known gaps
+
+Every bound on the state the review fold reads keeps the strict side, or is a known gap pinned by a test
+(tests/reviewer-grammar.test.mjs):
+
+- **Verdict reader (substring proof with a plain check, fail-closed).** `readVerdict` (lib/security-review.mjs) parses no
+  record to let an APPROVE through, parses no gap, delimiter or bracket, and decodes nothing. Invariant: a message reads
+  APPROVE only if its raw last non-blank line is exactly the colon APPROVE line outside an open fence, and every other line
+  is plain (holds none of `&`, `\`, `<`, `](`, `][`, an encoding-capable non-ASCII character (class `compatibility`, below), a
+  Unicode tag character (class `tag`: the whole Tags block, U+E0000 to U+E007F, unassigned code points included), or a bidi
+  control (class `bidi`: the Unicode Bidi_Control property, U+061C, U+200E, U+200F, U+202A to U+202E, U+2066 to U+2069), so
+  LRM, RLM, ALM and a language tag on a line but the last leave the verdict owed), and the raw ASCII
+  letters of those lines, joined across line breaks (S1), hold none of the words `verdict`, `rank`, `severity`. The message
+  is split on every line break (CR, LF, VT, FF, NEL, LS, PS). S1 is the raw text's ASCII letters a-z, lower case, so a key
+  word split by an invisible character, a combining mark, spaces, markup or a line break, or standing inside another word,
+  is a hit. A non-ASCII character is encoding-capable (class `compatibility`) when its NFKD holds an ASCII letter or digit
+  and either its NFKD differs from its NFD (compatibility form: fullwidth, circled and math letters, ligatures,
+  superscripts, ordinal indicators) or its NFD is entirely ASCII (a singleton such as U+212A KELVIN SIGN), or one of its
+  forms under repeated compatibility, canonical, composing (NFC, NFKC), upper-case or lower-case steps is entirely ASCII with a letter or digit
+  (U+0131, U+00DF; U+1D6A4 and U+1E9E in two steps); a canonical letter-plus-mark accent (U+00E9,
+  U+0130) stays the stated gap.
+  Non-ASCII punctuation and other scripts (Greek, CJK, emoji, dashes, curly quotes, a fullwidth colon) stay plain.
+
+  Threat model: the reader defends against an accidental or cooperative reviewer, an LLM that writes a finding in a garbled
+  form. It does not defend against a reviewer who deliberately obfuscates with an unbounded set of encodings. A character
+  that could encode a letter makes the message owed instead of being decoded: ten review rounds found one more edge case in
+  each decoder of entities, escapes, comments and link tails, and a closed class of refused characters needs no decoder.
+
+  The reader counts the characters each pass reads in the exported `READER_SCAN` counter, which the tests hold linear (no
+  wall clock): at most six characters read per input character, plus a bounded cost (its NFD and NFKD output and the strings
+  of its form closure) for each distinct non-ASCII code point the plain check tests, once per message. Each message is read
+  in this order, first match wins:
+
+  | Message | Reads as |
+  | --- | --- |
+  | a raw line (the last one included) with a plain finding: `rank` or `severity` in any letter case with no ASCII letter or digit before it, at most six of space, tab, `*`, `_`, a backtick or a quote, an ASCII colon, at most six characters, each one of those or `(` or `[`, then a rank word (blocker, major, minor, nit, high, medium, low, in any letter case) with no ASCII letter after it (a digit may follow) | BLOCK (a finding) |
+  | a raw line with a plain verdict key (`verdict` in any letter case with no ASCII letter or digit before it, the same filler and colon), then BLOCK in any letter case with no ASCII letter after it (BLOCKED is not read, BLOCK2 is), where at least one such form on the line has no APPROVE after it (APPROVE in any letter case, as a whole word: no ASCII letter or digit either side) | BLOCK |
+  | a plain verdict key line whose text after the key and its colon (the same filler and colon) names both a BLOCK word (no ASCII letter or digit before it, no ASCII letter after it) and APPROVE (as above), where every BLOCK form on it has an APPROVE after it or it holds no BLOCK form (in either order of the two words: `verdict: BLOCK APPROVE`, `verdict: APPROVE BLOCK` and `verdict: maybe BLOCK or APPROVE` all read ambiguous) | owed, `ambiguous` |
+  | a key word in S1 of the lines but the last non-blank one, with a raw key (no ASCII letter or digit before it, then at most six of the same filler) before `=` or `\|` on one of them | owed, `weak_key` (a label only) |
+  | a key word in S1 of the lines but the last non-blank one | owed, `key_elsewhere` (the line holding the key's first letter) |
+  | a line but the last non-blank one that is not plain | owed, `encoded` (the first such line, and the class: `&`, `\`, `<`, `](`, `][`, `compatibility`, `tag` or `bidi`) |
+  | the last line inside a code fence (``` or ~~~) left open above it, by CommonMark's reading or by a looser one that takes any indent | owed, `open_fence` |
+  | a last line that is not exact | owed, `last_line` |
+
+  An APPROVE needs the last non-blank line, with `*`, `_` and backticks deleted and trailing white space and any trailing run of `.` and `!`, with white space around it, dropped, to match
+  `^ {0,3}verdict[ \t]*:[ \t]*APPROVE$` (key in any case, token in upper case, a colon only: `verdict = APPROVE` is owed),
+  tested on the raw line with no normalisation. Fences only refuse an APPROVE; they never hide a line. A key hit with no
+  plain BLOCK reads owed, never BLOCK: a rank word after a key in a letter skeleton is true of almost any message, and a
+  false BLOCK costs a fix round. A BLOCK lifts only by the review lift rule (`REVIEW_LIFT_RULE`, lib/review-tokens.mjs),
+  while an owed review lifts with no change by `llm-orchestrator review record --verdict APPROVE` recorded since that
+  reviewer started, or by a new run of the reviewer.
+
+  A message with no verdict is owed for the first of these reasons, which the reviewer's end writes as an `owed` decision
+  entry (no verdict: the review fold passes over it) and the close's hold names: `over_limit` (past the limit, 163,840 UTF-16 code units;
+  derived from `MAX_HOOK_PAYLOAD_BYTES`), `empty`, `ambiguous`, `weak_key`, `key_elsewhere` (with the line number and the line, 80 characters),
+  `encoded` (the same, and `class`), `open_fence`, `last_line` (the last line is not the exact APPROVE line, quoted). A
+  SubagentStop payload past `MAX_HOOK_PAYLOAD_BYTES` is not parsed: the gate reads the top-level string fields named in
+  `SNIFF_KEYS` (lib/review-tokens.mjs: `hook_event_name`, `agent_id`, `agent_type`, `session_id`, `cwd`,
+  `agent_transcript_path`) from the bytes (a field nested in `tool_input` or `tool_response` is never read) and
+  handles it as an end whose message is past the limit; a reviewer's end is owed (`over_limit`). The structured parse (`reviewRecords`) only counts the records of a BLOCK with a plain rank or severity line (`records`,
+  `ranks`, `where`); when it finds none, those lines are counted. `security` names the seat: the run's last review dispatch
+  before that reviewer started (`--area security` or not), or the severity vocabulary when no dispatch is known; the hold
+  names the security verdict rule only for the security seat, else agents/code-reviewer.md. A BLOCK entry carries `line`,
+  the first line that decided it (80 characters), which the close refusal quotes.
+
+  Stated consequences. The invariant is "no hidden key", not "no finding": an obfuscated real finding (a key that is not
+  plain, or any encoding-capable character) reads owed, and `review record --verdict APPROVE` lifts it with no change, so
+  a deliberately hidden finding can pass that way; a reviewer that hides a finding can also leave the keys out, and no
+  grammar sees a finding with no key. The cost of the plain check: a clean APPROVE whose body holds `&&`, `<`, a
+  backslash, `](`, `][` or an encoding-capable character (such as a ligature, a superscript, a fullwidth letter, dotless i
+  or sharp s) reads owed
+  (`encoded`), and one command lifts it. Clean prose that holds a key word (ranking, frankly, the severity of, fp_verdict, a
+  file name such as review-verdict-holes.test.mjs) reads owed; self-reviews of this repository often do, and owed costs
+  one command. A clean APPROVE that quotes a plain record in prose reads BLOCK; it clears by a trivial change plus a rerun
+  of the reviewer, or by the user's `tools skip review`. Known gaps: letter homoglyphs (the Cyrillic letter U+0430 for the
+  a of `rank`, Greek and other scripts' look-alike letters) and accented Latin letters are not folded; percent-encoding,
+  base64, rot13 and leet stay ASCII letters that S1 reads raw and that never spell the words; visual ASCII-only tricks
+  (reordered words) beyond what S1 joins are not seen; non-HTML markup dialects that hide letters without the listed
+  characters hide none from S1, which sees the same letters; a fence dialect other than CommonMark around the final line (an
+  HTML block, a list item's fence, a backtick fence whose info string holds a backtick) is not modelled.
+- **Lifecycles.** A subagent's start and stop are keyed by its id and its lifecycle (`agent_stops`, the 50 agents stopped last):
+  a resumed agent's start and stop are new events, a second delivery of one is dropped. A stop with no `agent_id` (no harness
+  sends one) has no key: each delivery logs an end that owes a verdict.
+- **Review log.** Cut to 64 marks, change and start marks first, then ends a verdict paid; an end that still owes is never cut,
+  up to 128 marks, and past that the two oldest become one end owing one verdict since the earlier start. Known gap: a paid end
+  that leaves the log frees its verdict, which may then pay a later end that overlaps it.
+- **Starts.** A reviewer whose start left the bounded start map (`agent_started`, 50) is read with `since` null (unknown; an
+  older version's 0 is read the same): its BLOCK sets aside every APPROVE by command before it, and takes in a BLOCK by command
+  no further back than the run's last reviewing dispatch, so an earlier round's BLOCK keeps its count in the streak; its own
+  APPROVE settles no BLOCK (nothing shows it started after the change); its end owes a verdict recorded from its end on. A resume list past 20
+  (`resumed_reviewers`) only stops a resumed reviewer's check from counting as a review. `shards` (100) is telemetry only.
+- **Seen window.** `seen` keeps 64 keys: a second delivery of one event arrives within milliseconds; one later than 64 keyed
+  events would be taken again (one more shard row, one more end owing a verdict: the strict side).
+- **Dispatches.** A used dispatch that leaves `used_dispatches` (200) leaves its time as `used_floor`: no dispatch recorded at or
+  before it pays for another start. The decisions are read per run before any cut (`readDecisions`, 5000 entries of a run).
+- **Names.** `reviewer_by_name` keeps the last reviewer a name started; agent ids are hashed to 12 hex digits (48 bits), where a
+  collision between two agents of one run is not a practical case.
+- **Generic reviewers.** A generic agent used as a reviewer earns no review start credit, so its end logs nothing and the close
+  stays held for the missing review.
+- **Ties.** A change in the millisecond of a verdict goes before it (no fix for that verdict); a reviewer start or end in the
+  millisecond of a verdict goes after it (an APPROVE in the millisecond of a start does not count; the reviewer's own verdict
+  pays its end).
+- **Harnesses.** OpenCode and Kilo send no SubagentStop: nothing is read there and the recorded verdict stands alone. Codex may
+  send an empty `last_assistant_message`: no line is read and the end stays owed until a verdict is recorded.
 
 ## Work items
 
@@ -1604,7 +1791,7 @@ llm-orchestrator todo assess <id> --impact none|extends|conflicts [--direction "
 ```
 
 - **`todo add`** takes `--kind task` (the default source is `user`) or `--kind finding` (the default source is `self`). A task from the user added while other items are open needs `--impact`: `none` (independent of the work in progress), `extends` (it widens it) or `conflicts` (it changes the direction, and `--direction` then carries the adjusted direction). A gap, issue or bug seen on the way is added at once as a finding (`--source discovery|check|research|self|review`), even when it is separate from the task. The source `assistant` marks work the assistant owns and has not done yet (`impact set --verdict deferred --owner assistant` adds one). `--note` (one line, at most 400 characters) says what the item must cover; `todo list` prints it under the item, and the end-to-end item carries the sandbox minimum in it. At most 200 items are open or handed off per session, and 1000 across all sessions.
-- **`todo done`** needs the check that proved the item (`--other-session` for another session's item, as for `drop`, `handoff` and `assess`); **`todo drop`** and **`todo handoff`** need a reason. A done or dropped item is not changed again. A finding is fixed in the run: there is no hand-off to a later run or batch, and `todo handoff` is refused without `--owner user` (an action the user alone can do: a key, a publish, their own config). A handed-off finding stays on the list: it is shown at the next `run start` and in every `run close` answer, and can be done or dropped, or handed to the user again with a new reason. One handed off with no user owner (a record of an earlier version) is shown as NOT done, to be done now; it holds no run. **`todo assess`** records or revises the impact of an open item.
+- **`todo done`** needs the check that proved the item (`--other-session` for another session's item, as for `drop`, `handoff` and `assess`); **`todo drop`** and **`todo handoff`** need a reason. A `todo drop`, `todo handoff` or `todo done` of a finding with source `review` within 60 seconds of its `created_at` is refused (see Review below). A done or dropped item is not changed again. A finding is fixed in the run: there is no hand-off to a later run or batch, and `todo handoff` is refused without `--owner user` (an action the user alone can do: a key, a publish, their own config). A handed-off finding stays on the list: it is shown at the next `run start` and in every `run close` answer, and can be done or dropped, or handed to the user again with a new reason. One handed off with no user owner (a record of an earlier version) is shown as NOT done, to be done now; it holds no run. **`todo assess`** records or revises the impact of an open item.
 - **Intake nudge.** When a real prompt arrives while the list holds open or handed-off items, with a typed run open, a light run (the prompt closes it, but the items still wait) or none, the hook adds one note to that prompt: the item titles (five at most, then "and N more"; every waiting item, whichever session added it, keyed or not), the line that only an item with the session's key holds its turn end and `run close`, and the instruction to add the request with `todo add --kind task --impact ...`, assess how the request fits the work in progress, keep going on the open items and do the new one as well. A bare confirmation (up to four words, or only a confirmation), a prompt a task or a subagent generated, and a subagent's prompt get none.
 - **Whose items.** Visibility is per project, blocking is per session. Every session sees every item (the intake nudge, the `run start` brief, `todo list`). An item blocks (the Stop block, the close refusal) only the session whose key it carries: `session` equals the session's key (`ownsItem` in lib/todo.mjs, the one rule every blocking path uses). That holds whatever run opened the item: a run that ends by any path (a typed run rotated by `signal --prompt-kind new`, a light run the next prompt closes, a trivial run the gate closes at its turn end, a run a `run start` replaces) settles nothing; only `todo done`, `drop` or `handoff` does. An item with no `session`, or another session's, is visible only and blocks no session; a hook payload with no session id has no key and is held by nothing. The run the item was opened in (`run_opened`) only feeds the history counts (see Ledger). The `--impact` rule of `todo add` counts only this session's own open items: a task from the user needs `--impact` while another item of this session is open, and another session's open item does not ask for it. A session holds at most 200 items that are open or handed off (200 per session), and the list at most 1000 across all sessions; `todo add` past either limit is refused with a message. Settling is per session too: `todo done`, `todo drop`, `todo handoff` and `todo assess` of another session's item need `--other-session`, and are refused without it with a message naming the flag; the run-start follow-up note names `--other-session` for the items another session handed off. An unkeyed item (no `session`) and a caller with no session key need no flag: neither can be told apart from the caller's own.
 - **Session keys.** Three keys name a session, each for its own store. Work items, decisions and request files use `sha256` of the session id, first 12 hex characters (`request-<key>.md`, an item's `session`). The history ledger uses `session_tag`, an HMAC-SHA256 of the session id under the install's secret key (`signal-key` in the state root), first 12 hex characters, so a ledger row cannot be joined to a session id without that key. The gate's session file uses the raw session id (`.orchestrator-run/sessions/<id>.json`) when it is a plain name (letters, digits, `.`, `_`, `-`, at most 128 characters), and `sha256` of it, first 32 hex characters, otherwise.
@@ -1612,7 +1799,7 @@ llm-orchestrator todo assess <id> --impact none|extends|conflicts [--direction "
 - **Close refusal.** `run close` is refused while an item this session holds is `open`, with its titles (five at most), `todo done|drop|handoff --owner user` and the rule about findings. Unlike the review and verification checks it is refused every time, a second try does not pass it; it is said in the same message as the other missing items. A `run start` that replaces a run is not refused over open items and says nothing about them: the session's items stay the session's, so the new run's `run close` and the turn end hold them. Only the other missing checks of a replaced run (review, strategy card) still refuse the start. On an OPS run whose change is unverified, the first `run close` refusal names the open items too. Handed-off items are allowed: after its JSON line `run close` prints a `NOT done` list of everything left (every handed-off item, from any run, with the user's action or "do it now"; the findings and assistant-owned work this run dropped, with the reason, or still has open), and `run start` prints the follow-ups earlier runs handed off, whichever session handed them off (count, five titles, "assess each against this request"), plus, under `NOT done`, the dropped findings no earlier answer has listed (dropped with no run open, or in a run that ended or is replaced with no list). A finding dropped is listed at the close of the run that dropped it or, failing that, at the next start or close, and is not repeated by later runs.
 - **Stop block.** A turn that ends with open items this session holds (whatever run opened them, or none) is sent back with the open titles, saying to continue them (a finding is handed off only to the user, for an action the user alone can do). It needs the session's own run or work of its own in this prompt (a file change, a script, a writing subagent starting): a prompt that only answered a question is not blocked. It is its own kind (`todo`) with its own count per prompt, at most 2 as for the other Stop blocks, restored by a new prompt, by work on the project (a file change, a script, a writing subagent starting) or by a different non-empty open set (a stop that attaches no block, such as a question, a wait, background work or `LLM_ORCHESTRATOR_NO_CONTINUE=1`, does not restore it), not by a read, and counted on the run as `stop_todo`; it takes precedence over the close reminder. It never fires for a message that asks the user or waits for background work, while background tasks run, for a subagent's stop, or with `LLM_ORCHESTRATOR_NO_CONTINUE=1`. OpenCode and Kilo send no real Stop: there the rules are advice in the skill text only.
 - **Ledger.** The history row of a run that had items carries counts only: `todo_open`, `todo_done`, `todo_dropped`, `todo_handoff` (the items opened in that run, `run_opened` equal to the run id the project's run file names when it ends, the session's own or unkeyed, never another session's; by status when it ended; the `rotated` close of `signal --prompt-kind new` carries them like every other close) and `stop_todo`; titles are never written.
-- **Review.** After an APPROVE, minor findings and nits go on the list with `todo add --kind finding --source review`, done in this run (a dispatch with `--reopen "<reason>"` starts the implementer again), or dropped with a reason; only an action the user alone can do is handed off to the user (`todo handoff <id> --owner user`). An APPROVE recorded with `--findings N` sends each of the N findings to the list (`llm-orchestrator todo add --kind finding --source review --title "<finding>"`), and the gate refuses `run close` while the run's APPROVE findings outnumber the finding items it added; each item then holds the close until it is settled.
+- **Review.** A review that finds any real defect, a minor one or a nit included, is a BLOCK (`review record --verdict BLOCK --findings N`): the next implementer round fixes every finding, and a new reviewer reviews again until a review finds nothing; no finding goes on the list to wait for a later round. `review record --verdict APPROVE --findings N` with N > 0 is refused. An item that is no defect is not a finding: the review says why in its text and leaves it out of the count, and it never goes on the list as a review item to be dropped; an action only the user can do is added with another source (`todo add --kind finding --source check|self`) and handed off to the user (`todo handoff <id> --owner user --reason "<what the user must do>"`). A finding added with `--source review` is not dropped, handed off or marked done within 60 seconds of its `created_at` (`REVIEW_DROP_WAIT_MS` in lib/todo.mjs): `todo drop` refuses it with "a finding is fixed or shown not to be a defect by a later check, not dropped as it is added", `todo handoff` with "not handed off as it is added", `todo done` with "not marked done as it is added", so an add and a settle in one shell call settle nothing. The wait applies to `todo done` too: a real fix (an implementer round, then the check that proves it) takes longer than a minute, so the wait refuses only a done written as the item is added. `run close` is refused while the run's last review verdict is BLOCK, until that BLOCK lifts by the review lift rule (REVIEW_LIFT_RULE, quoted below; the main thread may record the APPROVE); only the user waives this (`tools skip review`). One function holds these rules, `reviewState` (lib/review-state.mjs), and every reader asks it: the close, the fix round (`fix_round`, the fix-loop breaker), the reopen rule (`approved`), the review streak, and the text `review record` and the building brief print. It folds the run's verdicts (`.orchestrator-run/decisions.jsonl`) with the gate's review log of the run (`review_log` in the sealed session state: one mark per stretch of changes, per reviewer start after a change, and per reviewer end), in order: a BLOCK opens a block; a change after it, then a reviewer start after that change, then an APPROVE recorded after that start settle it; any other APPROVE over an open BLOCK is recorded and ignored (it delivers nothing, the fix round takes no `--reopen`, and it keeps the review streak: the streak counts the BLOCKs since the last APPROVE that counted, or since a `--reopen` dispatch; a command, which cannot read the log, keeps it over any APPROVE after a BLOCK). A reviewer that ended owes one verdict recorded since it started (by itself before it ended, or by the main thread after, from its answer): until then `run close` is refused with `review_block` and says `record your verdict: llm-orchestrator review record --verdict APPROVE|BLOCK`. The gate reads the reviewer's final message for its verdict by the reviewer grammar (policies/verification.md), where a finding of any rank is a finding, a nit as much as a blocker: a record (`rank:` blocker, major, minor or nit, or the security seat's `severity:`) makes the review a BLOCK (`security_block`, worded as finding records for a rank record); so does a raw line the Verdict reader table (Reviewer grammar: bounds and known gaps) reads as BLOCK, by REVIEW_BLOCK_FORM_RULE (lib/review-tokens.mjs, quoted in policies/verification.md), wherever the line stands, which also sets aside an APPROVE recorded by command since that reviewer started, and a BLOCK recorded by command since then, or after it before the next reviewing dispatch, is the same BLOCK (the larger finding count kept, counted once in the streak, and standing from its own time). Both kinds lift by the review lift rule (REVIEW_LIFT_RULE): A BLOCK, read from a reviewer's message or recorded by command, lifts only when a change was recorded after it, a reviewer started after that change, and an APPROVE follows: that reviewer's final message ending with `verdict: APPROVE`, or `review record --verdict APPROVE` recorded after that reviewer started; an APPROVE recorded by command between a blocking reviewer's start and its end is set aside. A reviewer resumed after the change counts as started after it. `verdict: APPROVE` is read only as the exact last non-blank line, outside any open code fence, with no other line whose letters hold a grammar key word (see Reviewer grammar: bounds and known gaps, Verdict reader): `verdict: APPROVE with changes (...)`, `verdict: APPROVE or BLOCK` and a fenced `verdict: APPROVE` give no verdict. One reader does it all (`readVerdict`, lib/security-review.mjs). The adversarial skeptic, seated as a reviewer, writes its verdict in the same grammar: holds is `verdict: APPROVE` with no record; holds with conditions or does not hold is `verdict: BLOCK`, with one record per condition or confirmed objection. Known gap: a BLOCK or APPROVE written in prose with no verdict key and colon before it on its line (the forms REVIEW_BLOCK_FORM_RULE reads) is not read: a reviewer that writes APPROVE in prose without a `verdict:` line owes its verdict, and what the main thread records is taken as the review's verdict. The flow gate reads the message, quotes, code fences, headings, tables and JSON included, up to 163,840 UTF-16 code units; a longer message is owed (over_limit). This hold needs a dispatch of a reviewing shard in the run and a delivered SubagentStop of a reviewer of work that exists: where the harness sends no SubagentStop (the OpenCode and Kilo plugin), no end is logged and the hold does not apply. The review log is kept when the gate restores its sealed state after a rewrite, so a run fixed before the restore is released by a new reviewer and its verdict. A command cannot read the review log: `review record` and `dispatch` say that `run close` decides whether an APPROVE after a BLOCK counts. On Codex, where a child starts with no role of its own, a dispatch to a reviewer role on any phase (a reviewing one or not) earns the review start credit for the next child, and a writer role on a reviewing phase earns none: the credit goes by the role alone. An APPROVE recorded with findings by an older version is still read as before: each of its findings goes on the list (`llm-orchestrator todo add --kind finding --source review --title "<finding>"`), and the gate refuses `run close` while that APPROVE's findings outnumber the review finding items the run settled (done with evidence, dropped, or handed off to the user, at least 60 seconds after the add).
 
 The skill text (`## Work items` in SKILL.md, protocol.md and policies/execution.md) states the same rules for every harness: the final report lists what is done, what was verified, what is NOT done with its reason and what only the user can decide; after a release-sized task on this package, run `llm-orchestrator report` and read the run ledger and the transcript through a read-only evidence agent, add what it finds as findings and fix them.
 
@@ -1744,7 +1931,7 @@ A frontier model (tier F: Fable, Astra and their equivalents) is consulted at a 
 
 - **The frontier tier advises; the routed tier works.** The `advisor` role (read-only, F T3) receives a decision packet of at most 50 lines at a plan, design, hypothesis, synthesis or analysis decision, at most twice per task, and only when no usable stored strategy matched and the task is COMPLEX, CRITICAL or novel — or after a failed verifier that one step up the escalation ladder did not fix.
 - **Distillation is passive.** The advisor's answer *is* the strategy card: cues, single steps written as "when cue, do action, check result", traps and a verification, in at most 60 lines and with no finished output. There is no replay and no with-and-without comparison run. A card starts `provisional` and is validated by the next real task of its class, on the normal model, through the gates that task runs anyway.
-- **The cap is counted.** At most 10% of the last 100 dispatches may run on tier F, and at most 3% may be exploratory upgrades of small tasks, inside that 10% and only while frontier use is under 7%. A frontier dispatch that a risk floor requires always runs and is counted.
+- **The cap is counted.** At most 10% of the last 100 dispatches may run on tier F, and at most 3% may be exploratory upgrades of small tasks, inside that 10% and only while frontier use is under 7%. A frontier dispatch that a risk floor requires always runs and is counted. A cheaper equal-score swap onto tier F (ledger kind `equal-score`) is not counted against it and is never refused; `budget status` lists these apart (`equal_score`), and the kind is valid only on tier F with `--swapped-from <model:effort>` and `--saves <usd>`.
 
 ```sh
 # For a decision shard, or any shard about to use tier F: inject a card, consult the advisor, explore, or run as routed
@@ -1771,11 +1958,11 @@ node bin/llm-orchestrator.mjs strategy list
 | `strategy outcome` | `--result pass` or `--result fail` after the task's gates. Three passes and no failure in the current revision promote a card; two failures not outnumbered by passes retire it `pass` is refused when the card's latest gated requirement reached no subagent; a block delivered late, or a start whose prompt the hook cannot read, settles it, and a later `run start` or four hours retire it. `fail` is always accepted. Without a flow gate nothing is required. |
 | `strategy explored` | `--result same` or `--result different` after an exploratory upgrade. A class found to go the same direction is not explored again for 90 days |
 | `strategy list` / `show` / `retire` | Inspect the store, or retire a card by hand (`--id`) `show --id <id> --block` prints the block to paste into a subagent prompt. |
-| `budget spend` | Checks the cap and writes one ledger line, as one locked step, so parallel dispatches cannot share the last frontier slot: `--tier <W\|S\|X\|F>`, `--kind <task\|advisor\|exploration\|review-floor>`, the `--signature` that `strategy decide` printed, and `--task <id>`. Exit 2 means refused and nothing written. `--kind review-floor` is never refused and needs `--area`: a risk-floor area whose floor is tier F (`major-architecture`, `cross-system-redesign`) |
+| `budget spend` | Checks the cap and writes one ledger line, as one locked step, so parallel dispatches cannot share the last frontier slot: `--tier <W\|S\|X\|F>`, `--kind <task\|advisor\|exploration\|review-floor\|equal-score>`, the `--signature` that `strategy decide` printed, and `--task <id>`. Exit 2 means refused and nothing written. `--kind review-floor` is never refused and needs `--area`: a risk-floor area whose floor is tier F (`major-architecture`, `cross-system-redesign`). `--kind equal-score` is a cheaper (or same-price, higher-score) equal-score swap onto tier F (`dispatch` writes it): never refused, left out of the frontier count, valid only on tier F and only with `--swapped-from <model:effort>` (the seat it replaced) and `--saves <usd>` (a positive saving per task), or `--saves 0` with `--score-gain <points>` (a positive gain) for a same-price swap; without them it is an error and nothing is written |
 | `budget record` | The same line for a dispatch that already happened: always written, with `over_cap: true` and a warning when it was past the cap |
-| `budget check` / `status` | Read-only: whether one more dispatch would fit, and the window's shares |
+| `budget check` / `status` | Read-only: whether one more dispatch would fit, and the window's shares; `status` lists the equal-score swaps apart (`equal_score`: count, share, saved USD) from the frontier count |
 
-Where things live: the dispatch ledger is `.orchestrator-run/dispatches.jsonl` at the repository root — the nearest directory with a `.git` entry above `--project` or the working directory (a tier, a kind, a timestamp and hashes of the signature and the task id per line, never a prompt; a `dispatch` line also carries `id`, `model` and `effort`, the seat the dispatch printed: the equal-score swap seat when one was applied. A line no subagent start ever used gets a `released` timestamp when the run closes, or when the next run opens, and stops counting in `budget status`, the frontier window and the repeat count). Cards live outside every repository, under the package state root (`--state-root`, default `~/.local/state/portable-orchestrator/strategies/`), in one scope per project plus a shared `global` scope. Only the CLI writes the card index and its counters, one writer at a time, and it keeps the previous index as `index.json.bak`. That one writer at a time is a lock folder beside the file (`<file>.lock`, its `owner` inside), put in place and taken away by rename; a waiter takes a lock over as stale only while the owner it judged gone (or too old) still holds it, read again after the judgment, so a lock that changed hands meanwhile is never taken from its live holder; a lock folder left without write permission (mode 0500, by the work or by hand) is given its owner's permissions back, folder by folder, and removed again when `rm` cannot empty it, so no `.lock.<pid>.<token>.old` or `.new` folder stays behind.
+Where things live: the dispatch ledger is `.orchestrator-run/dispatches.jsonl` at the repository root — the nearest directory with a `.git` entry above `--project` or the working directory (a tier, a kind, a timestamp and hashes of the signature and the task id per line, never a prompt; a `dispatch` line also carries `id`, `model` and `effort`, the seat the dispatch printed: the equal-score swap seat when one was applied; a swap onto tier F is kind `equal-score` and also carries `swapped_from` (the replaced seat) and `saves_usd`. A line no subagent start ever used gets a `released` timestamp when the run closes, or when the next run opens, and stops counting in `budget status`, the frontier window and the repeat count). Cards live outside every repository, under the package state root (`--state-root`, default `~/.local/state/portable-orchestrator/strategies/`), in one scope per project plus a shared `global` scope. Only the CLI writes the card index and its counters, one writer at a time, and it keeps the previous index as `index.json.bak`. That one writer at a time is a lock folder beside the file (`<file>.lock`, its `owner` inside), put in place and taken away by rename; a waiter takes a lock over as stale only while the owner it judged gone (or too old) still holds it, read again after the judgment, so a lock that changed hands meanwhile is never taken from its live holder; a lock folder left without write permission (mode 0500, by the work or by hand) is given its owner's permissions back, folder by folder, and removed again when `rm` cannot empty it, so no `.lock.<pid>.<token>.old` or `.new` folder stays behind.
 
 The advisor does not depend on a harness feature. Claude Code dispatches the `advisor` agent with a model override; Codex gets the brief as a `spawn_agent` prompt; OpenCode and Kilo take a subagent's model from its agent file, so `install --advisor-model <provider/model>` pins the `advisor` agent to your frontier model. Where none of that is possible, `strategy advisor --run` calls the harness's own CLI headless. The OpenCode and Kilo headless commands are unverified and are labelled so.
 
@@ -1815,7 +2002,7 @@ What it cannot do: no hook sees which model a harness actually ran, so the ledge
 - **Advisor look first.** Before an advisor consult the session looks at its memory and the stored strategy cards (`strategy consider`); the user waives it with `tools skip advisor` after a question.
 - **Impact map.** A typed FEATURE, BUG_FIX, REFACTOR or DEPLOY run closes only with an impact map (`llm-orchestrator impact`) that settles every surface listed in `.orchestrator/done.json`, or `impact none` (see Definition of done).
 - **End-to-end question for money runs.** A run that touches money is held at close until the user was asked whether to run an e2e (end-to-end) sandbox test and the answer was recorded with `llm-orchestrator e2e`.
-- **Routing estimates.** `route --flow` prices each phase on the seat a dispatch prints: `--complexity COMPLEX` raises every phase to at least S T3, and `--area` applies its risk floors (payments: implementation X T3, review X T4). The cost band is the ladder's own: Codex seats cost about 4.3 times less than Claude's under Artificial Analysis v5.0.2 prices, so the Codex band is $0.09-0.16 per task (Claude and the default: $0.40-0.70); see `cost_discipline.by_ladder` in registries/routing-matrix.json. The ceiling is a MODERATE-flow expectation: a COMPLEX or CRITICAL flow is flagged too expensive only above `cost_discipline.complex_ceiling_factor` (2) times its ladder's ceiling ($2.00 default, $0.46 Codex); too cheap is the same for every complexity. A plan's ledger `flow_estimate` is priced on the area and risk floors of its shards (the dearest area, the highest risk).
+- **Routing estimates.** `route --flow` prices each phase on the seat a dispatch prints: `--complexity COMPLEX` raises every deciding or writing phase to at least S T3 (evidence-collection and mechanical phases keep their own pair), and `--area` applies its risk floors (payments: implementation X T3, review X T4). The cost band is the ladder's own: Codex seats cost about 4.3 times less than Claude's under Artificial Analysis v5.0.2 prices, so the Codex band is $0.09-0.16 per task (Claude and the default: $0.40-0.70); see `cost_discipline.by_ladder` in registries/routing-matrix.json. The ceiling is a MODERATE-flow expectation: a COMPLEX or CRITICAL flow is flagged too expensive only above `cost_discipline.complex_ceiling_factor` (2) times its ladder's ceiling ($2.00 default, $0.46 Codex); too cheap is the same for every complexity. A plan's ledger `flow_estimate` is priced on the area and risk floors of its shards (the dearest area, the highest risk).
 - **Work-item adds are keyed.** Under the flow hooks, `impact set --owner assistant` and `e2e --answer yes` with no session key are refused like a bare `todo add`, with the prefixed command; the work-item texts print the finding command with the `LLM_ORCHESTRATOR_SESSION=<id>` prefix. In an opted-out project `todo done`, `drop`, `handoff` and `assess` write nothing, like `add`.
 - **Findings after APPROVE hold the close.** An APPROVE recorded with findings sends each finding to the work-item list; `run close` is refused until each is done, dropped with a reason or handed off to the user.
 
@@ -1846,7 +2033,7 @@ The command set is listed in the [README](../README.md#the-commands). Exact comm
 
 ```sh
 npm test                                                    # node --test tests/*.test.mjs tests/models/*.test.mjs, with tests/state-preload.mjs preloaded
-node bin/llm-orchestrator.mjs doctor  --project /path/to/app --harness codex   # also: untrusted Codex hooks, AGENTS.override.md, AGENTS.md over 32 KiB
+node bin/llm-orchestrator.mjs doctor  --project /path/to/app --harness codex   # also: untrusted Codex hooks, AGENTS.override.md, AGENTS.md past project_doc_max_bytes
 node bin/llm-orchestrator.mjs check                         # attribution markers
 node bin/attribution-check.mjs --fix                        # insert missing ones
 node bin/llm-orchestrator.mjs models report --check         # model matrix is current

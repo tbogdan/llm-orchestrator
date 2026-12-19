@@ -11,24 +11,56 @@
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { hookSniffer, MAX_HOOK_PAYLOAD_BYTES, MAX_HOOK_PAYLOAD_BYTES_TEXT, overLimitPayload } from '../lib/review-tokens.mjs';
+
 // The unified CLI next to this script, spelled so the model can run it as-is.
 const CLI = `node "${join(dirname(fileURLToPath(import.meta.url)), 'llm-orchestrator.mjs')}"`;
 
-const MAX_INPUT_BYTES = 1024 * 1024;
 // A word every test runner the gate counts carries (`npm test`, `node --test`, `pytest`, `go test`, `jest`…).
 const TESTS_WORD = /test|jest|mocha|rspec|phpunit|unittest|tox|nox/i;
 // A word every interpreter the gate follows to its end carries.
 const INTERPRETER_WORD = /python|php|node|ruby|perl|deno|bun/i;
 
+/**
+ * The payload: `{ text }` within MAX_HOOK_PAYLOAD_BYTES. Past it the payload is not parsed: the rest of stdin is read in
+ * constant memory for the top-level string fields SNIFF_KEYS names (`hookSniffer` in lib/review-tokens.mjs), and every SubagentStop with an agent id becomes `{ over }`
+ * (`overLimitPayload`), an end whose message is past the limit (a reviewer's end is owed over_limit; another agent's end is
+ * recorded as a stop). Any other payload is null (fail open), and reading stops as soon as its event is known not to be a
+ * SubagentStop. Within the cap, small chunks are joined in pieces of COALESCE_BYTES, so a writer of tiny chunks holds few
+ * buffers; past it, every chunk is fed as it arrives.
+ */
+const COALESCE_BYTES = 64 * 1024;
 async function readStdin() {
   const chunks = [];
+  let pending = [];
+  let pendingSize = 0;
   let size = 0;
+  let sniff = null;
   for await (const chunk of process.stdin) {
+    if (sniff) {
+      if (sniff.feed(chunk)) return null;
+      continue;
+    }
     size += chunk.length;
-    if (size > MAX_INPUT_BYTES) return null;
-    chunks.push(chunk);
+    if (size <= MAX_HOOK_PAYLOAD_BYTES) {
+      pending.push(chunk);
+      pendingSize += chunk.length;
+      if (pendingSize >= COALESCE_BYTES) {
+        chunks.push(pending.length === 1 ? pending[0] : Buffer.concat(pending));
+        pending = [];
+        pendingSize = 0;
+      }
+      continue;
+    }
+    sniff = hookSniffer();
+    const held = Buffer.concat([...chunks, ...pending, chunk]);
+    chunks.length = 0;
+    pending = [];
+    if (sniff.feed(held)) return null;
   }
-  return Buffer.concat(chunks).toString('utf8');
+  if (!sniff) return { text: Buffer.concat([...chunks, ...pending]).toString('utf8') };
+  const over = overLimitPayload(sniff.found);
+  return over ? { over } : null;
 }
 
 function projectFrom(args, payload) {
@@ -42,10 +74,10 @@ function projectFrom(args, payload) {
 try {
   const args = process.argv.slice(2);
   if (args.includes('--help') || args.includes('-h')) {
-    process.stdout.write('Usage: llm-orchestrator gate [--project ROOT] [--harness NAME] < hook-payload.json\nHook handler for flow adherence. Adds model-only reminders and denies the calls that skip the flow: an unrouted subagent, and in a typed code run a main-thread change or an unreviewed close. At the end of a turn it may answer decision:block when a typed run is open.\n');
+    process.stdout.write(`Usage: llm-orchestrator gate [--project ROOT] [--harness NAME] < hook-payload.json\nHook handler for flow adherence. Adds model-only reminders and denies the calls that skip the flow: an unrouted subagent, and in a typed code run a main-thread change or an unreviewed close. At the end of a turn it may answer decision:block when a typed run is open. A payload past ${MAX_HOOK_PAYLOAD_BYTES_TEXT} is not parsed; every SubagentStop with an agent id is handled as an end whose message is past the limit (a reviewer's end is owed over_limit), and any other payload is dropped.\n`);
   } else {
-    const text = await readStdin();
-    const payload = text ? JSON.parse(text) : null;
+    const read = await readStdin();
+    const payload = read?.over ?? (read?.text ? JSON.parse(read.text) : null);
     if (payload && typeof payload === 'object') {
       // A hook installed for one harness names it; Codex SessionStart carries nothing that says so.
       const at = args.indexOf('--harness');

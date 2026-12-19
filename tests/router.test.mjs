@@ -1241,6 +1241,7 @@ test('under auth, security, payments and schema-migration only the phases that w
   // step, a verification): whoever writes takes the implementation floor (audit C5).
   const writing = ['implementation', 'fix', 'change', 'migration'];
   const writers = readJson('registries/agent-roles.json').roles.filter((role) => role.permission_profile === 'RW').map((role) => role.id);
+  // Read-only is a property of the seated roles, never of a phase name: a phase that seats a role that writes writes.
   const writes = (entry) => writing.includes(entry.phase) || (entry.roles ?? []).some((role) => writers.includes(role));
   const reviews = REVIEW_PHASES.map((entry) => `${entry.task_type}/${entry.phase}`);
   for (const area of ['auth', 'security', 'payments', 'schema-migration']) {
@@ -1280,4 +1281,22 @@ test('a role that cannot write takes the non-writing floor, in a writing phase a
     assert.equal(classify({ role: 'code-reviewer', area }).pair, 'X T4', `${area}: reviewers are unchanged`);
   }
   assert.equal(classify({ task_type: 'BUG_FIX', phase: 'fix', role: 'explore', area: 'refund' }).pair, 'X T3', 'a row without non_writing is unchanged');
+});
+
+test('read-only is a property of the seated roles, never of the phase name (no --role)', () => {
+  // A collection phase that seats a role that writes (backend-fixer, test-engineer) takes the area's implementation floor.
+  for (const area of ['payments', 'auth']) {
+    for (const [task_type, phase] of [['INCIDENT', 'specialist_evidence'], ['DEPLOY', 'pre_checks'], ['DEPLOY', 'smoke']]) {
+      const { pair } = classify({ task_type, phase, area });
+      assert.equal(pair, maxPair(pair, 'X T3'), `${area} ${task_type}/${phase}: ${pair}`);
+      assert.equal(pair, 'X T3', `${area} ${task_type}/${phase}`);
+    }
+    // Every seated role read-only: the lower, non-writing seat stays.
+    for (const [task_type, phase] of [['INCIDENT', 'evidence'], ['BUG_FIX', 'reproduce'], ['INVESTIGATION', 'evidence_collection'], ['DEPLOY', 'soak'], ['OPS', 'pre_check']]) {
+      assert.equal(classify({ task_type, phase, area }).pair, 'S T3', `${area} ${task_type}/${phase}`);
+    }
+  }
+  // With --role, the role decides, as before.
+  assert.equal(classify({ task_type: 'INCIDENT', phase: 'specialist_evidence', role: 'route-data-flow-tracer', area: 'payments' }).pair, 'S T3');
+  assert.equal(classify({ task_type: 'DEPLOY', phase: 'smoke', role: 'test-engineer', area: 'payments' }).pair, 'X T3');
 });

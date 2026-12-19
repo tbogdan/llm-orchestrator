@@ -10,8 +10,8 @@ import test from 'node:test';
 import { checkMandatoryTools } from '../lib/first-run.mjs';
 import { findTool, installPlanFor, installTools, missingTools, toolNotices } from '../lib/tool-install.mjs';
 
-const RTK_SCRIPT = 'https://raw.githubusercontent.com/rtk-ai/rtk/master/install.sh';
-const BROWSER = 'npx -y playwright@latest install --with-deps chrome';
+const RTK_SCRIPT = 'https://raw.githubusercontent.com/rtk-ai/rtk/53db0fe8254ac6589b4c7f8ff8e4d00b880a3a56/install.sh';
+const BROWSER = 'npx -y playwright@1.66.0 install --with-deps chrome';
 const FLAGS = ['--headless', '--no-sandbox', '--isolated'];
 const mac = { platform: 'darwin', arch: 'arm64', uid: 501 };
 const linuxUser = { platform: 'linux', arch: 'x64', uid: 1000 };
@@ -54,10 +54,10 @@ test('A2 rtk on Codex is initialised with `rtk init -g --codex`, without --auto-
 });
 
 test('A3 A4 Kilo has an install route for Impeccable and for Superpowers', async () => {
-  for (const [id, source] of [['impeccable', 'pbakaus/impeccable'], ['superpowers-workflows', 'obra/superpowers']]) {
+  for (const [id, source] of [['impeccable', 'pbakaus/impeccable#6df22262fda8ad18dafced5b4f5ab5c77c5250e3'], ['superpowers-workflows', 'obra/superpowers#522986dabe61efd8bee711a6ffe30df679cf6195']]) {
     const plan = installPlanFor(findTool(id), 'kilo', linuxRoot);
     assert.equal(plan.supported, true, id);
-    assert.deepEqual(plan.commands, [`npx skills add ${source} -a kilo -g -y`]);
+    assert.deepEqual(plan.commands, [`npx -y skills@1.11.0 add ${source} -a kilo -g -y`]);
     const calls = [];
     const [result] = await installTools([id], { harness: 'kilo', yes: true, home: await scratch(), env: {}, run: ran(calls), ...linuxRoot });
     assert.equal(result.status, 'installed', id);
@@ -74,13 +74,13 @@ test('A5 installing playwright also installs the browser, on every harness and p
 
 test('A5 as root on Linux the server entry gets --headless --no-sandbox --isolated; elsewhere it stays as before', () => {
   const server = (harness, platform) => installPlanFor(findTool('playwright'), harness, platform);
-  for (const [harness, add] of [['claude', 'claude mcp add --scope user playwright -- npx @playwright/mcp@latest'], ['codex', 'codex mcp add playwright -- npx @playwright/mcp@latest']]) {
+  for (const [harness, add] of [['claude', 'claude mcp add --scope user playwright -- npx @playwright/mcp@0.0.87'], ['codex', 'codex mcp add playwright -- npx @playwright/mcp@0.0.87']]) {
     assert.equal(server(harness, linuxRoot).commands[0], `${add} ${FLAGS.join(' ')}`);
     for (const platform of [linuxUser, mac, { platform: 'darwin', arch: 'x64', uid: 0 }]) assert.equal(server(harness, platform).commands[0], add);
   }
   for (const harness of ['opencode', 'kilo']) {
-    assert.deepEqual(server(harness, linuxRoot).manual.block.mcp.playwright.command, ['npx', '@playwright/mcp@latest', ...FLAGS]);
-    for (const platform of [linuxUser, mac]) assert.deepEqual(server(harness, platform).manual.block.mcp.playwright.command, ['npx', '@playwright/mcp@latest']);
+    assert.deepEqual(server(harness, linuxRoot).manual.block.mcp.playwright.command, ['npx', '@playwright/mcp@0.0.87', ...FLAGS]);
+    for (const platform of [linuxUser, mac]) assert.deepEqual(server(harness, platform).manual.block.mcp.playwright.command, ['npx', '@playwright/mcp@0.0.87']);
   }
 });
 
@@ -141,13 +141,13 @@ test('A6 when the table cannot be found the result says the line has to be added
 });
 
 const ADD = {
-  claude: 'claude mcp add --scope user playwright -- npx @playwright/mcp@latest',
-  codex: 'codex mcp add playwright -- npx @playwright/mcp@latest',
+  claude: 'claude mcp add --scope user playwright -- npx @playwright/mcp@0.0.87',
+  codex: 'codex mcp add playwright -- npx @playwright/mcp@0.0.87',
 };
 const CHROMIUM = ['--browser', 'chromium'];
-const CHROMIUM_WITH_DEPS = 'npx -y @playwright/mcp@latest install-browser --with-deps chromium';
-const CHROMIUM_ONLY = 'npx -y @playwright/mcp@latest install-browser chromium';
-const DEPS = 'npx -y playwright@latest install-deps chromium';
+const CHROMIUM_WITH_DEPS = 'npx -y @playwright/mcp@0.0.87 install-browser --with-deps chromium';
+const CHROMIUM_ONLY = 'npx -y @playwright/mcp@0.0.87 install-browser chromium';
+const DEPS = 'npx -y playwright@1.66.0 install-deps chromium';
 const SUDO_PROBE = 'sudo -n true';
 const linuxArm = { platform: 'linux', arch: 'arm64', uid: 1000 };
 
@@ -296,7 +296,7 @@ test('E3 on Linux arm64 the Chromium build is installed and the server gets --br
     }
     for (const harness of ['opencode', 'kilo']) {
       const plan = installPlanFor(findTool('playwright'), harness, platform);
-      assert.deepEqual(plan.manual.block.mcp.playwright.command, ['npx', '@playwright/mcp@latest', ...flags]);
+      assert.deepEqual(plan.manual.block.mcp.playwright.command, ['npx', '@playwright/mcp@0.0.87', ...flags]);
       assert.deepEqual(plan.commands, [CHROMIUM_WITH_DEPS]);
     }
   }

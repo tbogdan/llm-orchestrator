@@ -79,7 +79,8 @@ async function session(t, { type = null, light = false, repo = false, ops = fals
   const env = { LLM_ORCHESTRATOR_STATE: state, [SKIP_ENV]: skips, ...GIT_ENV, PATH: process.env.PATH };
   let now = Date.now();
   let calls = 0;
-  const turn = harness === 'codex' ? { turn_id: 'turn-1' } : {};
+  // Codex is told apart by its turn id; the OpenCode and Kilo plugin names its harness on every payload.
+  const turn = harness === 'codex' ? { turn_id: 'turn-1' } : ['opencode', 'kilo'].includes(harness) ? { harness } : {};
   const send = (hook_event_name, extra = {}) => handleHook({
     payload: { hook_event_name, session_id: 's1', cwd: project, ...turn, ...extra },
     project, env, home, cli: CLI, now: (now = Math.max(Date.now(), now + 1000)), readDeadline: 60_000,
@@ -106,7 +107,9 @@ async function session(t, { type = null, light = false, repo = false, ops = fals
     allowed(await pre('Skill', { skill: 'orchestrate-core' }), 'loading the skill');
     allowed(await bash(`llm-orchestrator run start --type ${type} --shards 1`), 'run start');
   }
-  return { base, project, home, state, env, send, pre, bash, ran, saved, history, close: () => bash('llm-orchestrator run close') };
+  /** Moves the session's clock forward (the next event is at least `ms` later). */
+  const advance = (ms) => { now += ms; };
+  return { base, project, home, state, env, send, pre, bash, ran, saved, history, advance, close: () => bash('llm-orchestrator run close') };
 }
 
 // ------------------------------------------------------------------ 1 and 2: the words a question names
@@ -386,6 +389,37 @@ test('12: the close nudge waits while a started subagent has not stopped; a new 
   await other.send('UserPromptSubmit', { prompt: 'and also list the docs folder please, then summarise' });
   allowed(await other.bash('ls docs'), 'own work');
   assert.equal((await other.saved()).running_agents, undefined, 'a new prompt clears the running list');
+});
+
+test('12: the OpenCode and Kilo plugin sends no SubagentStop; the docs say so and say where the security reading is verified', async (t) => {
+  const { opencodePluginFile } = await import('../adapters/hooks.mjs');
+  for (const harness of ['opencode', 'kilo']) {
+    const plugin = opencodePluginFile('/rt', harness);
+    assert.match(plugin, /hook_event_name: "SubagentStart"/, harness);
+    assert.match(plugin, /hook_event_name: "Stop"/, harness);
+    assert.doesNotMatch(plugin, /SubagentStop/, `${harness}: the plugin sends no SubagentStop`);
+  }
+  const reference = (await readFile(join(ROOT, 'docs', 'REFERENCE.md'), 'utf8')).replace(/\s+/g, ' ');
+  assert.doesNotMatch(reference, /OpenCode through the package's plugin/, 'no claim that OpenCode delivers SubagentStop');
+  assert.match(reference, /OpenCode and Kilo[^.]*send no `SubagentStop`/);
+  assert.match(reference, /security[^.]*verified on Claude Code/i);
+  assert.match(reference, /not verified on Codex/i);
+  const gate = await readFile(join(ROOT, 'lib', 'flow-gate.mjs'), 'utf8');
+  assert.doesNotMatch(gate, /deliver[^\n]*(SubagentStop|subagent's stop)[^\n]*OpenCode through/i, 'the gate does not say OpenCode delivers it');
+
+  // Behaviour: on Claude Code an unstopped start holds the close nudge past 5 minutes; on OpenCode and Kilo a Stop never
+  // continues the turn, so there is no nudge to hold (with or without a subagent).
+  const claude = await session(t, { type: 'INVESTIGATION' });
+  allowed(await claude.bash('ls src'), 'own work');
+  await claude.send('SubagentStart', { agent_id: 'bg-1', agent_type: 'llm-orchestrator:explore' });
+  claude.advance(10 * 60 * 1000);
+  assert.notEqual((await claude.send('Stop', { last_assistant_message: 'Everything is in place.' }))?.decision, 'block', 'claude: held');
+  for (const harness of ['opencode', 'kilo']) {
+    const s = await session(t, { type: 'INVESTIGATION', harness });
+    allowed(await s.bash('ls src'), 'own work');
+    assert.equal(await s.send('Stop', { last_assistant_message: 'Everything is in place.' }), null, harness);
+    assert.notEqual((await s.saved()).run?.close_nudged, true, `${harness}: no close nudge to hold`);
+  }
 });
 
 // ------------------------------------------------------------------ 13: a change nobody saw, after the reviewer's end

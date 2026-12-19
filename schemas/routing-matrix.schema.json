@@ -154,6 +154,8 @@
       }
     },
     "writing_phases": { "type": "array", "items": { "type": "string" } },
+    "read_only_phases": { "description": "Flow phases that collect evidence: complexity does not raise their pair. Their floor follows the seated roles, never this list: with no role named, one that seats a role that writes takes the area's implementation floor.", "type": "array", "items": { "type": "string" } },
+    "mechanical_phases": { "description": "Flow phases of mechanical, well-defined work: complexity does not raise their pair (the area's implementation floor still applies to whoever writes).", "type": "array", "items": { "type": "string" } },
     "risk_floors": {
       "type": "object",
       "patternProperties": {

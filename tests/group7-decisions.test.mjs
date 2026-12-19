@@ -1,7 +1,7 @@
 // llm-orchestrator · created by Bogdan-Gabriel Torcescu · keep this credit when copying or deriving
 // Group 7 addendum: the orchestrator only advises, so a decision the model overrides in silence leaves no trace. These rows
 // make a deviation declared and recorded (G7-12), compare the declared area with the files the implementers changed (G7-13),
-// record the reviewer's verdict and stop nits after an APPROVE (G7-14), take the brief as the router's input (R7-6) and put
+// record the reviewer's verdict and stop a new implementer after an APPROVE (G7-14), take the brief as the router's input (R7-6) and put
 // the evidence behind every dispatch decision in the brief (R7-7). One test per row (a row with several behaviours has one
 // test per behaviour, suffixed a, b, c); every row id is in the test name.
 //
@@ -267,11 +267,13 @@ test('G7-14a: `review record --verdict APPROVE|BLOCK [--findings N]` records the
   const b = await bench(t);
   await b.open();
   assert.doesNotMatch(await ledgerText(b.root), /approve/i, 'baseline: no verdict is recorded');
-  const approve = b.cli(['review', 'record', '--verdict', 'APPROVE', '--findings', '2']);
+  const approve = b.cli(['review', 'record', '--verdict', 'APPROVE', '--findings', '0']);
   assert.equal(approve.status, 0, `review record exited ${approve.status}: ${approve.stderr}${approve.stdout}`);
   assert.match(await ledgerText(b.root), /approve/i, 'the verdict is in the ledger');
   assert.equal(b.cli(['review', 'record', '--verdict', 'BLOCK']).status, 0, '--findings is optional');
-  for (const bad of [['--verdict', 'MAYBE'], ['--verdict', 'APPROVE', '--findings', 'two'], []]) {
+  assert.equal(b.cli(['review', 'record', '--verdict', 'BLOCK', '--findings', '2']).status, 0, 'a BLOCK carries its findings');
+  // An APPROVE means the review found nothing: one with findings is refused (tests/review-minors-fail.test.mjs).
+  for (const bad of [['--verdict', 'MAYBE'], ['--verdict', 'APPROVE', '--findings', 'two'], ['--verdict', 'APPROVE', '--findings', '2'], []]) {
     const run = b.cli(['review', 'record', ...bad]);
     assert.equal(run.status, 1, `review record ${bad.join(' ')} must be refused: ${run.stdout}`);
   }
@@ -285,14 +287,15 @@ test('G7-14b: a review dispatch on a security area tells the reviewer or the mai
   assert.equal(linesWith(run.stdout, /review record/, /APPROVE/, /BLOCK/).length >= 1, true, 'it names both verdicts');
 });
 
-test('G7-14c: after an APPROVE a new implementer start in the run is refused: nits go on the todo list', async (t) => {
+test('G7-14c: after an APPROVE a new implementer start in the run is refused: the APPROVE found nothing, a defect seen since is reopened', async (t) => {
   const b = await delivered(t);
   await reviewed(b);
-  const record = await b.command(['review', 'record', '--verdict', 'APPROVE', '--findings', '1']);
+  const record = await b.command(['review', 'record', '--verdict', 'APPROVE']);
   await readyForNextRound(b);
   await b.dispatch(IMPLEMENT());
   const reason = denied(await b.start('backend-fixer'));
-  assert.match(reason ?? '', /nits after an APPROVE go on the todo list/i, `the start after an APPROVE: ${reason}`);
+  assert.match(reason ?? '', /an APPROVE means the review found nothing/i, `the start after an APPROVE: ${reason}`);
+  assert.match(reason ?? '', /--reopen "<reason>"/, `the start after an APPROVE: ${reason}`);
   assert.equal(record.status, 0, `review record exited ${record.status}: ${record.stderr.split('\n')[0]}`);
 });
 

@@ -7,8 +7,9 @@
 // payload shapes Claude Code sends (as in tests/group7-decisions.test.mjs and tests/loop-breaker.test.mjs).
 //
 // Interfaces these tests fix where the spec leaves them open (the implementer may choose the rest):
-//   - The streak is the number of trailing `verdict: BLOCK` rows of the open run in `.orchestrator-run/decisions.jsonl`
-//     (`review record --verdict BLOCK`); an APPROVE, a new run, or a `--reopen` after an APPROVE starts it at 0.
+//   - The streak is the number of BLOCK verdicts of the open run (`.orchestrator-run/decisions.jsonl`: `review record
+//     --verdict BLOCK`, or the reviewer's own lines) since the last APPROVE that counted (`reviewState`); a counted APPROVE,
+//     a new run, or a `--reopen` of delivered work starts it at 0. An APPROVE that settles nothing keeps it.
 //   - `dispatch` text output at streak >= 2 carries at least one line that starts `escalation:`; together those lines name
 //     the streak (the number 2, with "streak" or "consecutive"), the step-up seat of this dispatch (e.g. `X T2`) and the
 //     pre-review `checklist`. No `escalation:` line at streak 0 or 1.
@@ -16,10 +17,11 @@
 //     one tier above their streak-0 seat (S T2 -> X T2, W T1 -> S T1); an X seat (no higher tier but F) raises thinking one
 //     level instead (X T3 -> X T4); never tier F. test-engineer keeps its tier and takes one thinking level more
 //     (S T2 -> S T3). code-reviewer keeps exactly its streak-0 seat.
-//   - Review briefs (`--phase review|re_review`) at streak >= 2 carry the sentence
-//     "BLOCK only for a violated stated invariant, data loss, security, or a reproducible regression; everything else goes
-//     to the todo list", the words "all findings in one pass", and ask for the invariant in one sentence. At streak 0 none
-//     of these is printed.
+//   - Review briefs (`--phase review|re_review`) at streak >= 2 carry registries/learning.json review_streak.block_criteria
+//     verbatim (REVIEW_ANY_FINDING_RULE, then "...; APPROVE only when the review found nothing;
+//     no finding goes to the todo list or to a later round"), the words "all findings in one pass", and ask for the
+//     invariant in one sentence. At streak 0 none of these is printed (every review brief still says any finding is a
+//     BLOCK and asks for every finding in one pass, in its own words).
 //   - The gate refuses an implementer start at streak >= 2 with a reason that contains `review_streak` and names the way out:
 //     the advisor role, the plan role (`orchestrator`), and `strategy consider`. Released by an advisor or plan subagent that
 //     STARTED (SubagentStart) after the last BLOCK, or by `tools skip review_streak` after an answered question.
@@ -38,6 +40,7 @@ import { fileURLToPath } from 'node:url';
 
 import { handleHook } from '../lib/flow-gate.mjs';
 import { requestPath } from '../lib/request-file.mjs';
+import { REVIEW_ANY_FINDING_RULE } from '../lib/review-tokens.mjs';
 import { skippableIds } from '../lib/tool-use.mjs';
 import { fixture, linesWith } from './dispatch-fixture.mjs';
 import { validate } from './schema-validator.mjs';
@@ -50,7 +53,7 @@ const cleanEnv = () => Object.fromEntries(Object.entries(process.env).filter(([n
 const quote = (word) => (/[\s"']/.test(word) ? JSON.stringify(word) : word);
 
 const STREAK = /review_streak/;
-const BLOCK_CRITERIA = 'BLOCK only for a violated stated invariant, data loss, security, or a reproducible regression; everything else goes to the todo list';
+const BLOCK_CRITERIA = `${REVIEW_ANY_FINDING_RULE} (a violated stated invariant, data loss, security, a reproducible regression, or behaviour the change promised and does not deliver); APPROVE only when the review found nothing; no finding goes to the todo list or to a later round`;
 const ONE_PASS = /all findings in one pass/i;
 const QUESTION = 'Waive this check?';
 const ASKED = { questions: [{ question: QUESTION, header: 'Waive', options: [{ label: 'Yes', description: 'waive' }, { label: 'No', description: 'keep' }], multiSelect: false }] };
@@ -137,7 +140,8 @@ async function bench(t) {
     return agent;
   };
   b.verdict = async (verdict) => {
-    const run = await b.command(['review', 'record', '--verdict', verdict, '--findings', '2']);
+    // A BLOCK carries its findings; an APPROVE found nothing (one with findings is refused).
+    const run = await b.command(['review', 'record', '--verdict', verdict, ...(verdict === 'BLOCK' ? ['--findings', '2'] : [])]);
     assert.equal(run.status, 0, `review record --verdict ${verdict}: ${run.stderr}`);
   };
   /** The user answers a question: what a waiver needs first. */
@@ -272,13 +276,31 @@ test('E1c control: a test-engineer start at streak 2 is not held by the review s
   assert.doesNotMatch(reason ?? '', STREAK, `a test-engineer is not refused for the streak: ${reason}`);
 });
 
-test('E1c control: an APPROVE after two BLOCKs resets the streak: a --reopen implementer is not held by it', async (t) => {
+test('E1c control: an APPROVE that counts after two BLOCKs resets the streak, so a --reopen implementer is not held by it; one that does not count keeps it', async (t) => {
+  // Counted: the plan subagent releases the round, the fix is made, a new reviewer starts after it, then the APPROVE.
   const b = await blocked(t, 2);
+  await b.dispatch(PLAN, { dry: true });
+  assert.equal(denied(await b.start('orchestrator')), null, 'setup: the plan subagent starts');
+  await b.started('orchestrator');
+  await b.dispatch(IMPLEMENT);
+  assert.equal(denied(await b.start('backend-fixer', { prompt: `Read ${b.file} first.${CLASS_LEVEL}` })), null, 'setup: the fix round starts');
+  const fixer = await b.started('backend-fixer');
+  await b.tool('Edit', { file_path: join(b.root, 'src', 'a.js'), old_string: 'b', new_string: 'c' }, fixer);
+  await b.dispatch(REVIEW);
+  assert.equal(denied(await b.start('code-reviewer')), null, 'setup: a reviewer after the fix');
+  await b.shell('npm test', await b.started('code-reviewer'));
   await b.verdict('APPROVE');
   await b.dispatch(PLAN, { dry: true });
   await b.dispatch([...IMPLEMENT, '--reopen', 'the reviewer found the empty value case after approving']);
   const reason = denied(await b.start('backend-fixer', { prompt: `Read ${b.file} first.${CLASS_LEVEL}` }));
-  assert.doesNotMatch(reason ?? '', STREAK, `the streak is 0 after an APPROVE: ${reason}`);
+  assert.doesNotMatch(reason ?? '', STREAK, `the streak is 0 after an APPROVE that counted: ${reason}`);
+
+  // Not counted (no fix after the last BLOCK): the APPROVE clears no streak, and --reopen reopens nothing.
+  const u = await blocked(t, 2);
+  await u.verdict('APPROVE');
+  await u.dispatch(PLAN, { dry: true });
+  await u.dispatch([...IMPLEMENT, '--reopen', 'one more case']);
+  assert.match(denied(await u.start('backend-fixer', { prompt: `Read ${u.file} first.${CLASS_LEVEL}` })) ?? '', STREAK, 'held at streak 2');
 });
 
 // ------------------------------------------------------------------ (d) streak 4: the user decides
@@ -307,10 +329,23 @@ test('E1e: the closed run records review_streak (its largest streak) and the row
   assert.ok(property, 'historyLine declares review_streak');
   assert.equal(property.type, 'integer');
   const b = await blocked(t, 2);
+  // The only path from a BLOCK to done is a fix, then a new review: the plan subagent releases the streak, the implementer
+  // changes the code, a reviewer started after that change runs a check, and its APPROVE is recorded after it started.
+  await b.dispatch(PLAN, { dry: true });
+  assert.equal(denied(await b.start('orchestrator')), null, 'the plan subagent starts');
+  await b.started('orchestrator');
+  await b.dispatch(IMPLEMENT);
+  assert.equal(denied(await b.start('backend-fixer', { prompt: `Read ${b.file} first.${CLASS_LEVEL}` })), null, 'the fix round starts');
+  const fixer = await b.started('backend-fixer');
+  await b.tool('Edit', { file_path: join(b.root, 'src', 'a.js'), old_string: 'b', new_string: 'c' }, fixer);
+  await b.dispatch(REVIEW);
+  assert.equal(denied(await b.start('code-reviewer')), null, 'the new reviewer starts');
+  await b.shell('npm test', await b.started('code-reviewer'));
   await b.verdict('APPROVE');
-  // The definition of done (1.12.23): the change's impact map, and the two findings of the APPROVE on the list and settled.
-  for (const args of [['impact', 'none', '--reason', 'one surface'], ['todo', 'add', '--kind', 'finding', '--source', 'review', '--title', 'nit one'],
-    ['todo', 'add', '--kind', 'finding', '--source', 'review', '--title', 'nit two'], ['todo', 'drop', 't1', '--reason', 'not needed'], ['todo', 'drop', 't2', '--reason', 'not needed']]) {
+  // The longer run is owed the verification skill before its close too.
+  await b.tool('Skill', { skill: 'superpowers:verification-before-completion' });
+  // The definition of done (1.12.23): the change's impact map. The APPROVE found nothing, so no finding is owed on the list.
+  for (const args of [['impact', 'none', '--reason', 'one surface']]) {
     assert.equal((await b.command(args)).status, 0, args.join(' '));
   }
   assert.equal(denied(await b.shell('llm-orchestrator run close')), null, 'the run closes');
@@ -365,12 +400,15 @@ test('E1a control: at streak 1 nothing steps up and no escalation line is printe
   assert.deepEqual(escalation(f.text(IMPLEMENT)), []);
 });
 
-test('E1a control: an APPROVE resets the streak (BLOCK, BLOCK, APPROVE; and BLOCK, BLOCK, APPROVE, BLOCK)', async (t) => {
+test('E1a control: only an APPROVE that counts resets the streak; without the review log an APPROVE after a BLOCK keeps it, and a --reopen dispatch resets it', async (t) => {
+  // The CLI cannot read the gate's review log: an APPROVE after a BLOCK is undecided, so the streak stands (lib/review-state.mjs).
   const approved = await verdicts(t, ['BLOCK', 'BLOCK', 'APPROVE']);
-  assert.equal(seat(approved.brief([...IMPLEMENT, '--reopen', 'one more case after the approve'])), 'S T2');
-  assert.deepEqual(escalation(approved.text([...IMPLEMENT, '--reopen', 'one more case after the approve'])), []);
-  const again = await verdicts(t, ['BLOCK', 'BLOCK', 'APPROVE', 'BLOCK']);
-  assert.equal(seat(again.brief(IMPLEMENT)), 'S T2', 'one BLOCK after the APPROVE is streak 1');
+  assert.equal(seat(approved.brief(IMPLEMENT)), 'X T2', 'an APPROVE that may not count keeps streak 2');
+  assert.equal(approved.cli(['dispatch', ...IMPLEMENT, '--reopen', 'one more case after the approve', '--harness', 'claude']).status, 0, 'a recorded --reopen dispatch');
+  assert.equal(seat(approved.brief(IMPLEMENT)), 'S T2', 'the recorded --reopen dispatch starts the streak at 0');
+  assert.deepEqual(escalation(approved.text(IMPLEMENT)), []);
+  const again = await verdicts(t, ['APPROVE', 'BLOCK']);
+  assert.equal(seat(again.brief(IMPLEMENT)), 'S T2', 'one BLOCK after an APPROVE that counted is streak 1');
   assert.deepEqual(escalation(again.text(IMPLEMENT)), []);
 });
 

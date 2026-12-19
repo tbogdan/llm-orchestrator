@@ -226,12 +226,12 @@ const route = (args) => {
   return JSON.parse(result.stdout);
 };
 
-test('C7a: `route --flow` for a COMPLEX FEATURE seats every phase at least on S T3, as dispatch does (hand-computed from the registry)', () => {
+test('C7a: `route --flow` for a COMPLEX FEATURE seats every deciding or writing phase at least on S T3, as dispatch does; the mechanical phase keeps W (hand-computed from the registry)', () => {
   // routing-matrix FEATURE flow: plan S T3, tdd S T2, implementation S T2, mechanical W T0-T1, review S T3, re_review S T1;
-  // a COMPLEX dispatch raises each seat to at least S T3 (dispatch --complexity COMPLEX prints S T3 for all six).
+  // a COMPLEX dispatch raises each deciding or writing seat to at least S T3; the mechanical phase is not raised (tests/complexity-collection.test.mjs).
   const flow = route(['--task', 'FEATURE', '--complexity', 'COMPLEX', '--flow', '--harness', 'claude', '--score-margin', 'off']);
   assert.deepEqual(flow.phases.map((phase) => [phase.phase, phase.pair]), [
-    ['plan', 'S T3'], ['tdd', 'S T3'], ['implementation', 'S T3'], ['mechanical', 'S T3'], ['review', 'S T3'], ['re_review', 'S T3'],
+    ['plan', 'S T3'], ['tdd', 'S T3'], ['implementation', 'S T3'], ['mechanical', 'W T0-T1'], ['review', 'S T3'], ['re_review', 'S T3'],
   ]);
 });
 

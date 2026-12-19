@@ -26,6 +26,17 @@ export const NEUTRAL = 'add a CSV export of the monthly usage report to the admi
 /** The question the e2e refusal suggests (spec B2), verbatim. */
 export const E2E_QUESTION = 'This change touches money. Run an end-to-end test in a local sandbox that simulates production (payment provider test mode, webhooks, API calls)?';
 
+/**
+ * The work items of `project` as if added `ms` earlier (default: past the review-finding wait): a real fix round takes longer
+ * than the minute `todo done`, `drop` and `handoff` wait for a review finding, which a test does not sit through.
+ */
+export async function ageTodoItems(project, ms = 2 * 60 * 1000) {
+  const path = join(project, '.orchestrator-run', 'todo.json');
+  const data = JSON.parse(await readFile(path, 'utf8'));
+  for (const item of data.items) item.created_at = new Date(Date.parse(item.created_at) - ms).toISOString();
+  await writeFile(path, `${JSON.stringify(data, null, 2)}\n`);
+}
+
 export const refusal = (answer) => (answer?.hookSpecificOutput?.permissionDecision === 'deny' ? answer.hookSpecificOutput.permissionDecisionReason : null);
 export const said = (answer) => answer?.hookSpecificOutput?.additionalContext ?? '';
 const cleanEnv = () => Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith('LLM_ORCHESTRATOR_') && !name.startsWith('CLAUDE') && name !== 'XDG_STATE_HOME'));

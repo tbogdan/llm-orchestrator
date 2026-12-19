@@ -24,7 +24,7 @@
         "exploration_min_denominator": { "type": "integer", "minimum": 1 },
         "exploration_headroom_below": { "type": "number", "minimum": 0, "maximum": 0.1 },
         "exploration_min_gap": { "type": "integer", "minimum": 0 },
-        "kinds": { "type": "array", "minItems": 1, "items": { "enum": ["task", "advisor", "exploration", "review-floor"] } },
+        "kinds": { "type": "array", "minItems": 1, "items": { "enum": ["task", "advisor", "exploration", "review-floor", "equal-score"] } },
         "always_allowed_kinds": { "type": "array", "items": { "enum": ["review-floor"] } },
         "risk_floor_source": { "const": "registries/routing-matrix.json#risk_floors" }
       },

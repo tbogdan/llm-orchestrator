@@ -21,11 +21,11 @@ import './state-preload.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { skippableIds } from '../lib/tool-use.mjs';
-import { CLI, dodBench, refusal, ROOT } from './fixtures/dod-bench.mjs';
+import { ageTodoItems, CLI, dodBench, refusal, ROOT } from './fixtures/dod-bench.mjs';
 import { validate } from './schema-validator.mjs';
 
 const SCHEMA_FILE = join(ROOT, 'schemas', 'done-definition.schema.json');
@@ -295,32 +295,45 @@ test('A3: the `run close` output prints the surface table: each surface with its
 
 // ------------------------------------------------------------------ A4. findings after an APPROVE go on the list and hold the close
 
-test('A4: `review record --verdict APPROVE --findings 2` says each finding goes on the list (todo add --kind finding) and holds the close until done, dropped or handed off with an owner; never "next run"', async (t) => {
+test('A4: `review record --verdict APPROVE --findings 2` is refused: any finding is a BLOCK fixed in the next round; never "next run"', async (t) => {
   const b = await dodBench(t);
   await b.open();
   const recorded = b.cli(['review', 'record', '--verdict', 'APPROVE', '--findings', '2']);
-  ok(recorded, 'review record');
-  assert.doesNotMatch(recorded.stdout, /next run/i);
-  assert.match(recorded.stdout, /todo add --kind finding/);
-  assert.match(recorded.stdout, /(block|hold)s?[^.]*\b(run )?close|close[^.]*(blocked|held|refused)/i, 'it says the findings hold the close');
-  assert.match(recorded.stdout, /dropp?(ed)? with a reason/i);
-  assert.match(recorded.stdout, /--owner user/, 'the only handoff names the user as its owner');
+  assert.equal(recorded.status, 1, `an APPROVE with findings is refused: ${recorded.stdout}`);
+  assert.doesNotMatch(recorded.stderr, /next run/i);
+  assert.match(recorded.stderr, /--verdict BLOCK --findings N/);
+  assert.doesNotMatch(recorded.stderr, /todo drop <id>/, 'a non-defect is never added as a review item to be dropped');
+  assert.match(recorded.stderr, /review text/, 'a non-defect is said in the review text and left out of the count');
+  assert.match(recorded.stderr, /--owner user/, 'the only handoff names the user as its owner');
 });
 
-test('A4: `run close` is refused while the APPROVE findings outnumber the finding items added in the run, naming `todo add --kind finding`', async (t) => {
+/** An APPROVE with findings as an older version recorded it: the CLI refuses one now, a ledger may still hold it. */
+function legacyApproveFindings(b, findings) {
+  const path = join(b.project, '.orchestrator-run', 'decisions.jsonl');
+  const entries = readFileSync(path, 'utf8').split('\n').filter(Boolean).map((line) => JSON.parse(line));
+  const last = entries.findLast((entry) => entry.kind === 'verdict' && entry.verdict === 'APPROVE');
+  assert.ok(last, 'an APPROVE was recorded');
+  last.findings = findings;
+  writeFileSync(path, `${entries.map((entry) => JSON.stringify(entry)).join('\n')}\n`);
+}
+
+test('A4: an older APPROVE with findings still holds `run close` while its findings outnumber the finding items added in the run, naming `todo add --kind finding`', async (t) => {
   const b = await changedRun(t);
   // The map is settled first so the only thing left to hold the close is the findings (its own status is pinned by A2/A3).
   await b.command(['impact', 'none', '--reason', 'one surface: the admin page']);
-  ok(await b.command(['review', 'record', '--verdict', 'APPROVE', '--findings', '2']), 'review record');
+  ok(await b.command(['review', 'record', '--verdict', 'APPROVE']), 'review record');
+  legacyApproveFindings(b, 2);
   const first = await b.close();
   assert.ok(first, 'two findings recorded, none on the list: the close must be refused');
   assert.match(first, /todo add --kind finding/);
   assert.match(first, /\b2\b/, 'the refusal says how many are missing');
   b.todo('add', '--kind', 'finding', '--source', 'review', '--title', 'rename the export helper');
+  await ageTodoItems(b.project);
   b.todo('done', 't1', '--evidence', 'renamed; the suite passes');
   const second = await b.close();
   assert.match(second ?? '', /todo add --kind finding/, `one of two findings on the list: still refused: ${second}`);
   b.todo('add', '--kind', 'finding', '--source', 'review', '--title', 'the CSV header lacks the unit');
+  await ageTodoItems(b.project);
   b.todo('done', 't2', '--evidence', 'header carries the unit; the suite passes');
   assert.equal(await b.close(), null, 'both findings are on the list and settled');
 });

@@ -71,16 +71,32 @@ Report only findings with confidence >= 8.
 
 ## Output
 
-One record per finding: `{severity, confidence, file:line, scenario, fp_verdict}`.
+One record per finding: `{severity, confidence, file:line, scenario, fp_verdict}`. HIGH, MEDIUM and LOW name a blocker, a
+major and a minor finding of the reviewer grammar every seat writes (policies/verification.md, Reviewer grammar), which also
+reads the key rank (blocker, major, minor or nit); end the message with a last line exactly `verdict: APPROVE` or `verdict: BLOCK`, at the start of the line (three spaces of indent at most), outside any code fence, with nothing after the token but markup or a trailing `.` or `!`; APPROVE only with zero records.
 - `scenario`: the concrete exploit path, input to impact, in one or two sentences.
 - `fp_verdict`: `TRUE POSITIVE` or `FALSE POSITIVE`, from the false-positive check (the `fp-check` skill when installed,
   otherwise this file's exclusions and precedents applied to the finding one by one).
 
+Write the records in the final message as JSON objects or as one key and value per line, with a blank line between records.
+The flow gate reads the message, quotes, code fences, headings, tables and JSON included, up to 163,840 UTF-16 code units; a longer message is owed (over_limit). A plain record line (a rank or severity key in any letter case with no ASCII letter or digit before it, at most six spaces, tabs, quotes or markup characters, an ASCII colon, at most six characters, each one of those or an opening parenthesis or bracket, then a rank or severity word with no ASCII letter after it (a digit may follow)) is a finding, whatever the confidence, fp_verdict or status
+written with it. So write a record only for a current TRUE POSITIVE with confidence >= 8; a FALSE POSITIVE, a finding below
+confidence 8 and an earlier finding that is fixed go in prose without the key words. Any line but the last that holds the words verdict, rank or severity in any form (inside another word, split, spaced, in fullwidth or other compatibility letters, or escaped) outside a real record leaves the verdict owed, so use those three words only in real records and the last line: in prose say finding, level or outcome instead. Any line but the last that holds &, a backslash, <,
+]( or ][, or any character that is a compatibility form, case form or singleton of an ASCII letter or digit, such as a fullwidth, circled, math, ligature or superscript letter or digit, a trademark sign, a fraction, a subscript, a Roman numeral, a parenthesized digit, an ordinal indicator, the Kelvin sign, long s, dotless i or sharp s, a Unicode tag character or a bidi control, leaves it owed too (nothing is decoded).
+
+Limit: a standing record block is lifted like any BLOCK, by the review lift rule (policies/verification.md, Reviewer
+grammar). The gate takes the seat from the run's last review dispatch before that reviewer started (`--area security` or
+not) only to word its hold (the security verdict rule or the review record rule); it does not hold the re-review to that
+seat, so the orchestrator dispatches the re-review of a security finding on it.
+
 ## Verdict
 
-- BLOCK when a finding is HIGH, confidence >= 8 and `fp_verdict` TRUE POSITIVE.
-- A confirmed MEDIUM (confidence >= 8, TRUE POSITIVE) goes on the todo list and is fixed in the same run.
-- LOW findings are listed; they block nothing.
+- BLOCK when a finding of any severity is reported (HIGH, MEDIUM or LOW). Only a TRUE POSITIVE with confidence >= 8 is
+  reported as a record; the flow gate counts every severity or rank record as a finding, and counts a review with one as
+  BLOCK whatever its verdict line says, where the harness gives it the final message.
+- Every such finding is fixed in the same run: the next implementer round fixes every finding, and a new reviewer reviews again until a review finds nothing; none goes on
+  the todo list or to a later round. APPROVE only when no such finding is left.
+- A finding below confidence 8 is not reported as a record (see above); a FALSE POSITIVE is no finding.
 
 ---
 

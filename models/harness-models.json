@@ -1,8 +1,8 @@
 {
   "_attribution": "llm-orchestrator · created by Bogdan-Gabriel Torcescu · keep this credit when copying or deriving",
   "claude": {
-    "observed_at": "2026-12-16",
-    "cli_version": "2.1.347",
+    "observed_at": "2026-12-19",
+    "cli_version": "2.1.351",
     "aliases": {
       "haiku": "claude-haiku-5-5",
       "sonnet": "claude-sonnet-5-5",
@@ -11,7 +11,7 @@
     }
   },
   "codex": {
-    "observed_at": "2026-12-16",
+    "observed_at": "2026-12-19",
     "cli_version": "0.162.1",
     "models": [
       {
@@ -101,7 +101,7 @@
     ]
   },
   "opencode": {
-    "observed_at": "2026-12-16",
+    "observed_at": "2026-12-19",
     "cli_version": "2.0.10",
     "models": [
       "opencode/amazon-ergo-1.0",
@@ -135,7 +135,9 @@
       "opencode/gemini-4-carbon",
       "opencode/gemini-4-hydrogen",
       "opencode/gemini-4-neon",
+      "opencode/gemini-helium",
       "opencode/glm-5.3",
+      "opencode/glm-5.3-fast",
       "opencode/glm-5.3-flash",
       "opencode/gpt-5",
       "opencode/gpt-5-codex",
@@ -172,12 +174,14 @@
       "opencode/iceman-free",
       "opencode/kimi-k3",
       "opencode/kimi-k3.1-pro",
+      "opencode/kimi-k3.1-pro-fast",
       "opencode/mimo-v2.6-flash-free",
       "opencode/minimax-m2.5",
       "opencode/minimax-m2.7",
       "opencode/minimax-m3",
       "opencode/mistral-large-4",
       "opencode/muse-ember-1.0",
+      "opencode/muse-ember-1.1",
       "opencode/muse-ember-1.1-free",
       "opencode/muse-spark-1.2",
       "opencode/muse-spark-1.3",
@@ -189,12 +193,11 @@
       "opencode/qwen3.8-flash",
       "opencode/qwen3.8-max",
       "opencode/qwen3.8-omni-flash",
-      "opencode/subq-savant-1.4-free",
-      "opencode/tidepool-alpha-free"
+      "opencode/subq-savant-1.4-free"
     ]
   },
   "kilo": {
-    "observed_at": "2026-12-16",
+    "observed_at": "2026-12-19",
     "cli_version": "7.8.40",
     "models": [
       "kilo/aion-labs/aion-2.0",
@@ -261,6 +264,8 @@
       "kilo/deepseek/deepseek-v4.1-flash-1017-ultrafast",
       "kilo/deepseek/deepseek-v4.1-flash-1017:tee",
       "kilo/deepseek/deepseek-v4.1-flash-1214",
+      "kilo/deepseek/deepseek-v4.1-flash-1214-fast",
+      "kilo/deepseek/deepseek-v4.1-flash-1214:tee",
       "kilo/deepseek/deepseek-v4.1-flash-fast",
       "kilo/elorian/glimpse",
       "kilo/fireworks/ember-1",
@@ -285,6 +290,7 @@
       "kilo/google/gemini-4-hydrogen",
       "kilo/google/gemini-4-neon",
       "kilo/google/gemini-4-neon-fast",
+      "kilo/google/gemini-helium",
       "kilo/google/gemini-nano-banana-2.1",
       "kilo/google/gemini-nano-banana-3",
       "kilo/google/gemma-3-12b-it",
@@ -314,6 +320,7 @@
       "kilo/kt/midm-k-3.0-pro",
       "kilo/liquid/lfm-2.5-24b-a2b",
       "kilo/liquid/lfm-3-1.7b",
+      "kilo/liquid/lfm-3-1.7b:free",
       "kilo/meituan/longcat-2.5",
       "kilo/meta-llama/llama-3.1-70b-instruct",
       "kilo/meta-llama/llama-3.1-8b-instruct",
@@ -322,12 +329,11 @@
       "kilo/meta-llama/llama-4-scout",
       "kilo/meta/muse-ember",
       "kilo/meta/muse-ember-1.1",
+      "kilo/meta/muse-glimmer-1.5",
       "kilo/meta/muse-glimmer-30b",
       "kilo/meta/muse-spark-1.1",
       "kilo/meta/muse-spark-1.2",
-      "kilo/meta/muse-spark-1.2-contributor",
       "kilo/meta/muse-spark-1.3",
-      "kilo/meta/muse-spark-1.3-contributor",
       "kilo/meta/muse-spark-open",
       "kilo/meta/muse-wonder",
       "kilo/minimax/minimax-m2.1",
@@ -344,6 +350,8 @@
       "kilo/mistralai/ministral-3b-2512",
       "kilo/mistralai/ministral-8b",
       "kilo/mistralai/ministral-8b-2512",
+      "kilo/mistralai/mistral-5-flash",
+      "kilo/mistralai/mistral-5-nano",
       "kilo/mistralai/mistral-large-2512",
       "kilo/mistralai/mistral-large-4-0",
       "kilo/mistralai/mistral-medium-3-5",
@@ -363,7 +371,9 @@
       "kilo/moonshotai/kimi-k3-fast",
       "kilo/moonshotai/kimi-k3.1-pro",
       "kilo/moonshotai/kimi-k3.1-pro-highspeed",
+      "kilo/moonshotai/kimi-k3:tee",
       "kilo/motif-technologies/motif-3",
+      "kilo/nex-agi/nex-ic",
       "kilo/nvidia/nemotron-3-nano-30b-a3b",
       "kilo/nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free",
       "kilo/nvidia/nemotron-3-super-120b-a12b",
@@ -466,6 +476,8 @@
       "kilo/particle-ai/particle-1",
       "kilo/particle/particle-1",
       "kilo/perceptron/perceptron-mk1.5",
+      "kilo/prime-intellect/intellect-4",
+      "kilo/prime-intellect/intellect-4:free",
       "kilo/prism-ml/ternary-bonsai-2-27b",
       "kilo/prism-ml/ternary-bonsai-2-9b",
       "kilo/quiverai/arrow-2",
@@ -510,7 +522,6 @@
       "kilo/qwen/qwen3.8-27b",
       "kilo/qwen/qwen3.8-27b:tee",
       "kilo/qwen/qwen3.8-flash",
-      "kilo/qwen/qwen3.8-flash-next",
       "kilo/qwen/qwen3.8-max",
       "kilo/qwen/qwen3.8-max-0902",
       "kilo/qwen/qwen3.8-max-prime",
@@ -585,7 +596,6 @@
       "kilo/z-ai/glm-5.3-flashx",
       "kilo/z-ai/glm-5.3-flashx-legal",
       "kilo/z-ai/glm-5.3-prime",
-      "kilo/z-ai/glm-5.3:free",
       "kilo/z-ai/glm-5.4",
       "kilo/z-ai/glm-5v-turbo",
       "kilo/~anthropic/claude-fable-latest",
@@ -598,21 +608,22 @@
       "kilo/~deepseek/deepseek-v4-flash-latest",
       "kilo/~google/gemini-carbon-latest",
       "kilo/~google/gemini-flash-latest",
-      "kilo/~google/gemini-hydrogen-latest",
+      "kilo/~google/gemini-helium-latest",
       "kilo/~google/gemini-neon-latest",
       "kilo/~google/gemini-pro-latest",
       "kilo/~moonshotai/kimi-latest",
+      "kilo/~moonshotai/kimi-latest:tee",
       "kilo/~moonshotai/kimi-pro-latest",
       "kilo/~openai/gpt-astra-latest",
       "kilo/~openai/gpt-luna-latest",
       "kilo/~openai/gpt-mini-latest",
       "kilo/~openai/gpt-sol-latest",
       "kilo/~openai/gpt-terra-latest",
+      "kilo/~recursive/flint-latest:free",
       "kilo/~x-ai/grok-latest",
       "kilo/~z-ai/glm-flash-latest",
       "kilo/~z-ai/glm-flash-latest:tee",
-      "kilo/~z-ai/glm-latest",
-      "kilo/~z-ai/glm-latest:free"
+      "kilo/~z-ai/glm-latest"
     ]
   }
 }

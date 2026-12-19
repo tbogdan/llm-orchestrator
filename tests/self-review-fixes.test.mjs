@@ -200,13 +200,18 @@ async function workCalls(b, count = 12) {
 const CRITICAL_PLAN = () => [...PLAN, '--complexity', 'CRITICAL', '--complexity-reason', 'touches the billing core and the state machine'];
 const budgetStatus = (b) => JSON.parse(b.cli(['budget', 'status', '--json']).stdout);
 
-test('S2: a frontier plan dispatch that no subagent ever started counts in the frontier window while the run is open', async (t) => {
+test('S2: a frontier plan dispatch that no subagent ever started counts in the window while the run is open (as a cheaper swap: apart from the frontier count)', async (t) => {
   const b = await bench(t);
   await b.open();
   const planned = await b.dispatch(CRITICAL_PLAN());
   assert.equal(planned.run.status, 0, planned.run.stderr);
   assert.equal(planned.brief.budget.frontier.tier, 'F', 'baseline: this plan dispatch is a frontier seat');
-  assert.equal(budgetStatus(b).frontier.count, 1, 'baseline: the reservation is visible while the run is open');
+  // The seat is the equal-score swap onto the frontier tier (ledger kind equal-score): a dispatch of the window, no frontier work.
+  assert.equal(planned.brief.budget.kind, 'equal-score', 'baseline: the CRITICAL plan seat is the cheaper swap');
+  const status = budgetStatus(b);
+  assert.equal(status.dispatches, 1, 'baseline: the reservation is visible while the run is open');
+  assert.equal(status.equal_score.count, 1);
+  assert.equal(status.frontier.count, 0, 'and it does not use the frontier cap');
 });
 
 test('S2: once the run closes, a frontier dispatch that no subagent ever started no longer counts in the frontier window or the dispatch total', async (t) => {
@@ -231,7 +236,11 @@ test('S2: a frontier dispatch whose subagent did start keeps counting after the 
   // The definition of done (1.12.23): the change's impact map is settled before the close.
   assert.equal((await b.command(['impact', 'none', '--reason', 'one surface'])).status, 0, 'impact none');
   assert.equal(denied(await b.shell('llm-orchestrator run close')), null, 'the run closes');
-  assert.equal(budgetStatus(b).frontier.count, 1, 'a started frontier seat is spent');
+  // The security review seat is the cheaper swap onto the frontier tier: it stays in the window, apart from the frontier count.
+  assert.equal(review.brief.budget.kind, 'equal-score');
+  assert.equal(budgetStatus(b).dispatches, 1, 'a started frontier seat is spent');
+  assert.equal(budgetStatus(b).equal_score.count, 1);
+  assert.equal(budgetStatus(b).frontier.count, 0);
 });
 
 // ------------------------------------------------------------------ S3: a frontier seat that is no consult owes no strategy card
@@ -255,15 +264,21 @@ test('S3: an advisor consult still owes its strategy card at run close', async (
   assert.match(await closeRefusal(b), CARD);
 });
 
-test('S3: a decision phase on the frontier tier is still a consult: a CRITICAL plan that started owes the card, a writing seat on the same tier does not', async (t) => {
+test('S3: a decision phase on the frontier tier that no equal-score dispatch paid for is still a consult; a paid swap and a writing seat are not', async (t) => {
   const b = await bench(t);
   await b.open();
-  const planned = await b.dispatch(CRITICAL_PLAN());
-  assert.equal(planned.run.status, 0, planned.run.stderr);
-  assert.equal(planned.brief.budget.frontier.tier, 'F', 'baseline: the CRITICAL plan is seated on the frontier tier');
-  assert.equal(denied(await b.start('orchestrator')), null, 'the plan subagent starts on its printed seat');
+  await b.noted({ role: 'orchestrator', phase: 'plan', family: 'fable', tier: 'F' });
+  assert.equal(denied(await b.start('orchestrator', { model: 'fable' })), null, 'the plan subagent starts on its printed seat');
   await b.send('SubagentStart', { agent_id: 'plan1', agent_type: ROLE('orchestrator') });
   assert.match(await closeRefusal(b), CARD, 'a decision on the frontier tier is a consult, and a consult owes its card');
+  // The CRITICAL plan the equal-score rule seats on fable is the cheaper variant, not a consult (kind equal-score).
+  const swapped = await bench(t);
+  await swapped.open();
+  const planned = await swapped.dispatch(CRITICAL_PLAN());
+  assert.equal(planned.brief.budget.kind, 'equal-score', 'baseline: the CRITICAL plan seat is the cheaper swap');
+  assert.equal(denied(await swapped.start('orchestrator')), null);
+  await swapped.send('SubagentStart', { agent_id: 'plan2', agent_type: ROLE('orchestrator') });
+  assert.doesNotMatch(await closeRefusal(swapped), CARD, 'a paid swap consulted nobody');
   const writer = await writerSeatedOn(t, 'fable', 'F');
   await reviewedAfterChange(writer);
   assert.doesNotMatch(await closeRefusal(writer), CARD, 'the writing seat on the same tier consulted nobody');

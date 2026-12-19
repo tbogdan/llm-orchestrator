@@ -6,10 +6,10 @@
  * from the user and any gap, issue or bug seen on the way stays on the list until it is done with evidence, dropped with a
  * reason or handed off to the user (only an action the user alone can do). A refusal prints one line on stderr and exits 1.
  */
-import { addItem, assessItem, doneItem, dropItem, handoffItem, IMPACTS, ITEM_NOTE_MAX, KINDS, listItems, NOTE_MAX, SEVERITIES, SOURCES, TITLE_MAX } from '../lib/todo.mjs';
+import { addItem, assessItem, doneItem, dropItem, handoffItem, IMPACTS, ITEM_NOTE_MAX, KINDS, listItems, NOTE_MAX, SEVERITY_INPUTS, SOURCES, TITLE_MAX } from '../lib/todo.mjs';
 import { resolveProjectRoot } from '../lib/project-root.mjs';
 
-const USAGE = `Usage: llm-orchestrator todo add --kind <${KINDS.join('|')}> --title "<what>" [--note "<what it must cover>"] [--source <${SOURCES.join('|')}>] [--severity <${SEVERITIES.join('|')}>] [--impact <${IMPACTS.join('|')}> [--direction "<adjusted direction>"]] [--project ROOT]
+const USAGE = `Usage: llm-orchestrator todo add --kind <${KINDS.join('|')}> --title "<what>" [--note "<what it must cover>"] [--source <${SOURCES.join('|')}>] [--severity <${SEVERITY_INPUTS.join('|')}>] [--impact <${IMPACTS.join('|')}> [--direction "<adjusted direction>"]] [--project ROOT]
        llm-orchestrator todo list [--all] [--json] [--project ROOT]
        llm-orchestrator todo done <id> --evidence "<the check that proved it>" [--other-session] [--project ROOT]
        llm-orchestrator todo drop <id> --reason "<why it is not needed>" [--other-session] [--project ROOT]
@@ -20,10 +20,12 @@ The project's work items, in .orchestrator-run/todo.json (local, never in a repo
 characters), never a prompt or file contents; evidence, reason and direction are at most ${NOTE_MAX}; a note (what the item must
 cover) at most ${ITEM_NOTE_MAX}. The source "assistant" marks work the assistant owns and has not done yet (a deferred surface).
 A gap, issue or bug noticed on the way is added at once as a finding (--kind finding --source discovery|check|research|self|review),
-even when it is separate from the task. A task from the user (--source user, the default for a task) added while other items are
+even when it is separate from the task. --severity takes high, medium or low, or a review finding's rank, kept on that scale
+(blocker high, major medium, minor and nit low). A task from the user (--source user, the default for a task) added while other items are
 open needs --impact: none, extends, or conflicts (and then --direction, the adjusted direction of the work in progress).
 An item is finished by work plus the check that proved it (done --evidence) or dropped with a reason (not a defect, not
-needed, or the user answered skip). A finding is fixed in the run: there is no hand-off to a later run. Only an action the
+needed, or the user answered skip). A finding a review reported (--source review) is not dropped, handed off or marked done within 60 seconds of its
+add: it is fixed, or shown not to be a defect by a later check. A finding is fixed in the run: there is no hand-off to a later run. Only an action the
 user alone can do (a key, a publish, their own config) is handed off, with --owner user and what the user must do; it is
 listed under NOT done at run close and again at the next run start, and can later be done or dropped, or handed to the user again.
 A dropped finding is listed under NOT done once: at the close of the run that dropped it, else at the next run start or close.

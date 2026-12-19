@@ -11,11 +11,12 @@
 import './state-preload.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdir, mkdtemp, rm } from 'node:fs/promises';
+import { spawnSync } from 'node:child_process';
+import { mkdir, mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { decide, emptySession, handleHook, normalizePayload, parseDispatchFacts, parseRoutingCalls, parseRunCommand, shellCommands } from '../lib/flow-gate.mjs';
+import { decide, emptySession, handleHook, joinedCommands, normalizePayload, parseDispatchFacts, parseRoutingCalls, parseRunCommand, routingDenialFor, shellCommands } from '../lib/flow-gate.mjs';
 import { requestPath } from '../lib/request-file.mjs';
 import { skippableIds } from '../lib/tool-use.mjs';
 import { dispatchArgsRefusal } from '../lib/vocabulary.mjs';
@@ -185,7 +186,8 @@ const denied = (output) => (output?.hookSpecificOutput?.permissionDecision === '
 const SKIP = skippableIds().filter((id) => !['review', 'delegation', 'tdd', 'advisor', 'loop_breaker', 'strategy', 'surface'].includes(id)).join(',');
 const SIMPLE = 'Add a slugify(text) function to src/slug.mjs: lowercase the text and join the words with dashes. Add a test for it.';
 
-async function rig(t) {
+/** `open`: the run start the rig sends (null: no run is opened). */
+async function rig(t, { open = 'llm-orchestrator run start --type FEATURE --shards 2' } = {}) {
   const root = await mkdtemp(join(tmpdir(), 'redirect-credit-'));
   const home = await mkdtemp(join(tmpdir(), 'redirect-credit-home-'));
   t.after(() => Promise.all([rm(root, { recursive: true, force: true }), rm(home, { recursive: true, force: true })]));
@@ -198,14 +200,17 @@ async function rig(t) {
     payload: { hook_event_name, session_id: 's1', cwd: root, tool_use_id: `t${++calls}`, prompt_id: `p${++calls}`, ...more },
     project: root, env, home, now: (now += 1000),
   });
-  const tool = (tool_name, tool_input) => send('PreToolUse', { tool_name, tool_input });
-  const shell = (command) => tool('Bash', { command });
+  // `who`: the caller's payload fields, e.g. a subagent's `agent_id` (the main thread sends none).
+  const tool = (tool_name, tool_input, who = {}) => send('PreToolUse', { tool_name, tool_input, ...who });
+  const shell = (command, who) => tool('Bash', { command }, who);
   const file = requestPath(root, 's1');
   await send('UserPromptSubmit', { prompt: SIMPLE });
   assert.equal(denied(await tool('Skill', { skill: 'orchestrate-core' })), null, 'the skill loads');
-  assert.equal(denied(await shell('llm-orchestrator run start --type FEATURE --shards 2')), null, 'the FEATURE run opens');
+  if (open !== null) assert.equal(denied(await shell(open)), null, `the run opens: ${open}`);
   return {
     shell,
+    /** The session's run as the gate saved it (undefined when none is open). */
+    saved: async () => JSON.parse(await readFile(join(root, '.orchestrator-run', 'sessions', 's1.json'), 'utf8')).run,
     start: (role = 'test-engineer') => tool('Agent', { subagent_type: `llm-orchestrator:${role}`, model: 'sonnet', prompt: `Read ${file} first. Run one check per requirement.`, description: 'x' }),
   };
 }
@@ -348,4 +353,402 @@ test('R10: `tools skip` names its check with a redirection among the words', () 
   for (const skip of ['llm-orchestrator tools skip tdd --reason "x" 2>&1', 'llm-orchestrator tools skip 2>&1 tdd --reason "x"', 'llm-orchestrator tools skip --reason "x" 2>/dev/null tdd', 'llm-orchestrator tools skip tdd --reason "x" >/dev/null 2>&1 | head -1']) {
     assert.deepEqual(waived(skip), ['tdd'], skip);
   }
+});
+
+// ---------------------------------------------------------------------------------------------------------------------
+// R11: a dispatch chained with other commands in a Bash call the gate refuses never runs, so it is not credited: the
+// dispatch output, the refusal of that Bash call and the next subagent refusal each say to run it alone
+// ---------------------------------------------------------------------------------------------------------------------
+
+const ALONE = /only command in its Bash call/;
+const PLAIN = `node ${CLI} dispatch --task-type FEATURE --phase tdd --role test-engineer --area none`;
+// Said only when the run's last `dispatch` sat on a refused line; the general sentence on chaining is another one.
+const DROPPED = /Your last `dispatch` was not counted: it was chained with other commands in a Bash call that was refused, so it never ran/;
+const CREDIT = /credit:|only command in its Bash call/;
+
+test('R11: the dispatch output ends with one line saying to run it as the only command in its Bash call', async (t) => {
+  const root = await mkdtemp(join(tmpdir(), 'chained-dispatch-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  await mkdir(join(root, '.git'));
+  const bin = join(import.meta.dirname, '..', 'bin', 'llm-orchestrator.mjs');
+  const env = { ...process.env, LLM_ORCHESTRATOR_STATE: join(root, 'state') };
+  const base = ['dispatch', '--task-type', 'FEATURE', '--phase', 'tdd', '--role', 'test-engineer', '--area', 'none'];
+  const run = (...more) => spawnSync(process.execPath, [bin, ...base, ...more], { cwd: root, env, encoding: 'utf8' });
+  // A dry run and the JSON output are no dispatch the gate counts on the screen: neither carries the line.
+  const dry = run('--dry-run');
+  assert.equal(dry.status, 0, dry.stderr);
+  assert.ok(dry.stdout.trim() !== '', 'control: the dry run prints its brief');
+  assert.doesNotMatch(dry.stdout, CREDIT, dry.stdout);
+  const json = run('--json');
+  assert.equal(json.status, 0, json.stderr);
+  assert.doesNotThrow(() => JSON.parse(json.stdout), 'the JSON output is JSON alone');
+  assert.doesNotMatch(json.stdout, CREDIT);
+  const result = run();
+  assert.equal(result.status, 0, result.stderr);
+  const last = result.stdout.trimEnd().split('\n').at(-1);
+  assert.match(last, ALONE, last);
+  assert.match(last, /chained/);
+  assert.match(last, /^[\x20-\x7e]+$/, 'ASCII');
+  assert.equal(result.stdout.split('credit:').length - 1, 1, 'said once');
+});
+
+test('R11: a dispatch chained with a refused change is not credited, and both refusals say to run it alone', async (t) => {
+  const r = await rig(t);
+  const line = denied(await r.shell(`${PLAIN} && echo hi > src/slug.mjs`)) ?? '';
+  assert.match(line, /^Change refused/, 'control: the line is refused for its change');
+  assert.match(line, /dispatch/);
+  assert.match(line, ALONE, line);
+  const text = denied(await r.start()) ?? '';
+  assert.match(text, ROUTED);
+  assert.match(text, DROPPED, text);
+  assert.match(text, ALONE);
+  // Run alone, it pays for the start; the cause is not named again after that.
+  assert.equal(denied(await r.shell(PLAIN)), null);
+  assert.equal(denied(await r.start()), null);
+  const later = denied(await r.start()) ?? '';
+  assert.doesNotMatch(later, /chained with other commands in a Bash call that was refused/);
+});
+
+test('R11: a refused line with no dispatch on it says nothing of one', async (t) => {
+  const r = await rig(t);
+  const line = denied(await r.shell('echo hi > src/slug.mjs')) ?? '';
+  assert.match(line, /^Change refused/);
+  assert.doesNotMatch(line, ALONE);
+  // No dispatch was dropped: the next refusal names no such cause.
+  const next = denied(await r.start()) ?? '';
+  assert.match(next, ROUTED);
+  assert.doesNotMatch(next, DROPPED, next);
+});
+
+test('R11: the routing refusal says a dispatch chained with other commands is not credited when its call is refused', async (t) => {
+  const r = await rig(t);
+  const text = denied(await r.start()) ?? '';
+  assert.match(text, ROUTED);
+  assert.match(text, /chained with other commands/);
+  assert.match(text, ALONE);
+  // The general sentence, with no dispatch dropped: not the one naming the run's last dispatch.
+  assert.doesNotMatch(text, DROPPED, text);
+});
+
+test('R11: after two refused starts, a chained refused line makes the next refusal full and names the cause', async (t) => {
+  const r = await rig(t);
+  const FULL = /^Subagent not started: cost-effective routing is enforced\. /;
+  assert.match(denied(await r.start()) ?? '', FULL, 'the first refusal is full');
+  const short = denied(await r.start()) ?? '';
+  assert.match(short, /2 starts refused since the last counted dispatch/, short);
+  assert.ok(short.length < 400, 'the second is short');
+  assert.match(denied(await r.shell(`${PLAIN} && echo hi > src/slug.mjs`)) ?? '', /^Change refused/, 'control: the line is refused');
+  const text = denied(await r.start()) ?? '';
+  assert.match(text, FULL, text);
+  assert.match(text, DROPPED, text);
+  assert.doesNotMatch(text, /starts refused since the last counted dispatch/);
+  const after = denied(await r.start()) ?? '';
+  assert.ok(after.length < 400, `short again: the cause is said once (${after})`);
+  assert.doesNotMatch(after, DROPPED);
+});
+
+// ---------------------------------------------------------------------------------------------------------------------
+// R12: the refusal names only the run's last dispatch: one dropped on a refused line or one the CLI refused, never both
+// ---------------------------------------------------------------------------------------------------------------------
+
+const BOGUS = `${PLAIN} --bogus x`;
+const CHAINED = `${PLAIN} && echo hi > src/slug.mjs`;
+const CLI_REFUSED = /the CLI refuses it/;
+const notCounted = (text) => text.split('Your last `dispatch` was not counted').length - 1;
+
+test('R12a: a dispatch dropped on a refused line after one the CLI refused names the drop alone', async (t) => {
+  const r = await rig(t);
+  assert.equal(denied(await r.shell(BOGUS)), null, 'control: the CLI-refused call itself is allowed');
+  assert.match(denied(await r.shell(CHAINED)) ?? '', /^Change refused/, 'control: the chained line is refused');
+  const text = denied(await r.start()) ?? '';
+  assert.match(text, ROUTED);
+  assert.match(text, DROPPED, text);
+  assert.doesNotMatch(text, CLI_REFUSED, text);
+  assert.doesNotMatch(text, /Unknown option --bogus/, text);
+  assert.equal(notCounted(text), 1, text);
+});
+
+test('R12h: after a drop, the same CLI refusal as before it is a new cause: the next refusal is full and names it', async (t) => {
+  const r = await rig(t);
+  const FULL = /^Subagent not started: cost-effective routing is enforced\. /;
+  assert.equal(denied(await r.shell(BOGUS)), null);
+  assert.match(denied(await r.start()) ?? '', FULL, 'the first refusal is full');
+  assert.ok((denied(await r.start()) ?? '').length < 400, 'control: the second is short');
+  assert.match(denied(await r.shell(CHAINED)) ?? '', /^Change refused/);
+  assert.match(denied(await r.start()) ?? '', DROPPED, 'the drop is named once');
+  assert.equal(denied(await r.shell(BOGUS)), null);
+  const text = denied(await r.start()) ?? '';
+  assert.match(text, FULL, text);
+  assert.match(text, /Unknown option --bogus/, text);
+  assert.doesNotMatch(text, DROPPED, text);
+});
+
+test('R12b: a dispatch the CLI refused after one dropped on a refused line names the CLI refusal alone', async (t) => {
+  const r = await rig(t);
+  assert.match(denied(await r.shell(CHAINED)) ?? '', /^Change refused/, 'control: the chained line is refused');
+  assert.equal(denied(await r.shell(BOGUS)), null);
+  const text = denied(await r.start()) ?? '';
+  assert.match(text, ROUTED);
+  assert.match(text, /Unknown option --bogus/, text);
+  assert.match(text, CLI_REFUSED, text);
+  assert.doesNotMatch(text, DROPPED, text);
+  assert.equal(notCounted(text), 1, text);
+});
+
+test('R12c: a counted dispatch clears both causes, after a CLI refusal and a drop', async (t) => {
+  const r = await rig(t);
+  assert.equal(denied(await r.shell(BOGUS)), null);
+  assert.match(denied(await r.shell(CHAINED)) ?? '', /^Change refused/);
+  assert.equal(denied(await r.shell(PLAIN)), null);
+  assert.equal(denied(await r.start()), null, 'the counted dispatch pays for its start');
+  const later = denied(await r.start()) ?? '';
+  assert.match(later, ROUTED);
+  assert.equal(notCounted(later), 0, later);
+  assert.doesNotMatch(later, CLI_REFUSED);
+});
+
+test('R12d: a refused line with a lone dispatch on it is no chained drop', async (t) => {
+  const r = await rig(t);
+  const command = `${PLAIN} > src/slug.mjs`;
+  assert.equal(joinedCommands(command).commands.length, 1, 'control: one command on the line');
+  const line = denied(await r.shell(command));
+  assert.notEqual(line, null, 'control: the line is refused');
+  assert.match(line ?? '', /^Change refused/);
+  const text = denied(await r.start()) ?? '';
+  assert.match(text, ROUTED);
+  assert.doesNotMatch(text, DROPPED, text);
+});
+
+test('R12e: the renderer never says both causes, even from a state that holds both', () => {
+  const text = routingDenialFor('llm-orchestrator', { taskType: 'FEATURE', refusal: 'Unknown option --bogus', dropped: true });
+  assert.equal(notCounted(text), 1, text);
+  assert.match(text, DROPPED);
+  assert.doesNotMatch(text, CLI_REFUSED, text);
+});
+
+test('R12f: a CLI-refused dispatch dropped on a refused line replaces an older CLI refusal', async (t) => {
+  const r = await rig(t);
+  assert.equal(denied(await r.shell(`node ${CLI} dispatch --phase tdd --role test-engineer --area none`)), null);
+  assert.match(denied(await r.shell(`${BOGUS} && echo hi > src/slug.mjs`)) ?? '', /^Change refused/, 'control: the chained line is refused');
+  const text = denied(await r.start()) ?? '';
+  assert.match(text, ROUTED);
+  assert.match(text, DROPPED, text);
+  assert.doesNotMatch(text, /dispatch needs --task-type and --phase/, text);
+  assert.doesNotMatch(text, CLI_REFUSED, text);
+  assert.equal(notCounted(text), 1, text);
+});
+
+test('R12g: a dry run chained on a refused line is no dispatch: the older CLI refusal stays the named cause', async (t) => {
+  const r = await rig(t);
+  assert.equal(denied(await r.shell(BOGUS)), null);
+  assert.match(denied(await r.shell(`${PLAIN} --dry-run && echo hi > src/slug.mjs`)) ?? '', /^Change refused/, 'control: the chained line is refused');
+  const text = denied(await r.start()) ?? '';
+  assert.match(text, /Unknown option --bogus/, text);
+  assert.doesNotMatch(text, DROPPED, text);
+  assert.equal(notCounted(text), 1, text);
+});
+
+// ---------------------------------------------------------------------------------------------------------------------
+// R13: every guard on the drop (`noteDropped`), on the notes a refused chained line carries (`CHAINED_CLOSE_NOTE`,
+// `CHAINED_DISPATCH_NOTE`) and on the clearing rule (`noteRefusal`): a dispatch the CLI accepts, credited or not, takes
+// `refused_dispatch` away; any dispatch that ran, accepted or refused by the CLI, takes `dropped_dispatch` away; a dry
+// run or a usage-only call touches neither
+// ---------------------------------------------------------------------------------------------------------------------
+
+const SUB = { agent_id: 'impl-1', agent_type: 'llm-orchestrator:backend-fixer' };
+// A write to the gate's own state is refused for every caller, a subagent and a session with no run or a trivial one
+// included, so it makes a refused chained line where a change to `src/` would not be refused.
+const STATE = '.orchestrator-run/sessions/s1.json';
+const OWN_STATE = /flow gate's own state/;
+const GATED = `${PLAIN} && echo hi > ${STATE}`;
+const DISPATCH_NOTE = /Nothing on this line ran, the `dispatch` on it included/;
+const CLOSE_NOTE = /Nothing on this line ran: the whole command was refused, the commands chained with `run close` included/;
+const count = (text, re) => text.split(re).length - 1;
+// The CLI by its bare name: with no run open, the line that opens one passes only in that plain form.
+const BARE_BOGUS = 'llm-orchestrator dispatch --task-type FEATURE --phase tdd --role test-engineer --area none --bogus x';
+
+for (const tail of [' && echo ok', ' | head -3']) {
+  test(`R13 (deny guard): an allowed \`dispatch${tail}\` line is no drop`, async (t) => {
+    const r = await rig(t);
+    assert.equal(denied(await r.shell(`${PLAIN}${tail}`)), null, 'control: the line is allowed');
+    assert.equal((await r.saved()).dropped_dispatch, undefined);
+    assert.equal(denied(await r.start()), null, 'its credit pays for the start');
+    const text = denied(await r.start()) ?? '';
+    assert.match(text, ROUTED);
+    assert.doesNotMatch(text, DROPPED, text);
+  });
+}
+
+test('R13 (deny guard): a CLI-refused dispatch chained on an allowed line stays a CLI refusal, not a drop', async (t) => {
+  const r = await rig(t);
+  assert.equal(denied(await r.shell(`${BOGUS} && echo ok`)), null, 'control: the line is allowed');
+  const run = await r.saved();
+  assert.equal(run.dropped_dispatch, undefined);
+  assert.match(run.refused_dispatch ?? '', /Unknown option --bogus/);
+  const text = denied(await r.start()) ?? '';
+  assert.match(text, /Unknown option --bogus/, text);
+  assert.match(text, CLI_REFUSED, text);
+  assert.doesNotMatch(text, DROPPED, text);
+});
+
+test('R13 (subagent guards): a subagent refused on a chained dispatch line leaves no drop and gets no dispatch note', async (t) => {
+  const r = await rig(t);
+  assert.equal(denied(await r.shell(BOGUS)), null, 'the main thread\'s last dispatch: one the CLI refused');
+  const before = await r.saved();
+  assert.match(before.refused_dispatch ?? '', /Unknown option --bogus/, 'control');
+  const line = denied(await r.shell(GATED, SUB)) ?? '';
+  assert.match(line, OWN_STATE, 'control: the line is refused for the subagent');
+  assert.doesNotMatch(line, DISPATCH_NOTE, line);
+  const after = await r.saved();
+  assert.equal(after.dropped_dispatch, undefined);
+  assert.equal(after.refused_dispatch, before.refused_dispatch, 'the main thread\'s CLI refusal stays its last dispatch');
+  assert.equal(after.unrouted_attempt, before.unrouted_attempt);
+  // The same line from the main thread drops its dispatch and says so.
+  const main = denied(await r.shell(GATED)) ?? '';
+  assert.match(main, OWN_STATE);
+  assert.equal(count(main, DISPATCH_NOTE), 1, main);
+  assert.equal((await r.saved()).dropped_dispatch, true);
+});
+
+test('R13 (run guard): a refused chained dispatch line with no run open says the note and leaves no drop', async (t) => {
+  const r = await rig(t, { open: null });
+  const line = denied(await r.shell(GATED)) ?? '';
+  assert.match(line, OWN_STATE, 'control: the line is refused with no run open');
+  // The note rests on the line alone: nothing on it ran, whatever the run state.
+  assert.equal(count(line, DISPATCH_NOTE), 1, line);
+  assert.equal((await r.saved()) ?? null, null, 'control: no run is open');
+  assert.equal(denied(await r.shell('llm-orchestrator run start --type FEATURE --shards 2')), null, 'a run opens');
+  const text = denied(await r.start()) ?? '';
+  assert.match(text, ROUTED);
+  assert.doesNotMatch(text, DROPPED, text);
+});
+
+test('R13 (trivial guard): a refused chained dispatch line in a trivial run leaves no drop', async (t) => {
+  const r = await rig(t, { open: 'llm-orchestrator run start --trivial "typo"' });
+  const before = await r.saved();
+  assert.equal(before.trivial, true, 'control: a trivial run');
+  assert.match(denied(await r.shell(GATED)) ?? '', OWN_STATE, 'control: the line is refused');
+  const run = await r.saved();
+  assert.equal(run.dropped_dispatch, undefined);
+  assert.equal(run.unrouted_attempt, before.unrouted_attempt);
+});
+
+test('R13 (close precedence): a refused line chaining `run close` with a dispatch says the close note once and no dispatch note', async (t) => {
+  const r = await rig(t);
+  for (const command of [`${PLAIN} && llm-orchestrator run close && echo hi > ${STATE}`, `llm-orchestrator run close; ${PLAIN} && echo hi > ${STATE}`]) {
+    const line = denied(await r.shell(command)) ?? '';
+    assert.match(line, OWN_STATE, `control: refused: ${command}`);
+    assert.equal(count(line, CLOSE_NOTE), 1, `${command}: ${line}`);
+    assert.equal(count(line, DISPATCH_NOTE), 0, `${command}: ${line}`);
+  }
+});
+
+test('R13 (close note): only a refused line that chains other commands with `run close` carries the close note', async (t) => {
+  const r = await rig(t);
+  for (const command of [`llm-orchestrator run close && echo hi > ${STATE}`, `echo hi > ${STATE}; llm-orchestrator run close`, `llm-orchestrator run close | tee ${STATE}`]) {
+    const line = denied(await r.shell(command)) ?? '';
+    assert.match(line, OWN_STATE, `control: refused: ${command}`);
+    assert.equal(count(line, CLOSE_NOTE), 1, `${command}: ${line}`);
+    assert.equal(count(line, DISPATCH_NOTE), 0, `${command}: ${line}`);
+  }
+  const alone = `llm-orchestrator run close > ${STATE}`;
+  assert.equal(joinedCommands(alone).commands.length, 1, 'control: one command on the line');
+  const line = denied(await r.shell(alone)) ?? '';
+  assert.match(line, OWN_STATE, 'control: a lone `run close` line is refused');
+  assert.doesNotMatch(line, CLOSE_NOTE, line);
+  const other = denied(await r.shell(`echo a && echo hi > ${STATE}`)) ?? '';
+  assert.match(other, OWN_STATE, 'control: a refused chained line with no `run close`');
+  assert.doesNotMatch(other, CLOSE_NOTE, other);
+});
+
+test('R13 (no dispatch): a refused chained line with no dispatch on it says nothing of one and leaves no drop', async (t) => {
+  const r = await rig(t);
+  const line = denied(await r.shell(`echo a && echo hi > ${STATE}`)) ?? '';
+  assert.match(line, OWN_STATE, 'control: the line is refused');
+  assert.doesNotMatch(line, DISPATCH_NOTE, line);
+  assert.doesNotMatch(line, CLOSE_NOTE, line);
+  assert.equal((await r.saved()).dropped_dispatch, undefined);
+  assert.doesNotMatch(denied(await r.start()) ?? '', DROPPED);
+});
+
+test('R13 (no dispatch): a dry run or a usage-only call chained on a refused line gets no note and leaves no drop', async (t) => {
+  const r = await rig(t);
+  for (const call of [`${PLAIN} --dry-run`, `node ${CLI} dispatch --help`]) {
+    const line = denied(await r.shell(`${call} && echo hi > ${STATE}`)) ?? '';
+    assert.match(line, OWN_STATE, `control: refused: ${call}`);
+    assert.doesNotMatch(line, DISPATCH_NOTE, `${call}: ${line}`);
+    assert.equal((await r.saved()).dropped_dispatch, undefined, call);
+  }
+});
+
+test('R13 (clearing rule): a dispatch the CLI accepts with no credit (no --area in FEATURE) takes the drop away', async (t) => {
+  const r = await rig(t);
+  assert.match(denied(await r.shell(GATED)) ?? '', OWN_STATE, 'control: the chained line is refused');
+  assert.equal((await r.saved()).dropped_dispatch, true, 'control: the dispatch was dropped');
+  assert.equal(denied(await r.shell(`node ${CLI} dispatch --task-type FEATURE --phase tdd --role test-engineer`)), null);
+  const run = await r.saved();
+  assert.equal(run.dropped_dispatch, undefined, 'it ran: it is the run\'s last dispatch now');
+  assert.equal(run.refused_dispatch, undefined);
+  const text = denied(await r.start()) ?? '';
+  assert.notEqual(text, '', 'control: a FEATURE run owes --area, so the dispatch paid for nothing');
+  assert.doesNotMatch(text, DROPPED, text);
+});
+
+test('R13 (clearing rule): a dispatch the CLI accepts with no credit also takes an older CLI refusal away', async (t) => {
+  const r = await rig(t);
+  assert.equal(denied(await r.shell(BOGUS)), null);
+  assert.match((await r.saved()).refused_dispatch ?? '', /Unknown option --bogus/, 'control');
+  assert.equal(denied(await r.shell(`node ${CLI} dispatch --task-type FEATURE --phase tdd --role test-engineer`)), null);
+  assert.equal((await r.saved()).refused_dispatch, undefined);
+  assert.doesNotMatch(denied(await r.start()) ?? '', /Unknown option --bogus/);
+});
+
+test('R13 (clearing rule): a dry run or a usage-only call after a drop leaves the drop named', async (t) => {
+  const r = await rig(t);
+  assert.match(denied(await r.shell(GATED)) ?? '', OWN_STATE, 'control: the chained line is refused');
+  for (const call of [`${PLAIN} --dry-run`, `node ${CLI} dispatch --help`]) {
+    assert.equal(denied(await r.shell(call)), null, `control: allowed: ${call}`);
+    assert.equal((await r.saved()).dropped_dispatch, true, call);
+  }
+  assert.match(denied(await r.start()) ?? '', DROPPED);
+});
+
+test('R13 (clearing rule): a dry run or a usage-only call after a CLI refusal leaves the refusal named', async (t) => {
+  const r = await rig(t);
+  assert.equal(denied(await r.shell(BOGUS)), null);
+  for (const call of [`${PLAIN} --dry-run`, `node ${CLI} dispatch --help`]) {
+    assert.equal(denied(await r.shell(call)), null, `control: allowed: ${call}`);
+    assert.match((await r.saved()).refused_dispatch ?? '', /Unknown option --bogus/, call);
+  }
+});
+
+test('R13 (clearing rule): a subagent\'s dispatch, accepted or refused by the CLI, leaves the main thread\'s last dispatch as it was', async (t) => {
+  const r = await rig(t);
+  assert.equal(denied(await r.shell(BOGUS)), null);
+  const before = await r.saved();
+  for (const call of [PLAIN, `node ${CLI} dispatch --phase tdd --role test-engineer --area none`]) {
+    await r.shell(call, SUB);
+    const run = await r.saved();
+    assert.equal(run.refused_dispatch, before.refused_dispatch, call);
+    assert.equal(run.unrouted_attempt, before.unrouted_attempt, call);
+  }
+  assert.match(denied(await r.shell(GATED)) ?? '', OWN_STATE);
+  await r.shell(PLAIN, SUB);
+  assert.equal((await r.saved()).dropped_dispatch, true, 'a subagent\'s dispatch takes no drop away');
+});
+
+test('R13 (clearing rule): a trivial run keeps no dispatch refusal, from its opening line or after', async (t) => {
+  const r = await rig(t, { open: null });
+  assert.equal(denied(await r.shell(`llm-orchestrator run start --trivial "typo" && ${BARE_BOGUS}`)), null, 'control: allowed');
+  const run = await r.saved();
+  assert.equal(run?.trivial, true, 'control: a trivial run');
+  assert.equal(run.refused_dispatch, undefined);
+  await r.shell(BOGUS);
+  assert.equal((await r.saved()).refused_dispatch, undefined);
+});
+
+test('R13 (clearing rule): a typed run opened on the same line as a CLI-refused dispatch keeps the refusal', async (t) => {
+  const r = await rig(t, { open: null });
+  assert.equal(denied(await r.shell(`llm-orchestrator run start --type FEATURE --shards 2 && ${BARE_BOGUS}`)), null, 'control: allowed');
+  assert.match((await r.saved())?.refused_dispatch ?? '', /Unknown option --bogus/);
 });

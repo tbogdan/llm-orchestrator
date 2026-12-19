@@ -73,7 +73,9 @@ async function bench(t) {
       assert.equal(result.status, 0, `${args.join(' ')}: ${result.stderr}`);
       return result.stdout;
     },
-    finding: (title) => b.ok('todo', 'add', '--kind', 'finding', '--source', 'review', '--title', title),
+    // A finding a check found: these tests drop findings right after adding them, and a review finding is not dropped within
+    // 60 seconds of its add (tests/review-minors-fail.test.mjs pins that wait).
+    finding: (title) => b.ok('todo', 'add', '--kind', 'finding', '--source', 'check', '--title', title),
     file: join(project, '.orchestrator-run', 'todo.json'),
     item: async (id) => JSON.parse(await readFile(b.file, 'utf8')).items.find((entry) => entry.id === id),
   };
@@ -729,7 +731,7 @@ for (const [name, form] of [['a CLAUDE_PROJECT_DIR prefix', 'CLAUDE_PROJECT_DIR=
   test(`a piped run command aimed at another project by ${name} marks none of that project's drops listed`, async (t) => {
     const b = await bench(t);
     await b.open();
-    b.at(b.other, 'todo', 'add', '--kind', 'finding', '--source', 'review', '--title', 'the other label is off centre');
+    b.at(b.other, 'todo', 'add', '--kind', 'finding', '--source', 'check', '--title', 'the other label is off centre');
     b.at(b.other, 'todo', 'drop', 't1', '--reason', 'not here');
     const theirs = async () => JSON.parse(await readFile(join(b.other, '.orchestrator-run', 'todo.json'), 'utf8')).items.find((entry) => entry.id === 't1');
     assert.equal((await theirs()).unlisted, true);
@@ -864,10 +866,14 @@ test('the close line for unlisted APPROVE findings offers no assistant hand-off'
   offersNoHandoff(dodLines({ findings: 2 }, 'llm-orchestrator', 's1').join('\n'), 'dodLines findings');
 });
 
-test('`review record --verdict APPROVE` offers no assistant hand-off', async (t) => {
+test('`review record` offers no assistant hand-off: an APPROVE, a BLOCK with findings, and the refused APPROVE with findings', async (t) => {
   const b = await bench(t);
   await b.open();
-  offersNoHandoff(b.ok('review', 'record', '--verdict', 'APPROVE', '--findings', '2'), 'review record');
+  offersNoHandoff(b.ok('review', 'record', '--verdict', 'APPROVE'), 'review record APPROVE');
+  offersNoHandoff(b.ok('review', 'record', '--verdict', 'BLOCK', '--findings', '2'), 'review record BLOCK');
+  const refused = b.cli(['review', 'record', '--verdict', 'APPROVE', '--findings', '2']);
+  assert.equal(refused.status, 1, 'an APPROVE with findings is refused');
+  offersNoHandoff(refused.stderr, 'review record refusal');
 });
 
 test('`review --help` offers no assistant hand-off', async (t) => {

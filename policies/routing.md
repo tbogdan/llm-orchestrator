@@ -45,7 +45,14 @@ one of them an interface or a code block, make the task COMPLEX; a short request
 anything else is MODERATE. CRITICAL is never inferred and an explicit `--complexity` always wins. The
 thresholds and their rationale are `registries/learning.json#complexity_inference`, and the brief prints
 `complexity COMPLEX (inferred: <signals>)`. COMPLEX raises an implementation shard to S T3 and sends a
-decision phase (plan, hypothesis, analysis) to the advisor when the frontier budget allows.
+decision phase (plan, hypothesis, analysis) to the advisor when the frontier budget allows. Complexity raises only
+the seats that decide or write: evidence collection (`read_only_phases` of the matrix: evidence, specialist_evidence,
+reproduce, evidence_collection, source_collection, pre_checks, smoke, soak) and mechanical phases (`mechanical_phases`)
+keep their own pair at COMPLEX and CRITICAL. Risk floors and review floors are untouched: read-only is a property of
+the seated roles, never of a phase name, so with no role named a collecting phase whose seated roles are all read-only
+takes the area's non-writing floor (payments: S T3), one that seats a role that writes (INCIDENT specialist_evidence,
+DEPLOY pre_checks and smoke, RESEARCH source_collection) takes the implementation floor, and so does whoever writes, a
+mechanical step included.
 
 `classify` resolves in this order: default routing → agent default → task-flow phase → complexity →
 risk floor (upward only) → context rules → caps. Risk raises the **review** floor, never the
@@ -518,7 +525,9 @@ estimated candidate on a non-critical writing seat (the row is marked `~` / `(es
 critical seat takes only a measured one (see "Review seats" and "Estimated points" below). The **bar**
 is the measured score (the estimated score, where the mapped seat is an estimated point) of the seat
 the router already maps for the pair, after the risk floors;
-a seat qualifies when it is strictly cheaper per task and scores at least `bar - margin`. The lowest cost wins, then the
+a seat qualifies when it is strictly cheaper per task and scores at least `bar - margin`, or when it costs the same (within
+1% of the mapped seat's `$/task`) and scores strictly above the bar: a slightly better score at the same price
+(the line says `same price, higher score` and saves $0; `--score-margin off` switches this off too). The lowest cost wins, then the
 higher score, then the lower model key. `margin` is 2 points by default; `--score-margin <n|off>`
 (`route.mjs`, `dispatch`) sets it, `0` takes exact ties only and `off` switches the rule off. A
 mapped seat with no measured or estimated score has no bar, so it is kept and the reason line says so.
@@ -532,7 +541,11 @@ resolution for the pair, candidate admission; a deprecated model and one with no
   only when the complexity is SIMPLE or MODERATE and the phase is not a judgment phase (the advisor's
   decision phases, plus every review, re-review and challenge phase of the flow matrix). An upward or
   same-tier swap needs no fit check. A refused downward swap leaves the next same-or-higher-tier
-  qualifier in play, and the reason line says the swap was kept for task fit.
+  qualifier in play, and the reason line says the swap was kept for task fit. The fit reads the
+  complexity the phase is seated at: a phase complexity does not raise (`read_only_phases`,
+  `mechanical_phases`, the `explore` phase) is bounded work whatever the task's complexity, so on a
+  COMPLEX or CRITICAL task it is judged as MODERATE. Judgment phases and review seats are unchanged, and
+  every floor still sets the mapped seat first.
 - **W tier.** A W model replaces a higher seat only on a writing seat, and only outside the strict-risk
   areas (the `risk_floors` rows with `independent_review`).
 - **Review seats.** A review seat (a review or challenge phase, an independent-review dispatch, a
@@ -555,8 +568,15 @@ resolution for the pair, candidate admission; a deprecated model and one with no
 `model_requested` and `pair` stay what the matrix named, `model_effective` is the swapped seat, and
 `selection_reason` carries an `equal-score` line with both models, scores and costs. `estimateFlow`
 applies the same rule per phase, so the estimate prices what dispatch will run, and the `dispatch`
-brief always carries an `equal-score` line (swap, none, or off). A swap onto the frontier tier counts
-against the frontier cap, and a refused one keeps the mapped seat. `--cheapest-thinking` is a separate
+brief always carries an `equal-score` line (swap, none, or off). A swap onto the frontier tier from a
+pair routed below it is the economical variant the algorithm picked, not frontier work: it is written as
+ledger kind `equal-score` (with the replaced seat and the saving on the line; a same-price swap carries
+`--saves 0 --score-gain <points>`), never refused by the
+frontier cap and left out of the frontier count the cap and the exploration headroom read, so a cheaper
+Fable seat does not use up room the advisor needs. It stays one of the window's dispatches. Real
+dispatch, `--dry-run` and `route` give the same seat whatever the cap state. A pair routed on the
+frontier tier itself is a genuine frontier seat and the cap counts and refuses it as before.
+`--cheapest-thinking` is a separate
 advisory that stays inside one tier; the `equal-score` line is what dispatch applies.
 
 ### Candidate alternatives and admission
@@ -884,7 +904,9 @@ numbers. Until that exists, the per-technology map is empty and honestly so.
   line in one locked step, and refuses a frontier dispatch past 10% of the rolling window. Inside
   that cap, at most 3% may be exploratory upgrades of small tasks. No hook sees which model a
   harness ran, so an orchestrator that never calls the CLI is not capped; the rule binds the
-  orchestrator, and the CLI makes it checkable. See [learning](learning.md).
+  orchestrator, and the CLI makes it checkable. A cheaper (or same-price, higher-score) equal-score swap onto F (ledger kind
+  `equal-score`) is not counted against the cap and never refused; it is valid only on F and only
+  with the evidence of the swap. See [learning](learning.md).
 - **Spend the cap on decisions, not on whole tasks.** F is consulted as an advisor at a plan,
   design, hypothesis or synthesis decision; the routed tier does the work. Each consult leaves a
   strategy card, so the same class of task does not need F again.
@@ -958,9 +980,9 @@ on Codex the same MODERATE flows cost about 4.3 times less under Artificial Anal
 ($0.11–0.12 against $0.47–0.53), so its band is the default divided by 4.3, rounded outward to cents:
 **$0.09–0.16**, too cheap below $0.06, too expensive above $0.23.
 
-**The ceiling is a MODERATE-flow expectation.** A COMPLEX or CRITICAL flow seats every phase on S T3 at
-least (a risk floor adds X T3–T4), so its mean is about 1.6 times a MODERATE flow's: a COMPLEX FEATURE
-flow costs about $1.64 on the Claude ladder, which is the work it takes, not an escalation a cheaper tier
+**The ceiling is a MODERATE-flow expectation.** A COMPLEX or CRITICAL flow seats every deciding or writing phase on S T3 at
+least (a risk floor adds X T3–T4; collecting and mechanical phases keep their own pair), so its mean is up to 1.3 times a MODERATE flow's: a COMPLEX FEATURE
+flow costs about $1.24 on the Claude ladder, which is the work it takes, not an escalation a cheaper tier
 would have solved. So for COMPLEX and CRITICAL the *too expensive* ceiling is `cost_discipline.complex_ceiling_factor`
 (2) times the ladder's own ceiling: $2.00 on the default band, $0.46 on Codex. SIMPLE and MODERATE flows keep
 today's ceiling, and *too cheap* is the same for every complexity (a flow that cheap is under-seated at any
@@ -971,6 +993,15 @@ and `estimateFlow` in `lib/router.mjs`, so `route --flow`, a dispatch and a plan
 `route --flow` prices each phase on
 the seat a dispatch of that complexity and area prints (a COMPLEX dispatch raises every phase to at least
 S T3; a risk floor raises the phases that write and the review), so its mean is what the run will pay.
+A phase that seats both roles that write and roles that cannot (INCIDENT `specialist_evidence`: the
+tracer and `backend-fixer`; REFACTOR `analysis`; RESEARCH `source_collection`) is priced per role group:
+its dispatches go to its roles in the order listed, one each in turn (one dispatch: which role takes it
+is not known, so the phase is priced at its dearest role group, and a writing role's cost is never left
+out; dispatch still seats each role at its own floor), each group seated as `dispatch --role <first role of the group>` seats it, so a writing role
+keeps the area's implementation floor and a read-only one takes the non-writing floor. The phase line
+names the dearest group's seat, its cost is the sum of the groups, and a `roles:` line under it says
+which roles were assumed for how many dispatches at which seat. With `--role` named, or a phase of one
+kind of role, the phase is one seat as before. No floor of a writing role is lowered.
 
 The mean is taken over the dispatches that carry a measured `$/task`, never over all of them: a flow
 with unmeasured or blocked dispatches would otherwise read as cheaper than it is. When any dispatch

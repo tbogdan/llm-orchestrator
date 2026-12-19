@@ -515,7 +515,7 @@ const HOSTILE = {
 test('Invariant: for any hook payload the gate answers inside the hook timeout, and what it cannot finish reading is strict', async (t) => {
   // Each payload is read once: its facts are kept for the end-to-end checks below. The bounds are wide and in CPU time,
   // so a loaded machine does not fail them: a reading the deadline stops takes the deadline and a little more. What they are for is a reading the
-  // deadline does not stop, or one outside it that is not linear: on these 200 KB to 1 MB payloads that runs for many seconds, past every bound here.
+  // deadline does not stop, or one outside it that is not linear: on payloads this large, that runs for many seconds, past every bound here.
   const READ_BOUND_MS = READ_DEADLINE_MS * 4;
   const facts = new Map();
   for (const [name, payload] of Object.entries(HOSTILE)) {

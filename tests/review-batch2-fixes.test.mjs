@@ -20,7 +20,7 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { dodLines, isMoneyPath, matchesGlob, MONEY_WORD_TABLE, moneyWordsOf, readDoneDefinition } from '../lib/done-definition.mjs';
-import { CLI, dodBench, E2E_QUESTION, refusal, ROOT } from './fixtures/dod-bench.mjs';
+import { ageTodoItems, CLI, dodBench, E2E_QUESTION, refusal, ROOT } from './fixtures/dod-bench.mjs';
 
 const CORPUS = JSON.parse(readFileSync(join(ROOT, 'tests', 'fixtures', 'money-path-corpus.json'), 'utf8')).rows;
 const SKIP_ENV = 'LLM_ORCHESTRATOR_SKIP_TOOLS';
@@ -341,11 +341,17 @@ test('N4: an impact.json that is a directory does not strand the run: the refusa
 test('N5: only finding items with source review count for an APPROVE\'s findings', async (t) => {
   const b = await changed(t, { paths: ['src/report.mjs'] });
   await b.command(['impact', 'none', '--reason', 'one surface: the admin page']);
-  await b.command(['review', 'record', '--verdict', 'APPROVE', '--findings', '1']);
+  // An APPROVE with findings as an older version recorded it (the CLI refuses one now; a ledger may still hold it).
+  await b.command(['review', 'record', '--verdict', 'APPROVE']);
+  const ledger = join(b.project, '.orchestrator-run', 'decisions.jsonl');
+  const entries = readFileSync(ledger, 'utf8').split('\n').filter(Boolean).map((line) => JSON.parse(line));
+  entries.findLast((entry) => entry.kind === 'verdict').findings = 1;
+  writeFileSync(ledger, `${entries.map((entry) => JSON.stringify(entry)).join('\n')}\n`);
   b.todo('add', '--kind', 'finding', '--source', 'self', '--title', 'a gap seen on the way');
   b.todo('done', 't1', '--evidence', 'fixed');
   assert.match((await b.close()) ?? '', /todo add --kind finding --source review/, 'a self finding is not the review\'s');
   b.todo('add', '--kind', 'finding', '--source', 'review', '--title', 'the review finding');
+  await ageTodoItems(b.project);
   b.todo('done', 't2', '--evidence', 'fixed');
   assert.equal(await b.close(), null);
 });

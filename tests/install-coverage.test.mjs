@@ -62,13 +62,13 @@ test('(ii) every installable tool names its source, licence and install evidence
 test('aliased companions install through the tool that ships them', () => {
   assert.equal(installPlanFor(findTool('verification-before-completion'), 'claude').id, 'superpowers-workflows');
   for (const id of ['copy-editing', 'product-marketing']) assert.equal(installPlanFor(findTool(id), 'codex').id, 'copywriting');
-  assert.deepEqual(installPlanFor(findTool('humanizer'), 'kilo').commands, ['npx skills add blader/humanizer -g -a kilo -y']);
+  assert.deepEqual(installPlanFor(findTool('humanizer'), 'kilo').commands, ['npx -y skills@1.11.0 add blader/humanizer#a7d8ee075f06e624024beac0d4485b179a5e16ab -g -a kilo -y']);
   assert.equal(installPlanFor(findTool('incident-orchestration'), 'opencode').route, 'none');
 });
 
 test('trailofbits-security has a skills-CLI route on OpenCode and Kilo; claude plugin installs never prompt', () => {
-  assert.deepEqual(installPlanFor(findTool('trailofbits-security'), 'opencode').commands, ['npx skills add trailofbits/skills -s differential-review fp-check -g -a opencode -y']);
-  assert.deepEqual(installPlanFor(findTool('trailofbits-security'), 'kilo').commands, ['npx skills add trailofbits/skills -s differential-review fp-check -g -a kilo -y']);
+  assert.deepEqual(installPlanFor(findTool('trailofbits-security'), 'opencode').commands, ['npx -y skills@1.11.0 add trailofbits/skills#c8b882174a4a67ef0ff56ea9eb1f02fd62e764e5 -s differential-review fp-check -g -a opencode -y']);
+  assert.deepEqual(installPlanFor(findTool('trailofbits-security'), 'kilo').commands, ['npx -y skills@1.11.0 add trailofbits/skills#c8b882174a4a67ef0ff56ea9eb1f02fd62e764e5 -s differential-review fp-check -g -a kilo -y']);
   for (const tool of installable()) {
     for (const command of installPlanFor(findTool(tool.id), 'claude').commands) {
       if (/^claude plugin install\b/.test(command)) assert.match(command, / -y$/, `${tool.id}: ${command}`);
@@ -115,7 +115,7 @@ test('(iv) "already" answers of plugin marketplace add / install / add count as 
   const [result] = await installTools(['superpowers-workflows'], { harness: 'claude', yes: true, run, home: mkdtempSync(join(tmpdir(), 'ic-home-')), env: {} });
   assert.equal(result.status, 'installed', JSON.stringify(result));
   assert.deepEqual(result.steps.map((step) => Boolean(step.already_configured)), [true, true]);
-  const codexOut = { 'codex plugin marketplace add JuliusBrussee/caveman': 'marketplace `caveman` already exists', 'codex plugin add caveman@caveman': 'caveman@caveman is already installed' };
+  const codexOut = { 'codex plugin marketplace add JuliusBrussee/caveman --ref 35c0b3066f039a5e49f07faec2585270da15e37f': 'marketplace `caveman` already exists', 'codex plugin add caveman@caveman': 'caveman@caveman is already installed' };
   const codexRun = async (command) => ({ command, code: codexOut[command] ? 1 : 0, output: codexOut[command] ?? '' });
   const [codex] = await installTools(['caveman'], { harness: 'codex', yes: true, run: codexRun, home: mkdtempSync(join(tmpdir(), 'ic-home-')), env: {} });
   assert.equal(codex.status, 'installed', JSON.stringify(codex));
@@ -328,10 +328,24 @@ test('t158c: the hook records the acceptance in its state root, 0600, uses it ne
   const hint = await run('g2', 'llm-orchestrator tools install context7 --harness claude');
   assert.equal(hint?.hookSpecificOutput?.permissionDecision, 'deny');
   assert.match(hint.hookSpecificOutput.permissionDecisionReason, /acceptance on record; re-run with --yes/);
+  assert.match(hint.hookSpecificOutput.permissionDecisionReason, /unless[^.]*newest code[^.]*ask/i, 'the hint keeps the newest-code exception');
   assert.notEqual((await run('g2', 'llm-orchestrator tools install context7 --harness claude --yes'))?.hookSpecificOutput?.permissionDecision, 'deny');
   await run('g2', 'llm-orchestrator tools accept-auto-install --revoke');
   assert.ok(!existsSync(record), 'revoke clears the record');
   assert.notEqual((await run('g2', 'llm-orchestrator tools install context7 --harness claude'))?.hookSpecificOutput?.permissionDecision, 'deny');
+});
+
+test('(vii) the doctor acceptance line keeps the newest-code exception', async () => {
+  const { acceptanceLine } = await import('../lib/auto-install.mjs');
+  assert.match(acceptanceLine({ accepted: true, at: 'x' }), /newest code[^.]*ask|ask[^.]*newest code/i);
+});
+
+test('(vii) every acceptance text keeps the newest-code exception: such a tool is asked about by name first', async () => {
+  const usage = spawnSync(process.execPath, [TOOLS, '--help'], { encoding: 'utf8' });
+  const usageText = `${usage.stdout}${usage.stderr}`.replace(/\s+/g, ' ');
+  assert.match(usageText, /without asking again[^.]*except[^.]*newest code/i);
+  const reference = readFileSync(join(root, 'docs', 'REFERENCE.md'), 'utf8').replace(/\s+/g, ' ');
+  assert.match(reference, /installs with `--yes` without asking again, unless[^.]*newest code[^.]*ask/i);
 });
 
 test('t161/t162: the day\'s first backup is kept; a JSONC merge keeps the file mode (temp file and rename)', async (t) => {

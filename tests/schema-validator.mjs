@@ -26,7 +26,13 @@ export function validate(schema, value, path = '$', errors = []) {
   if (Array.isArray(value)) {
     if (schema.minItems !== undefined && value.length < schema.minItems) errors.push(`${path}: ${value.length} items < minItems ${schema.minItems}`);
     if (schema.maxItems !== undefined && value.length > schema.maxItems) errors.push(`${path}: ${value.length} items > maxItems ${schema.maxItems}`);
-    if (schema.items) value.forEach((entry, index) => validate(schema.items, entry, `${path}[${index}]`, errors));
+    // A tuple: `prefixItems` position by position, and `items: false` refuses any position past them. The array form of
+    // `items` (draft 2019 tuples) is not read by this subset: a schema that uses it is refused, never passed unchecked.
+    if (Array.isArray(schema.items)) throw new Error(`${path}: unsupported tuple items (an array under "items"; use "prefixItems")`);
+    const prefix = Array.isArray(schema.prefixItems) ? schema.prefixItems : [];
+    prefix.forEach((entry, index) => { if (index < value.length) validate(entry, value[index], `${path}[${index}]`, errors); });
+    if (schema.items === false && value.length > prefix.length) errors.push(`${path}: ${value.length} items, only ${prefix.length} allowed by prefixItems`);
+    else if (schema.items && typeof schema.items === 'object') value.slice(prefix.length).forEach((entry, index) => validate(schema.items, entry, `${path}[${index + prefix.length}]`, errors));
   }
   if (value && typeof value === 'object' && !Array.isArray(value)) {
     for (const key of schema.required ?? []) {

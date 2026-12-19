@@ -9,7 +9,7 @@ import { mkdir, mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { approvedClosed } from '../lib/decisions.mjs';
+import { approvedClosed } from '../lib/review-state.mjs';
 import { handleHook } from '../lib/flow-gate.mjs';
 import { requestPath } from '../lib/request-file.mjs';
 import { classify, loadMatrix, maxPair, TASK_TYPES, COMPLEXITIES } from '../lib/router.mjs';

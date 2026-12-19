@@ -46,11 +46,13 @@ for (const file of ['SKILL.md', 'policies/execution.md']) {
   });
 }
 
-test('SKILL.md: the Definition of done checklist names the impact map, findings on the list, the completion-words rule, the money question and the surface table', () => {
+test('SKILL.md: the Definition of done checklist names the impact map, every finding fixed in the run, the completion-words rule, the money question and the surface table', () => {
   const body = section(read('SKILL.md'), 'Definition of done') ?? '';
   assert.notEqual(body, '', 'SKILL.md has no "Definition of done" section');
   assert.match(body, /impact map|llm-orchestrator impact/i, 'the impact map is settled');
-  assert.match(body, /todo add --kind finding|findings?[^.]*(work[- ]item )?list/i, 'findings are on the list');
+  assert.match(body, /Every finding fixed in this run/, 'every finding is fixed in this run');
+  assert.match(body, /review record --verdict BLOCK --findings N/, 'a review with findings is a BLOCK');
+  assert.match(body, /No defect left for later/, 'no defect is left for a later batch');
   assert.match(body, /completion words?/i, 'the completion-words rule');
   assert.match(body, /money|payments?/i, 'money');
   assert.match(body, /e2e|end-to-end/i, 'the e2e question');
@@ -157,8 +159,9 @@ test('README.md names the definition of done (impact map, e2e question) in at mo
   assert.ok(lines.length <= 3, `README.md repeats it on ${lines.length} lines`);
 });
 
-test('policies/dispatch.md says an APPROVE\'s findings go on the list and hold the close, never to the next run', () => {
+test('policies/dispatch.md refuses an APPROVE with findings, and an older APPROVE\'s findings still go on the list and hold the close; never to the next run', () => {
   const text = read('policies/dispatch.md');
   assert.doesNotMatch(text, /next run/i);
+  assert.match(text, /--verdict APPROVE --findings N`? with N > 0\s+is refused/);
   assert.ok(sentences(text).some((line) => /APPROVE/.test(line) && /todo add --kind finding/.test(line) && /(block|hold)s?[^.]*close/i.test(line)), 'no sentence says the APPROVE findings hold the close');
 });

@@ -51,11 +51,11 @@ test('the Trail of Bits skills are an installable recommended tool, referenced b
   assert.equal(tool.license, 'CC-BY-SA-4.0');
   assert.equal(tool.source_url, 'https://github.com/trailofbits/skills');
   assert.ok(tool.aliases.includes('differential-review') && tool.aliases.includes('fp-check'));
-  assert.deepEqual(tool.install_steps.claude, ['claude plugin marketplace add trailofbits/skills', 'claude plugin install differential-review@trailofbits -y', 'claude plugin install fp-check@trailofbits -y']);
-  assert.deepEqual(tool.install_steps.codex, ['codex plugin marketplace add trailofbits/skills', 'codex plugin add differential-review@trailofbits', 'codex plugin add fp-check@trailofbits']);
+  assert.deepEqual(tool.install_steps.claude, [{ command: 'claude plugin marketplace add trailofbits/skills', unpinned: tool.install_steps.claude[0].unpinned }, 'claude plugin install differential-review@trailofbits -y', 'claude plugin install fp-check@trailofbits -y']);
+  assert.deepEqual(tool.install_steps.codex, ['codex plugin marketplace add trailofbits/skills --ref c8b882174a4a67ef0ff56ea9eb1f02fd62e764e5', 'codex plugin add differential-review@trailofbits', 'codex plugin add fp-check@trailofbits']);
   // OpenCode and Kilo: the skills CLI, which reads the repo's marketplace manifest (t157).
-  assert.deepEqual(tool.install_steps.opencode, ['npx skills add trailofbits/skills -s differential-review fp-check -g -a opencode -y']);
-  assert.deepEqual(tool.install_steps.kilo, ['npx skills add trailofbits/skills -s differential-review fp-check -g -a kilo -y']);
+  assert.deepEqual(tool.install_steps.opencode, ['npx -y skills@1.11.0 add trailofbits/skills#c8b882174a4a67ef0ff56ea9eb1f02fd62e764e5 -s differential-review fp-check -g -a opencode -y']);
+  assert.deepEqual(tool.install_steps.kilo, ['npx -y skills@1.11.0 add trailofbits/skills#c8b882174a4a67ef0ff56ea9eb1f02fd62e764e5 -s differential-review fp-check -g -a kilo -y']);
   assert.ok(json('registries/capabilities.json').capabilities.some((cap) => cap.id === tool.capabilities[0]));
   assert.ok(!existsSync(join(root, 'skills', 'differential-review')) && !existsSync(join(root, 'skills', 'fp-check')), 'their text is not vendored');
 });
@@ -84,7 +84,9 @@ test('security review, skills absent: the checklist path, a declared gap, and no
   assert.match(result.stdout, /tools install trailofbits-security --harness claude --yes/);
   assert.equal(linesWith(result.stdout, /semgrep is not on PATH/).length, 1, result.stdout);
   assert.equal(linesWith(result.stdout, /semgrep --config auto/).length, 0);
-  assert.equal(linesWith(result.stdout, /BLOCK/, /HIGH/, /confidence >= 8/, /TRUE POSITIVE/, /MEDIUM/, /todo/).length, 1, result.stdout);
+  // Any confirmed severity blocks; none goes to the todo list or a later round.
+  assert.equal(linesWith(result.stdout, /BLOCK/, /HIGH, MEDIUM or LOW/, /confidence >= 8/, /TRUE POSITIVE/, /none goes to a later round or to the todo list/).length, 1, result.stdout);
+  assert.equal(linesWith(result.stdout, /MEDIUM[^;]*goes on the todo list|LOW blocks nothing/).length, 0, result.stdout);
 });
 
 test('security review, skills absent and semgrep on PATH: semgrep --config auto on the changed files is the executed check', async (t) => {
@@ -136,7 +138,7 @@ test('install offers the skills as a recommended companion and installs nothing 
   assert.equal(out.results[0].status, 'planned');
   assert.ok(!existsSync(join(f.base, '.claude', 'plugins')), 'nothing written without --yes');
   const opencode = f.run('tools.mjs', ['install', 'trailofbits-security', '--harness', 'opencode'], { PATH: NODE_DIR });
-  assert.match(opencode.stdout, /would run: npx skills add trailofbits\/skills -s differential-review fp-check -g -a opencode -y/);
+  assert.match(opencode.stdout, /would run: npx -y skills@1\.11\.0 add trailofbits\/skills#[0-9a-f]{40} -s differential-review fp-check -g -a opencode -y/);
   assert.match(opencode.stdout, /Nothing was installed/);
 });
 

@@ -184,8 +184,9 @@ test('a stored item holds only the documented fields', async (t) => {
   await todo.addItem(project, { kind: 'finding', source: 'review', title: 'c' });
   await todo.addItem(project, { kind: 'finding', source: 'review', title: 'd' });
   await todo.doneItem(project, 't1', { evidence: 'checked' });
-  await todo.handoffItem(project, 't3', { owner: 'user', reason: 'the user must rotate the signing key' });
-  await todo.dropItem(project, 't4', { reason: 'not a defect' });
+  // A review finding is handed off or dropped after the 60-second wait (`REVIEW_DROP_WAIT_MS`): the call's clock is a minute on.
+  await todo.handoffItem(project, 't3', { owner: 'user', reason: 'the user must rotate the signing key', now: Date.now() + 61000 });
+  await todo.dropItem(project, 't4', { reason: 'not a defect', now: Date.now() + 61000 });
   const items = itemObjects(JSON.parse(await readFile(fileOf(project), 'utf8')));
   assert.equal(items.length, 4);
   for (const item of items) for (const key of Object.keys(item)) assert.ok(ALLOWED_KEYS.has(key), `${item.id} has an undocumented field ${key}`);

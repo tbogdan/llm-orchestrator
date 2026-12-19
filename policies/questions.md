@@ -13,7 +13,7 @@ qualifies:
 | # | Case | Source of the obligation |
 |---|---|---|
 | 1 | **Mandatory-tool gap** — a mandatory core or project item is not installed: state the gap, recommend the install once, ask install / continue degraded / abort | [SKILL.md](../SKILL.md) portability rule, [capabilities](capabilities.md) |
-| 2 | **Batched minor findings left out of scope** — only for a finding you would leave out of scope: confirm before dropping it, with a one-line cost each. A minor finding is fixed without asking; a user's "skip" answer is recorded as a drop | [verification](verification.md), minor-findings rule |
+| 2 | **Batched minor findings left out of scope** — only for a finding you would leave out of scope: confirm before dropping it, with a one-line cost each. A defect is not put to the user: any real defect, a minor one or a nit included, is a BLOCK. After it, the next implementer round fixes every finding, and a new reviewer reviews again until a review finds nothing. A user's "skip" answer is recorded as a drop | [verification](verification.md), minor-findings rule |
 | 3 | **Destructive or irreversible action** — data deletion, production state change, publishing, store submission, remote branch deletion, cleanup of unmerged work | [execution](execution.md) rule 3(b), [cleanup](cleanup.md) |
 | 4 | **Genuine scope ambiguity** — and only after all four steps of "Tool Usage — Always Before Asking" in [execution](execution.md) have failed: codebase/docs search, memory search, conversation history, reasonable assumption from context | [execution](execution.md) |
 

@@ -59,9 +59,9 @@ test('registry: superpowers on OpenCode writes the one key both versions read; i
   const superpowers = findTool('superpowers-workflows');
   const block = installPlanFor(superpowers, 'opencode').manual.block;
   assert.deepEqual(Object.keys(block), ['plugin'], '`plugins` is rejected or reported by OpenCode 1.x');
-  assert.match(block.plugin[0], /^superpowers@git\+https:\/\/github\.com\/obra\/superpowers\.git$/);
-  assert.deepEqual(installPlanFor(superpowers, 'kilo').commands, ['npx skills add obra/superpowers -a kilo -g -y']);
-  assert.deepEqual(installPlanFor(findTool('impeccable'), 'kilo').commands, ['npx skills add pbakaus/impeccable -a kilo -g -y']);
+  assert.match(block.plugin[0], /^superpowers@git\+https:\/\/github\.com\/obra\/superpowers\.git#[0-9a-f]{40}$/);
+  assert.deepEqual(installPlanFor(superpowers, 'kilo').commands, ['npx -y skills@1.11.0 add obra/superpowers#522986dabe61efd8bee711a6ffe30df679cf6195 -a kilo -g -y']);
+  assert.deepEqual(installPlanFor(findTool('impeccable'), 'kilo').commands, ['npx -y skills@1.11.0 add pbakaus/impeccable#6df22262fda8ad18dafced5b4f5ab5c77c5250e3 -a kilo -g -y']);
   for (const id of ['context7', 'exa-search']) assert.match(findTool(id).notes, /sign-in/, `${id}: a challenging remote server may ask for sign-in`);
 });
 

@@ -32,7 +32,7 @@ test('every tool the gate reminds about, and every core tool, says where it come
 
 test('the plan for a harness lists the commands, and the config block where a harness has no installer', () => {
   const serena = findTool('serena');
-  assert.deepEqual(installPlanFor(serena, 'claude').commands, ['uv tool install -p 3.13 serena-agent', 'serena init', 'serena setup claude-code']);
+  assert.deepEqual(installPlanFor(serena, 'claude').commands, ['command -v serena >/dev/null || uv tool install -p 3.13 serena-agent==2.1.0', 'serena init', 'serena setup claude-code']);
   const kilo = installPlanFor(findTool('context7'), 'kilo');
   assert.deepEqual(kilo.commands, []);
   assert.equal(kilo.manual.path, '~/.config/kilo/kilo.jsonc');
@@ -48,7 +48,7 @@ test('without --yes nothing runs; with it the steps run in order, stop at the fi
   assert.deepEqual(ran, []);
   const failed = await installTools(['serena'], { harness: 'claude', yes: true, run });
   assert.equal(failed[0].status, 'failed');
-  assert.deepEqual(ran, ['uv tool install -p 3.13 serena-agent', 'serena init'], 'stops at the failing step');
+  assert.deepEqual(ran, ['command -v serena >/dev/null || uv tool install -p 3.13 serena-agent==2.1.0', 'serena init'], 'stops at the failing step');
   ran.length = 0;
   const ok = await installTools(['rtk', 'nope'], { harness: 'codex', yes: true, run: async (command) => { ran.push(command); return { command, code: 0, output: '' }; } });
   assert.deepEqual(ok.map((result) => result.status), ['installed', 'unknown']);

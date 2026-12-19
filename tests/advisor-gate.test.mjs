@@ -338,11 +338,16 @@ test('the gate reads what strategy explored recorded in the project', async () =
 test('the review refusal and the review brief say a script run needs a new reviewer', () => {
   const note = /script run after the review requires a new reviewer.*node --test.*npm test/;
   assert.match(denialFor('cli', 'close_incomplete', { missing: [], review: 'FEATURE' }), note);
-  const brief = (phase) => spawnSync(process.execPath, [bin('dispatch.mjs'), '--task-type', 'FEATURE', '--phase', phase, '--role', 'code-reviewer', '--harness', 'claude', '--dry-run'], { encoding: 'utf8' });
+  const brief = (phase, role = 'code-reviewer') => spawnSync(process.execPath, [bin('dispatch.mjs'), '--task-type', 'FEATURE', '--phase', phase, '--role', role, '--harness', 'claude', '--dry-run'], { encoding: 'utf8' });
   const review = brief('review');
   assert.equal(review.status, 0, review.stderr);
   assert.match(review.stdout, note);
-  assert.doesNotMatch(brief('plan').stdout, note);
+  // A reviewing shard (`reviewingShard`) is any reviewing phase or a reviewer role on any phase: a plan shard of the
+  // orchestrator reviews nothing, a code-reviewer on the plan phase does.
+  const plan = brief('plan', 'orchestrator');
+  assert.equal(plan.status, 0, plan.stderr);
+  assert.doesNotMatch(plan.stdout, note);
+  assert.match(brief('plan').stdout, note);
 });
 
 test('a rejected add keeps the advisor marker, and an incomplete explored settles nothing', () => {

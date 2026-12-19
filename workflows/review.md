@@ -13,11 +13,15 @@
   to go, and on money, security, concurrency, migrations and client compatibility it never goes.
 - A review happens **after integration**, read-only. Self-review is not review and must never be
   described as independent.
+- A finding is fixed in this run: any real defect, a minor one or a nit included, is a BLOCK; after it, the next implementer round fixes every finding, and a new reviewer reviews again until a review finds nothing.
+- The reviewer's final message ends with one record per finding and the last line that policies/verification.md (Reviewer
+  grammar) states: the flow gate reads these lines and counts what the grammar names as a BLOCK, whatever is recorded by
+  command.
 - Minor findings are fixed, never silently parked. Out-of-scope calls are batched into one explicit
   confirmation question; a "skip" answer is recorded as a drop.
 - **`impeccable` when the diff or target is UI or visual design** (`ui.design_system`): **Analyze** —
   `/impeccable critique` (UX review) + `/impeccable audit` (accessibility, performance, responsive,
-  anti-pattern detectors); their findings join the severity-ranked list. A guidelines skill
+  anti-pattern detectors); their findings join the ranked list. A guidelines skill
   complements them, never replaces them.
 
 ## Optional (trigger)

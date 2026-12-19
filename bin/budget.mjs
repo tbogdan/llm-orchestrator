@@ -9,14 +9,18 @@
  */
 import { budgetStatus, checkDispatch, frontierFloorAreas, loadLearning, readDispatches, spendDispatch, TIERS } from '../lib/budget.mjs';
 import { resolveProjectRoot } from '../lib/project-root.mjs';
+import { SAME_PRICE_SHARE } from '../lib/router.mjs';
 
 const config = loadLearning();
+// The same-price tolerance, as the router applies it (a share of the mapped seat's cost), in percent.
+const SAME_PRICE_PERCENT = Number((SAME_PRICE_SHARE * 100).toFixed(2));
 const TIER = `--tier <${TIERS.join('|')}>`;
 const KIND = `[--kind <${config.budget.kinds.join('|')}>] [--area AREA|none]`;
 
-const USAGE = `Usage: llm-orchestrator budget spend ${TIER} ${KIND} [--signature TEXT] [--task ID] [--complexity LEVEL] [--complexity-reason TEXT] [--project ROOT]
-       llm-orchestrator budget record ${TIER} ${KIND} [--signature TEXT] [--task ID] [--project ROOT]
-       llm-orchestrator budget check ${TIER} ${KIND} [--project ROOT]
+const SWAP = '[--swapped-from MODEL[:EFFORT] --saves USD [--score-gain POINTS]]';
+const USAGE = `Usage: llm-orchestrator budget spend ${TIER} ${KIND} ${SWAP} [--signature TEXT] [--task ID] [--complexity LEVEL] [--complexity-reason TEXT] [--project ROOT]
+       llm-orchestrator budget record ${TIER} ${KIND} ${SWAP} [--signature TEXT] [--task ID] [--project ROOT]
+       llm-orchestrator budget check ${TIER} ${KIND} ${SWAP} [--project ROOT]
        llm-orchestrator budget status [--project ROOT] [--json]
 
 Frontier (tier ${config.budget.frontier_tier}) dispatches are capped at ${config.budget.frontier_share_max * 100}% of the last ${config.budget.window} dispatches;
@@ -25,6 +29,15 @@ exploratory upgrades at ${config.budget.exploration_share_max * 100}%, inside th
 exit 2 with the reason — and nothing written — when it may not. "record" writes down a dispatch that already
 happened, whatever the cap says, and warns when it was over. "check" only reads: exit 0 or 2.
 --kind review-floor is never refused and needs --area: a risk-floor area whose floor is tier ${config.budget.frontier_tier} (${frontierFloorAreas(config).join(', ')}).
+--kind equal-score is an equal-score swap onto tier ${config.budget.frontier_tier} that is cheaper than the mapped seat, or at the same price (within ${SAME_PRICE_PERCENT}%) with a higher
+score (dispatch writes it): it is recorded, never
+refused, and left out of the frontier count the cap and the exploration headroom read. It stays one of the window's dispatches, and "status"
+lists it apart. It is valid only on tier ${config.budget.frontier_tier}, and only with the evidence of the swap: --swapped-from, the seat it replaced
+(model:effort), and --saves, the positive saving per task in USD; a same-price swap gives --saves 0 with --score-gain, the positive score points
+it gains over the replaced seat. Without that evidence, or on another tier, it is an error and nothing is written;
+it is no way to run declared frontier work outside the cap (a frontier task is --kind task, under the cap). The evidence is self-reported:
+"spend" checks its form, not that route chose the swap (it is not given the task, phase, role and area route decided on); "dispatch"
+writes it from its own route decision, and a line written by hand with a made-up swap is a declared frontier dispatch outside the cap.
 --task is the task id, stored as a hash, so shards of one task are not counted as repeats of its class;
 without it, the id of the open run ("run start" until "run close") is used.
 The project is the repository root above --project (default: the current directory).
@@ -33,7 +46,7 @@ The project is the repository root above --project (default: the current directo
 It also writes which seat the line dispatched: --model and --effort (\`-\` when unknown), and --id, the dispatch id that ties the line to
 the start that used it (a dispatch no subagent ever started is released when the run closes).`;
 
-const VALUED = ['--tier', '--kind', '--area', '--signature', '--task', '--project', '--complexity', '--complexity-reason', '--declined', '--decline-reason', '--reopen-reason', '--under-declared', '--id', '--model', '--effort'];
+const VALUED = ['--tier', '--kind', '--area', '--signature', '--task', '--project', '--complexity', '--complexity-reason', '--declined', '--decline-reason', '--reopen-reason', '--under-declared', '--id', '--model', '--effort', '--swapped-from', '--saves', '--score-gain'];
 
 function parse(args) {
   const [action, ...rest] = args;
@@ -59,6 +72,7 @@ function formatStatus(status) {
     `Dispatches in window: ${status.dispatches} (window ${status.window})`,
     `Tiers: ${TIERS.map((tier) => `${tier} ${status.tiers[tier]}`).join(' · ')}`,
     `Frontier: ${status.frontier.count} (${(status.frontier.share * 100).toFixed(1)}% of cap ${status.frontier.share_max * 100}%) — ${status.frontier.allowed ? 'one more is allowed' : `refused: ${status.frontier.reason}`}`,
+    `Equal-score: ${status.equal_score.count} equal-score swap(s) onto tier ${status.frontier.tier}, saved $${status.equal_score.saved_usd.toFixed(2)} (dispatches of the window, not counted against the frontier cap; ${status.equal_score.same_price ?? 0} same-price swap(s) count as $0 saved, though each may cost up to ${Number(((status.equal_score.same_price_share ?? SAME_PRICE_SHARE) * 100).toFixed(2))}% more)`,
     `Exploration: ${status.exploration.count} (cap ${status.exploration.share_max * 100}%) — ${status.exploration.allowed ? 'one upgrade is allowed' : `not now: ${status.exploration.reason}`}`,
   ];
   return lines.join('\n');
@@ -78,7 +92,7 @@ if (args.length === 0 || args.includes('--help') || args.includes('-h')) {
     } else if (!options.tier) {
       throw new Error(`budget ${options.action} needs --tier`);
     } else if (options.action === 'check') {
-      const result = checkDispatch(await readDispatches(options.project, config), options, config);
+      const result = checkDispatch(await readDispatches(options.project, config), { ...options, swappedFrom: options['swapped-from'], scoreGain: options['score-gain'] }, config);
       if (result.invalid) throw new Error(result.reason);
       process.stdout.write(`${JSON.stringify({ allowed: result.allowed, reason: result.reason, frontier: result.status.frontier, exploration: result.status.exploration })}\n`);
       if (!result.allowed) process.exitCode = 2;
@@ -88,8 +102,8 @@ if (args.length === 0 || args.includes('--help') || args.includes('-h')) {
       const [from, to] = pair(options.declined);
       const [declared, real] = pair(options['under-declared']);
       const notes = { declined: { from: from?.toUpperCase(), to: to?.toUpperCase(), reason: options['decline-reason'] }, reopen: options['reopen-reason'], under_declared: { declared, real } };
-      const result = await spendDispatch({ ...options, notes, force: recording }, config);
-      process.stdout.write(`${JSON.stringify({ allowed: result.allowed, over_cap: result.over_cap, recorded: result.recorded, reason: result.reason, seen_before: result.seen_before, frontier: result.status.frontier, exploration: result.status.exploration })}\n`);
+      const result = await spendDispatch({ ...options, swappedFrom: options['swapped-from'], scoreGain: options['score-gain'], notes, force: recording }, config);
+      process.stdout.write(`${JSON.stringify({ allowed: result.allowed, over_cap: result.over_cap, recorded: result.recorded, reason: result.reason, seen_before: result.seen_before, frontier: result.status.frontier, equal_score: result.status.equal_score, exploration: result.status.exploration })}\n`);
       if (!result.recorded) {
         process.stderr.write(`refused: ${result.reason}; nothing was recorded — stay on the routed tier\n`);
         process.exitCode = 2;

@@ -28,7 +28,7 @@ from memory. New topic → search memory first.
 | `hypothesis:{task_id}` | The single falsifiable hypothesis for bugs and incidents |
 | `ownership:{task_id}` | File ownership for builders |
 | `regression:{task_id}` | Regression test files, RED/GREEN evidence, run command |
-| `review:{task_id}` | Code reviewer verdict |
+| `review:{task_id}` | Verdict of the code reviewer |
 | `runbook:{task_id}` | Complete timeline, decisions, gaps |
 | `verification:{task_id}` | Verification results per stage |
 | `cleanup:{task_id}` | `cleanup_state`, removed paths, branch, commit, sessions stopped, exit status |

@@ -37,10 +37,36 @@ actually broken. **Move the assertion to the new authority and add one that veri
 delegation**, so the original invariant stays guarded. Never delete or weaken an assertion to reach
 green.
 
+## Reviewer grammar (the one place its tokens are named)
+
+A reviewer's final message ends with one record per finding and a verdict line. One fail-closed reader (`readVerdict` in
+lib/security-review.mjs) reads it. The flow gate reads the message, quotes, code fences, headings, tables and JSON included, up to 163,840 UTF-16 code units; a longer message is owed (over_limit). The grammar keys are rank, severity and verdict, each followed by a colon:
+
+- The key rank, a colon, then `blocker`, `major`, `minor` or `nit` as the rank word: a finding of any rank is a finding, a nit as much as a blocker. The
+  security seat writes the key severity instead, with `HIGH`, `MEDIUM` or `LOW` (and confidence 1-10, fp_verdict
+  `TRUE POSITIVE`); HIGH names a blocker, MEDIUM a major and LOW a minor finding. Either key takes either vocabulary.
+- A file:line line: the place, then what is wrong.
+- Then a last line exactly `verdict: APPROVE` or `verdict: BLOCK`, at the start of the line (three spaces of indent at most), outside any code fence, with nothing after the token but markup or a trailing `.` or `!`; APPROVE only with zero records.
+
+A plain record line (a rank or severity key in any letter case with no ASCII letter or digit before it, at most six spaces, tabs, quotes or markup characters, an ASCII colon, at most six characters, each one of those or an opening parenthesis or bracket, then a rank or severity word with no ASCII letter after it (a digit may follow)), or the key verdict, in any letter case with no ASCII letter or digit before it, at most six spaces, tabs, quotes or markup characters (asterisk, underscore, backtick) between the key and an ASCII colon, then at most six characters between the colon and BLOCK, each one of those or an opening parenthesis or bracket, then BLOCK in any letter case with no ASCII letter after it (a digit may follow) (one such form with no APPROVE after it is enough; when the text after the key and its colon (the bounded filler and colon above) names both a BLOCK word (no ASCII letter or digit before it, no ASCII letter after it) and APPROVE and no such form lacks an APPROVE after it, the line reads ambiguous, owed), makes the review a BLOCK whatever
+its last line says. APPROVE in these forms is the word in any letter case, as a whole word (no ASCII letter or digit either side). No field drops a record: a finding that is fixed, a FALSE POSITIVE and one below confidence 8 go in prose without the
+key words, never as a record. An APPROVE is a substring proof: the exact last line (with a colon, never `=`), outside any
+open fence, no other line that holds the words verdict, rank or severity in any form (inside another word, split, spaced, in fullwidth or other compatibility letters, or escaped), read in its raw ASCII letters so a word split by markup,
+spaces or a line break counts, and no other line that holds a character able to encode a letter (&, a backslash, <, ]( or ][, or any character that is a compatibility form, case form or singleton of an ASCII letter or digit, such as a fullwidth, circled, math, ligature or superscript letter or digit, a trademark sign, a fraction, a subscript, a Roman numeral, a parenthesized digit, an ordinal indicator, the Kelvin sign, long s, dotless i or sharp s, a Unicode tag character or a bidi control).
+Nothing is decoded. Any such hit leaves the verdict owed (no finding is counted), and one `review record --verdict APPROVE` command lifts it; so use those three words only in real records and the last line: in prose say finding, level or outcome instead. `verdict: APPROVE with changes`, `verdict: APPROVE or BLOCK` and a
+`verdict: APPROVE` inside a fence give no verdict.
+
+Lifting: A BLOCK, read from a reviewer's message or recorded by command, lifts only when a change was recorded after it, a reviewer started after that change, and an APPROVE follows: that reviewer's final message ending with `verdict: APPROVE`, or `review record --verdict APPROVE` recorded after that reviewer started; an APPROVE recorded by command between a blocking reviewer's start and its end is set aside. A review that ends with no record and no verdict lifts nothing. A message with no record, no BLOCK line and no exact APPROVE last line, or one the reader cannot prove, leaves its outcome owed: `run close` is held until one is recorded (`llm-orchestrator review record --verdict APPROVE`, or a new
+run of the reviewer). Where the harness gives no final message (OpenCode and Kilo send no SubagentStop; Codex may send an
+empty one) nothing is read and the recorded verdict stands alone. The work list uses its own `--severity high|medium|low`: a
+review finding's rank goes there as blocker → high, major → medium, minor and nit → low.
+
 ## Minor findings, concerns and out-of-scope calls
 
 - A review finding marked "minor" or "concern" is **NEVER** silently skipped or parked: fix it in the
   run. No "skip or fix?" question is needed to fix it.
+- What a review finding does: any real defect, a minor one or a nit included, is a BLOCK; after it, the next implementer round fixes every finding, and a new reviewer reviews again until a review finds nothing, all in this run.
+  `run close` is refused while the last verdict is BLOCK, until that BLOCK lifts by the lift rule above; only the user waives it.
 - There is no hand-off to a later run or batch. A finding that is not a defect, or that the user
   answered "skip" to, is recorded as a drop (`llm-orchestrator todo drop <id> --reason "<why>"`).
   Only an action the user alone can do (a key, a publish, their own config) is handed off, to the user:

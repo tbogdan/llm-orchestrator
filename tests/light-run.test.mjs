@@ -653,7 +653,7 @@ test('13: the copywriting install command installs the four skills, not the pack
   const registry = JSON.parse(read('registries/preferred-tools.json'));
   const installs = registry.tools.filter((entry) => /marketingskills/.test(entry.install ?? ''));
   assert.ok(installs.length >= 4);
-  for (const entry of installs) assert.match(entry.install, /^`npx skills add coreyhaines31\/marketingskills --skill [a-z -]+`/, entry.id);
+  for (const entry of installs) assert.match(entry.install, /^`npx -y skills@[\d.]+ add coreyhaines31\/marketingskills#[0-9a-f]{40} --skill [a-z -]+`/, entry.id);
   assert.doesNotMatch(read('docs/REFERENCE.md'), /MIT; the whole pack, for the harnesses/);
 });
 

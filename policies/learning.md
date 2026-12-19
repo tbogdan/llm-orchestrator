@@ -90,7 +90,7 @@ unchanged. The decision never changes the tier of the worker and never touches a
 - **Unit and window.** The unit is one dispatch. The window is the last 100 dispatches recorded for
   the project. "Frontier" means tier F on any provider. The main session's own model is not a
   dispatch and is not counted.
-- **Spend before every dispatch.** `budget spend --tier <W|S|X|F> --kind <task|advisor|exploration|review-floor>`,
+- **Spend before every dispatch.** `budget spend --tier <W|S|X|F> --kind <task|advisor|exploration|review-floor|equal-score>`,
   with the `--signature` that `strategy decide` printed and the task's id as `--task`. It checks the
   cap and writes the ledger line as one locked step, so shards dispatched in parallel cannot each
   take the same last frontier slot. Exit 0: recorded, dispatch. Exit 2: refused, nothing recorded —
@@ -111,10 +111,23 @@ unchanged. The decision never changes the tier of the worker and never touches a
   Never give up a risk-floor dispatch to stay under the cap. Because it is never refused, a
   project with many such dispatches can stand above 10% on F; optional frontier work is then
   refused until the window is back under the cap.
+- **A cheaper equal-score swap onto F is not frontier work.** When the equal-score rule
+  ([routing](routing.md)) seats a frontier model that is strictly cheaper than the seat the pair maps
+  (or the same price, within 1%, with a strictly higher score), and the pair is routed below F, `dispatch` writes the line as `--kind equal-score`. It is recorded
+  and never refused, and it is left out of the frontier count the cap and the exploration headroom
+  read; it stays one of the window's dispatches, and `budget status` lists it apart (`equal_score`:
+  count, share, saved USD). The kind is valid only on tier F and only with its evidence,
+  `--swapped-from <model:effort>` (the seat it replaced) and `--saves <usd>` (a positive saving per
+  task; a same-price swap gives `--saves 0` with `--score-gain <points>`, a positive gain over the
+  replaced seat), which stay on the line as `swapped_from`, `saves_usd` and `score_gain`; without them, or on another tier,
+  `budget spend|record|check` is an error and writes nothing. It is no way to run declared
+  frontier work outside the cap: that is `--kind task`, `advisor`, `exploration` or `review-floor`.
+  Older lines (kind `task`, tier F) keep counting. The advisor never takes a swap.
 - **When the cap is spent.** Continue on the routed tier and escalate on the ladder below F, as
   [routing](routing.md) describes. Say in the handoff that the cap decided it.
 - **What the ledger holds.** One line per dispatch: a timestamp, the tier, the kind, a hash of the
-  signature, a hash of the task id, and the area of a risk-floor dispatch. No prompt and no answer.
+  signature, a hash of the task id, and the area of a risk-floor dispatch; a swap line also holds the
+  replaced seat and the saving. No prompt and no answer.
 
 ## Advisor
 

@@ -49,8 +49,8 @@ async function bench(t) {
     tool,
     cli,
     /** What `dispatch` records for a seat it printed: the family it names, and the tier it routed. */
-    async dispatched({ role, phase, family, tier }) {
-      const written = await noteDecision(root, { kind: 'dispatch', role, phase, family, tier, declared_area: 'none', area: 'none' }, { env: { LLM_ORCHESTRATOR_SESSION: 's1' }, now: (now += 1000) });
+    async dispatched({ role, phase, family, tier, equalScore = false }) {
+      const written = await noteDecision(root, { kind: 'dispatch', role, phase, family, tier, declared_area: 'none', area: 'none', ...(equalScore ? { equal_score: true } : {}) }, { env: { LLM_ORCHESTRATOR_SESSION: 's1' }, now: (now += 1000) });
       assert.equal(written, true, 'the run is open, so the decision is recorded');
     },
     async start(role, model) {
@@ -90,10 +90,50 @@ test('the gate accepts dispatch --score-margin and refuses a value that is neith
   assert.match(dispatchArgsRefusal([...base, '--score-margin']), /Missing value for --score-margin/);
 });
 
-test('finding: a swapped WRITING seat on fable is a frontier start for the gate (a named frontier model is a consult), as a mapped F seat is', async (t) => {
+// A frontier model that an equal-score dispatch paid for (ledger kind `equal-score`, the decision row says `equal_score`) is
+// the cheaper variant the algorithm picked for a worker: the start is no advisor consult, so it queues no consult and owes no card.
+const stateOf = async (b) => JSON.parse(await readFile(join(b.root, '.orchestrator-run', 'sessions', 's1.json'), 'utf8'));
+
+test('a WRITING seat on fable that an equal-score dispatch paid for is no frontier start: no consult is queued', async (t) => {
+  const b = await bench(t);
+  await b.dispatched({ role: 'backend-fixer', phase: 'fix', family: 'fable', tier: 'X', equalScore: true });
+  assert.equal(denied(await b.start('backend-fixer', 'fable')), null, 'the printed model starts');
+  const state = await stateOf(b);
+  assert.ok(!state.run?.frontier_starts?.length, `no frontier_starts entry: ${JSON.stringify(state.run?.frontier_starts)}`);
+  assert.ok(!state.run?.frontier_uses, 'and no frontier use is counted');
+});
+
+test('a decision-phase seat on fable that an equal-score dispatch paid for is no consult either', async (t) => {
+  const b = await bench(t);
+  await b.dispatched({ role: 'orchestrator', phase: 'plan', family: 'fable', tier: 'X', equalScore: true });
+  assert.equal(denied(await b.start('orchestrator', 'fable')), null);
+  const state = await stateOf(b);
+  assert.ok(!state.run?.frontier_starts?.length, 'a paid swap is a worker seat in a decision phase too');
+});
+
+test('control: a named frontier model that no equal-score dispatch paid for is still a frontier start (a consult)', async (t) => {
   const b = await bench(t);
   await b.dispatched({ role: 'backend-fixer', phase: 'fix', family: 'fable', tier: 'F' });
   assert.equal(denied(await b.start('backend-fixer', 'fable')), null, 'the printed model starts');
-  const state = JSON.parse(await readFile(join(b.root, '.orchestrator-run', 'sessions', 's1.json'), 'utf8'));
+  const state = await stateOf(b);
   assert.equal(state.run?.frontier_starts?.length, 1, 'the gate counts the start as a frontier consult, whichever rule seated the model');
+  assert.equal(state.run?.frontier_uses, 1);
+});
+
+test('control: a paid swap onto another family does not make a start on fable a worker seat: it is refused, fable was not printed', async (t) => {
+  const b = await bench(t);
+  await b.dispatched({ role: 'backend-fixer', phase: 'fix', family: 'haiku', tier: 'X', equalScore: true });
+  assert.ok(denied(await b.start('backend-fixer', 'fable')), 'fable was never printed for this role, so the start is refused');
+});
+
+test('the real dispatch of a cheaper swap onto fable leaves a start on it no consult in the gate', async (t) => {
+  const b = await bench(t);
+  const out = b.cli(['dispatch', '--task-type', 'BUG_FIX', '--phase', 'fix', '--role', ROLE('backend-fixer'), '--area', 'security', '--harness', 'claude', '--json']);
+  assert.equal(out.status, 0, out.stderr);
+  const brief = JSON.parse(out.stdout);
+  assert.equal(brief.budget.kind, 'equal-score', JSON.stringify(brief.budget));
+  assert.equal(brief.dispatch.agent_model, 'fable');
+  assert.equal(denied(await b.start('backend-fixer', 'fable')), null);
+  const state = await stateOf(b);
+  assert.ok(!state.run?.frontier_starts?.length, 'the swap this dispatch paid for is a worker seat');
 });

@@ -124,7 +124,9 @@ test('a subagent that changed files owes the review too, and nothing else of its
   const before = play(run()).session;
   const after = play(run(wrote)).session;
   assert.ok(after.run, 'a subagent closes nothing');
-  assert.deepEqual({ ...after.run, task_id: 0, changed: 0 }, { ...before.run, task_id: 0, changed: 0 }, 'only the flag');
+  // The flag, and the change's mark in the review log (what an APPROVE after a BLOCK is read against at close).
+  assert.deepEqual(after.run.review_log?.map((mark) => mark[0]), ['c'], 'the change is marked in the review log');
+  assert.deepEqual({ ...after.run, task_id: 0, changed: 0, review_log: 0 }, { ...before.run, task_id: 0, changed: 0, review_log: 0 }, 'only the flag and its mark');
   assert.deepEqual(after.seen, before.seen, 'it takes no room among the parent events');
   assert.equal(play([PROMPT, edited]).session.worked_without_run, false);
 });

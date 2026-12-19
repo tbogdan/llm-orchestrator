@@ -638,6 +638,31 @@ test('a complexity on the options (the flow level) reaches the fit rule when the
 
 const flowOf = (complexity, options = {}) => estimateFlow('FEATURE', complexity, null, { harness: 'claude', topModels: R1(), ...options });
 
+test('a --step-up seat takes no downward equal-score swap: the step is an explicit decision', () => {
+  const plain = flowOf('MODERATE').phases.find((entry) => entry.phase === 'implementation');
+  assert.equal(plain.model, HAIKU, 'without the step-up the cheaper lower tier still wins');
+  const stepped = flowOf('MODERATE', { stepUp: true }).phases.find((entry) => entry.phase === 'implementation');
+  assert.equal(stepped.tier, 'X', 'the step-up raised the seat');
+  assert.ok([OPUS, FABLE].includes(stepped.model), `a stepped-up X seat stays X or higher, got ${stepped.model}`);
+  assert.equal(router.seatEscalated({ stepped_up: true }), true);
+  assert.equal(router.seatEscalated({ escalation: { degraded: false } }), true);
+  assert.equal(router.seatEscalated({ escalation: { degraded: true } }), false);
+  assert.equal(router.seatEscalated({}), false);
+  const seat = router.classify({ task_type: 'FEATURE', phase: 'implementation', complexity: 'MODERATE', harness: 'claude', step_up: 1 });
+  assert.equal(seat.stepped_up, true);
+  assert.equal(router.classify({ task_type: 'FEATURE', phase: 'implementation', complexity: 'MODERATE', harness: 'claude' }).stepped_up, undefined);
+});
+
+test('a same-tier or upward cheaper swap still applies on a stepped-up seat', () => {
+  // X T? after the step-up: a cheaper opus effort at the same score, and nothing cheaper below, still swaps.
+  const reg = registry(haiku(), sonnet(), opus({ low: [40, 0.5], medium: [41, 0.6], high: [41, 0.9], xhigh: [57, 6.05] }), fable());
+  const stepped = estimateFlow('FEATURE', 'MODERATE', null, { harness: 'claude', topModels: reg, stepUp: true }).phases.find((entry) => entry.phase === 'implementation');
+  assert.equal(stepped.tier, 'X');
+  assert.equal(stepped.model, OPUS);
+  assert.equal(stepped.effort, 'low', 'the cheaper same-tier effort within the margin takes the seat');
+  assert.equal(stepped.swapped_from?.effort, 'medium');
+});
+
 test('estimateFlow prices the swapped seat: a MODERATE FEATURE implementation phase is haiku high at $0.16, not sonnet medium', () => {
   const phase = flowOf('MODERATE').phases.find((entry) => entry.phase === 'implementation');
   assert.equal(phase.model, HAIKU);

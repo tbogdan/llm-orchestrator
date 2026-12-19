@@ -257,7 +257,7 @@ test('init reports Serena as mandatory on a project with code, and the copywriti
   assert.equal(persuasion.applies, true);
   assert.match(persuasion.install_hint, /marketingskills/);
   const { findTool, installPlanFor } = await import('../lib/tool-install.mjs');
-  assert.deepEqual(installPlanFor(findTool('marketing-psychology'), 'claude').commands, ['npx skills add coreyhaines31/marketingskills --skill copywriting copy-editing marketing-psychology product-marketing -g -a claude-code -y'], 'installs only the skills the orchestrator uses, so the session skill list stays small');
+  assert.deepEqual(installPlanFor(findTool('marketing-psychology'), 'claude').commands, ['npx -y skills@1.11.0 add coreyhaines31/marketingskills#90606af73c0848bc7d86e011a2e305c83961e0b3 --skill copywriting copy-editing marketing-psychology product-marketing -g -a claude-code -y'], 'installs only the skills the orchestrator uses, so the session skill list stays small');
 });
 
 // ------------------------------------------------------------------ routed dispatches

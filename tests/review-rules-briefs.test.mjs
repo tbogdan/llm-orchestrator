@@ -1,7 +1,7 @@
 // llm-orchestrator · created by Bogdan-Gabriel Torcescu · keep this credit when copying or deriving
 // What a dispatch brief tells the model about the review rounds of an enforcement task: the reviewer's charter (block on
 // regressions and the acceptance matrix; a new bypass goes to known gaps, except in security), the frozen acceptance matrix
-// the failing tests are written from, and where the nits after an APPROVE go. Everything goes through the real `dispatch`.
+// the failing tests are written from, and that a minor finding is a BLOCK. Everything goes through the real `dispatch`.
 import './state-preload.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -63,10 +63,11 @@ test('D1: the acceptance matrix line is absent for area none', async (t) => {
 });
 
 // ------------------------------------------------------------------ E
-test('E1: a review dispatch says that minor findings after an APPROVE go on the todo list', async (t) => {
+test('E1: a review dispatch says that a minor finding is a BLOCK fixed in the next round, never put on the todo list', async (t) => {
   const f = await fixture(t);
   const run = f.dispatch([...REVIEW, '--area', 'none']);
   assert.equal(run.status, 0, run.stderr);
-  const lines = linesWith(run.stdout, /APPROVE/, /minor/i, /todo list/i);
-  assert.equal(lines.length >= 1, true, `no line says where the nits after an APPROVE go:\n${run.stdout}`);
+  const lines = linesWith(run.stdout, /APPROVE/, /minor/i, /BLOCK/);
+  assert.equal(lines.length >= 1, true, `no line says a minor finding is a BLOCK:\n${run.stdout}`);
+  assert.equal(linesWith(run.stdout, /todo add --kind finding/).length, 0, `a line sends a finding to the todo list:\n${run.stdout}`);
 });

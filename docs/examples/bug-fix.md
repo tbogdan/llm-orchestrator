@@ -98,11 +98,13 @@ not ok 1 - risk area: in a FEATURE run a dispatch without --area pays for no sub
 
 ## Review verdict and fix
 
-Reviewer, started with model `opus`, read-only, told to report blockers and majors only.
+Reviewer, started with model `opus`, read-only, told to report blockers and majors only. This run was recorded before the rule that any real defect, a minor one or a nit included, is a BLOCK, so its verdict reads:
 
 ```
 **Verdict: approve with changes.** I found no deadlock.
 ```
+
+Under the current rule this review is a BLOCK with two findings (`llm-orchestrator review record --verdict BLOCK --findings 2`): the next implementer round fixes every finding, and a new reviewer reviews again until a review finds nothing; the run cannot close until then. The fix round is below.
 
 <details>
 <summary>The two majors (condensed)</summary>
@@ -112,7 +114,7 @@ Reviewer, started with model `opus`, read-only, told to report blockers and majo
 
 </details>
 
-The main thread sent both back to the same fixer with `SendMessage` (no new dispatch): a missing `--area` now exits 1 before anything is routed or recorded, and a bare `budget spend` needs `--area` too. The fixer reported 868 of 868 tests passing.
+The main thread sent both back to the same fixer with `SendMessage` (no new dispatch): a missing `--area` now exits 1 before anything is routed or recorded, and a bare `budget spend` needs `--area` too. The fixer reported 868 of 868 tests passing. In this recorded run no second reviewer followed; under the current rule a new reviewer reviews the fix and records its verdict before `run close` goes through.
 
 ## Verification
 

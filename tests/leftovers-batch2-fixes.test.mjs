@@ -104,10 +104,8 @@ test('C7b: a refused frontier seat falls one tier down and drops an equal-score 
   assert.deepEqual(frontierRefusalSeat({ tier: 'F', routedTier: 'F', swap }), { tier: 'X', swap: null, dropped: true });
 });
 
-test('C7b: a refused swap onto the frontier tier falls back to the routed tier without the swap', () => {
-  const swap = { model: 'frontier-b', tier: 'F' };
-  assert.deepEqual(frontierRefusalSeat({ tier: 'X', routedTier: 'X', swap, frontierSwap: true }), { tier: 'X', swap: null, dropped: true });
-});
+// A swap onto the frontier tier from a pair routed below it is no longer refused or dropped: it is ledger kind
+// `equal-score`, which the cap never refuses (tests/equal-score-cap.test.mjs). The refusal seat has no case for it.
 
 test('C7b: a refused exploratory upgrade returns to the routed tier; no swap, nothing dropped', () => {
   assert.deepEqual(frontierRefusalSeat({ tier: 'F', routedTier: 'S', swap: null, exploring: true }), { tier: 'S', swap: null, dropped: false });
