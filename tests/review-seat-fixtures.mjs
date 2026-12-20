@@ -44,11 +44,17 @@ export function model({ key, provider = 'anthropic', tier, measured = {}, estima
 
 export const registry = (models) => ({ schema_version: 1, models: [...models].sort((a, b) => a.key.localeCompare(b.key)) });
 
-/** The router as committed at HEAD, loaded beside today's lib/ (its relative imports and URLs pointed at lib/). */
+/**
+ * The fixed baseline commit for the differential tests: the last release commit before the 1.12.30 router rewrite
+ * (d149247). A fixed commit, not HEAD: HEAD moves with every commit, so a baseline read from HEAD changes under the tests.
+ */
+export const BASELINE = 'd149247';
+
+/** The router as committed at BASELINE, loaded beside today's lib/ (its relative imports and URLs pointed at lib/). */
 export async function headRouter() {
   const root = fileURLToPath(new URL('..', import.meta.url));
   const libUrl = pathToFileURL(join(root, 'lib', 'router.mjs')).href;
-  const source = execFileSync('git', ['show', 'HEAD:lib/router.mjs'], { cwd: root, encoding: 'utf8', maxBuffer: 32 * 1024 * 1024 })
+  const source = execFileSync('git', ['show', `${BASELINE}:lib/router.mjs`], { cwd: root, encoding: 'utf8', maxBuffer: 32 * 1024 * 1024 })
     .replace(/from '\.\/([^']+)'/g, (_, file) => `from '${new URL(file, libUrl).href}'`)
     .replace(/import\.meta\.url/g, JSON.stringify(libUrl));
   const file = join(mkdtempSync(join(tmpdir(), 'router-head-')), 'router-head.mjs');

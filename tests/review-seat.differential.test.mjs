@@ -1,6 +1,6 @@
 // llm-orchestrator · created by Bogdan-Gabriel Torcescu · keep this credit when copying or deriving
 // With no resolved writer, equalScoreDecision returns the same outcome, swap row, reason text and refused list as the
-// router committed at HEAD, for the same inputs. Seeded no-writer cases vary the pair, complexity, phase, escalation,
+// router committed at the baseline commit d149247 (BASELINE in review-seat-fixtures.mjs), for the same inputs. Seeded no-writer cases vary the pair, complexity, phase, escalation,
 // provider and harness, estimated rows, an inventory subset, the margin (0, 1, 3, off), write, review and critical seats,
 // and costs on a grid that hits the exact 1% boundary and ties within 1% below the mapped cost.
 import './state-preload.mjs';
@@ -66,7 +66,7 @@ const view = (decision) => ({
   refused: (decision.refused ?? []).map((row) => `${row.model}:${row.effort}`),
 });
 
-test('no resolved writer: the decision is HEAD\'s (outcome, swap row, same_price, saved_usd, reason, refused)', async () => {
+test('no resolved writer: the decision is the baseline\'s (outcome, swap row, same_price, saved_usd, reason, refused)', async () => {
   const head = await headRouter();
   const base = Number(process.env.REVIEW_SEAT_SEED ?? 20261220);
   let judged = 0;
@@ -82,9 +82,9 @@ test('no resolved writer: the decision is HEAD\'s (outcome, swap row, same_price
     for (const extra of [{}, { writerModel: 'no-such-model-anywhere', writerEffort: 'high' }]) {
       const now = view(equalScoreDecision(mapped, withCtx({ ...options, ...extra })));
       const then = view(head.equalScoreDecision(mapped, options));
-      // The two intended changes since HEAD (20 Dec): a bridged point's cost counts as estimated (owner decision), so its
+      // The two intended changes since the baseline (20 Dec): a bridged point's cost counts as estimated (owner decision), so its
       // `$X` figure, and a saving derived from it, print `~$X ... estimated`; and a positive figure below the registry
-      // precision prints `<$0.0001` where HEAD printed `$0.00` (lib/cost-figure.mjs renderCost). Every other word is HEAD's.
+      // precision prints `<$0.0001` where the baseline printed `$0.00` (lib/cost-figure.mjs renderCost). Every other word is the baseline's.
       const unmark = (reason) => (typeof reason === 'string' ? reason.replace(/~(<?\$[\d.]+(?:\/task)?) estimated/g, (_, figure) => figure).replace(/<\$0\.0001\//g, () => '$0.00/') : reason);
       assert.deepEqual({ ...now, reason: unmark(now.reason) }, { ...then, reason: unmark(then.reason) }, `seed ${seed}: ${JSON.stringify({ ...c, topModels: undefined, extra })}`);
       // ... and that change is complete: every figure of a bridged seat (`estimated score S, $X/task`) is marked.
@@ -99,23 +99,23 @@ test('no resolved writer: the decision is HEAD\'s (outcome, swap row, same_price
 
 // Router level, with no writer: every flow phase, with no role, each phase role, a reviewer and a writer role, on no
 // harness, claude and codex, with the default margin and off. The one intended change is the review-seat rule
-// (lib/roles.mjs reviewSeatOf): a seat HEAD ranked as a write seat (no review gate or floor) that the rule now names a
+// (lib/roles.mjs reviewSeatOf): a seat the baseline ranked as a write seat (no review gate or floor) that the rule now names a
 // review seat (a reviewer role, or a phase that seats reviewers only) ranks as a review seat. Exactly that predicate is
-// excluded from the comparison with HEAD, and inside it the ranking is the review-seat ranking. Elsewhere the ranking and
-// the reason are HEAD's; a seat with no writer says nothing about independence anywhere.
-// The registry holds deprecated fallbacks since the v5.1 refresh (frozen older readings). HEAD's router has no notion of them,
+// excluded from the comparison with the baseline, and inside it the ranking is the review-seat ranking. Elsewhere the ranking and
+// the reason are the baseline's; a seat with no writer says nothing about independence anywhere.
+// The registry holds deprecated fallbacks since the v5.1 refresh (frozen older readings). the baseline's router has no notion of them,
 // and the current one ranks a deprecated model behind every current model (tests/deprecated-and-carried-cost.test.mjs), so this
 // comparison runs on the registry without them: the one rule that differs is covered by its own test, and nothing else may.
 const LIVE = (() => { const top = structuredClone(loadTopModels()); top.models = top.models.filter((entry) => entry.lifecycle?.status !== 'deprecated'); return top; })();
 
-// The one additive difference to HEAD: a point whose $/task is carried (`usd_estimated`) is marked on its row (and on the
+// The one additive difference to the baseline: a point whose $/task is carried (`usd_estimated`) is marked on its row (and on the
 // cost_multiplier of its marginal step, `cost_multiplier_estimated`) and `~$X/task estimated` in the reason
 // (tests/estimated-cost-swap.test.mjs). The comparison reads both sides without that marker.
 const withoutStepMark = (step) => { if (!step) return step; const { cost_multiplier_estimated, ...rest } = step; return rest; };
 const withoutCostMark = (rows) => rows.map(({ usd_estimated, ...row }) => ('marginal_thinking' in row ? { ...row, marginal_thinking: withoutStepMark(row.marginal_thinking) } : row));
 const withoutCostText = (text) => text.replace(/~(<?\$[0-9.]+\/task) estimated\b/g, '$1');
 
-test('router level, no writer: ranking and reason are HEAD\'s outside the review-seat predicate; inside it the ranking is the review-seat ranking', async () => {
+test('router level, no writer: ranking and reason are the baseline\'s outside the review-seat predicate; inside it the ranking is the review-seat ranking', async () => {
   const head = await headRouter();
   const matrix = loadMatrix();
   let compared = 0;
@@ -138,7 +138,7 @@ test('router level, no writer: ranking and reason are HEAD\'s outside the review
             const reason = equalScoreDecision(admittedModels(ranked)[0] ?? null, { ...swap, ctx }).reason;
             const label = `${task} ${entry.phase} role ${role} harness ${harness} margin ${margin}`;
             assert.doesNotMatch(reason, /independence/, `${label}: no writer, nothing about independence`);
-            // HEAD ranked on classify's review_seat and decided the swap on review_seat or a reviewer role.
+            // The baseline ranked on classify's review_seat and decided the swap on review_seat or a reviewer role.
             const headRankSeat = then.review_seat === true;
             const headSwapSeat = headRankSeat || isReviewerRole(role);
             const predicate = ctx.reviewSeat && !headRankSeat;
@@ -147,12 +147,12 @@ test('router level, no writer: ranking and reason are HEAD\'s outside the review
               assert.deepEqual(withoutCostMark(ranked), head.rankModels({ ...rank, reviewSeat: true }), `${label}: the review-seat ranking`);
             } else {
               assert.equal(ctx.reviewSeat, headRankSeat, label);
-              assert.deepEqual(withoutCostMark(ranked), head.rankModels({ ...rank, reviewSeat: headRankSeat }), `${label}: HEAD's ranking`);
+              assert.deepEqual(withoutCostMark(ranked), head.rankModels({ ...rank, reviewSeat: headRankSeat }), `${label}: baseline ranking`);
             }
             if (ctx.reviewSeat === headSwapSeat) {
               const headRanked = head.rankModels({ ...rank, reviewSeat: headRankSeat });
               const headReason = head.equalScoreDecision(head.admittedModels(headRanked)[0] ?? null, { ...swap, reviewSeat: headSwapSeat, seat: headSwapSeat ? 'review' : 'write' }).reason;
-              if (!predicate) assert.equal(withoutCostText(reason), headReason, `${label}: HEAD's reason`);
+              if (!predicate) assert.equal(withoutCostText(reason), headReason, `${label}: baseline reason`);
             } else {
               assert.ok(predicate, `${label}: a swap-seat change outside the predicate`);
             }
