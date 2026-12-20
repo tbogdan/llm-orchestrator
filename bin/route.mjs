@@ -246,7 +246,7 @@ function execute(argv) {
   // An inventory that only names configured models seats nothing; say why instead of printing an empty ranking.
   const unproven = inventory ? configuredOnly(inventory) : 0;
   const unprovenNote = unproven > 0
-    ? `The inventory lists ${unproven} configured model(s) and none exposed or verified, so nothing is seated. Confirm them from the running session (models discover --input), or pass --trust-configured to route on the configuration with each seat labelled.`
+    ? `The inventory lists ${unproven} configured ${unproven === 1 ? 'model' : 'models'} and none exposed or verified, so nothing is seated. Confirm them from the running session (models discover --input), or pass --trust-configured to route on the configuration with each seat labelled.`
     : null;
   const complexity = values.complexity ?? 'MODERATE';
   const provider = values.provider ?? null;
@@ -358,7 +358,7 @@ function execute(argv) {
     explain(ranked, { estimatedRows }),
     equalScore.reason,
     ...(result.review_floor ? ['', `Review floor ${result.review_floor}:`, explain(reviewRanked, { estimatedRows }), ...(equalScoreReview ? [equalScoreReview.reason.replace(/^equal-score:/, 'equal-score (review seat):')] : [])] : []),
-    ...(values.cheapest_thinking ? ['', cheapestThinking ? explain(cheapestThinking) : `Cheapest thinking for ${result.pair}: no measured config within ${maxScoreLoss} point(s).`] : []),
+    ...(values.cheapest_thinking ? ['', cheapestThinking ? explain(cheapestThinking) : `Cheapest thinking for ${result.pair}: no measured config within ${maxScoreLoss} ${maxScoreLoss === 1 ? 'point' : 'points'}.`] : []),
   ].join('\n') };
 }
 

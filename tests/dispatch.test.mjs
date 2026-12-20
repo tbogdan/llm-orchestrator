@@ -237,6 +237,16 @@ test('a blocked dispatch (kilo, no inventory) describes no seat: no kept model, 
   assert.match(output, /equal-score: none - registry, not seated \(no ladder for this harness/);
 });
 
+test('t536: a review-floor block on a harness with a ladder names the review floor, not a model list', async () => {
+  const { dispatchHeader } = await import('../lib/dispatch-evidence.mjs');
+  const { BLOCKED_NO_REVIEW_MODEL } = await import('../lib/router.mjs');
+  const d = { tier: 'S', thinking_level: 'T2', model: null, effort: null, role: 'code-reviewer', est_usd_per_task: null, estimated: false };
+  // The ladder exists: nothing is missing from exposure, so no `models discover` step is offered for the review floor.
+  const text = dispatchHeader(d, { blocked: BLOCKED_NO_REVIEW_MODEL, harness: 'claude', cli: 'llm-orchestrator' });
+  assert.equal(text, 'dispatch: S T2 — no seat (no eligible review model), role code-reviewer');
+  assert.doesNotMatch(text, /models discover|list this harness/);
+});
+
 test('dispatchHeader: a blocked seat says "no seat (<reason>)" and names models discover without an inventory; a seat that is not blocked and names no model throws', async () => {
   const { dispatchHeader } = await import('../lib/dispatch-evidence.mjs');
   const d = { tier: 'F', thinking_level: 'T3', model: null, effort: null, role: 'backend-fixer', est_usd_per_task: null, estimated: false };

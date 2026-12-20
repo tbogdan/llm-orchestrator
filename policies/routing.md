@@ -1089,7 +1089,7 @@ ledger's) ran at, as `route --writer-effort` does without `--writer-model`. The 
 what `budget spend` records: one line per shard, no minimum, no pad and no phase rounding; `rerouteRemaining` adds
 only its pending shards, since the frontier it receives is the budget's live status and already holds the shards that
 ran. The fan-out minimum is assumed by the estimate: `estimateFlow` prices every parallel phase at that many
-dispatches, and a plan with fewer shards on such a phase warns `phase P has N shard(s), below the fan-out minimum M:
+dispatches, and a plan with fewer shards on such a phase warns `phase P has N shards` (`shard` when N is 1), `below the fan-out minimum M:
 the estimate assumes M; the plan and the budget record N`. The flow ledger says which basis each figure uses
 (`count_basis`): its dispatches, histogram and totals one per shard, `flow_estimate` the fan-out minimum. The two agree
 where every parallel phase has exactly the fan-out minimum of shards; above or below it the plan, not the estimate,

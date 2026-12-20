@@ -486,13 +486,13 @@ if (args.length === 0 || args.includes('--help') || args.includes('-h')) {
     const next = [];
     // A blocked seat (route's `blocked`, lib/router.mjs blockedReason) is said first and loudly; nothing else changes and
     // nothing throws: the brief still prints what route ranked.
-    if (routed.blocked) next.push(`BLOCKED: ${routed.blocked} - no seat is seated for this dispatch; pass --inventory or run models discover`);
+    if (routed.blocked) next.push(`BLOCKED: ${routed.blocked}; pass --inventory or run models discover`);
     // The residual limit, said where it holds: the review seat runs on the writer's own model (no other model cleared the
     // review bar within the cost ceiling), so this review is not independent of the writer.
     const writerKey = routed.review_context?.reviewSeat ? routed.review_context.writerKey ?? null : null;
     const seatKey = writerKey && seat?.model ? resolveWriterKey(seat.model, null, process.env, harness ?? null) : null;
     if (writerKey && seatKey === writerKey) {
-      next.push(`residual limit: this review seat runs on the writer's own model (${writerKey}); no other model cleared the review bar within the cost ceiling, so the review is not independent of the writer: say so in the review report`);
+      next.push(`residual limit: this review seat runs on the writer's own model (${seat.model}); no other model cleared the review bar within the cost ceiling, so the review is not independent of the writer: say so in the review report`);
     }
     // The card this dispatch injects: the one `strategy consider` chose, else the one the learning step matched.
     const injected = learning.action === 'inject' ? consideredCard ?? decided.strategy ?? null : null;
@@ -552,7 +552,10 @@ if (args.length === 0 || args.includes('--help') || args.includes('-h')) {
       if (reviewingShard(options.phase, options.role) || roles.some((role) => role.id === name && role.permission_profile === 'RW')) {
         const project = await resolveProjectRoot(options.project ?? process.env.CLAUDE_PROJECT_DIR ?? process.cwd());
         const request = await currentRequestFile(project);
-        if (request) next.push(requestStepFor(request));
+        // A known session's own request file is named; another session's is never handed to this subagent (t434). With the
+        // session unknown the newest file is named with its note: the start is refused with the right path if it is not ours.
+        if (request && (request.exact || !request.sessionKnown)) next.push(requestStepFor(request));
+        else if (request) next.push(`no request file of this session is here (the ${request.count} request files here belong to other sessions): set LLM_ORCHESTRATOR_SESSION to this session's id, or write the user's request into the brief verbatim, item by item; do not give the subagent another session's file`);
       }
     }
     if (complexity.confirmation) next.push('the request file holds only a confirmation, so it says nothing of the task: write the agreed scope into the brief, quoted from the conversation, item by item');
@@ -661,7 +664,8 @@ if (args.length === 0 || args.includes('--help') || args.includes('-h')) {
       });
       if (answer !== undefined) return belowSeatOf(answer);
       const inventory = options.inventory ? (() => { try { return JSON.parse(readFileSync(options.inventory, 'utf8')); } catch { return null; } })() : null;
-      return cheapestFor(`${belowTier} ${routed.thinking_level}`, { harness: harness ?? null, inventory });
+      // The same review flag route read for this seat: a review seat's price is the review ranking's first row (no candidate, no estimate).
+      return cheapestFor(`${belowTier} ${routed.thinking_level}`, { harness: harness ?? null, inventory, reviewSeat: routed.review_seat === true });
     };
     const belowRow = routed.blocked || !belowTier ? null : exploring ? belowSeatOf(baseRouted) : await belowPriced();
     const evidence = evidenceLines({
@@ -738,7 +742,7 @@ if (args.length === 0 || args.includes('--help') || args.includes('-h')) {
         ...brief.decided.map((line) => `decided: ${line}`),
         ...(profileChanged ? [profileChanged] : []),
         `profile: ${profile.name} (${profile.source}${profile.scope === 'default' ? '' : `; ${profile.scope} profile`})`,
-        `learning: ${learning.action} — ${learning.reason}${decided.seen_before ? ` (this class of task was seen ${decided.seen_before} time(s) before)` : ''}`,
+        `learning: ${learning.action} — ${learning.reason}${decided.seen_before ? ` (this class of task was seen ${decided.seen_before} ${decided.seen_before === 1 ? 'time' : 'times'} before)` : ''}`,
         `budget: ${budget.recorded ? `recorded as ${budget.kind}; frontier ${budget.frontier?.count ?? 0} in window (${((budget.frontier?.share ?? 0) * 100).toFixed(1)}% of cap ${(budget.frontier?.share_max ?? 0) * 100}%)` : budget.reason}`,
         ...(brief.related ? [`related: ${brief.related.id} "${brief.related.title}" (another phase, not injected)`] : []),
         ...notes.map((note) => `note: ${note}`),

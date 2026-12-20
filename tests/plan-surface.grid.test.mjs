@@ -354,7 +354,7 @@ test('every plan shape counts one window line per shard; the estimate agrees onl
       }
     }
   }
-  assert.equal(fanOutWarning('mechanical_steps', 1, 2), 'phase mechanical_steps has 1 shard(s), below the fan-out minimum 2: the estimate assumes 2; the plan and the budget record 1');
+  assert.equal(fanOutWarning('mechanical_steps', 1, 2), 'phase mechanical_steps has 1 shard, below the fan-out minimum 2: the estimate assumes 2; the plan and the budget record 1');
 });
 
 /**
@@ -497,6 +497,12 @@ test('blocked: every surface names a blocked seat with the one reason (blockedRe
     assert.equal(estimated.blocked ?? null, entry.expect, `${entry.label}: estimateFlow`);
     assert.equal(routing.blocked ?? null, entry.expect, `${entry.label}: buildShardRouting`);
     assert.equal(routed.blocked ?? null, entry.expect, `${entry.label}: route --json`);
+    // A blocked seat describes no seat: the equal-score figures (bar, mapped with its cost) are null on the JSON too (t531).
+    if (entry.expect) {
+      assert.equal(routed.equal_score.bar ?? null, null, `${entry.label}: equal_score.bar`);
+      assert.equal(routed.equal_score.mapped ?? null, null, `${entry.label}: equal_score.mapped`);
+      assert.equal(routed.equal_score_review?.mapped ?? null, null, `${entry.label}: equal_score_review.mapped`);
+    }
     assert.deepEqual(plan.ledger.blocked_shards, entry.expect ? ['s'] : [], `${entry.label}: buildShardContracts`);
   }
 });
@@ -511,7 +517,7 @@ test('dispatch on a harness with no ladder and no inventory says BLOCKED first, 
     '--task-type', 'CONFIG', '--phase', matrix.task_flows.CONFIG.phases[0].phase, '--harness', 'kilo', '--dry-run', '--project', project],
   { encoding: 'utf8', env: { ...process.env, LLM_ORCHESTRATOR_NO_ENFORCE: '1' } });
   const nextLines = output.split('\n').filter((line) => line.startsWith('next: '));
-  assert.equal(nextLines[0], 'next: BLOCKED: no ladder for this harness: pass --inventory (see models discover) - no seat is seated for this dispatch; pass --inventory or run models discover', output);
+  assert.equal(nextLines[0], 'next: BLOCKED: no ladder for this harness: pass --inventory (see models discover); pass --inventory or run models discover', output);
 });
 
 test('a shard writer_effort with no writer_model applies to the ledger writer, as route --writer-effort does', async () => {
@@ -548,9 +554,13 @@ test('a phase whose review floor seats no model is blocked alike on estimateFlow
   const inventory = { models: [{ id: sonnet.api_ids?.claude ?? sonnet.key, availability: 'exposed' }] };
   const estimate = estimateFlow('OPS', 'MODERATE', null, { harness: 'claude', inventory, area: 'auth' });
   for (const phase of estimate.phases) {
-    if (phase.role_groups) continue;
-    const routing = buildShardRouting({ id: 's', task_type: 'OPS', phase: phase.phase }, { harness: 'claude', inventory, area: 'auth' });
-    assert.equal(phase.blocked ?? null, routing.blocked ?? null, `OPS ${phase.phase}`);
+    // A phase with role_groups is checked group by group: each group's own role seats its routing (the pair, the blocked reason).
+    for (const group of phase.role_groups ?? [null]) {
+      const agent = group?.roles?.length === 1 ? group.roles[0] : null;
+      const routing = buildShardRouting({ id: 's', task_type: 'OPS', phase: phase.phase, agent }, { harness: 'claude', inventory, area: 'auth' });
+      assert.equal(phase.blocked ?? null, routing.blocked ?? null, `OPS ${phase.phase} ${agent ?? ''}`);
+      if (group) assert.equal(group.pair, routing.pair, `OPS ${phase.phase} ${agent}: the group's pair is the routing's`);
+    }
   }
   assert.ok(estimate.blocked_phases.includes('pre_check'), estimate.blocked_phases.join(', '));
 });
@@ -561,19 +571,28 @@ test('wording: no file claims a plan and the estimate agree above the minimum; r
   const { fileURLToPath } = await import('node:url');
   const root = fileURLToPath(new URL('..', import.meta.url));
   // Built from pieces so this file does not match itself: every spelling of "at least / at or above the minimum".
-  const above = ['at least', 'at or above', 'or more than', 'no fewer than'].map((words) => words.replace(/ /g, '\\s+')).join('|');
+  const above = ['at least', 'at or above', 'at or higher than', 'at or over', 'or more than', 'or higher than', 'or greater than', 'or above', 'no fewer than'].map((words) => words.replace(/ /g, '\\s+')).join('|');
   const minimum = ['fan-out minimum', 'fan_out_min', 'fan-out min', 'fanout minimum', 'fan out minimum'].map((words) => words.replace(/ /g, '\\s+')).join('|');
   const claim = new RegExp([
     `(${above})\\s+(the\\s+)?(${minimum})`,
     ['the', 'minimum', 'or', 'more'].join('\\s+'),
-    `(${minimum})\\s+or\\s+(more|above)`,
+    `(${minimum})\\s+or\\s+(more|above|higher|greater)`,
     `(agree|agrees|match|matches)\\s+(only\\s+)?(when|where)[^.]{0,120}(${above})`,
   ].join('|'), 'i');
+  // Spellings the guard must catch (red before the widening): every one is a claim the estimate agrees with a plan above the minimum.
+  const samples = [
+    ['the estimate agrees with a plan ', 'at or higher than', ' the fan-out minimum'],
+    ['a phase of the ', 'fan-out minimum', ' or higher matches the plan'],
+    ['the plan has ', 'or greater than', ' the fan_out_min shards'],
+  ].map((pieces) => pieces.join(''));
+  for (const sample of samples) {
+    assert.ok(claim.test(sample), `the guard catches: ${sample}`);
+  }
   const files = [];
-  for (const dir of ['policies', 'docs', 'tests', 'lib', 'bin', 'workflows', 'skills', 'commands', 'agents']) {
+  for (const dir of ['policies', 'docs', 'tests', 'lib', 'bin', 'workflows', 'skills', 'commands', 'agents', 'adapters', 'hooks', 'registries', 'schemas', 'models']) {
     if (!existsSync(join(root, dir))) continue;
     for (const entry of readdirSync(join(root, dir), { recursive: true })) {
-      if (/\.(md|mjs)$/.test(entry)) files.push(join(dir, entry));
+      if (/\.(md|mjs|cjs|js)$/.test(entry)) files.push(join(dir, entry));
     }
   }
   files.push('protocol.md', 'SKILL.md', 'README.md');

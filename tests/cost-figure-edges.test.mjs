@@ -28,3 +28,13 @@ test('meanCost keeps the unrounded mean: two costs of $0.00004 render `<$0.0001/
   assert.ok(Math.abs(mean.usd - 0.00004) < 1e-12, `the mean is not the unrounded 0.00004: ${mean.usd}`);
   assert.equal(renderCost(mean), '<$0.0001/task');
 });
+
+// t580: the cost band reads the unrounded mean. A mean below the registry precision is never rendered as `$0.00` in its warning.
+test('the band warning of a tiny mean reads the unrounded mean: <$0.01, never $0.00 (costSummary, router)', async () => {
+  const { costSummary } = await import('../lib/router.mjs');
+  const summary = costSummary({ costs: [{ usd: 0.00004, usd_estimated: false }], dispatches: 1, harness: 'claude', complexity: 'MODERATE' });
+  assert.equal(summary.mean_usd_per_task, 0, 'the JSON field is rounded to the registry precision');
+  const band = summary.warnings.find((warning) => /below/.test(warning)) ?? assert.fail(`no band warning: ${summary.warnings.join(' | ')}`);
+  assert.match(band, /^mean <\$0\.01\/task is below /, band);
+  assert.doesNotMatch(band, /\$0\.00/);
+});

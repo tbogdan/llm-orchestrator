@@ -21,7 +21,7 @@ function makeFixtureRoot() {
 
 test('attribution check passes on the committed owned files', async () => {
   const { stdout } = await execFileAsync(process.execPath, [scriptPath]);
-  assert.match(stdout, /^Attribution check: \d+ file\(s\) OK\.$/m);
+  assert.match(stdout, /^Attribution check: \d+ files? OK\.$/m);
 });
 
 test('attribution check reports a missing marker and exits non-zero', async () => {
@@ -103,7 +103,7 @@ test('attribution check skips files that git ignores in a checkout', async () =>
     writeFileSync(join(directory, 'lib', 'owned.mjs'), '// ' + CREDIT_LINE + '\nexport const x = 1;\n');
     mkdirSync(join(directory, 'docs'), { recursive: true });
     const { stdout } = await execFileAsync(process.execPath, [scriptPath, '--root', directory]);
-    assert.match(stdout, /^Attribution check: \d+ file\(s\) OK\.$/m);
+    assert.match(stdout, /^Attribution check: \d+ files? OK\.$/m);
   } finally {
     rmSync(directory, { recursive: true, force: true });
   }

@@ -39,7 +39,7 @@ test('an unknown subcommand exits 1 and prints the help', () => {
 test('check passes against this package\'s own tree', () => {
   const { status, stdout } = run(['check']);
   assert.equal(status, 0, stdout);
-  assert.match(stdout, /Attribution check: \d+ file\(s\) OK\./);
+  assert.match(stdout, /Attribution check: \d+ files? OK\./);
 });
 
 test('route forwards to bin/route.mjs when present, or reports unavailable otherwise', () => {

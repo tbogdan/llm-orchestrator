@@ -530,7 +530,7 @@ export async function discoverConfig(harness, { home = homedir(), env = process.
     }
   }
   // Counted, never echoed: a value in a model field that is not a model id may be a credential.
-  if (rejected > 0) limitations.push(`rejected: ${rejected} value(s) that did not look like a model id`);
+  if (rejected > 0) limitations.push(`rejected: ${rejected} ${rejected === 1 ? 'value' : 'values'} that did not look like a model id`);
   if (byId.size > MAX_MODELS) return unknownInventory(harness, 'harness-config', 'unknown', 'The configuration names more models than the bounded inventory accepts; supply an active-session snapshot.');
   if (byId.size === 0) {
     limitations.unshift(filesRead === 0

@@ -444,6 +444,18 @@ test('E19: a shard seated on an estimated point carries the estimate in est_usd_
   assert.match(routing.selection_reason, /estimated/i);
 });
 
+test('E21: the seat says it is an estimated point with a structural flag, and the flag is what the flow ledger reads', () => {
+  const estimated = route(withEstimated('opus', 'high'), { scoreMargin: 'off' });
+  assert.equal(estimated.seated_on_estimate, true);
+  const measured = route(R1(), { scoreMargin: 'off' });
+  assert.equal(measured.seated_on_estimate, false);
+  // The flag is read, not the trace: a trace line worded the same way does not make a measured seat an estimate.
+  const reworded = { ...measured, reason_trace: [...measured.reason_trace, 'estimated point: looks like one'] };
+  assert.equal(reworded.seated_on_estimate, false, 'the ledger keys on the flag, not on wording');
+  assert.equal(SHARD_ROUTING_FIELDS.length, 13, 'the flag sits beside the thirteen fields, which stay as they are');
+  assert.ok(!SHARD_ROUTING_FIELDS.includes('seated_on_estimate'));
+});
+
 test('E20: the same shard on a measured point has no "estimated" in its trace (control)', () => {
   const routing = route(R1(), { scoreMargin: 'off' });
   assert.equal(routing.est_usd_per_task, 3.46);

@@ -42,3 +42,28 @@ test('a CHANGELOG-like file at the repo root, if one exists, mentions the manife
     assert.ok(readFileSync(join(root, name), 'utf8').includes(version), `${name} does not mention version ${version}`);
   }
 });
+
+// The site (a separate deployment, ../site-llm or LLM_ORCHESTRATOR_SITE_DIR) names the release it documents. Every "release X"
+// and "vX" it prints, and every 1.<minor>.<patch> of the same minor series, must be the package version (t561). Skipped with
+// a message when the directory is absent, the convention of tests/cost-docs-guard.test.mjs.
+const SITE_DIR = process.env.LLM_ORCHESTRATOR_SITE_DIR || join(root, '..', 'site-llm');
+const SITE_VERSION_FILES = ['index.html', 'llms.txt', 'llms-full.txt'];
+const siteAbsent = !existsSync(SITE_DIR) && `the site directory ${SITE_DIR} is absent (set LLM_ORCHESTRATOR_SITE_DIR to check it)`;
+
+test('the site names the package version wherever it names a release (release X, vX, or the same 1.<minor> series)', { skip: siteAbsent }, () => {
+  const version = readJson('package.json').version;
+  const [, major, minor] = /^(\d+)\.(\d+)\.\d+$/.exec(version);
+  const named = [];
+  for (const file of SITE_VERSION_FILES.filter((name) => existsSync(join(SITE_DIR, name)))) {
+    readFileSync(join(SITE_DIR, file), 'utf8').split('\n').forEach((line, index) => {
+      for (const match of line.matchAll(/(?:\brelease\s|\bv)(\d+\.\d+\.\d+)\b|\b(\d+\.\d+\.\d+)\b/gi)) {
+        const found = match[1] ?? match[2];
+        const sameSeries = found.startsWith(`${major}.${minor}.`);
+        if (match[1] !== undefined || sameSeries) named.push({ where: `${file}:${index + 1}`, found });
+      }
+    });
+  }
+  assert.ok(named.some(({ found }) => found === version), `GUARD: the site names no release ${version}; the regex found ${JSON.stringify(named.slice(0, 5))}`);
+  const stale = named.filter(({ found }) => found !== version);
+  assert.deepEqual(stale, [], `the site names ${stale.map(({ where, found }) => `${found} (${where})`).join(', ')}, but package.json is ${version}`);
+});

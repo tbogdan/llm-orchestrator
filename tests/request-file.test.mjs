@@ -127,7 +127,7 @@ test('an unrouted start learns about the request in the same refusal', async () 
 test('dispatch names the request file for writing and reviewing roles only', async () => {
   const b = await bench();
   await b.open();
-  const run = (role, phase) => spawnSync(process.execPath, [bin('dispatch.mjs'), '--task-type', 'BUG_FIX', '--phase', phase, '--area', 'none', '--role', role, '--dry-run', '--project', b.project], { encoding: 'utf8', env: { ...process.env, HOME: b.home } });
+  const run = (role, phase) => spawnSync(process.execPath, [bin('dispatch.mjs'), '--task-type', 'BUG_FIX', '--phase', phase, '--area', 'none', '--role', role, '--dry-run', '--project', b.project], { encoding: 'utf8', env: { ...process.env, HOME: b.home, LLM_ORCHESTRATOR_SESSION: 's1' } });
   const writer = run('llm-orchestrator:backend-fixer', 'fix');
   assert.equal(writer.status, 0, writer.stderr);
   assert.match(writer.stdout, new RegExp(`next: .*${b.file.replaceAll('.', '\\.')}.*read it first`));
@@ -173,7 +173,7 @@ test('only a drawer id of the full shape counts, and the texts show no sample id
   assert.doesNotMatch(denied(await b.agent('x')), /drawer_/);
   const registry = await readFile(new URL('../registries/agent-roles.json', import.meta.url), 'utf8');
   assert.doesNotMatch(registry, /drawer_/);
-  const step = spawnSync(process.execPath, [bin('dispatch.mjs'), '--task-type', 'BUG_FIX', '--phase', 'fix', '--area', 'none', '--role', 'llm-orchestrator:backend-fixer', '--dry-run', '--project', b.project], { encoding: 'utf8', env: { ...process.env, HOME: b.home } }).stdout;
+  const step = spawnSync(process.execPath, [bin('dispatch.mjs'), '--task-type', 'BUG_FIX', '--phase', 'fix', '--area', 'none', '--role', 'llm-orchestrator:backend-fixer', '--dry-run', '--project', b.project], { encoding: 'utf8', env: { ...process.env, HOME: b.home, LLM_ORCHESTRATOR_SESSION: 's1' } }).stdout;
   assert.match(step, /no credentials/);
   assert.doesNotMatch(step, /drawer_/);
 });

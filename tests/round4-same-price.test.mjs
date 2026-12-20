@@ -152,7 +152,7 @@ test('t219: budget status says same-price swaps count as nothing saved, with the
   assert.equal(status.equal_score.saved_usd, 0.5, 'the saved total is the cheaper swaps\' figure alone');
   const text = budget(['status']);
   assert.equal(text.status, 0, text.stderr);
-  assert.match(text.stdout, /Equal-score: 2 .*saved \$0\.50 .*1 same-price swap\(s\) count as nothing saved, though each may cost up to 1% more/);
+  assert.match(text.stdout, /Equal-score: 2 .*saved \$0\.50 .*1 same-price swap counts as nothing saved, though each may cost up to 1% more/);
 });
 
 test('t222: the same-price tolerance budget status prints is the router\'s SAME_PRICE_SHARE, not fixed text', async (t) => {

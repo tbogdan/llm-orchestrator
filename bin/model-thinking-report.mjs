@@ -13,7 +13,11 @@ const EFFORT_ORDER = ['none', 'low', 'medium', 'high', 'xhigh', 'max', 'ultra'];
 
 // Cost per task is published to four decimals: print what is there, never fewer than two. Rendered by lib/cost-figure.mjs:
 // an estimated cost (carried or bridged) prints `~$X estimated`, a measured one `$X`; null prints `—`.
-const usd = (value, estimated = false) => renderCost({usd: value, usd_estimated: estimated === true}, {unit: '', tilde: true});
+// The estimate flag is required: a call that omits it throws, so a carried cost can never print unmarked (t582). Exported for the test.
+export const usd = (value, estimated) => {
+  if (typeof estimated !== 'boolean') throw new TypeError('usd: pass the estimate flag (true or false) explicitly, so a carried cost prints its marker');
+  return renderCost({usd: value, usd_estimated: estimated}, {unit: '', tilde: true});
+};
 const money = usd;
 const versionOf = (data) => `AA ${data.benchmark.version}`;
 const number = (value) => value === null ? '—' : String(value);
@@ -34,7 +38,8 @@ function increment(previous, current) {
   const cost = current.cost_usd - previous.cost_usd;
   const multiplier = current.cost_usd / previous.cost_usd;
   const score = current.score - previous.score;
-  return `${cost >= 0 ? '+' : '-'}${usd(Math.abs(cost))} (${multiplier.toFixed(2)}×); ${score === 0 ? 'no measured gain at displayed precision' : `${score > 0 ? '+' : ''}${score} score`}`;
+  // Measured only: the early return above prints — when either endpoint is estimated, so the delta here is never a carried figure.
+  return `${cost >= 0 ? '+' : '-'}${usd(Math.abs(cost), false)} (${multiplier.toFixed(2)}×); ${score === 0 ? 'no measured gain at displayed precision' : `${score > 0 ? '+' : ''}${score} score`}`;
 }
 
 function strategy(model, measurement, previous) {

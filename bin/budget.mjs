@@ -79,7 +79,7 @@ function formatStatus(status) {
     `Dispatches in window: ${status.dispatches} (window ${status.window})`,
     `Tiers: ${TIERS.map((tier) => `${tier} ${status.tiers[tier]}`).join(' · ')}`,
     `Frontier: ${status.frontier.count} (${(status.frontier.share * 100).toFixed(1)}% of cap ${status.frontier.share_max * 100}%) — ${status.frontier.allowed ? 'one more is allowed' : `refused: ${status.frontier.reason}`}`,
-    `Equal-score: ${status.equal_score.count} equal-score swap(s) onto tier ${status.frontier.tier}, saved ${renderCost(saved, { unit: '', digits: 2, tilde: true })} (dispatches of the window, not counted against the frontier cap; ${status.equal_score.same_price ?? 0} same-price swap(s) count as nothing saved, though each may cost up to ${percentOf(status.equal_score.same_price_share ?? SAME_PRICE_SHARE)}% more)`,
+    `Equal-score: ${status.equal_score.count} equal-score ${status.equal_score.count === 1 ? 'swap' : 'swaps'} onto tier ${status.frontier.tier}, saved ${renderCost(saved, { unit: '', digits: 2, tilde: true })} (dispatches of the window, not counted against the frontier cap; ${status.equal_score.same_price ?? 0} same-price ${(status.equal_score.same_price ?? 0) === 1 ? 'swap counts' : 'swaps count'} as nothing saved, though each may cost up to ${percentOf(status.equal_score.same_price_share ?? SAME_PRICE_SHARE)}% more)`,
     `Exploration: ${status.exploration.count} (cap ${status.exploration.share_max * 100}%) — ${status.exploration.allowed ? 'one upgrade is allowed' : `not now: ${status.exploration.reason}`}`,
   ];
   return lines.join('\n');

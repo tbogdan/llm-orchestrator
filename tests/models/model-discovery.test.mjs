@@ -459,7 +459,7 @@ test('config discovery never echoes a credential-shaped value from a model field
       }
       const inventory = JSON.parse(result.stdout);
       assert.deepEqual(inventory.models.map((model) => model.id), ids, harness);
-      assert.ok(inventory.limitations.includes(`rejected: ${rejected} value(s) that did not look like a model id`), `${harness}: ${JSON.stringify(inventory.limitations)}`);
+      assert.ok(inventory.limitations.includes(`rejected: ${rejected} ${rejected === 1 ? 'value' : 'values'} that did not look like a model id`), `${harness}: ${JSON.stringify(inventory.limitations)}`);
     }
   });
   // The snapshot path applies the same grammar and fails closed without echoing the value.

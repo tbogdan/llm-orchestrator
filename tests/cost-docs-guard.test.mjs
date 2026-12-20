@@ -178,20 +178,22 @@ test('site: a brief whose dispatch line is estimated marks every $ figure of its
 });
 
 // ---------------------------------------------------------------------------
-// Site prose: every flow-total figure carries `~`
+// Site prose: every flow-total figure carries `~` and the word `estimated` after it (the frozen marker split, t553)
 // ---------------------------------------------------------------------------
 
-/** A site line that prints a flow total: `est.`, `estimated total`, `Estimated whole-flow`, or `$N on the Claude|Codex ladder`. */
-const SITE_TOTAL_LINE = /\best\. |\bestimated total\b|Estimated whole-flow|\$\d[\d.]* on the (?:Claude|Codex) ladder/;
+/** A site line that prints a flow total: `est.`, `estimated total`, `prints a total`, `Estimated whole-flow`, or `$N on the Claude|Codex ladder`. */
+const SITE_TOTAL_LINE = /\best\. |\bestimated total\b|\bprints a total\b|Estimated whole-flow|\$\d[\d.]* (?:estimated )?on the (?:Claude|Codex) ladder/;
 /** A historical sample printed on the day of an older run keeps that day's figures. */
 const HISTORICAL = /as printed on the day of the run/;
 
 /** The `$` figures of the site's flow-total lines and orders-data totals that lack the `~` before them: [{ where, figure }]. */
 function siteTotalsUnmarked(base = SITE_DIR) {
   const unmarked = [];
+  // A total's figure carries `~` before it and the word after it (`~$40.46 estimated on the Claude ladder`); a label before
+  // the figure (`est. ~$40.46`, `estimated total of ~$40.46`) does not mark it.
   const check = (where, text) => {
     for (const entry of printedFigures(text)) {
-      if (!entry.figure.startsWith('~')) unmarked.push(`${where}: ${entry.figure} in: ${text.slice(0, 160)}`);
+      if (!entry.figure.startsWith('~') || !entry.marked) unmarked.push(`${where}: ${entry.figure} in: ${text.slice(0, 160)}`);
     }
   };
   for (const file of SITE_FILES.filter((name) => existsSync(join(base, name)))) {
@@ -211,7 +213,7 @@ function siteTotalsUnmarked(base = SITE_DIR) {
   return unmarked;
 }
 
-test('site: every flow-total $ figure (total lines and orders-data totals) is marked with ~', { skip: siteAbsent }, () => {
+test('site: every flow-total $ figure (total lines and orders-data totals) is marked with ~ and followed by estimated', { skip: siteAbsent }, () => {
   const unmarked = siteTotalsUnmarked();
   assert.deepEqual(unmarked, [], `${unmarked.length} flow-total figure(s) of the site lack the ~ marker:\n${unmarked.join('\n')}`);
 });

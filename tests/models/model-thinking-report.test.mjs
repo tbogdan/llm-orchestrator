@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 
-import {buildAvailableReport, buildReport, calculateIndices} from '../../bin/model-thinking-report.mjs';
+import {buildAvailableReport, buildReport, calculateIndices, usd} from '../../bin/model-thinking-report.mjs';
 
 const root = path.resolve(import.meta.dirname, '../..');
 const data = JSON.parse(readFileSync(path.join(root, 'models/model-thinking-data.json'), 'utf8'));
@@ -112,4 +112,15 @@ test('the CLI refuses an availability inventory older than 24 hours', () => {
   } finally {
     rmSync(dir, {recursive: true, force: true});
   }
+});
+
+// t582: the report's money formatter is an allow-listed printer the cost guard does not read, so it fails closed: a call that
+// omits the estimate flag throws, and a carried figure prints its marker. Every call site of the report is then checked by the
+// report generation above, which runs them all on the checked-in data.
+test('the report money formatter requires the estimate flag and marks a carried figure', () => {
+  assert.throws(() => usd(0.1), TypeError);
+  assert.throws(() => usd(0.1, undefined), TypeError);
+  assert.equal(usd(0.1, false), '$0.10');
+  assert.equal(usd(0.1, true), '~$0.10 estimated');
+  assert.equal(usd(null, true), '—');
 });

@@ -125,7 +125,7 @@ The main thread ran the release script's test step on a clean copy, then the val
 # tests 868
 # pass 867
 # fail 0
-Attribution check: 116 file(s) OK.
+Attribution check: 116 files OK.
 ✔ Validation passed
 a FEATURE dispatch needs --area: the risk area the change touches (⟨list of risk areas⟩), or --area none when it touches none of them. Nothing was routed or recorded
 ⟨rest of the output omitted⟩

@@ -79,7 +79,7 @@ test('dispatch infers COMPLEX from the request: the brief says so, the advisor i
   const p = await project(BIG);
   const plan = dispatch(p, ['--task-type', 'FEATURE', '--phase', 'plan', '--role', 'llm-orchestrator:orchestrator', '--area', 'none']);
   assert.equal(plan.status, 0, plan.stderr);
-  assert.match(plan.stdout, /^complexity COMPLEX \(inferred: 21\.\d KB, 6 interface\(s\), 6 code block\(s\)/m);
+  assert.match(plan.stdout, /^complexity COMPLEX \(inferred: 21\.\d KB, 6 interfaces, 6 code blocks/m);
   assert.match(plan.stdout, /^learning: advisor /m);
   const build = dispatch(p, ['--task-type', 'FEATURE', '--phase', 'implementation', '--role', 'llm-orchestrator:backend-fixer', '--area', 'none']);
   assert.match(build.stdout, /^dispatch: S T3 /m);

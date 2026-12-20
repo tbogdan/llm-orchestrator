@@ -886,7 +886,7 @@ test('a configured-only inventory blocks the shard and says why', async () => {
   const inventory = { models: [{ id: 'gpt-6-sol', provider: 'openai', efforts: [], availability: 'configured', source: '~/.codex/config.toml' }] };
   const routed = buildShardRouting({ task_type: 'FEATURE', phase: 'implementation' }, { harness: 'codex', inventory });
   assert.equal(routed.blocked, 'no eligible model');
-  assert.match(routed.selection_reason, /1 inventory model\(s\) are configured only/);
+  assert.match(routed.selection_reason, /1 inventory model is configured only/);
   const row = rankModels({ pair: 'S T2', provider: 'openai', inventory }).find((entry) => entry.model === 'gpt-6-sol');
   assert.equal(row, undefined, 'configured is not exposed: the model is not ranked');
 });

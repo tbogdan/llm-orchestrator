@@ -31,6 +31,8 @@ const IDENTIFIER = /^[a-z][a-z0-9._:-]{0,159}$/;
 const execFileAsync = promisify(execFile);
 
 class HelpRequested extends Error {}
+// A usage refusal: the message names what was wrong and the usage. The catch prints it by type, never by matching its text (t574).
+class UsageError extends Error {}
 
 function usage() {
   return 'Usage: doctor --project <root> --harness <codex|claude|opencode|kilo> [--inventory <json> --confirm-runtime-inventory] [--task <type>] [--phase <plan|build|verify|review|investigate>] [--role <id>] [--domain <FRONTEND|BACKEND|DB|INFRA|UNKNOWN|project domain>] [--signals <comma-separated>] [--requires-shell] [--nontrivial] [--decisions <json>] [--user-skills] [--native-core] [--home <dir>]';
@@ -45,19 +47,19 @@ function parseArgs(args) {
   for (let index = 0; index < args.length; index += 1) {
     const key = args[index];
     if (flagNames.has(key)) {
-      if (values.flags.has(key)) throw new Error(`${key} is given twice\n${usage()}`);
+      if (values.flags.has(key)) throw new UsageError(`${key} is given twice\n${usage()}`);
       values.flags.add(key);
       continue;
     }
     // Every refusal names what was wrong and the accepted values, then the usage.
-    const refuse = (why) => new Error(`${why}\n${usage()}`);
+    const refuse = (why) => new UsageError(`${why}\n${usage()}`);
     if (!['--project', '--harness', '--inventory', '--task', '--phase', '--role', '--domain', '--signals', '--decisions', '--home'].includes(key)) throw refuse(`Unknown option ${key}`);
     if (!args[index + 1]) throw refuse(`Missing value for ${key}`);
     if (values[key]) throw refuse(`${key} is given twice`);
     values[key] = args[index + 1];
     index += 1;
   }
-  const refuse = (why) => new Error(`${why}\n${usage()}`);
+  const refuse = (why) => new UsageError(`${why}\n${usage()}`);
   const named = values['--harness'];
   values['--harness'] = normalizeHarness(values['--harness']);
   if (!values['--project']) throw refuse('--project is required: the project root');
@@ -341,7 +343,7 @@ try {
   if (error instanceof HelpRequested) {
     process.stdout.write(`${usage()}\n`);
   } else {
-    process.stderr.write(`${error instanceof Error && /(^|\n)Usage:/.test(error.message) ? error.message : 'Doctor could not read the bounded diagnostic input'}\n`);
+    process.stderr.write(`${error instanceof UsageError ? error.message : 'Doctor could not read the bounded diagnostic input'}\n`);
     process.exitCode = 2;
   }
 }

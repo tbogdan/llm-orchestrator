@@ -85,7 +85,14 @@ test('no resolved writer: the decision is the baseline\'s (outcome, swap row, sa
       // The two intended changes since the baseline (20 Dec): a bridged point's cost counts as estimated (owner decision), so its
       // `$X` figure, and a saving derived from it, print `~$X ... estimated`; and a positive figure below the registry
       // precision prints `<$0.0001` where the baseline printed `$0.00` (lib/cost-figure.mjs renderCost). Every other word is the baseline's.
-      const unmark = (reason) => (typeof reason === 'string' ? reason.replace(/~(<?\$[\d.]+(?:\/task)?) estimated/g, (_, figure) => figure).replace(/<\$0\.0001\//g, () => '$0.00/') : reason);
+      // The third intended change (t484, 20 Dec): the W-tier refusal says what the rule does, on every seat kind (no W model takes a
+      // higher seat in a strict-risk area), where the baseline said "replaces a higher seat only on a writing seat"; the baseline
+      // sentence is restored here for that one sentence, and every other word stays the baseline's.
+      const unmark = (reason) => (typeof reason === 'string'
+        ? pluralNeutral(reason).replace(/~(<?\$[\d.]+(?:\/task)?) estimated/g, (_, figure) => figure)
+          .replace(/<\$0\.0001\//g, () => '$0.00/')
+          .replace(/a W-tier model takes no higher seat in a strict-risk area \(([^)]*)\)/g, (_, area) => `a W-tier model replaces a higher seat only on a writing seat outside the strict-risk areas (${area})`)
+        : reason);
       assert.deepEqual({ ...now, reason: unmark(now.reason) }, { ...then, reason: unmark(then.reason) }, `seed ${seed}: ${JSON.stringify({ ...c, topModels: undefined, extra })}`);
       // ... and that change is complete: every figure of a bridged seat (`estimated score S, $X/task`) is marked.
       for (const match of String(now.reason ?? '').matchAll(/estimated score [^,]+, (~?<?\$[\d.]+\/task)( estimated)?/g)) {
@@ -114,6 +121,11 @@ const LIVE = (() => { const top = structuredClone(loadTopModels()); top.models =
 const withoutStepMark = (step) => { if (!step) return step; const { cost_multiplier_estimated, ...rest } = step; return rest; };
 const withoutCostMark = (rows) => rows.map(({ usd_estimated, ...row }) => ('marginal_thinking' in row ? { ...row, marginal_thinking: withoutStepMark(row.marginal_thinking) } : row));
 const withoutCostText = (text) => text.replace(/~(<?\$[0-9.]+\/task) estimated\b/g, '$1');
+
+// The plural hedges (t441): the baseline wrote `point(s)`, `file(s)`, and the sweep writes the count's own plural. Both sides
+// drop the hedge and fold these nouns to their singular, so only a plural-only difference is passed; every other word is compared.
+const PLURAL_NOUNS = /\b(point|phase|swap|model|shard|value|task|time|failure|pass|day|upgrade|file|interface|bridge model)s\b/g;
+const pluralNeutral = (text) => String(text ?? '').replace(/\((?:es|s)\)/g, '').replace(PLURAL_NOUNS, '$1');
 
 test('router level, no writer: ranking and reason are the baseline\'s outside the review-seat predicate; inside it the ranking is the review-seat ranking', async () => {
   const head = await headRouter();
@@ -152,7 +164,7 @@ test('router level, no writer: ranking and reason are the baseline\'s outside th
             if (ctx.reviewSeat === headSwapSeat) {
               const headRanked = head.rankModels({ ...rank, reviewSeat: headRankSeat });
               const headReason = head.equalScoreDecision(head.admittedModels(headRanked)[0] ?? null, { ...swap, reviewSeat: headSwapSeat, seat: headSwapSeat ? 'review' : 'write' }).reason;
-              if (!predicate) assert.equal(withoutCostText(reason), headReason, `${label}: baseline reason`);
+              if (!predicate) assert.equal(pluralNeutral(withoutCostText(reason)), pluralNeutral(headReason), `${label}: baseline reason`);
             } else {
               assert.ok(predicate, `${label}: a swap-seat change outside the predicate`);
             }

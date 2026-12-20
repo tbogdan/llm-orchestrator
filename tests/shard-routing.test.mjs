@@ -178,7 +178,7 @@ test('a harness with no hard-coded ladder takes its seats from the inventory, un
   assert.equal(blocked.blocked, 'no eligible model', 'a candidate never takes the seat of a dispatch that needs an independent reviewer');
   assert.equal(blocked.model_effective, null);
   assert.equal(blocked.model_requested, null, 'nothing eligible means nothing requested — never the Claude row');
-  assert.match(blocked.selection_reason, /1 inventory model\(s\) are unrated/);
+  assert.match(blocked.selection_reason, /1 inventory model is unrated/);
 });
 
 test('no hard-coded ladder and no inventory blocks the shard instead of defaulting to Claude', () => {
@@ -306,8 +306,9 @@ test('the flow ledger divides by measured shards and does not judge a partial to
   // review shard's writer is the last implementation shard's seat, and the review seat is another model than the writer's.
   // Every shard is raised by the flow's COMPLEX, as estimateFlow raises each phase. The five other shards sit inside the
   // healthy band; the review seat's independence pick (another model than the writer's) is what lifts the mean above it.
-  // With a writer read on COMPLEX work the over-writer bar (writer + 3) does not apply: the review bar is the mapped seat's
-  // score (gpt-6.1-terra high, 43) with no 2-point margin, so gpt-6.2-sol low (41, the cheaper swap a review with no writer
+  // With a writer read on COMPLEX work the over-writer bar (writer's score + 3) does not apply, because that bar is for
+  // SIMPLE and MODERATE declared work only (FIT_COMPLEXITIES, lib/router.mjs reviewContext `overWriter`): the review bar is
+  // the mapped seat's score (gpt-6.1-terra high, 43), so gpt-6.2-sol low (41, the cheaper swap a review with no writer
   // takes) is refused, and it is the writer's model besides; gpt-6.1-terra high keeps the seat.
   const codexPlan = buildShardContracts({ ...featureFlow, harness: 'codex' }, { harness: 'codex' });
   const seatOf = (id) => codexPlan.shards.find((entry) => entry.shard_id === id).routing;

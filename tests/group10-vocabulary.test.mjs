@@ -261,7 +261,7 @@ test('C8: claude-code and any case name the same harness as claude everywhere; C
 
 // ------------------------------------------------------------------ C9: a blocked seat, Kilo
 
-test('C9: a blocked brief (no ladder, no inventory) seats no model and names the models discover command; Kilo is detected where the environment says so', async (t) => {
+test('C9: a blocked brief (no ladder, no inventory) says `no seat (<reason>)` with no model and names the models discover command; KILO detects kilo, no environment leaves the harness unnamed', async (t) => {
   const f = await fixture(t);
   const args = ['--task-type', 'FEATURE', '--phase', 'implementation', '--role', 'general', '--area', 'none', '--dry-run', '--project', f.project];
   const open = f.run('dispatch.mjs', [...args, '--harness', 'opencode']);

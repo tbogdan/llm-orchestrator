@@ -153,12 +153,12 @@ function main() {
   }
 
   if (!shouldFix && missing.length > 0) {
-    process.stderr.write(`Missing attribution marker in ${missing.length} file(s):\n${missing.map((f) => `  ${f}`).join('\n')}\n`);
+    process.stderr.write(`Missing attribution marker in ${missing.length} ${missing.length === 1 ? 'file' : 'files'}:\n${missing.map((f) => `  ${f}`).join('\n')}\n`);
     process.exitCode = 1;
     return;
   }
 
-  process.stdout.write(shouldFix ? 'Attribution check: fixed all gaps.\n' : `Attribution check: ${targets.length} file(s) OK.\n`);
+  process.stdout.write(shouldFix ? 'Attribution check: fixed all gaps.\n' : `Attribution check: ${targets.length} ${targets.length === 1 ? 'file' : 'files'} OK.\n`);
 }
 
 main();
