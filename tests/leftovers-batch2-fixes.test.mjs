@@ -127,16 +127,16 @@ test('C7e: Codex has its own band, derived from the default by the Claude-to-Cod
   assert.deepEqual(costBand({ harness: 'opencode' }).healthy_band_usd_per_task, discipline.healthy_band_usd_per_task, 'no ladder: the default');
   const [low, high] = codex.healthy_band_usd_per_task;
   assert.ok(codex.too_cheap_below_usd_per_task <= low && low < high && high <= codex.too_expensive_above_usd_per_task, JSON.stringify(codex));
-  // The derivation the registry states: each bound is the default's divided by 4.3, within a cent of rounding.
+  // The derivation the registry states: each bound is the default's divided by 6.3 (AA v5.1: the mean Claude-to-Codex cost ratio of the MODERATE code flows; 4.3 on v5.0.2), within a cent of rounding.
   for (const [mine, base] of [[codex.too_cheap_below_usd_per_task, discipline.too_cheap_below_usd_per_task], [low, discipline.healthy_band_usd_per_task[0]], [high, discipline.healthy_band_usd_per_task[1]], [codex.too_expensive_above_usd_per_task, discipline.too_expensive_above_usd_per_task]]) {
-    assert.ok(Math.abs(mine - base / 4.3) <= 0.01, `${mine} is not ${base} / 4.3`);
+    assert.ok(Math.abs(mine - base / 6.3) <= 0.01, `${mine} is not ${base} / 6.3`);
   }
 });
 
-test('C7e: the same mean reads differently per ladder: $0.12 is healthy on Codex and too cheap on Claude; $0.30 too expensive on Codex', () => {
+test('C7e: the same mean reads differently per ladder: $0.12 is healthy on Codex and too cheap on Claude; $0.35 too expensive on Codex', () => {
   const verdict = (mean, harness) => costSummary({ total: mean * 6, measured: 6, dispatches: 6, harness }).warnings;
   assert.deepEqual(verdict(0.12, 'codex'), []);
-  assert.match(verdict(0.12, 'claude').join(' '), /below \$0\.25/);
-  assert.match(verdict(0.3, 'codex').join(' '), /above \$0\.23/);
+  assert.match(verdict(0.12, 'claude').join(' '), /below \$0\.46/);
+  assert.match(verdict(0.35, 'codex').join(' '), /above \$0\.30/);
   assert.deepEqual(verdict(0.5, 'claude'), []);
 });

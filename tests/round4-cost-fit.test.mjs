@@ -21,6 +21,7 @@ import { join } from 'node:path';
 import { admittedModels, classify, equalScoreDecision, estimateFlow, explain, loadMatrix, rankModels } from '../lib/router.mjs';
 import { holdVerdict, installRootLists, parseHoldLine, vouchedWrite } from '../lib/hold-grammar.mjs';
 import { bin, fixture } from './dispatch-fixture.mjs';
+import { withCtx } from './review-seat-fixtures.mjs';
 
 // -- a small synthetic Claude registry (the shape of models/top-models.json), so the figures do not move with the data --
 const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'];
@@ -48,7 +49,7 @@ const REG = () => ({
   ],
 });
 const mappedRow = (pair, options = {}) => admittedModels(rankModels({ pair, topModels: REG(), harness: 'claude', ...options }))[0];
-const decide = (pair, options = {}) => equalScoreDecision(mappedRow(pair, { reviewSeat: options.seat === 'review' }), { pair, topModels: REG(), harness: 'claude', seat: 'write', ...options });
+const decide = (pair, options = {}) => equalScoreDecision(mappedRow(pair, { reviewSeat: options.seat === 'review' }), withCtx({ pair, topModels: REG(), harness: 'claude', seat: 'write', ...options }));
 
 // ------------------------------------------------------------------------------------------------------------ t209
 test('t209: a mechanical or read-only phase on a COMPLEX/CRITICAL task takes the cheaper downward swap (judged as MODERATE)', () => {
@@ -109,16 +110,23 @@ test('t208: INCIDENT CRITICAL payments prices specialist_evidence per role group
   assert.equal(phase.dispatches, 4);
   assert.equal(phase.pair, 'X T3', 'the phase pair stays the writer floor (no floor lowered)');
   assert.ok(Array.isArray(phase.role_groups), 'a mixed phase lists its role groups');
-  const [reader, writer] = phase.role_groups;
+  // In spend order the roles take the dispatches in turn: tracer, backend-fixer, tracer, backend-fixer (consecutive
+  // dispatches on one seat fold into one group; these alternate, so each is its own group).
+  assert.deepEqual(phase.role_groups.map((group) => group.roles[0]), ['route-data-flow-tracer', 'backend-fixer', 'route-data-flow-tracer', 'backend-fixer']);
+  const readers = phase.role_groups.filter((group) => group.writes === false);
+  const writers = phase.role_groups.filter((group) => group.writes === true);
+  const [reader, writer] = [readers[0], writers[0]];
+  assert.equal(readers.reduce((sum, group) => sum + group.dispatches, 0), 2);
+  assert.equal(writers.reduce((sum, group) => sum + group.dispatches, 0), 2);
+  for (const group of readers) assert.deepEqual({ ...group }, { ...reader });
+  for (const group of writers) assert.deepEqual({ ...group }, { ...writer });
   assert.deepEqual(reader.roles, ['route-data-flow-tracer']);
   assert.equal(reader.writes, false);
-  assert.equal(reader.dispatches, 2);
   assert.equal(reader.pair, 'S T3');
   assert.equal(reader.model, SONNET);
   assert.equal(reader.est_usd_per_task, 1.64);
   assert.deepEqual(writer.roles, ['backend-fixer']);
   assert.equal(writer.writes, true);
-  assert.equal(writer.dispatches, 2);
   assert.equal(writer.pair, 'X T3');
   // The per-group figures match what dispatch seats for each role.
   for (const group of phase.role_groups) {
@@ -129,7 +137,7 @@ test('t208: INCIDENT CRITICAL payments prices specialist_evidence per role group
   // The histogram counts each group at its own tier.
   assert.equal(result.tier_histogram.S.dispatches, 4 + 2, 'evidence ×4 at S T3 and the two tracer dispatches');
   // The line says which roles were assumed for which dispatches.
-  assert.match(explain(result), /route-data-flow-tracer ×2 .*S T3.*backend-fixer ×2 .*X T3/);
+  assert.match(explain(result), /route-data-flow-tracer ×1 .*S T3.*backend-fixer ×1 .*X T3.*route-data-flow-tracer ×1 .*S T3.*backend-fixer ×1 .*X T3/);
 });
 
 test('t208: the writer floor is never lowered: one dispatch of a mixed phase is priced at its dearest role group (t217); a named --role prices every phase as that role', () => {
@@ -155,7 +163,7 @@ test('t208: route --flow prints the split and the lower total for INCIDENT CRITI
   assert.equal(run.status, 0, run.stderr);
   const result = JSON.parse(run.stdout);
   const phase = phaseOf(result, 'specialist_evidence');
-  assert.ok(phase.role_groups?.length === 2, 'split in the CLI too');
+  assert.deepEqual(phase.role_groups?.map((group) => group.writes), [false, true, false, true], 'split in the CLI too, in spend order');
   const reader = phase.role_groups.find((group) => !group.writes);
   const writer = phase.role_groups.find((group) => group.writes);
   assert.ok(reader.est_usd_per_task < writer.est_usd_per_task, 'the read-only role is priced cheaper than the writer');

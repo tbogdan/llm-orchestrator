@@ -98,7 +98,7 @@ test('E2 control: the other roles keep their seats (orchestrator plan S T3, code
 });
 
 // ------------------------------------------------------------------ the frontier cap
-test('E2: with the frontier cap spent the advisor is seated on tier X with an explicit degraded: advisor line', async (t) => {
+test('E2: with the frontier cap spent by normal tasks the advisor still takes the frontier seat (it is outside the cap), with no degraded line', async (t) => {
   const f = await fixture(t);
   // Two frontier dispatches of a window of 20: a third would be 15% of the 10% cap.
   for (let index = 0; index < 2; index += 1) {
@@ -108,10 +108,10 @@ test('E2: with the frontier cap spent the advisor is seated on tier X with an ex
   const check = f.run('llm-orchestrator.mjs', ['budget', 'check', '--tier', 'F', '--kind', 'task', '--project', f.project]);
   assert.equal(check.status, 2, `setup: the cap is spent: ${check.stdout}`);
   const d = brief(f, ADVISOR, { dry: false }).dispatch;
-  assert.equal(d.tier, 'X', `the tier below the frontier: ${d.tier} ${d.model}`);
-  assert.equal(d.agent_model, 'opus');
+  assert.equal(d.tier, 'F', `the advisor keeps the frontier seat: ${d.tier} ${d.model}`);
+  assert.equal(d.agent_model, 'fable');
   const out = text(f, ADVISOR, { dry: false });
-  assert.equal(linesWith(out, /degraded: advisor/).length >= 1, true, `an explicit degraded: advisor line:\n${out}`);
+  assert.equal(linesWith(out, /degraded: advisor/).length, 0, `no degraded line:\n${out}`);
 });
 
 test('E2: within the cap the advisor dispatch (not a dry run) is recorded on the frontier tier', async (t) => {
@@ -119,7 +119,8 @@ test('E2: within the cap the advisor dispatch (not a dry run) is recorded on the
   const d = brief(f, ADVISOR, { dry: false });
   assert.equal(d.dispatch.tier, 'F');
   assert.equal(d.budget.recorded, true);
-  assert.equal(d.budget.frontier?.count, 1, `the frontier count: ${JSON.stringify(d.budget)}`);
+  assert.equal(d.budget.frontier?.count, 0, `the advisor is not counted against the cap: ${JSON.stringify(d.budget)}`);
+  assert.equal(d.budget.frontier?.advisor_count, 1);
 });
 
 // ------------------------------------------------------------------ the gate

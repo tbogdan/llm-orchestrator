@@ -185,12 +185,13 @@ larger model. Use the first that applies:
   model.
 - The frontier model id comes from the routing resolution of `F T3` against the live inventory, as
   for any dispatch. When the inventory exposes no tier F model, the advisor is the tier X seat and is
-  spent as `budget spend --tier X --kind advisor`; only tier F counts against the cap.
+  spent as `budget spend --tier X --kind advisor`; an advisor dispatch, on any tier, is outside the cap: it is neither
+  counted in the frontier share nor refused by it.
 - The `cli` mode calls the CLI of the harness the session already runs in. Calling another
   harness's CLI is a different provider relationship and needs the project's explicit binding.
 - `strategy advisor … --run` spends from the budget itself, before it calls the model: `--tier`
-  (default F), kind `advisor`, or `exploration` with `--exploration`. When the cap is spent it exits
-  2 and does not call the model. When the call then fails, the dispatch stays recorded — the model
+  (default F), kind `advisor`, or `exploration` with `--exploration`. An advisor consult is never refused by the cap;
+  an exploration is, and then it exits 2 and does not call the model. When the call then fails, the dispatch stays recorded — the model
   may have been called — and the error says so. Do not also run `budget spend` for a `--run` consult.
   For the `native`, `subagent` and `same-model` modes, run `budget spend` yourself first.
 - The OpenCode and Kilo headless commands were not verified against those CLIs; the command says so

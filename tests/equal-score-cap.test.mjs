@@ -133,7 +133,7 @@ test('a genuine tier F route is still counted and refused by the cap (the swap r
   const refused = budget(f, ['spend', '--tier', 'F', '--kind', 'task']);
   assert.equal(refused.status, 2);
   const advisor = budget(f, ['spend', '--tier', 'F', '--kind', 'advisor']);
-  assert.equal(advisor.status, 2, 'the advisor is still refused when the cap is spent');
+  assert.equal(advisor.status, 0, 'the advisor is outside the cap: it is never refused by it, and not counted');
   const exploration = budget(f, ['spend', '--tier', 'F', '--kind', 'exploration']);
   assert.equal(exploration.status, 2, 'an exploratory upgrade is still refused when the cap is spent');
 });

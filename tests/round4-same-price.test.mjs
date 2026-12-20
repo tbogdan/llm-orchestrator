@@ -16,6 +16,7 @@ import { fileURLToPath } from 'node:url';
 import { admittedModels, equalScoreDecision, rankModels, SAME_PRICE_SHARE } from '../lib/router.mjs';
 import { validateDispatch } from '../lib/budget.mjs';
 import { fixture } from './dispatch-fixture.mjs';
+import { withCtx } from './review-seat-fixtures.mjs';
 
 const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'];
 function model(key, tier, measured, { caps = {}, admission = 'incumbent', estimated = null } = {}) {
@@ -45,7 +46,7 @@ function decide(topModels, pair, options = {}) {
   const review = options.seat === 'review' || options.reviewSeat === true;
   const mapped = admittedModels(rankModels({ pair, topModels, harness: 'claude', reviewSeat: review, independentReview: options.independentReview === true }))
     .find((row) => (options.mappedModel ? row.model === options.mappedModel : true));
-  return { mapped, decision: equalScoreDecision(mapped, { pair, topModels, harness: 'claude', seat: 'write', complexity: 'MODERATE', phase: 'implementation', ...options }) };
+  return { mapped, decision: equalScoreDecision(mapped, withCtx({ pair, topModels, harness: 'claude', seat: 'write', complexity: 'MODERATE', phase: 'implementation', ...options })) };
 }
 
 test('same price and a higher score takes the seat: the line says so and saves $0', () => {
@@ -140,7 +141,7 @@ test('budget spend writes a same-price swap as kind equal-score outside the fron
   assert.equal(status.equal_score.count, 1);
 });
 
-test('t219: budget status says same-price swaps count as $0 saved, with their count', async (t) => {
+test('t219: budget status says same-price swaps count as nothing saved, with their count', async (t) => {
   const f = await fixture(t);
   const budget = (args) => f.run('llm-orchestrator.mjs', ['budget', ...args, '--project', f.project]);
   assert.equal(budget(['spend', '--tier', 'F', '--kind', 'equal-score', '--swapped-from', 'claude-opus-5-5:high', '--saves', '0', '--score-gain', '2']).status, 0);
@@ -151,7 +152,7 @@ test('t219: budget status says same-price swaps count as $0 saved, with their co
   assert.equal(status.equal_score.saved_usd, 0.5, 'the saved total is the cheaper swaps\' figure alone');
   const text = budget(['status']);
   assert.equal(text.status, 0, text.stderr);
-  assert.match(text.stdout, /Equal-score: 2 .*saved \$0\.50 .*1 same-price swap\(s\) count as \$0 saved, though each may cost up to 1% more/);
+  assert.match(text.stdout, /Equal-score: 2 .*saved \$0\.50 .*1 same-price swap\(s\) count as nothing saved, though each may cost up to 1% more/);
 });
 
 test('t222: the same-price tolerance budget status prints is the router\'s SAME_PRICE_SHARE, not fixed text', async (t) => {

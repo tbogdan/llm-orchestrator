@@ -19,6 +19,12 @@
 //   tests/fixtures/aa-v4.3.2-points.json   { key: { effort: { score, usd_per_task } } }, from HEAD's top-models.json
 //   tests/fixtures/aa-v5.0.2-research.json the v5.0.2 research file (scores rounded to whole numbers, as the registry does)
 //
+// v5.1 refresh (2026-12-20): the registry now reads Artificial Analysis v5.1.0. The v4.3.2 -> v5.0.2 estimates are kept only for
+// the deprecated incumbents that stay as frozen fallbacks (their last reading is v5.0.2 and stays so); the six models that
+// carried estimates and have no v5.1 reading at all left the registry for `not_listed` (REMOVED below), so their 16 points
+// are no longer estimated and each must be listed with a reason. The fixtures and the method are unchanged: this file still
+// pins the bridge arithmetic against the v5.0.2 research fixture.
+//
 // Test names start with `B1:` .. so a failing line says which rule it is.
 import '../state-preload.mjs';
 import assert from 'node:assert/strict';
@@ -86,8 +92,12 @@ TARGETS.sort((a, b) => a.key.localeCompare(b.key) || EFFORT_ORDER.indexOf(a.effo
  * 33 points; SEATABLE is the set that must carry an estimate; EXCLUDED is the rest, which must carry none.
  */
 const levelsOf = (key) => top.models.find((model) => model.key === key)?.thinking?.levels ?? [];
-const EXCLUDED = TARGETS.filter((target) => !levelsOf(target.key).includes(target.effort));
-const SEATABLE = TARGETS.filter((target) => levelsOf(target.key).includes(target.effort));
+/** v5.1 refresh: models that carried estimates and left the registry (not_listed, with a reason). Their points carry none. */
+const REMOVED = ['gpt-5-6-sol', 'claude-sonnet-5', 'claude-fable-5', 'grok-4-6', 'kimi-k3', 'muse-spark-1-3'];
+const inRegistry = (key) => top.models.some((model) => model.key === key);
+const REMOVED_TARGETS = TARGETS.filter((target) => REMOVED.includes(target.key));
+const EXCLUDED = TARGETS.filter((target) => inRegistry(target.key) && !levelsOf(target.key).includes(target.effort));
+const SEATABLE = TARGETS.filter((target) => inRegistry(target.key) && levelsOf(target.key).includes(target.effort));
 
 /** The expected estimate of a target, or null when no bridge exists. */
 function expected({ key, effort }) {
@@ -143,11 +153,22 @@ test('B1: the two fixtures give exactly the 33 named points, each with at least 
   assert.deepEqual(withoutBridge, [], `points with no bridge model: ${withoutBridge.join(', ')}`);
 });
 
-test('B1: the only point whose effort is not a level of its model is glm-5-3-flash default, so 32 points must be estimated', () => {
+test('B1: the only point whose effort is not a level of its model is glm-5-3-flash default; 16 points of the six removed models are not estimated, so 16 points must be estimated', () => {
   // glm-5-3-flash lists low, high and max in the current registry; its v4.3.2 point was `default`.
   assert.deepEqual(EXCLUDED.map(label), ['glm-5-3-flash default']);
   assert.deepEqual(levelsOf('glm-5-3-flash'), ['low', 'high', 'max']);
-  assert.equal(SEATABLE.length, 32);
+  assert.equal(REMOVED_TARGETS.length, 16);
+  assert.equal(SEATABLE.length, 16);
+  assert.equal(SEATABLE.length + EXCLUDED.length + REMOVED_TARGETS.length, TARGETS.length);
+});
+
+test('B1: each removed model is out of the registry and listed in not_listed with a reason, and carries no estimate', () => {
+  for (const key of REMOVED) {
+    assert.ok(!inRegistry(key), `${key} left the registry in the v5.1 refresh`);
+    assert.ok(!(top.candidates ?? []).some((model) => model.key === key), `${key} is not an unpromoted candidate either`);
+    const row = (top.not_listed ?? []).find((item) => item.key === key);
+    assert.ok(row && typeof row.reason === 'string' && row.reason.trim().length > 20, `${key} has a not_listed reason`);
+  }
 });
 
 test('B1: qwen3-8-flash has no v4 value, so it is not a target', () => {
@@ -203,12 +224,9 @@ for (const target of EXCLUDED) {
 // B4. The points the coordinator requires explicitly, independent of the derivation above
 // ---------------------------------------------------------------------------
 
-test('B4: claude-sonnet-5 (all 5 efforts), claude-fable-5 max and gpt-5-6-sol (all 5 efforts) have an estimate', () => {
-  const required = [
-    ...['low', 'medium', 'high', 'xhigh', 'max'].map((effort) => ({ key: 'claude-sonnet-5', effort })),
-    { key: 'claude-fable-5', effort: 'max' },
-    ...['low', 'medium', 'high', 'xhigh', 'max'].map((effort) => ({ key: 'gpt-5-6-sol', effort })),
-  ];
+test('B4: the deprecated incumbents kept as frozen fallbacks (gpt-5-6-luna, gpt-5-6-terra, gpt-6-sol, claude-opus-5) keep every estimate the method gives them', () => {
+  const required = SEATABLE.filter((target) => ['gpt-5-6-luna', 'gpt-5-6-terra', 'gpt-6-sol', 'claude-opus-5'].includes(target.key));
+  assert.equal(required.length, 16);
   const missing = required.filter((point) => !estimatedOf(point)).map(label);
   assert.deepEqual(missing, [], `no estimate for: ${missing.join(', ')}`);
 });
@@ -224,7 +242,7 @@ test('B4: a measured model keeps its measured value and its estimates sit next t
 // B5. Nothing is mixed into `measured`, nothing extra is estimated
 // ---------------------------------------------------------------------------
 
-test('B5: the registry holds exactly the 32 estimated points (the 33 minus glm-5-3-flash default): no more, no fewer, none under candidates', () => {
+test('B5: the registry holds exactly the 16 estimated points (the 33 minus glm-5-3-flash default minus the 16 of the removed models): no more, no fewer, none under candidates', () => {
   const found = [];
   for (const model of [...top.models, ...(top.candidates ?? [])]) {
     for (const effort of Object.keys(model.estimated ?? {})) found.push(`${model.key} ${effort}`);
@@ -250,7 +268,12 @@ test('B5: `measured` points keep their two fields; the estimate fields never lea
   assert.ok(counted > 0, 'precondition: the registry carries estimated points at all');
   for (const model of top.models) {
     for (const [effort, point] of Object.entries(model.measured ?? {})) {
-      assert.deepEqual(Object.keys(point).sort(), ['score', 'usd_per_task'], `${model.key} measured.${effort}`);
+      // v5.1: a live point may also carry `usd_estimated` and `usd_method` (a $/task carried from the v5.0.2 effort curve, flagged
+      // as such); the estimate fields of the bridge never leak into it.
+      const keys = Object.keys(point).sort();
+      assert.ok(['score', 'usd_per_task'].every((field) => keys.includes(field)), `${model.key} measured.${effort}`);
+      assert.deepEqual(keys.filter((field) => !['score', 'usd_per_task', 'usd_estimated', 'usd_method'].includes(field)), [], `${model.key} measured.${effort}`);
+      assert.ok(!keys.some((field) => ['method', 'bridges', 'bridge_count', 'spread', 'from_version', 'to_version'].includes(field)));
     }
   }
 });
@@ -271,15 +294,13 @@ test('B5: measured values still equal the v5.0.2 research (rounded score, usd as
   }
 });
 
-test('B5: estimates change no tier: the 7 incumbents that carry them keep their tier and eligible_tiers', () => {
-  // The three candidates that carry estimates (muse-spark-1-3, grok-4-6, kimi-k3) were re-banded by the v5.0.2
-  // import itself (all W now), so they say nothing about estimates and are not compared here.
+test('B5: estimates change no tier: the 4 deprecated incumbents that carry them keep their tier and eligible_tiers', () => {
+  // The other six models that carried estimates left the registry in the v5.1 refresh (REMOVED).
   const HEAD = {
-    'gpt-5-6-luna': ['W', ['W']], 'gpt-5-6-terra': ['S', ['S']], 'gpt-5-6-sol': ['X', ['X']], 'gpt-6-sol': ['X', ['S', 'X']],
-    'claude-sonnet-5': ['S', ['S']], 'claude-opus-5': ['X', ['X']], 'claude-fable-5': ['F', ['F']],
+    'gpt-5-6-luna': ['W', ['W']], 'gpt-5-6-terra': ['S', ['S']], 'gpt-6-sol': ['X', ['S', 'X']], 'claude-opus-5': ['X', ['X']],
   };
   const carriers = top.models.filter((model) => model.estimated).map((model) => model.key).sort();
-  assert.deepEqual(carriers, [...Object.keys(HEAD), 'muse-spark-1-3', 'grok-4-6', 'kimi-k3'].sort(), 'the 10 models that carry estimates (glm-5-3-flash has none)');
+  assert.deepEqual(carriers, Object.keys(HEAD).sort(), 'the 4 models that carry estimates');
   for (const [key, [tier, eligible]] of Object.entries(HEAD)) {
     assert.equal(modelOf(key).tier, tier, `${key} tier`);
     assert.deepEqual(modelOf(key).eligible_tiers, eligible, `${key} eligible_tiers`);
@@ -296,7 +317,7 @@ const ENTRY = () => ({
 });
 const withEstimate = (mutate) => {
   const copy = structuredClone(top);
-  const model = copy.models.find((entry) => entry.key === 'claude-sonnet-5');
+  const model = copy.models.find((entry) => entry.key === 'claude-opus-5');
   model.estimated = { low: ENTRY() };
   mutate(model.estimated.low, model);
   return validate(topSchema, copy);
@@ -305,7 +326,7 @@ const withEstimate = (mutate) => {
 test('B6: the registry validates against schemas/top-models.schema.json, estimates included', () => {
   assert.deepEqual(validate(topSchema, top), []);
   const counted = top.models.reduce((sum, model) => sum + Object.keys(model.estimated ?? {}).length, 0);
-  assert.equal(counted, 32, 'precondition: the validated file carries the 32 estimated points');
+  assert.equal(counted, 16, 'precondition: the validated file carries the 16 estimated points');
 });
 
 test('B6: the schema accepts a well-formed `estimated` entry', () => {
@@ -392,7 +413,6 @@ test('B7: usd_per_task is carried at four decimals at most', () => {
 const KNOWN_NON_MONOTONIC = [
   'claude-opus-5 xhigh->max',    // xhigh 49 (estimated) then max 44 (measured)
   'gpt-5-6-luna xhigh->max',     // xhigh 30 (estimated) then max 24 (measured)
-  'grok-4-6 medium->high',       // medium 38 then high 33, both estimated
 ];
 
 test('B8: estimated and measured scores do not fall by more than 2 points as effort rises, apart from the listed exceptions', () => {
@@ -426,7 +446,7 @@ const money = (value) => `$${value.toFixed(4).replace(/0{1,2}$/, '')}`;
 const rowOf = ({ key, effort }) => matrix.split('\n').find((line) => line.startsWith(`| ${key} | `) && line.split('|')[3]?.trim() === effort) ?? null;
 
 test('B9: the matrix marks each estimated point that already has a row with a leading `~` on its score', () => {
-  assert.equal(WITH_ROW.length, 21, 'precondition: 21 of the 32 points have a row in models/model-thinking-data.json');
+  assert.equal(WITH_ROW.length, 16, 'precondition: all 16 estimated points have a row in models/model-thinking-data.json');
   const unmarked = [];
   for (const target of WITH_ROW) {
     const want = expected(target);
@@ -458,11 +478,11 @@ test('B9: only estimated points carry the `~`: no score cell starts with it for 
 });
 
 // -- DECISION POINT for the coordinator --------------------------------------------------------------------------
-// DECIDED by the coordinator: 11 of the 32 estimated points have no row in models/model-thinking-data.json (claude-sonnet-5,
-// claude-fable-5 and gpt-5-6-sol list no measurement at all), so the generator must add a marked row for each of them.
-test('B9b: the 11 estimated points that have no row in the thinking data get a marked row in the matrix as well', () => {
-  assert.equal(WITHOUT_ROW.length, 11, 'precondition: 11 points have no row today');
-  assert.deepEqual([...new Set(WITHOUT_ROW.map((target) => target.key))].sort(), ['claude-fable-5', 'claude-sonnet-5', 'gpt-5-6-sol']);
+// DECIDED by the coordinator: an estimated point with no row in models/model-thinking-data.json gets a marked row in the
+// matrix. Before the v5.1 refresh 11 points had none (claude-sonnet-5, claude-fable-5 and gpt-5-6-sol list no measurement at
+// all); those three models left the registry, so every remaining estimated point has a data row and the rule holds vacuously.
+test('B9b: an estimated point that has no row in the thinking data gets a marked row in the matrix as well (none left after the v5.1 refresh)', () => {
+  assert.equal(WITHOUT_ROW.length, 0, 'precondition: every estimated point has a row today');
   const missing = [];
   for (const target of WITHOUT_ROW) {
     const want = expected(target);

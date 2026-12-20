@@ -192,8 +192,8 @@ with the reproduction on real objects in its prompt. The user waives the first t
 the task, and the project memory (MemPalace, or the memory notes) is searched. Record the decision with `strategy consider`: `--card <id>`
 (use that card) or `--none --reason "<why nothing fits>"` (continue the advisor call). The advisor's start
 and `strategy advisor --run` wait for it; `--none` is always accepted. The advisor role is seated on the
-frontier tier (on Claude Code pass `model: "fable"`); with the frontier cap spent it runs on tier X and the
-plan and the final report say `degraded: advisor`.
+frontier tier (on Claude Code pass `model: "fable"`); it is outside the 10% frontier cap, which applies to tier F seats
+on normal tasks only, so a spent cap never lowers it. With no larger model exposed at all it is declared `degraded: advisor`.
 
 **Review streak.** Two review BLOCKs in a row in a run (an APPROVE or a new run resets the count) stop the
 next implementer until an advisor or a plan subagent started after the last BLOCK: re-analyse the strategy,

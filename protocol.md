@@ -177,7 +177,7 @@ so the routed tier handles the same class of task next time. The rules are in
 The cap counts what the orchestrator declares: no hook sees which model a harness ran, so an
 orchestrator that never calls `budget spend` is not capped.
 A matched card or a spent cap never lowers a review floor and never removes an independent reviewer.
-The `advisor` role is seated on tier F; with the cap spent it runs on tier X and says `degraded: advisor`.
+The `advisor` role is seated on tier F and is outside the 10% frontier cap (the cap is for tier F seats on normal tasks): it is never refused by it and not counted in it.
 Two consecutive review BLOCKs in a run hold the next implementer until an advisor or a plan subagent started
 after the last BLOCK (`review_streak`; details in [dispatch](policies/dispatch.md)).
 A frontier review that a risk floor requires always runs and is counted.

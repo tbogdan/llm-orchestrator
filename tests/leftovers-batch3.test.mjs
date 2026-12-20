@@ -22,19 +22,24 @@ const verdict = (mean, harness, complexity) => costSummary({ total: mean * 6, me
 
 // ------------------------------------------------------------------ M1. the ceiling of a COMPLEX flow
 
-test('M1: reproduction through the CLI: a COMPLEX FEATURE flow on Claude costs about $1.6 and is not flagged too expensive', () => {
+// AA v5.1 re-priced the Claude flows (MODERATE $0.86-1.02): the default band is [0.74, 1.30], too expensive above $1.86 and
+// twice that ($3.72) for COMPLEX and CRITICAL. A COMPLEX FEATURE flow costs about $1.7 and a CRITICAL one about $2.9.
+test('M1: reproduction through the CLI: a COMPLEX FEATURE flow on Claude costs about $1.7 and is not flagged too expensive', () => {
   const run = spawnSync(process.execPath, [CLI, 'route', '--flow', '--task', 'FEATURE', '--complexity', 'COMPLEX', '--harness', 'claude', '--json'], { encoding: 'utf8' });
   assert.equal(run.status, 0, run.stderr);
   const flow = JSON.parse(run.stdout);
-  assert.ok(flow.mean_usd_per_task > 1.0 && flow.mean_usd_per_task < 2.0, `the mean is between the ceiling and twice it: ${flow.mean_usd_per_task}`);
+  assert.ok(flow.mean_usd_per_task > 1.3 && flow.mean_usd_per_task < 3.72, `the mean is above the healthy band and below twice the ceiling: ${flow.mean_usd_per_task}`);
   assert.doesNotMatch(flow.warnings.join('\n'), /above \$/, `not flagged: ${flow.warnings.join(' | ')}`);
 });
 
 test('M1: a CRITICAL flow above twice the ceiling is still flagged, with the ceiling it was judged on', () => {
+  // On AA v5.1 a CRITICAL FEATURE flow on Claude costs about $2.9: above the MODERATE ceiling ($1.86), below twice it ($3.72).
   const run = spawnSync(process.execPath, [CLI, 'route', '--flow', '--task', 'FEATURE', '--complexity', 'CRITICAL', '--harness', 'claude', '--json'], { encoding: 'utf8' });
   const flow = JSON.parse(run.stdout);
-  assert.ok(flow.mean_usd_per_task > 2.0, `setup: a CRITICAL FEATURE flow costs more than $2.00: ${flow.mean_usd_per_task}`);
-  assert.match(flow.warnings.join('\n'), /above \$2\.00/);
+  assert.ok(flow.mean_usd_per_task > 1.86 && flow.mean_usd_per_task < 3.72, `setup: a CRITICAL FEATURE flow costs between the ceiling and twice it: ${flow.mean_usd_per_task}`);
+  assert.doesNotMatch(flow.warnings.join('\n'), /above \$/, 'not flagged under the scaled ceiling');
+  // The same mean priced against twice the ceiling's bound: a flow above $3.72 is flagged with the scaled ceiling named.
+  assert.match(verdict(4.0, 'claude', 'CRITICAL').join('\n'), /above \$3\.72/);
 });
 
 test('M1: the multiplier is data: cost_discipline.complex_ceiling_factor, described by the schema, 2 today', () => {
@@ -65,35 +70,38 @@ test('M1: costBand scales only the ceiling, only for COMPLEX and CRITICAL, on ev
   }
 });
 
-test('M1: costSummary: a COMPLEX mean between the ceiling and twice it is not flagged; above twice it is; MODERATE and SIMPLE keep $1.00', () => {
-  assert.deepEqual(verdict(1.64, 'claude', 'COMPLEX'), []);
-  assert.deepEqual(verdict(1.64, 'claude', 'CRITICAL'), []);
-  assert.match(verdict(2.1, 'claude', 'COMPLEX').join(' '), /above \$2\.00/);
-  assert.match(verdict(2.1, 'claude', 'CRITICAL').join(' '), /above \$2\.00/);
+test('M1: costSummary: a COMPLEX mean between the ceiling and twice it is not flagged; above twice it is; MODERATE and SIMPLE keep $1.86', () => {
+  assert.deepEqual(verdict(2.5, 'claude', 'COMPLEX'), []);
+  assert.deepEqual(verdict(2.5, 'claude', 'CRITICAL'), []);
+  assert.match(verdict(4.0, 'claude', 'COMPLEX').join(' '), /above \$3\.72/);
+  assert.match(verdict(4.0, 'claude', 'CRITICAL').join(' '), /above \$3\.72/);
   for (const complexity of ['MODERATE', 'SIMPLE', undefined]) {
-    assert.match(verdict(1.64, 'claude', complexity).join(' '), /above \$1\.00/, `${complexity}: the ceiling is unchanged`);
+    assert.match(verdict(2.5, 'claude', complexity).join(' '), /above \$1\.86/, `${complexity}: the ceiling is unchanged`);
   }
 });
 
-test('M1: the Codex ladder scales its own ceiling: $0.30 is too expensive for MODERATE and fine for COMPLEX; $0.50 is flagged above $0.46', () => {
-  assert.match(verdict(0.3, 'codex', 'MODERATE').join(' '), /above \$0\.23/);
-  assert.deepEqual(verdict(0.3, 'codex', 'COMPLEX'), []);
-  assert.match(verdict(0.5, 'codex', 'COMPLEX').join(' '), /above \$0\.46/);
+test('M1: the Codex ladder scales its own ceiling: $0.45 is too expensive for MODERATE and fine for COMPLEX; $0.70 is flagged above $0.60', () => {
+  assert.match(verdict(0.45, 'codex', 'MODERATE').join(' '), /above \$0\.30/);
+  assert.deepEqual(verdict(0.45, 'codex', 'COMPLEX'), []);
+  assert.match(verdict(0.7, 'codex', 'COMPLEX').join(' '), /above \$0\.60/);
 });
 
 test('M1: too cheap is the same for every complexity', () => {
   for (const complexity of ['SIMPLE', 'MODERATE', 'COMPLEX', 'CRITICAL']) {
-    assert.match(verdict(0.1, 'claude', complexity).join(' '), /below \$0\.25/, complexity);
-    assert.doesNotMatch(verdict(0.3, 'claude', complexity).join(' '), /below/, complexity);
+    assert.match(verdict(0.3, 'claude', complexity).join(' '), /below \$0\.46/, complexity);
+    assert.doesNotMatch(verdict(0.5, 'claude', complexity).join(' '), /below/, complexity);
   }
 });
 
-test('M1: estimateFlow judges its own complexity: COMPLEX is not flagged at $1.6, the same flow priced MODERATE is', () => {
+test('M1: estimateFlow judges its own complexity: COMPLEX is not flagged at $2.5, the same flow priced MODERATE is', () => {
+  // The COMPLEX FEATURE flow itself costs $1.7 on AA v5.1, inside the MODERATE ceiling, so the verdict is shown at a mean
+  // between the ceiling and twice it: the flow's own warnings stay empty, and the same total read as MODERATE is flagged.
   const complex = estimateFlow('FEATURE', 'COMPLEX', null, { harness: 'claude' });
-  assert.ok(complex.mean_usd_per_task > 1.0 && complex.mean_usd_per_task < 2.0);
+  assert.ok(complex.mean_usd_per_task > 1.3 && complex.mean_usd_per_task < 3.72);
+  assert.deepEqual(costSummary({ total: 2.5 * complex.dispatches, measured: complex.dispatches, dispatches: complex.dispatches, harness: 'claude', complexity: 'COMPLEX' }).warnings, []);
   assert.doesNotMatch(complex.warnings.join('\n'), /above \$/);
   // The verdict is the band's, not a property of the figure: the same mean read as a MODERATE flow is flagged.
-  assert.match(costSummary({ total: complex.est_total_usd, measured: complex.measured_dispatches, dispatches: complex.dispatches, harness: 'claude', complexity: 'MODERATE' }).warnings.join(' '), /above \$1\.00/);
+  assert.match(costSummary({ total: 2.5 * complex.dispatches, measured: complex.dispatches, dispatches: complex.dispatches, harness: 'claude', complexity: 'MODERATE' }).warnings.join(' '), /above \$1\.86/);
 });
 
 test('M1: the rule and its reason are documented in policies/routing.md Cost discipline and in the registry note', () => {

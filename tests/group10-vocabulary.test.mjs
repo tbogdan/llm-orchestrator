@@ -259,14 +259,15 @@ test('C8: claude-code and any case name the same harness as claude everywhere; C
   assert.notEqual(doctor.status, 2, doctor.stderr);
 });
 
-// ------------------------------------------------------------------ C9: no seated model, Kilo
+// ------------------------------------------------------------------ C9: a blocked seat, Kilo
 
-test('C9: a brief with no seated model names the models discover command; Kilo is detected where the environment says so', async (t) => {
+test('C9: a blocked brief (no ladder, no inventory) seats no model and names the models discover command; Kilo is detected where the environment says so', async (t) => {
   const f = await fixture(t);
   const args = ['--task-type', 'FEATURE', '--phase', 'implementation', '--role', 'general', '--area', 'none', '--dry-run', '--project', f.project];
   const open = f.run('dispatch.mjs', [...args, '--harness', 'opencode']);
   assert.equal(open.status, 0, open.stderr);
-  assert.match(open.stdout, /no seated model/);
+  // A blocked seat (no ladder, no inventory) names no model: `no seat (<reason>)`, with the discover command.
+  assert.match(open.stdout, /— no seat \(no ladder for this harness/);
   assert.match(open.stdout, /models discover --harness opencode/);
   const kilo = f.run('dispatch.mjs', [...args, '--json'], { KILO: '1' });
   assert.equal(JSON.parse(kilo.stdout).dispatch.harness, 'kilo');

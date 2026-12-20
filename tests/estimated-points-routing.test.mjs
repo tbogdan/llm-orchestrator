@@ -33,6 +33,7 @@ import test from 'node:test';
 
 import * as router from '../lib/router.mjs';
 import { buildShardRouting, SHARD_ROUTING_FIELDS } from '../lib/dispatch-contract.mjs';
+import { withCtx } from './review-seat-fixtures.mjs';
 
 const { rankModels, admittedModels, estimateFlow, cheapestThinkingFor } = router;
 
@@ -144,7 +145,7 @@ function swap(topModels, pair, overrides = {}) {
   const { complexity = 'MODERATE', phase = 'implementation', seat = 'write', independentReview = false, ...rest } = overrides;
   const mapped = rows(topModels, pair, { reviewSeat: seat === 'review', independentReview })[0];
   assert.ok(mapped, `the fixture maps no admitted row for ${pair}`);
-  return router.equalScoreSwap(mapped, { pair, topModels, harness: 'claude', seat, reviewSeat: seat === 'review', independentReview, complexity, phase, ...rest });
+  return router.equalScoreSwap(mapped, withCtx({ pair, topModels, harness: 'claude', seat, reviewSeat: seat === 'review', independentReview, complexity, phase, ...rest }));
 }
 const keyOf = (result) => (result ? `${result.row.model} ${result.row.effort} ${result.row.score}@${result.row.est_usd_per_task}` : null);
 
@@ -383,13 +384,13 @@ test('E15: an estimated MAPPED seat still gives a bar, and the reason says the b
   const reg = withEstimated('opus', 'high');
   const mapped = rows(reg, 'X T3')[0];
   assert.equal(mapped.estimated, true, 'precondition: the mapped seat is the estimate');
-  const decision = router.equalScoreDecision(mapped, { pair: 'X T3', topModels: reg, harness: 'claude', seat: 'write', complexity: 'MODERATE', phase: 'implementation' });
+  const decision = router.equalScoreDecision(mapped, withCtx({ pair: 'X T3', topModels: reg, harness: 'claude', seat: 'write', complexity: 'MODERATE', phase: 'implementation' }));
   assert.equal(decision.outcome, 'swap', decision.reason);
   assert.equal(decision.bar, 52);
   assert.equal(decision.swap.row.model, FABLE);
   assert.match(decision.reason, /estimated/i);
   assert.match(decision.reason, /bar/i);
-  assert.equal(router.equalScoreSwap(mapped, { pair: 'X T3', topModels: reg, harness: 'claude', seat: 'write', complexity: 'MODERATE', phase: 'implementation' }).bar, 52);
+  assert.equal(router.equalScoreSwap(mapped, withCtx({ pair: 'X T3', topModels: reg, harness: 'claude', seat: 'write', complexity: 'MODERATE', phase: 'implementation' })).bar, 52);
 });
 
 test('E16: an estimate with no cost is never a swap candidate', () => {
@@ -449,11 +450,17 @@ test('E20: the same shard on a measured point has no "estimated" in its trace (c
   assert.ok(!routing.reason_trace.some((entry) => /estimated/i.test(entry)), JSON.stringify(routing.reason_trace));
 });
 
-test('E21: the 13 routing fields stay as they are and an estimated seat adds no field', () => {
+test('E21: the 13 routing fields stay as they are and an estimated seat adds only usd_estimated: true', () => {
   assert.equal(SHARD_ROUTING_FIELDS.length, 13);
   const measured = route(R1(), { scoreMargin: 'off' });
   const estimated = route(withEstimated('opus', 'high'), { scoreMargin: 'off' });
-  assert.deepEqual(Object.keys(estimated), Object.keys(measured), 'same keys, same order');
+  // Changed by the owner decision of 20 Dec (a bridged point's cost counts as estimated everywhere): the bridged seat's
+  // $/task carries `usd_estimated: true` right after est_usd_per_task (lib/cost-figure.mjs costFields); nothing else is added.
+  const keys = Object.keys(measured);
+  keys.splice(keys.indexOf('est_usd_per_task') + 1, 0, 'usd_estimated');
+  assert.equal('usd_estimated' in measured, false, 'precondition: the measured seat carries no flag');
+  assert.deepEqual(Object.keys(estimated), keys, 'the same keys in the same order, plus usd_estimated');
+  assert.equal(estimated.usd_estimated, true);
   for (const field of SHARD_ROUTING_FIELDS) assert.ok(field in estimated, field);
   assert.equal(estimated.model_effective, OPUS, 'precondition: the estimated seat is the one routed');
   assert.equal(estimated.est_usd_per_task, 3.46);

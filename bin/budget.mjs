@@ -8,6 +8,7 @@
  * orchestrator declares, not a measurement.
  */
 import { budgetStatus, checkDispatch, frontierFloorAreas, loadLearning, readDispatches, spendDispatch, TIERS } from '../lib/budget.mjs';
+import { renderCost } from '../lib/cost-figure.mjs';
 import { resolveProjectRoot } from '../lib/project-root.mjs';
 import { SAME_PRICE_SHARE } from '../lib/router.mjs';
 
@@ -17,7 +18,7 @@ const SAME_PRICE_PERCENT = Number((SAME_PRICE_SHARE * 100).toFixed(2));
 const TIER = `--tier <${TIERS.join('|')}>`;
 const KIND = `[--kind <${config.budget.kinds.join('|')}>] [--area AREA|none]`;
 
-const SWAP = '[--swapped-from MODEL[:EFFORT] --saves USD [--score-gain POINTS]]';
+const SWAP = '[--swapped-from MODEL[:EFFORT] --saves USD [--saves-estimated] [--score-gain POINTS]]';
 const USAGE = `Usage: llm-orchestrator budget spend ${TIER} ${KIND} ${SWAP} [--signature TEXT] [--task ID] [--complexity LEVEL] [--complexity-reason TEXT] [--project ROOT]
        llm-orchestrator budget record ${TIER} ${KIND} ${SWAP} [--signature TEXT] [--task ID] [--project ROOT]
        llm-orchestrator budget check ${TIER} ${KIND} ${SWAP} [--project ROOT]
@@ -34,7 +35,8 @@ score (dispatch writes it): it is recorded, never
 refused, and left out of the frontier count the cap and the exploration headroom read. It stays one of the window's dispatches, and "status"
 lists it apart. It is valid only on tier ${config.budget.frontier_tier}, and only with the evidence of the swap: --swapped-from, the seat it replaced
 (model:effort), and --saves, the positive saving per task in USD; a same-price swap gives --saves 0 with --score-gain, the positive score points
-it gains over the replaced seat. Without that evidence, or on another tier, it is an error and nothing is written;
+it gains over the replaced seat. --saves-estimated says the saving is derived from a carried $/task (a registry point marked usd_estimated, on
+the swap or on the replaced seat): "status" then prints the saved total \`estimated\` and flags saved_usd_estimated; a line without it is measured. Without that evidence, or on another tier, it is an error and nothing is written;
 it is no way to run declared frontier work outside the cap (a frontier task is --kind task, under the cap). The evidence is self-reported:
 "spend" checks its form, not that route chose the swap (it is not given the task, phase, role and area route decided on); "dispatch"
 writes it from its own route decision, and a line written by hand with a made-up swap is a declared frontier dispatch outside the cap.
@@ -54,6 +56,7 @@ function parse(args) {
   for (let index = 0; index < rest.length; index += 1) {
     const flag = rest[index];
     if (flag === '--json') options.json = true;
+    else if (flag === '--saves-estimated') options.savesEstimated = true;
     else if (VALUED.includes(flag)) {
       const value = rest[index + 1];
       if (value === undefined || value.startsWith('--')) throw new Error(`Missing value for ${flag}`);
@@ -67,12 +70,16 @@ function parse(args) {
   return options;
 }
 
+/** A share as a percentage at two decimals (not a cost). */
+const percentOf = (share) => Number((share * 100).toFixed(2));
+
 function formatStatus(status) {
+  const saved = { usd: status.equal_score.saved_usd, usd_estimated: status.equal_score.saved_usd_estimated === true };
   const lines = [
     `Dispatches in window: ${status.dispatches} (window ${status.window})`,
     `Tiers: ${TIERS.map((tier) => `${tier} ${status.tiers[tier]}`).join(' · ')}`,
     `Frontier: ${status.frontier.count} (${(status.frontier.share * 100).toFixed(1)}% of cap ${status.frontier.share_max * 100}%) — ${status.frontier.allowed ? 'one more is allowed' : `refused: ${status.frontier.reason}`}`,
-    `Equal-score: ${status.equal_score.count} equal-score swap(s) onto tier ${status.frontier.tier}, saved $${status.equal_score.saved_usd.toFixed(2)} (dispatches of the window, not counted against the frontier cap; ${status.equal_score.same_price ?? 0} same-price swap(s) count as $0 saved, though each may cost up to ${Number(((status.equal_score.same_price_share ?? SAME_PRICE_SHARE) * 100).toFixed(2))}% more)`,
+    `Equal-score: ${status.equal_score.count} equal-score swap(s) onto tier ${status.frontier.tier}, saved ${renderCost(saved, { unit: '', digits: 2, tilde: true })} (dispatches of the window, not counted against the frontier cap; ${status.equal_score.same_price ?? 0} same-price swap(s) count as nothing saved, though each may cost up to ${percentOf(status.equal_score.same_price_share ?? SAME_PRICE_SHARE)}% more)`,
     `Exploration: ${status.exploration.count} (cap ${status.exploration.share_max * 100}%) — ${status.exploration.allowed ? 'one upgrade is allowed' : `not now: ${status.exploration.reason}`}`,
   ];
   return lines.join('\n');

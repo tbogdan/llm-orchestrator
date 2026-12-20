@@ -167,11 +167,11 @@ same holds when a question tool fails or gets no answer. Review and delegation s
 What one routing decision looks like (excerpt of `llm-orchestrator dispatch --task-type FEATURE --phase implementation --role backend-fixer --area api-crud --tags api,validation --harness claude --dry-run`):
 
 ```text
-dispatch: S T2 — claude-haiku-5-5 (effort high), role backend-fixer, about $0.1586 per task
-why: default routing (standard_implementation) → S T2; agent default for backend-fixer → S T2; FEATURE/implementation flow phase → S T2; risk floor api-crud implementation S T2 already met by S T2; review floor → S T3; equal-score: claude-haiku-5-5 high (score 30, $0.1586/task) replaces claude-sonnet-5-5 medium (score 31, $0.7807/task) (tier W for S): within 2 point(s) of the bar 31, saves $0.6221/task
+dispatch: S T2 — claude-haiku-5-5 (effort high), role backend-fixer, about ~$0.8798 per task (estimated, not measured)
+why: default routing (standard_implementation) → S T2; agent default for backend-fixer → S T2; FEATURE/implementation flow phase → S T2; risk floor api-crud implementation S T2 already met by S T2; review floor → S T3; equal-score: claude-haiku-5-5 high (score 26, ~$0.8798/task estimated) replaces claude-sonnet-5-5 medium (score 28, ~$0.9544/task estimated) (tier W for S): within 2 point(s) of the bar 28, saves ~$0.0746/task estimated
 learning: normal — no stored strategy and no trigger for the advisor; run as routed
 budget: dry run: nothing written
-next: start the subagent with model "haiku" (runs claude-haiku-5-5 by the package's model map of 2026-12-16) (Agent tool `model` parameter) and ask for high effort (the equal-score seat's effort, not the pair's T2) in its prompt; a subagent does not inherit them
+next: start the subagent with model "haiku" (runs claude-haiku-5-5 by the package's model map of 2026-12-19) (Agent tool `model` parameter) and ask for high effort (the equal-score seat's effort, not the pair's T2) in its prompt; a subagent does not inherit them
 ```
 
 ## Watch one task go through
@@ -196,7 +196,7 @@ local sessions: dispatch calls: 403  with --area: 137
 **Dispatch.** The fixer gets a model and a thinking level before it starts:
 
 ```text
-dispatch: S T3 — claude-sonnet-5 (effort high), role backend-fixer, about $1.79 per task
+dispatch: S T3 — claude-sonnet-5-5 (effort high), role backend-fixer, about ~$2.0001 per task (estimated, not measured)
 next: start the subagent with model "sonnet" (runs claude-sonnet-5-5 here) (Agent tool `model` parameter) and ask for T3 thinking in its prompt; a subagent does not inherit them
 ```
 
@@ -275,6 +275,22 @@ has a prompt that installs the orchestrator and asks you once before installing 
 /incident-verify                 # check against the recorded evidence
 /incident-close                  # only after verification is recorded
 ```
+
+## Cost profiles
+
+Three profiles set how the router spends within the model matrix:
+
+- **economy**: read-only workers on the cheapest tier; the test-engineer (E2E running) and reviews with no risk area are capped at S.
+- **balanced** (the default): the routing as the matrix gives it.
+- **quality**: a writing role thinks one notch deeper.
+
+```
+llm-orchestrator profile set quality              # this project
+llm-orchestrator profile set economy --global     # every project; the project's own setting wins
+llm-orchestrator profile show                     # the one in effect, and where it came from
+```
+
+A risk floor (money, auth, migrations) and the step-up after a failed review always come first: a profile never lowers either. The dispatch brief shows the one in effect as `profile: <name> (<source>)`. `profile set` and `profile show` take `--project <dir>` to act on another directory.
 
 ## What it does not do
 

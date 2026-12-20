@@ -1,7 +1,7 @@
 {
   "_attribution": "llm-orchestrator · created by Bogdan-Gabriel Torcescu · https://www.linkedin.com/in/bogdantorcescu/ · keep this credit when copying or deriving",
   "schema_version": 1,
-  "observed_at": "2026-12-01",
+  "observed_at": "2026-12-20",
   "source_of_truth": "policies/routing.md",
   "note": "Machine-readable encoding of policies/routing.md. The prose remains authoritative for intent; this registry is what lib/router.mjs and bin/route.mjs execute. Model prices and measured cost per task live in models/top-models.json.",
   "tiers": {
@@ -15,19 +15,19 @@
       "name": "standard",
       "responsibility": "Default software-engineering model: normal implementation, frontend/backend, moderate debugging, tests, reasonable multi-file refactors, codebase analysis, tool use.",
       "incumbents": {"claude": "claude-sonnet-5-5", "codex": "gpt-6.1-terra"},
-      "fallbacks": {"claude": ["claude-sonnet-5"], "codex": ["gpt-6-sol", "gpt-5.6-terra"]}
+      "fallbacks": {"claude": [], "codex": ["gpt-6-sol", "gpt-5.6-terra"]}
     },
     "X": {
       "name": "senior",
       "responsibility": "Hard debugging, architecture, concurrency, migrations, security, auth, payments, billing, backwards compatibility, critical code review, many invariants.",
       "incumbents": {"claude": "claude-opus-5-5", "codex": "gpt-6.2-sol"},
-      "fallbacks": {"claude": ["claude-opus-5"], "codex": ["gpt-6.1-sol", "gpt-6-sol", "gpt-5.6-sol"]}
+      "fallbacks": {"claude": ["claude-opus-5"], "codex": ["gpt-6.1-sol", "gpt-6-sol"]}
     },
     "F": {
       "name": "frontier",
       "responsibility": "Exceptional escalation: very ambiguous, long-horizon, cross-system, major architecture, very large codebase, planning under heavy constraints, or when X fails to produce a solid solution.",
-      "incumbents": {"claude": "claude-fable-5-2", "codex": "gpt-6.2-astra"},
-      "fallbacks": {"claude": ["claude-fable-5"], "codex": ["gpt-6-astra"]},
+      "incumbents": {"claude": "claude-fable-5-2", "codex": "gpt-6.3-astra"},
+      "fallbacks": {"claude": [], "codex": ["gpt-6.2-astra", "gpt-6-astra"]},
       "capped_exception": {"claude": "claude-fable-5-1"}
     }
   },
@@ -135,15 +135,15 @@
     },
     "F T3": {
       "claude": {"model": "claude-fable-5-2", "effort": "high"},
-      "codex": {"model": "gpt-6.2-astra", "effort": "high"}
+      "codex": {"model": "gpt-6.3-astra", "effort": "high"}
     },
     "F T4": {
       "claude": {"model": "claude-fable-5-2", "effort": "xhigh"},
-      "codex": {"model": "gpt-6.2-astra", "effort": "xhigh"}
+      "codex": {"model": "gpt-6.3-astra", "effort": "xhigh"}
     },
     "F T5": {
       "claude": {"model": "claude-fable-5-2", "effort": "max", "note": "Essentially never. Fable 5.1 only under the ≤2% cap."},
-      "codex": {"model": "gpt-6.2-astra", "effort": "max", "note": "Essentially never."}
+      "codex": {"model": "gpt-6.3-astra", "effort": "max", "note": "Essentially never."}
     }
   },
   "pair_normalization": {
@@ -344,9 +344,9 @@
       {"model": "gpt-6.1-terra", "effort": "high"},
       {"model": "gpt-6.2-sol", "effort": "high"},
       {"model": "gpt-6.2-sol", "effort": "high", "independent_second_reviewer": true},
-      {"model": "gpt-6.2-astra", "effort": "high"},
-      {"model": "gpt-6.2-astra", "effort": "xhigh"},
-      {"model": "gpt-6.2-astra", "effort": "max", "note": "Essentially never."}
+      {"model": "gpt-6.3-astra", "effort": "high"},
+      {"model": "gpt-6.3-astra", "effort": "xhigh"},
+      {"model": "gpt-6.3-astra", "effort": "max", "note": "Essentially never."}
     ]
   },
   "escalation_rules": [
@@ -386,17 +386,17 @@
   },
   "cost_discipline": {
     "primary_metric": "mean USD per task across the flow",
-    "healthy_band_usd_per_task": [0.4, 0.7],
-    "too_expensive_above_usd_per_task": 1.0,
-    "too_cheap_below_usd_per_task": 0.25,
+    "healthy_band_usd_per_task": [0.74, 1.3],
+    "too_expensive_above_usd_per_task": 1.86,
+    "too_cheap_below_usd_per_task": 0.46,
     "complex_ceiling_factor": 2,
-    "note": "Tier shares are a sanity check on classification, not the metric. Above the ceiling the router is escalating work a cheaper tier would have solved; below the floor mechanical models are probably running tasks that need judgment. The top-level band is the Claude ladder's (and the default): its MODERATE FEATURE, BUG_FIX and REFACTOR flows cost $0.47-0.53 and its SIMPLE ones $0.56-0.69 per task under Artificial Analysis v5.0.2 prices. A model ladder whose seats are priced on another scale has its own band in by_ladder. The ceiling is a MODERATE-flow expectation: a COMPLEX or CRITICAL flow is priced on S T3 seats at least in every deciding or writing phase (evidence collection and mechanical phases keep their own pair; X T3-T4 on a risk floor), so it is flagged too expensive only above complex_ceiling_factor times the ladder's ceiling ($1.00 x 2 = $2.00 on the default band, $0.23 x 2 = $0.46 on Codex); a COMPLEX FEATURE flow costs about $1.24 on the Claude ladder, which is the work it takes, not an escalation. SIMPLE and MODERATE keep the ceiling, and the floor (too cheap) is the same for every complexity.",
+    "note": "Tier shares are a sanity check on classification, not the metric. Above the ceiling the router is escalating work a cheaper tier would have solved; below the floor mechanical models are probably running tasks that need judgment. The top-level band is the Claude ladder's (and the default): its MODERATE FEATURE, BUG_FIX and REFACTOR flows cost $0.86-1.02 and its SIMPLE ones $0.92-1.10 per task under Artificial Analysis v5.1 costs (v5.0.2 had them at $0.47-0.53 and $0.56-0.69; the old band is scaled by 1.86, the ratio of the two MODERATE means, $0.93 / $0.50, rounded outward to cents). A model ladder whose seats are priced on another scale has its own band in by_ladder. The ceiling is a MODERATE-flow expectation: a COMPLEX or CRITICAL flow is priced on S T3 seats at least in every deciding or writing phase (evidence collection and mechanical phases keep their own pair; X T3-T4 on a risk floor), so it is flagged too expensive only above complex_ceiling_factor times the ladder's ceiling ($1.86 x 2 = $3.72 on the default band, $0.30 x 2 = $0.60 on Codex); a COMPLEX FEATURE flow costs about $1.72 on the Claude ladder, which is the work it takes, not an escalation. SIMPLE and MODERATE keep the ceiling, and the floor (too cheap) is the same for every complexity.",
     "by_ladder": {
       "codex": {
-        "healthy_band_usd_per_task": [0.09, 0.16],
-        "too_expensive_above_usd_per_task": 0.23,
-        "too_cheap_below_usd_per_task": 0.06,
-        "derivation": "The default band divided by 4.3, the mean ratio of the Claude to the Codex flow cost of the same MODERATE flows under Artificial Analysis v5.0.2 prices (FEATURE 0.501/0.125 = 4.0, BUG_FIX 0.470/0.117 = 4.0, REFACTOR 0.533/0.106 = 5.0; the per-seat ratios run 4.6x at S T2 to 9x at S T3), rounded outward to cents: 0.25/4.3 = 0.058 -> 0.06, 0.4/4.3 = 0.093 -> 0.09, 0.7/4.3 = 0.163 -> 0.16, 1.0/4.3 = 0.233 -> 0.23. Codex MODERATE code flows cost $0.11-0.12 and SIMPLE ones $0.13-0.14, inside the band; an all-mechanical DEPLOY or OPS flow ($0.04-0.05) is flagged too cheap on both ladders."
+        "healthy_band_usd_per_task": [0.11, 0.21],
+        "too_expensive_above_usd_per_task": 0.3,
+        "too_cheap_below_usd_per_task": 0.07,
+        "derivation": "The default band divided by 6.3, the mean ratio of the Claude to the Codex flow cost of the same MODERATE flows under Artificial Analysis v5.1 costs (FEATURE 1.0215/0.1689 = 6.0, BUG_FIX 0.9056/0.1350 = 6.7, REFACTOR 0.8641/0.1378 = 6.3), rounded outward to cents: 0.46/6.3 = 0.073 -> 0.07, 0.74/6.3 = 0.117 -> 0.11, 1.30/6.3 = 0.206 -> 0.21, 1.86/6.3 = 0.295 -> 0.30. Codex MODERATE code flows cost $0.135-0.169 and SIMPLE ones $0.138-0.170, inside the band; an all-mechanical DEPLOY or OPS flow ($0.03-0.07) is flagged too cheap on both ladders."
       }
     }
   },

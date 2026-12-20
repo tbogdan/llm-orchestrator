@@ -9,6 +9,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { SHARD_ROUTING_FIELDS, buildShardRouting, buildShardContracts, rerouteRemaining } from '../lib/dispatch-contract.mjs';
+import { estimateFlow, loadTopModels, resolveInventoryModel } from '../lib/router.mjs';
 
 /** A FEATURE COMPLEX flow: one shard per phase, each with its own role. */
 const featureFlow = {
@@ -62,12 +63,12 @@ test('two shards with different roles resolve to different pairs', () => {
 });
 
 test('an inventory without Opus resolves an X-tier shard to the next eligible exposed model', () => {
-  // Anthropic-only inventory that exposes Sonnet but not Opus/Fable.
+  // Inventory that exposes Sonnet but not Opus/Fable (Sonnet 5 left the registry in the v5.1 refresh: Sonnet 5.5 and GPT-6.2 Sol stand in).
   const withoutOpus = {
     revision: 11,
     models: [
-      { id: 'claude-sonnet-5', availability: 'exposed', efforts: ['low', 'medium', 'high', 'xhigh', 'max'] },
-      { id: 'gpt-5.6-sol', availability: 'exposed', efforts: ['low', 'medium', 'high'] },
+      { id: 'claude-sonnet-5-5', availability: 'exposed', efforts: ['low', 'medium', 'high', 'xhigh', 'max'] },
+      { id: 'gpt-6.2-sol', availability: 'exposed', efforts: ['low', 'medium', 'high'] },
     ],
   };
   const shard = { shard_id: 'fix.refund', task_type: 'BUG_FIX', phase: 'fix', area: 'refund', agent: 'backend-fixer' };
@@ -75,12 +76,12 @@ test('an inventory without Opus resolves an X-tier shard to the next eligible ex
   const routed = buildShardRouting(shard, { inventory: withoutOpus, inventoryRevision: 11 });
   assert.equal(routed.tier, 'X', 'the risk floor keeps this shard on X');
   assert.equal(routed.blocked, null);
-  assert.equal(routed.model_effective, 'gpt-5.6-sol', 'the next eligible exposed X model takes the seat');
+  assert.equal(routed.model_effective, 'gpt-6.2-sol', 'the next eligible exposed X model takes the seat');
   assert.equal(routed.inventory_revision, 11);
   // No harness and no provider: there is no hard-coded ladder, so the seat is read off the
   // inventory ladder and the requested model is that seat — never a default to the Claude row.
   assert.equal(routed.ladder, 'inventory');
-  assert.equal(routed.model_requested, 'gpt-5.6-sol');
+  assert.equal(routed.model_requested, 'gpt-6.2-sol');
   assert.match(routed.selection_reason, /inventory ladder: the X T3 seat/);
 
   // Nothing eligible at all → blocked, never a quieter tier.
@@ -159,8 +160,8 @@ test('a harness with no hard-coded ladder takes its seats from the inventory, un
   assert.doesNotMatch(mechanical.selection_reason, /not available in this inventory/);
 
   // An exposed candidate may take a noncritical seat; the critical review seat stays closed to it.
-  // On AA v5.0.2 the S-band candidate is GLM 5.4 (`high` 36 @ $3.3018). Opus 5.5 `medium` (48 @ $2.4511) is
-  // cheaper and stronger, so the lane is checked on an inventory that does not expose Opus.
+  // On AA v5.1 the S-band candidate GLM 5.4 is the one this inventory exposes besides Opus 5.5, so the lane is checked on an
+  // inventory that does not expose Opus.
   const withoutOpus = { ...inventory, models: inventory.models.filter((model) => !model.id.includes('claude-opus')) };
   const build = buildShardRouting({ shard_id: 'b', task_type: 'FEATURE', phase: 'implementation', agent: 'backend-fixer' }, { harness: 'kilo', inventory: withoutOpus });
   assert.equal(build.pair, 'S T2');
@@ -171,7 +172,7 @@ test('a harness with no hard-coded ladder takes its seats from the inventory, un
   assert.equal(refund.model_effective, 'openrouter/anthropic/claude-opus-5-5');
   assert.equal(refund.review_model_effective, 'openrouter/anthropic/claude-opus-5-5');
 
-  const candidatesOnly = { revision: 22, models: [exposedModel('opencode/muse-spark-1.3-contributor-free'), exposedModel('mystery-9')] };
+  const candidatesOnly = { revision: 22, models: [exposedModel('opencode/kimi-k3.1-pro-contributor-free'), exposedModel('mystery-9')] };
   const blocked = buildShardRouting({ shard_id: 'r2', task_type: 'BUG_FIX', phase: 'fix', area: 'refund', agent: 'backend-fixer' }, { harness: 'kilo', inventory: candidatesOnly });
   assert.equal(blocked.tier, 'X');
   assert.equal(blocked.blocked, 'no eligible model', 'a candidate never takes the seat of a dispatch that needs an independent reviewer');
@@ -181,14 +182,22 @@ test('a harness with no hard-coded ladder takes its seats from the inventory, un
 });
 
 test('no hard-coded ladder and no inventory blocks the shard instead of defaulting to Claude', () => {
-  for (const options of [{ harness: 'opencode' }, { harness: 'kilo' }, { provider: 'google', includeCandidates: true }, {}]) {
+  for (const options of [{ harness: 'opencode' }, { harness: 'kilo' }, { provider: 'google', includeCandidates: true }]) {
     const routed = buildShardRouting({ shard_id: 'x', task_type: 'FEATURE', phase: 'implementation', agent: 'backend-fixer' }, options);
     assert.equal(routed.pair, 'S T2', 'the pair is still classified');
-    assert.equal(routed.blocked, 'no eligible model');
+    // The one reason every surface names for a harness or provider with no ladder and no inventory (blockedReason).
+    assert.equal(routed.blocked, 'no ladder for this harness: pass --inventory (see models discover)');
     assert.equal(routed.model_requested, null);
     assert.equal(routed.model_effective, null);
     assert.match(routed.selection_reason, /no hard-coded ladder .* and no runtime inventory/);
   }
+  // No harness and no provider named (owner decision, round 7): the seat is priced across the registry, as estimateFlow
+  // prices it (lib/router.mjs seatable), and the trace says so.
+  const registryWide = buildShardRouting({ shard_id: 'x', task_type: 'FEATURE', phase: 'implementation', agent: 'backend-fixer' }, {});
+  assert.equal(registryWide.blocked, null);
+  assert.match(registryWide.selection_reason, /no harness or provider named: the S T2 seat is priced across the model registry/);
+  const estimated = estimateFlow('FEATURE', 'MODERATE', null, { role: 'backend-fixer' }).phases.find((phase) => phase.phase === 'implementation');
+  assert.equal(resolveInventoryModel(registryWide.model_effective).model.key, estimated.model);
   // The two first-party harnesses keep their ladder without an inventory.
   assert.equal(buildShardRouting({ task_type: 'FEATURE', phase: 'implementation' }, { harness: 'claude' }).blocked, null);
   assert.equal(buildShardRouting({ task_type: 'FEATURE', phase: 'implementation' }, { provider: 'openai' }).blocked, null);
@@ -197,7 +206,7 @@ test('no hard-coded ladder and no inventory blocks the shard instead of defaulti
 test('price_source carries the list-price provenance of the effective model, and the block stays thirteen fields', () => {
   assert.equal(SHARD_ROUTING_FIELDS.length, 13);
   const routed = buildShardRouting({ task_type: 'FEATURE', phase: 'implementation' }, { harness: 'codex' });
-  assert.match(routed.price_source, /Artificial Analysis Intelligence Index v5\.0\.2/);
+  assert.match(routed.price_source, /Artificial Analysis Intelligence Index v5\.1\.0/);
   assert.match(routed.price_source, /list price https:\/\/\S+ as of \d{4}-\d{2}-\d{2}/);
   assert.match(routed.price_as_of, /^\d{4}-\d{2}-\d{2}$/);
   const blocked = buildShardRouting({ task_type: 'FEATURE', phase: 'implementation' }, { harness: 'kilo' });
@@ -206,20 +215,30 @@ test('price_source carries the list-price provenance of the effective model, and
 });
 
 test('a requested model that is exposed but outranked is not reported as unavailable', () => {
-  // Fable 5.2 is the F T3 resolution model; with the explicit flag, the cheaper Fable 5.1 `high` (47 @ $7.54) ranks
-  // ahead of Fable 5.2 `high` (62 @ $9.0784). Fable 5.2 is measured on AA v5.0.2, so the equal-score step then
-  // seats its `low` (54 @ $3.0972): cheaper than Fable 5.1 `high` and above its score.
-  const inventory = { revision: 3, models: [exposedModel('claude-fable-5-2'), exposedModel('claude-fable-5-1')] };
-  const routed = buildShardRouting({ kind: 'frontier' }, { harness: 'claude', inventory, explicitFable51: true });
-  assert.equal(routed.pair, 'F T3');
-  assert.equal(routed.model_requested, 'claude-fable-5-2');
-  assert.equal(routed.model_effective, 'claude-fable-5-2');
-  assert.equal(routed.effort_effective, 'low');
+  // On AA v5.1 Fable 5.1 is a deprecated fallback with a frozen reading, so it no longer outranks Fable 5.2 under the
+  // explicit flag (it ranks behind every current model). The outranked case is built on a registry copy where GPT-6.1 Sol is
+  // current and cheaper than GPT-6.2 Sol: it ranks ahead of the resolution row's model, which is exposed and so is not
+  // reported as unavailable.
+  const topModels = structuredClone(loadTopModels());
+  const cheaper = topModels.models.find((model) => model.key === 'gpt-6-1-sol');
+  delete cheaper.lifecycle;
+  cheaper.price.input_usd_per_mtok = 1;
+  cheaper.price.output_usd_per_mtok = 1;
+  const inventory = { revision: 3, models: [exposedModel('gpt-6.2-sol', { efforts: ['high'] }), exposedModel('gpt-6.1-sol', { efforts: ['high'] })] };
+  const routed = buildShardRouting({ task_type: 'BUG_FIX', phase: 'fix', area: 'refund' }, { harness: 'codex', inventory, topModels });
+  assert.equal(routed.pair, 'X T3');
+  assert.equal(routed.model_requested, 'gpt-6.2-sol');
+  assert.equal(routed.model_effective, 'gpt-6.1-sol');
+  assert.equal(routed.effort_effective, 'high');
   assert.doesNotMatch(routed.selection_reason, /not available in this inventory/);
   assert.match(routed.selection_reason, /ranks ahead of it/);
-  const missing = buildShardRouting({ task_type: 'BUG_FIX', phase: 'fix', area: 'refund' }, { harness: 'codex', inventory: { revision: 4, models: [exposedModel('gpt-5.6-sol', { efforts: ['high'] })] } });
+  // Real registry: the deprecated Fable 5.1 stays behind Fable 5.2 even with the explicit flag.
+  const fable = buildShardRouting({ kind: 'frontier' }, { harness: 'claude', inventory: { revision: 3, models: [exposedModel('claude-fable-5-2'), exposedModel('claude-fable-5-1')] }, explicitFable51: true });
+  assert.equal(fable.model_effective, 'claude-fable-5-2');
+  assert.doesNotMatch(fable.selection_reason, /ranks ahead of it/);
+  const missing = buildShardRouting({ task_type: 'BUG_FIX', phase: 'fix', area: 'refund' }, { harness: 'codex', inventory: { revision: 4, models: [exposedModel('gpt-6-sol', { efforts: ['high'] })] } });
   assert.match(missing.selection_reason, /is not available in this inventory/);
-  assert.equal(missing.model_effective, 'gpt-5.6-sol');
+  assert.equal(missing.model_effective, 'gpt-6-sol');
 });
 
 // ---------------------------------------------------------------------------
@@ -228,11 +247,11 @@ test('a requested model that is exposed but outranked is not reported as unavail
 test('the reason trace carries the review seat: what holds it, its notes, and what it refused', () => {
   const critical = buildShardRouting({ shard_id: 'pay', task_type: 'FEATURE', phase: 'implementation', area: 'payments', risk: 'critical' }, { harness: 'codex' });
   assert.equal(critical.review_floor, 'X T4');
-  assert.equal(critical.review_model_effective, 'gpt-6.2-sol', 'the critical review seat keeps the measured model: GPT-6.2 Sol `high` is 55 @ $0.5636 on AA v5.0.2');
+  assert.equal(critical.review_model_effective, 'gpt-6.2-sol', 'the critical review seat keeps the measured model: GPT-6.2 Sol `high` is 51 @ ~$0.6334 on AA v5.1');
   assert.equal(critical.review_effort_effective, 'high');
   assert.match(critical.selection_reason, /review seat X T4 → gpt-6\.2-sol high/);
   assert.match(critical.selection_reason, /review seat: T4 requires an independent second reviewer on this model/);
-  assert.match(critical.selection_reason, /review seat: gpt-5\.6-sol high — unmeasured: not seated for critical review/);
+  assert.match(critical.selection_reason, /review seat: gpt-6-sol high — unmeasured: not seated for critical review/);
   assert.deepEqual(Object.keys(critical).filter((key) => SHARD_ROUTING_FIELDS.includes(key)), SHARD_ROUTING_FIELDS, 'the routing block stays the thirteen fields, in order');
 
   // A free id is the only X model the inventory exposes: it may build, it may not review.
@@ -253,31 +272,53 @@ test('the reason trace carries the review seat: what holds it, its notes, and wh
 });
 
 test('the flow ledger divides by measured shards and does not judge a partial total against the band', () => {
-  // AA v5.0.2 measures every Claude seat-holder, so a partial ledger needs an inventory that exposes an unmeasured
-  // model: Sonnet 5 has no v5.0.2 point, Haiku 5.5 `low` is $0.0438.
-  const partialInventory = { revision: 51, models: [exposedModel('claude-sonnet-5', { provider: 'anthropic' }), exposedModel('claude-haiku-5-5', { provider: 'anthropic' })] };
-  const claude = buildShardContracts(featureFlow, { harness: 'claude', inventory: partialInventory }).ledger;
+  // AA v5.1 measures every current Claude seat-holder, so a partial ledger needs an inventory that exposes a model on an
+  // estimated point: the deprecated GPT-5.6 Terra carries only a labelled cross-version estimate, GPT-6 Luna `low` is a
+  // carried $0.0091. (Before the refresh this used Sonnet 5 and Haiku 5.5 on the Claude ladder.)
+  const partialInventory = { revision: 51, models: [exposedModel('gpt-5.6-terra', { provider: 'openai' }), exposedModel('gpt-6-luna', { provider: 'openai' })] };
+  const claude = buildShardContracts({ ...featureFlow, harness: 'codex' }, { harness: 'codex', inventory: partialInventory }).ledger;
   assert.equal(claude.dispatches, 6);
-  assert.equal(claude.measured_dispatches, 1, 'only the mechanical shard sits on a measured config');
-  assert.equal(claude.est_total_usd, 0.0438);
+  // The field meaning changed (m5, 20 Dec): `priced_dispatches` counts the shards in the total, `estimated_dispatches` the
+  // priced ones on a carried or bridged $/task, `measured_dispatches` the rest. The mechanical shard is priced on a carried point.
+  assert.equal(claude.priced_dispatches, 1, 'only the mechanical shard sits on a measured score with a $/task');
+  assert.equal(claude.estimated_dispatches, 1, 'its $/task is carried');
+  assert.equal(claude.measured_dispatches, 0);
+  assert.equal(claude.est_total_usd, 0.0091);
   assert.equal(claude.est_total_partial, true);
-  assert.equal(claude.mean_usd_per_task, 0.0438);
+  assert.equal(claude.mean_usd_per_task, 0.0091);
   assert.deepEqual(claude.warnings.filter((warning) => /cost band|mean \$|partial/.test(warning)), ['cost band not evaluated: 5 of 6 dispatches have no measured $/task']);
   assert.equal(claude.flow_estimate.est_total_partial, true);
   const measuredClaude = buildShardContracts(featureFlow, { harness: 'claude' }).ledger;
-  assert.equal(measuredClaude.est_total_partial, false, 'with no inventory every Claude seat-holder is measured on AA v5.0.2');
-  assert.equal(measuredClaude.measured_dispatches, 6);
+  assert.equal(measuredClaude.est_total_partial, false, 'with no inventory every Claude seat-holder is measured on AA v5.1');
+  assert.equal(measuredClaude.priced_dispatches, 6);
+  assert.equal(measuredClaude.measured_dispatches, measuredClaude.priced_dispatches - measuredClaude.estimated_dispatches);
 
   const codex = buildShardContracts({ ...featureFlow, harness: 'codex' }, { harness: 'codex' }).ledger;
   assert.equal(codex.est_total_partial, false);
-  assert.equal(codex.measured_dispatches, 6);
-  // $0.8787 / 6 = $0.14645 sits on a rounding tie at four decimals: compare within half a unit, not by string rounding.
+  assert.equal(codex.priced_dispatches, 6);
+  assert.equal(codex.measured_dispatches, codex.priced_dispatches - codex.estimated_dispatches);
+  // The mean is the total over the six measured shards: compare within half a unit, not by string rounding.
   assert.ok(Math.abs(codex.mean_usd_per_task - codex.est_total_usd / 6) <= 0.00005 + 1e-9, `mean ${codex.mean_usd_per_task} is not total ${codex.est_total_usd} / 6`);
-  // A fully measured ledger is compared against its ladder's band (1.12.23 C7e: Codex has its own): $0.146 sits inside it.
-  assert.deepEqual(codex.healthy_band_usd_per_task, [0.09, 0.16]);
+  // A fully measured ledger is judged against its ladder's band (1.12.23 C7e: Codex has its own) and the cost ceilings.
+  assert.deepEqual(codex.healthy_band_usd_per_task, [0.11, 0.21]);
   assert.ok(!codex.warnings.some((warning) => /cost band not evaluated|^mean \$/.test(warning)), codex.warnings.join('; '));
+  // The plan routes its shards in order against the dispatches before them (lib/dispatch-contract.mjs routePlan): the
+  // review shard's writer is the last implementation shard's seat, and the review seat is another model than the writer's.
+  // Every shard is raised by the flow's COMPLEX, as estimateFlow raises each phase. The five other shards sit inside the
+  // healthy band; the review seat's independence pick (another model than the writer's) is what lifts the mean above it.
+  // With a writer read on COMPLEX work the over-writer bar (writer + 3) does not apply: the review bar is the mapped seat's
+  // score (gpt-6.1-terra high, 43) with no 2-point margin, so gpt-6.2-sol low (41, the cheaper swap a review with no writer
+  // takes) is refused, and it is the writer's model besides; gpt-6.1-terra high keeps the seat.
+  const codexPlan = buildShardContracts({ ...featureFlow, harness: 'codex' }, { harness: 'codex' });
+  const seatOf = (id) => codexPlan.shards.find((entry) => entry.shard_id === id).routing;
+  const reviewSeat = seatOf('review.diff');
+  assert.equal(reviewSeat.review_context.writerKey, resolveInventoryModel(seatOf('build.ui').model_effective).model.key);
+  assert.notEqual(reviewSeat.review_independence, 'none', reviewSeat.selection_reason);
+  assert.notEqual(resolveInventoryModel(reviewSeat.model_effective).model.key, reviewSeat.review_context.writerKey);
   const mean = codex.mean_usd_per_task;
-  assert.ok(mean >= 0.09 && mean <= 0.16, `the Codex ledger mean ${mean} is inside the Codex band`);
+  const withoutReview = codexPlan.shards.filter((entry) => entry.shard_id !== 'review.diff').reduce((sum, entry) => sum + entry.routing.est_usd_per_task, 0) / 5;
+  assert.ok(withoutReview >= 0.11 && withoutReview <= 0.21, `the Codex writing shards' mean ${withoutReview} is inside the Codex band`);
+  assert.ok(Math.abs(mean - (withoutReview * 5 + reviewSeat.est_usd_per_task) / 6) <= 0.00005 + 1e-9, `mean ${mean}`);
 
   const empty = buildShardContracts({ ...featureFlow, plan_shards: [] }, { harness: 'codex' }).ledger;
   assert.equal(empty.est_total_usd, null);
@@ -292,19 +333,19 @@ test('the dispatch-contract helpers agree with the routing matrix', async () => 
   for (const [complexity, minimum] of Object.entries(matrix.fan_out_minimum)) assert.equal(fanOutMinimum(complexity.toLowerCase()), minimum);
   assert.throws(() => fanOutMinimum('HUGE'), /Unknown complexity/);
   assert.deepEqual(parallelGroupBounds(), { min: matrix.parallel_bounds.min, max: matrix.parallel_bounds.max, maxActiveShards: matrix.parallel_bounds.max_active_shards });
-  assert.match(priceSource(), /^Artificial Analysis Intelligence Index v5\.0\.2 \(\d{4}-\d{2}-\d{2}\) via models\/model-thinking-data\.json$/);
+  assert.match(priceSource(), /^Artificial Analysis Intelligence Index v5\.1\.0 \(\d{4}-\d{2}-\d{2}\) via models\/model-thinking-data\.json$/);
 });
 
 test('on a critical seat the requested model is the measured seat-holder, never an unmeasured model', async () => {
-  // AA v5.0.2 measures the successors (GPT-6.2 Sol/Astra, Sonnet 5.5, Fable 5.2); Sonnet 5, Fable 5 and GPT-5.6 Sol
-  // carry no v5.0.2 point, so the seat-holders are the successors.
+  // AA v5.1 measures the successors (GPT-6.2 Sol, GPT-6.3 Astra, Sonnet 5.5, Fable 5.2); the deprecated fallbacks carry a
+  // frozen or estimated reading, so the seat-holders are the successors.
   const { loadTopModels, resolveInventoryModel } = await import('../lib/router.mjs');
   const cases = [
     [{ task_type: 'BUG_FIX', phase: 'fix', area: 'refund' }, 'codex', 'gpt-6.2-sol', 'high'],
     [{ task_type: 'FEATURE', phase: 'review' }, 'claude', 'claude-sonnet-5-5', 'high'],
     [{ task_type: 'FEATURE', phase: 'implementation', risk: 'critical' }, 'claude', 'claude-sonnet-5-5', 'medium'],
     [{ kind: 'frontier', risk: 'critical' }, 'claude', 'claude-fable-5-2', 'high'],
-    [{ kind: 'frontier', risk: 'critical' }, 'codex', 'gpt-6.2-astra', 'high'],
+    [{ kind: 'frontier', risk: 'critical' }, 'codex', 'gpt-6.3-astra', 'high'],
     [{ kind: 'critical_risk' }, 'codex', 'gpt-6.2-sol', 'high'],
   ];
   for (const [shard, harness, model, effort] of cases) {

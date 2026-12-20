@@ -45,7 +45,7 @@ next: start the subagent with model "sonnet" (Agent tool `model` parameter) and 
 Review:
 
 ```
-dispatch: S T3 — claude-sonnet-5 (effort high), role code-reviewer, about $1.79 per task
+dispatch: S T3 — claude-sonnet-5-5 (effort high), role code-reviewer, about ~$2.0001 per task (estimated, not measured)
 why: default routing (standard_implementation) → S T2; agent default for code-reviewer → S T2; FEATURE/review flow phase → S T3; review floor → S T3; ⟨rest of line omitted⟩
 learning: normal — no stored strategy and no trigger for the advisor; run as routed (this class of task was seen 5 time(s) before)
 budget: recorded as task; frontier 1 in window (2.5% of cap 10%)

@@ -10,7 +10,17 @@ prints one brief:
 1. **route** — the cheapest tier and thinking level that clear the risk floor, and the model that
    seats them on this harness. When another (model, effort) scores the same, or within `--score-margin`
    points (default 2), at a lower cost, it takes the seat, in any tier; the brief carries an `equal-score`
-   line saying so (see [routing](routing.md), "Equal score, cheaper seat");
+   line saying so (see [routing](routing.md), "Equal score, cheaper seat"). A SIMPLE writing phase is routed one thinking
+   level below its matrix pair (never below the area floor), and `route --flow` seats a review seat on a model other
+   than the flow's writer: the first row, under one order (at most the mapped cost first, by price; then dearer rows within
+   2x by score per dollar), of the rows another model than the writer's holds at or above the review bar (the writer's
+   score + 3 on SIMPLE or MODERATE work outside the strict-risk areas, else the mapped seat's score; when no other model
+   clears the writer + 3, the first that clears the mapped seat's score, status `below_bar`; routing, "Reviewer
+   independence"); `dispatch` passes `route` the run's dispatches (`--ledger`) and the harness, and a named
+   `--writer-model` / `--writer-effort` as given: `route` reads the writer off them by the one rule
+   (`lib/router.mjs` `reviewContext`). An alias name of the harness's alias table (a `--writer-model`, or a ledger
+   entry's model) is resolved first through the session's resolver (`resolveAlias`); when the review seat still runs on
+   the writer's model, a `next:` line states the residual limit;
 2. **strategy decide** — inject a strategy card distilled from an earlier run and stay on that
    tier, consult the advisor once, explore an upgrade that is in budget, or run as routed;
 3. **budget spend** — the dispatch recorded under the frontier cap; a refused frontier dispatch
@@ -77,11 +87,23 @@ the memory notes, then `llm-orchestrator strategy consider --task-type FEATURE -
 so the hold never blocks a consult; it is waived with the consult (`tools skip advisor`). A dispatch whose
 learning answers `advisor` prints both commands.
 
-**The advisor's seat.** `dispatch --role advisor` seats the frontier tier (F T3; on Claude Code the `fable`
-family, passed as `model: "fable"`), whatever the phase pair or the complexity, with no equal-score swap. It
-is a frontier dispatch of kind `advisor`, under the 10% cap. With the cap spent it is seated on tier X and the
-brief prints `degraded: advisor`, which the plan and the final report repeat. The gate accepts the start on
-the printed model and refuses one on a lower model.
+**The advisor's seat.** `dispatch --role advisor` seats the frontier tier (F T3; on Claude Code the top tier's
+family, `topFamily()` in lib/model-families.mjs, today `fable`, passed as `model: "<family>"`), whatever the phase pair or the complexity, with no equal-score swap. It
+is a frontier dispatch of kind `advisor`, outside the 10% cap: the cap is for tier F seats on normal tasks, so the
+advisor is never refused by it and is not counted in it (`budget status` shows `advisor_count` apart). A tier F seat
+that reviewer independence picks is free when it costs no more than the reference (the first admitted non-F seat, else
+the mapped one; within the same-price share) and scores higher (an equal-score seat, never refused, not counted). Any
+other F seat is a paid step-up, taken only with room under the cap and no admitted non-F seat; it counts like any
+normal-task F seat. When the budget refuses a paid pick at spend time (the cap filled after dispatch read it), dispatch
+drops it and routes the seat again with `--frontier-spent`; the brief and the ledger carry that seat. When the budget
+refuses the routed tier itself, dispatch routes the seat again at the lower tier (`route --tier <tier> --frontier-spent`
+with the same ledger, lowering only) and runs that seat and its equal-score decision. An exploratory upgrade is seated
+the same way: dispatch routes the pair again with `route --explore F` (the frontier pair at the routed thinking level,
+no swap) and runs that seat; the brief, the ledger line and the decisions row name it, and the gate holds the start to
+its family. When route seats no tier F model there, or the budget refuses the exploration, the dispatch runs on its
+routed seat and records no exploration. Every dispatch, whatever its kind, takes its seat only from route's `seat` for
+the pair it runs on: the tier it prints is the tier route decided (`routed_pair`), and a seat that is not blocked always
+names a model and an effort. The gate accepts the start on the printed model and refuses one on a lower model.
 
 **Review streak (`FEATURE`, `BUG_FIX`, `REFACTOR`).** The streak is the number of trailing BLOCK verdicts
 (`review record --verdict BLOCK`) of the open run; an APPROVE, a new run, or a `--reopen` after an APPROVE
@@ -253,8 +275,8 @@ external harness limits; project configuration cannot raise them.
     "independent_review": false,
     "selection_reason": "FEATURE/implementation flow phase → S T2",
     "inventory_revision": 7,
-    "price_source": "Artificial Analysis Intelligence Index v5.0.2 (2026-12-09) via models/model-thinking-data.json; list price <provider pricing URL> as of 2026-12-09",
-    "est_usd_per_task": 0.7807
+    "price_source": "Artificial Analysis Intelligence Index v5.1.0 (2026-12-20) via models/model-thinking-data.json; list price <provider pricing URL> as of 2026-12-09",
+    "est_usd_per_task": 0.9544
   }
 }
 ```
@@ -274,6 +296,20 @@ dispatchable and fails G0.
   shard's role, phase, task type, area, risk, complexity, `context_tokens`, harness and the live
   inventory. `lib/dispatch-contract.mjs` implements it: `buildShardRouting(shard, options)` for one
   shard, `buildShardContracts(flow, { inventory, harness, includeCandidates })` for all of them.
+  Every shard is seated at the plan's complexity (`flow.complexity`, or the option; a shard may name its
+  own), exactly as `estimateFlow` seats that phase; with no harness and no provider named it is priced
+  across the model registry, and a named harness with no ladder and no inventory blocks. The harness, the
+  review-streak thresholds, the step-up and the writer pair are read the one way `estimateFlow` and `route` read them;
+  a shard that names only `writer_effort` gives the effort of the plan's or the ledger's writer, as
+  `route --writer-effort` does. The plan's frontier window counts exactly what `budget spend` records, one line
+  per shard and no pad (the fan-out minimum is the estimate's planning assumption; a plan below it warns, see "Size
+  the fan-out to the evidence" below), and every shard is seated at the ledger and frontier window of every shard
+  routed before it, in spend order (dependency order, ties by the flow phase's place; a shard of the same phase
+  included), as `dispatch` routes each shard after the spend of the one before. One decision seats every surface
+  (`seatDecision` in lib/router.mjs): a blocked seat carries one reason (`blockedReason`: no ladder, no eligible
+  model, or no eligible review model) and describes no seat (no model, effort, cost, ledger entry or start line);
+  `dispatch` puts a `next: BLOCKED: <reason> ...` line first when its seat is blocked and reads its seat only from
+  route's `seat` field.
 - The thirteen `routing` fields are `pair`, `tier`, `thinking_level`, `model_requested`,
   `effort_requested`, `model_effective`, `effort_effective`, `review_floor`, `independent_review`,
   `selection_reason`, `inventory_revision`, `price_source`, `est_usd_per_task`. These names are

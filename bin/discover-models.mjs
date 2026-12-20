@@ -6,10 +6,12 @@ import { link, open, realpath, unlink, writeFile } from 'node:fs/promises';
 import { constants } from 'node:fs';
 import { basename, dirname, isAbsolute, join, sep } from 'node:path';
 import { homedir } from 'node:os';
+import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { AVAILABILITY_RANK, HARNESSES } from '../lib/router.mjs';
-import { ALIASES, overrideKey, probeAliases } from '../lib/model-aliases.mjs';
+import { ALIAS_HARNESS, aliasNames } from '../lib/model-families.mjs';
+import { overrideKey, probeAliases } from '../lib/model-aliases.mjs';
 import { LISTED_HARNESSES, looksLikeKey, looksLikeModelId, parseJsonObject, probeListing } from '../lib/harness-listings.mjs';
 
 export { looksLikeModelId };
@@ -35,7 +37,7 @@ const USAGE = 'Usage: llm-orchestrator models discover --harness <codex|claude|o
   + '  --home <dir>             with --config: read configuration under this directory instead of the user home;\n'
   + '                           it overrides CLAUDE_CONFIG_DIR, CODEX_HOME and XDG_CONFIG_HOME, which are honoured otherwise\n'
   + '  --output <path>          write there instead of stdout\n'
-  + '  --probe                  record on this machine what the harness has. claude: ask what haiku, sonnet, opus and fable\n'
+  + '  --probe                  record on this machine what the harness has. claude: ask what each Claude Code alias runs\n'
   + '                           run, one short model call each (this spends a few cents), cache the map in the state root and\n'
   + '                           print it. It runs CLAUDE_CODE_EXECPATH or `claude`; provider configuration that lives only in a\n'
   + '                           settings file is not seen. codex, opencode, kilo: read the free local model listing (no model\n'
@@ -240,18 +242,17 @@ function providerId(value, fallback) {
   return typeof value === 'string' && PROVIDER_ID.test(value) && isSafeText(value) && !looksLikeKey(value) ? value : fallback;
 }
 
-const CLAUDE_MODEL_ENV = [
-  'ANTHROPIC_MODEL', 'ANTHROPIC_DEFAULT_OPUS_MODEL', 'ANTHROPIC_DEFAULT_SONNET_MODEL',
-  'ANTHROPIC_DEFAULT_HAIKU_MODEL', 'ANTHROPIC_SMALL_FAST_MODEL', 'CLAUDE_CODE_SUBAGENT_MODEL',
-];
-
-/** Claude Code settings.json: `model`, `availableModels` and the model-id environment keys, by name. */
-function readClaudeSettings(text) {
+/**
+ * Claude Code settings.json: `model`, `availableModels` and the model-id environment keys, by name. The per-alias override
+ * keys come from the alias table (one ANTHROPIC_DEFAULT_<ALIAS>_MODEL per alias name), so a family the table adds is read too.
+ */
+export function readClaudeSettings(text, env = process.env) {
+  const CLAUDE_MODEL_ENV = ['ANTHROPIC_MODEL', ...aliasNames(env, ALIAS_HARNESS).map(overrideKey), 'ANTHROPIC_SMALL_FAST_MODEL', 'CLAUDE_CODE_SUBAGENT_MODEL'];
   const settings = parseJsonObject(text);
   if (!settings) return null;
   const ids = [settings.model, ...(Array.isArray(settings.availableModels) ? settings.availableModels : [])];
-  const env = settings.env && typeof settings.env === 'object' ? settings.env : null;
-  if (env) for (const key of CLAUDE_MODEL_ENV) ids.push(env[key]);
+  const settingsEnv = settings.env && typeof settings.env === 'object' ? settings.env : null;
+  if (settingsEnv) for (const key of CLAUDE_MODEL_ENV) ids.push(settingsEnv[key]);
   return ids.map((id) => ({ id, provider: 'anthropic', efforts: [] }));
 }
 
@@ -611,7 +612,7 @@ async function main() {
   if (options.probe) {
     const map = await probeAliases();
     process.stdout.write(`${JSON.stringify(map)}\n`);
-    for (const alias of ALIASES) {
+    for (const alias of aliasNames(process.env, ALIAS_HARNESS)) {
       if (!map.aliases[alias]) process.stderr.write(`${alias}: no answer (not available here, or the call failed)\n`);
       if (process.env[overrideKey(alias)]) process.stderr.write(`${alias}: ${overrideKey(alias)} overrides the probed model\n`);
     }
@@ -637,7 +638,8 @@ async function main() {
   await writeOutput(options.output, inventory);
 }
 
-const invokedDirectly = process.argv[1] && import.meta.url.endsWith(process.argv[1].split('/').pop());
+// Run as a script when the file node was given is this one (the whole file name, not a suffix of it), as bin/route.mjs.
+const invokedDirectly = Boolean(process.argv[1]) && basename(fileURLToPath(import.meta.url)) === basename(process.argv[1]);
 if (invokedDirectly) {
   main().catch((error) => {
     process.stderr.write(`Model discovery failed: ${error.message}\n`);

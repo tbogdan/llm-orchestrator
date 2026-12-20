@@ -47,7 +47,7 @@ Tags: ${config.strategy.min_tags}–${config.strategy.max_tags}, the technology 
 A card holds cues, single-step actions and a check — at most ${config.strategy.max_lines} lines, with sections ${config.strategy.required_sections.map((name) => `"## ${name}"`).join(', ')}. "--file -" reads it from stdin.
 "advisor" prints the advisor's full brief and how this harness can consult a larger model; --run executes the
 harness's own CLI headless on --model and prints its answer. --run spends from the frontier budget first (--tier,
-default ${config.budget.frontier_tier}; kind advisor, or exploration with --exploration) and exits 2 without calling the model when the cap is spent.
+default ${config.budget.frontier_tier}; kind advisor, or exploration with --exploration) and exits 2 without calling the model when the cap is spent by an exploration; an advisor consult is outside the cap and never refused.
 "explored" records whether an exploratory upgrade took the same direction or a different one.
 "match --near" also lists the cards near the task: the same area, a shared tag, or the same type in another phase.
 "consider" records, before an advisor consult, what the look at the near cards and memory found: --card ID (use that

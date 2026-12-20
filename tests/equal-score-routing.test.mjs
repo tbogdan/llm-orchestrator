@@ -27,6 +27,7 @@ import { fileURLToPath } from 'node:url';
 import * as router from '../lib/router.mjs';
 import { buildShardRouting } from '../lib/dispatch-contract.mjs';
 import { bin, fixture } from './dispatch-fixture.mjs';
+import { withCtx } from './review-seat-fixtures.mjs';
 
 const { rankModels, admittedModels, estimateFlow, loadMatrix } = router;
 const root = fileURLToPath(new URL('../', import.meta.url));
@@ -124,7 +125,7 @@ function swap(topModels, pair, overrides = {}, mapped = null) {
     independentReview: base.independentReview === true,
     explicitFable51: base.explicitFable51 === true,
   });
-  return router.equalScoreSwap(seat, base);
+  return router.equalScoreSwap(seat, withCtx(base));
 }
 
 const keyOf = (result) => (result ? `${result.row.model} ${result.row.effort} ${result.row.score}@${result.row.est_usd_per_task}` : null);
@@ -688,9 +689,12 @@ for (const complexity of ['MODERATE', 'COMPLEX']) {
   test(`estimateFlow and buildShardRouting agree on every FEATURE phase at ${complexity} complexity`, () => {
     const flow = flowOf(complexity);
     for (const phase of flow.phases) {
-      // The flow prices each phase as a dispatch of that complexity seats it (`dispatch --complexity`), so the shard names it:
-      // a plan shard that names only its phase keeps the phase's pair (buildShardRouting), which a COMPLEX dispatch raises.
-      const routing = buildShardRouting({ id: phase.phase, task_type: 'FEATURE', phase: phase.phase, complexity }, { harness: 'claude', topModels: R1(), complexity });
+      // The flow prices each phase at the flow's complexity, and so does the plan: the complexity is the flow's (passed as
+      // the routing option, never on the shard), and buildShardRouting raises the phase's pair by it as estimateFlow does.
+      // A review phase takes a model other than the writer's: the dispatch is told who wrote, as the flow knows.
+      const writerModel = flow.phases.find((entry) => entry.phase === 'implementation').model;
+      const writerEffort = flow.phases.find((entry) => entry.phase === 'implementation').effort ?? null;
+      const routing = buildShardRouting({ id: phase.phase, task_type: 'FEATURE', phase: phase.phase, ...(phase.roles.every((role) => role === 'code-reviewer') ? { role: 'code-reviewer' } : {}) }, { harness: 'claude', topModels: R1(), complexity, writerModel, writerEffort });
       assert.equal(routing.model_effective, phase.model, `${phase.phase} model`);
       assert.equal(routing.effort_effective, phase.effort, `${phase.phase} effort`);
       assert.equal(routing.est_usd_per_task, phase.est_usd_per_task, `${phase.phase} cost`);

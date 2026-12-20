@@ -11,7 +11,7 @@
     }
   },
   "codex": {
-    "observed_at": "2026-12-19",
+    "observed_at": "2026-12-20",
     "cli_version": "0.162.1",
     "models": [
       {
@@ -101,7 +101,7 @@
     ]
   },
   "opencode": {
-    "observed_at": "2026-12-19",
+    "observed_at": "2026-12-20",
     "cli_version": "2.0.10",
     "models": [
       "opencode/amazon-ergo-1.0",
@@ -170,6 +170,7 @@
       "opencode/grok-4.6",
       "opencode/grok-4.7",
       "opencode/grok-build-0.1",
+      "opencode/hy4",
       "opencode/hy4-flash-free",
       "opencode/iceman-free",
       "opencode/kimi-k3",
@@ -179,6 +180,7 @@
       "opencode/minimax-m2.5",
       "opencode/minimax-m2.7",
       "opencode/minimax-m3",
+      "opencode/minimax-m3.1-flash",
       "opencode/mistral-large-4",
       "opencode/muse-ember-1.0",
       "opencode/muse-ember-1.1",
@@ -187,6 +189,7 @@
       "opencode/muse-spark-1.3",
       "opencode/muse-wonder-1.0",
       "opencode/nemotron-3.5-lightning-free",
+      "opencode/nemotron-3.5-super-vl",
       "opencode/nemotron-3.5-super-vl-free",
       "opencode/qwen3.5-plus",
       "opencode/qwen3.6-plus",
@@ -197,7 +200,7 @@
     ]
   },
   "kilo": {
-    "observed_at": "2026-12-19",
+    "observed_at": "2026-12-20",
     "cli_version": "7.8.40",
     "models": [
       "kilo/aion-labs/aion-2.0",

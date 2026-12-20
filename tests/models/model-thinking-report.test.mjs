@@ -38,7 +38,7 @@ test('availability filtering requires exact provider, ID, and explicitly exposed
     schema_version: 1, harness: 'Codex', observed_at: new Date().toISOString(), source: 'test', status: 'available', limitations: [],
     models: [
       {id: 'gpt-6-luna', provider: 'openai', efforts: ['medium'], availability: 'exposed', source: 'test'},
-      {id: 'gpt-5.6-sol', provider: 'anthropic', efforts: ['high'], availability: 'verified', source: 'test'},
+      {id: 'gpt-6.2-sol', provider: 'anthropic', efforts: ['high'], availability: 'verified', source: 'test'},
       {id: 'gpt-5.5', provider: 'openai', efforts: ['high'], availability: 'exposed', source: 'test'},
       {id: 'gpt-6-astra', provider: 'openai', efforts: ['opaque'], availability: 'exposed', source: 'test'},
       {id: 'claude-opus-5', provider: 'anthropic', efforts: ['high'], availability: 'configured', source: 'test'},
@@ -46,12 +46,13 @@ test('availability filtering requires exact provider, ID, and explicitly exposed
     ]
   };
   const report = buildAvailableReport(data, inventory, new Date());
-  assert.match(report, /GPT-6 Luna \| `gpt-6-luna` \| medium \| 18/);
-  assert.doesNotMatch(report, /GPT-5.6 Sol \| `gpt-5.6-sol`/);
-  assert.match(report, /gpt-5.5 \| openai \| high \| no AA v5.0.2 dataset row/);
-  assert.match(report, /gpt-6-astra \| opaque \| no AA v5.0.2 measurement for explicitly exposed effort/);
+  // Changed 20 Dec: a $/task the data marks cost_estimated (Luna `medium` is) prints `~$X estimated` and a `~` index, as the matrix does.
+  assert.match(report, /GPT-6 Luna \| `gpt-6-luna` \| medium \| 16 \| ~\$0\.075 estimated \| ~15 \|/);
+  assert.doesNotMatch(report, /GPT-6\.2 Sol \| `gpt-6\.2-sol`/, 'a provider mismatch never matches');
+  assert.match(report, /gpt-5.5 \| openai \| high \| no AA v5.1.0 dataset row/);
+  assert.match(report, /gpt-6-astra \| opaque \| no AA v5.1.0 measurement for explicitly exposed effort/);
   assert.match(report, /claude-opus-5 \| configured only/);
-  assert.match(report, /mystery-1 \| google \| default \| no AA v5.0.2 dataset row/);
+  assert.match(report, /mystery-1 \| google \| default \| no AA v5.1.0 dataset row/);
 });
 
 test('available output is stdout-only and never overwrites the universal report', () => {
@@ -90,10 +91,11 @@ test('accepts the checked-in Codex availability inventory', () => {
   const observed = new Date(Date.parse(inventory.observed_at) + 60 * 60 * 1000);
   const stdout = buildAvailableReport(data, inventory, observed);
   assert.match(stdout, /Availability comparison — runtime snapshot/);
-  assert.match(stdout, /GPT-6 Luna \| `gpt-6-luna` \| low \| 10/);
-  assert.match(stdout, /GPT-6\.2 Sol \| `gpt-6\.2-sol` \| high \| 55 \| \$0\.5636/);
-  assert.match(stdout, /GPT-6 Sol \| `gpt-6-sol` \| low \| — \| — \| — \|/, 'a point AA v5.0.2 does not publish is listed blank, never rated');
-  assert.match(stdout, /gpt-5.5 \| openai \| low, medium, high, xhigh \| no AA v5.0.2 dataset row/);
+  // Both points' $/task are cost_estimated (scaled, not published): marked `~$X estimated` (and a `~` index) like the matrix (changed 20 Dec).
+  assert.match(stdout, /GPT-6 Luna \| `gpt-6-luna` \| low \| 9 \| ~\$0\.0091 estimated \| ~2 \|/);
+  assert.match(stdout, /GPT-6\.2 Sol \| `gpt-6\.2-sol` \| high \| 51 \| ~\$0\.6334 estimated \| ~127 \|/);
+  assert.match(stdout, /GPT-6 Sol \| `gpt-6-sol` \| low \| — \| — \| — \|/, 'a point AA v5.1 does not publish is listed blank, never rated (GPT-6 Sol keeps one frozen v5.0.2 point, `max`)');
+  assert.match(stdout, /gpt-5.5 \| openai \| low, medium, high, xhigh \| no AA v5.1.0 dataset row/);
 });
 
 test('the CLI refuses an availability inventory older than 24 hours', () => {

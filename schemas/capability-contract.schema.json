@@ -179,6 +179,7 @@
         "inventory_revision": { "type": ["number", "string", "null"] },
         "price_source": { "type": "string" },
         "est_usd_per_task": { "type": ["number", "null"] },
+        "usd_estimated": { "const": true, "description": "Present (true) only when est_usd_per_task is estimated: a carried $/task (the registry point is usd_estimated) or a bridged point (a cross-version estimate seated for a missing measured score); absent when measured, never false." },
         "blocked": { "type": ["string", "null"] }
       },
       "additionalProperties": true

@@ -87,6 +87,19 @@
       "source": "active collaboration.spawn_agent schema"
     },
     {
+      "id": "gpt-6.3-astra",
+      "provider": "openai",
+      "efforts": [
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max"
+      ],
+      "availability": "exposed",
+      "source": "active collaboration.spawn_agent schema"
+    },
+    {
       "id": "gpt-5.5",
       "provider": "openai",
       "efforts": [

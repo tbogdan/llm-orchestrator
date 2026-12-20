@@ -41,15 +41,15 @@ The run declared 2 shards: one implementation shard (a fixer) and one review.
 The `dispatch` and `next:` lines (`--role backend-fixer --area business-logic --tags ⟨tags⟩`):
 
 ```
-dispatch: S T3 — claude-sonnet-5 (effort high), role backend-fixer, about $1.79 per task
+dispatch: S T3 — claude-sonnet-5-5 (effort high), role backend-fixer, about ~$2.0001 per task (estimated, not measured)
 next: start the subagent with model "sonnet" (runs claude-sonnet-5-5 here) (Agent tool `model` parameter) and ask for T3 thinking in its prompt; a subagent does not inherit them
 ```
 
 For the review:
 
 ```
-dispatch: X T3 — claude-opus-5-5 (effort high), role code-reviewer, about $1.82 per task
-next: start the subagent with model "opus" (runs claude-opus-5-5 here) (Agent tool `model` parameter) and ask for T3 thinking in its prompt; a subagent does not inherit them
+dispatch: X T3 — claude-fable-5-2 (effort low), role code-reviewer, about ~$3.8081 per task (estimated, not measured)
+next: start the subagent with model "fable" (runs claude-fable-5-2 here) (Agent tool `model` parameter) and ask for low effort (the equal-score seat's effort, not the pair's T3) in its prompt; a subagent does not inherit them
 ```
 
 ## Worker prompt
@@ -98,7 +98,7 @@ not ok 1 - risk area: in a FEATURE run a dispatch without --area pays for no sub
 
 ## Review verdict and fix
 
-Reviewer, started with model `opus`, read-only, told to report blockers and majors only. This run was recorded before the rule that any real defect, a minor one or a nit included, is a BLOCK, so its verdict reads:
+Reviewer, started with the model and effort the dispatch named, read-only, told to report blockers and majors only. This run was recorded before the rule that any real defect, a minor one or a nit included, is a BLOCK, so its verdict reads:
 
 ```
 **Verdict: approve with changes.** I found no deadlock.

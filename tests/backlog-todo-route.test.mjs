@@ -165,8 +165,12 @@ for (const task of ['BUG_FIX', 'FEATURE']) {
   for (const [name, terms] of TERMS) {
     test(`route --flow ${task} with ${name}: every phase equals route --phase`, () => {
       const flow = route('--task', task, '--flow', ...terms);
-      for (const phase of flow.phases) {
-        const single = route('--task', task, '--phase', phase.phase, ...terms);
+      // The flow seats a review phase on a model other than the writer's; a single dispatch is told who wrote.
+      const writerAt = flow.phases.findIndex((phase) => ['implementation', 'fix', 'change', 'migration'].includes(phase.phase));
+      const writer = writerAt >= 0 ? flow.phases[writerAt].model : null;
+      const writerEffort = writerAt >= 0 ? flow.phases[writerAt].effort ?? null : null;
+      for (const [index, phase] of flow.phases.entries()) {
+        const single = route('--task', task, '--phase', phase.phase, ...terms, ...(phase.roles.every((role) => role === 'code-reviewer') && !terms.includes('--role') ? ['--role', 'code-reviewer'] : []), ...(writer && index > writerAt ? ['--writer-model', writer, ...(writerEffort ? ['--writer-effort', writerEffort] : [])] : []));
         const seat = phaseSeat(single);
         assert.equal(phase.pair, single.pair, `${phase.phase} pair`);
         assert.equal(phase.model, seat?.model ?? null, `${phase.phase} model`);

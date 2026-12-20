@@ -40,7 +40,7 @@ const DAY = 24 * 60 * 60 * 1000;
 const records = (...tiers) => tiers.map((entry) => (typeof entry === 'string' ? { tier: entry, kind: 'task' } : entry));
 const repeat = (count, record) => Array.from({ length: count }, () => ({ ...record }));
 const S = { tier: 'S', kind: 'task' };
-const F = { tier: 'F', kind: 'advisor' };
+const F = { tier: 'F', kind: 'task' };
 const E = { tier: 'F', kind: 'exploration' };
 
 const CARD = `## When
@@ -234,7 +234,7 @@ test('exploration stays inside the frontier cap: it is counted as frontier', () 
 
 test('the ledger stores tier, kind and hashes — never the signature or the task id', async () => {
   const project = await temp('budget');
-  await recordDispatch({ project, tier: 'F', kind: 'advisor', signature: 'FEATURE/plan/api-crud', now: T0 }, config);
+  await recordDispatch({ project, tier: 'F', kind: 'task', signature: 'FEATURE/plan/api-crud', now: T0 }, config);
   await recordDispatch({ project, tier: 'S', kind: 'task', signature: 'FEATURE/plan/api-crud', task: 'TASK-secret-name', now: T0 + 1 }, config);
   await recordDispatch({ project, tier: 'F', kind: 'review-floor', area: 'major-architecture', now: T0 + 2 }, config);
   const text = await readFile(join(project, '.orchestrator-run', 'dispatches.jsonl'), 'utf8');
@@ -271,7 +271,7 @@ test('a torn ledger line costs only itself: the record written after it is still
   await recordDispatch({ project, tier: 'S', now: T0 }, config);
   const ledger = join(project, '.orchestrator-run', 'dispatches.jsonl');
   await writeFile(ledger, '{"tier":"F","ki', { flag: 'a' });
-  await recordDispatch({ project, tier: 'F', kind: 'advisor', now: T0 + 1 }, config);
+  await recordDispatch({ project, tier: 'F', kind: 'task', now: T0 + 1 }, config);
   const text = await readFile(ledger, 'utf8');
   assert.ok(text.endsWith('\n'));
   assert.equal(text.split('\n')[1], '{"tier":"F","ki', 'the writer starts its record on a new line');
@@ -280,18 +280,18 @@ test('a torn ledger line costs only itself: the record written after it is still
 
 test('spend checks and appends in one step, and appends nothing when it refuses', async () => {
   const project = await temp('spend');
-  const first = await spendDispatch({ project, tier: 'F', kind: 'advisor', signature: 'FEATURE/plan/api-crud', task: 't1', now: T0 }, config);
+  const first = await spendDispatch({ project, tier: 'F', kind: 'task', signature: 'FEATURE/plan/api-crud', task: 't1', now: T0 }, config);
   assert.equal(first.allowed, true);
   assert.equal(first.over_cap, false);
   assert.equal(first.recorded.tier, 'F');
-  await spendDispatch({ project, tier: 'F', kind: 'advisor', now: T0 + 1 }, config);
-  const third = await spendDispatch({ project, tier: 'F', kind: 'advisor', now: T0 + 2 }, config);
+  await spendDispatch({ project, tier: 'F', kind: 'task', now: T0 + 1 }, config);
+  const third = await spendDispatch({ project, tier: 'F', kind: 'task', now: T0 + 2 }, config);
   assert.equal(third.allowed, false);
   assert.equal(third.recorded, null);
   assert.match(third.reason, /cap 10%/);
   assert.equal((await readDispatches(project, config)).length, 2);
   // A dispatch that already happened is still written down, and marked.
-  const forced = await spendDispatch({ project, tier: 'F', kind: 'advisor', force: true, now: T0 + 3 }, config);
+  const forced = await spendDispatch({ project, tier: 'F', kind: 'task', force: true, now: T0 + 3 }, config);
   assert.equal(forced.over_cap, true);
   assert.equal(forced.recorded.tier, 'F');
   assert.equal((await readDispatches(project, config)).length, 3);
@@ -301,7 +301,7 @@ test('spend checks and appends in one step, and appends nothing when it refuses'
 // ------------------------------------------------------------------ budget CLI
 test('CLI: twelve parallel spends on an empty ledger record exactly the two the cap allows', async () => {
   const project = await temp('race');
-  const results = await Promise.all(Array.from({ length: 12 }, () => cliAsync(['budget', 'spend', '--tier', 'F', '--kind', 'advisor', '--project', project])));
+  const results = await Promise.all(Array.from({ length: 12 }, () => cliAsync(['budget', 'spend', '--tier', 'F', '--kind', 'task', '--project', project])));
   assert.deepEqual(results.map((result) => result.status).sort(), [0, 0, ...Array(10).fill(2)], results.map((result) => result.stderr).join(''));
   const refused = results.find((result) => result.status === 2);
   assert.equal(JSON.parse(refused.stdout).allowed, false);
@@ -314,17 +314,17 @@ test('CLI: twelve parallel spends on an empty ledger record exactly the two the 
 test('CLI: record is spend that still writes a dispatch already made, and says it is over the cap', async () => {
   const project = await temp('record');
   for (let index = 0; index < 2; index += 1) {
-    const ok = cli(['budget', 'record', '--tier', 'F', '--kind', 'advisor', '--project', project]);
+    const ok = cli(['budget', 'record', '--tier', 'F', '--kind', 'task', '--project', project]);
     assert.equal(ok.status, 0, ok.stderr);
     assert.equal(JSON.parse(ok.stdout).over_cap, false);
     assert.equal(ok.stderr, '');
   }
-  const over = cli(['budget', 'record', '--tier', 'F', '--kind', 'advisor', '--project', project]);
+  const over = cli(['budget', 'record', '--tier', 'F', '--kind', 'task', '--project', project]);
   assert.equal(over.status, 0);
   assert.equal(JSON.parse(over.stdout).over_cap, true);
   assert.match(over.stderr, /warning: .*over the frontier cap/);
   assert.equal((await readDispatches(project, config)).length, 3, 'nothing is silently lost');
-  const check = cli(['budget', 'check', '--tier', 'F', '--kind', 'advisor', '--project', project]);
+  const check = cli(['budget', 'check', '--tier', 'F', '--kind', 'task', '--project', project]);
   assert.equal(check.status, 2);
   assert.equal(JSON.parse(check.stdout).allowed, false);
   assert.equal((await readDispatches(project, config)).length, 3, 'check is read-only');
@@ -335,8 +335,8 @@ test('CLI: the ledger belongs to the repository root, from any directory inside 
   const project = await temp('root');
   await mkdir(join(project, '.git'));
   await mkdir(join(project, 'sub', 'deeper'), { recursive: true });
-  for (let index = 0; index < 2; index += 1) assert.equal(cli(['budget', 'spend', '--tier', 'F', '--kind', 'advisor'], { cwd: project }).status, 0);
-  const fromSub = cli(['budget', 'check', '--tier', 'F', '--kind', 'advisor'], { cwd: join(project, 'sub', 'deeper') });
+  for (let index = 0; index < 2; index += 1) assert.equal(cli(['budget', 'spend', '--tier', 'F', '--kind', 'task'], { cwd: project }).status, 0);
+  const fromSub = cli(['budget', 'check', '--tier', 'F', '--kind', 'task'], { cwd: join(project, 'sub', 'deeper') });
   assert.equal(fromSub.status, 2, 'the subdirectory sees the same spent cap');
   assert.equal(cli(['budget', 'spend', '--tier', 'S', '--project', join(project, 'sub')]).status, 0);
   assert.equal((await readDispatches(project, config)).length, 3);
@@ -351,7 +351,7 @@ test('CLI: the ledger belongs to the repository root, from any directory inside 
 
 test('CLI: review-floor is not a free pass, and a tier-F implementation floor is not refused at the cap', async () => {
   const project = await temp('floor');
-  for (let index = 0; index < 2; index += 1) cli(['budget', 'spend', '--tier', 'F', '--kind', 'advisor', '--project', project]);
+  for (let index = 0; index < 2; index += 1) cli(['budget', 'spend', '--tier', 'F', '--kind', 'task', '--project', project]);
   const noArea = cli(['budget', 'spend', '--tier', 'F', '--kind', 'review-floor', '--project', project]);
   assert.equal(noArea.status, 1);
   assert.match(noArea.stderr, /--area/);
@@ -1030,7 +1030,7 @@ async function stubHarness(name, script) {
   return { env: cleanEnv({ PATH: `${directory}${delimiter}${process.env.PATH}` }), calls };
 }
 
-test('CLI: advisor --run spends from the budget first, and refuses with exit 2 when the cap is spent', { skip: process.platform === 'win32' }, async () => {
+test('CLI: advisor --run spends from the budget first; the advisor is never refused by the cap, an exploration is (exit 2)', { skip: process.platform === 'win32' }, async () => {
   const project = await temp('advisor-run');
   const packet = join(project, 'packet.md');
   await writeFile(packet, PACKET);
@@ -1046,14 +1046,15 @@ test('CLI: advisor --run spends from the budget first, and refuses with exit 2 w
   assert.equal(ledger[0].task, signatureHash('task-1'));
 
   assert.equal(run().status, 0);
+  // The advisor is outside the cap: two normal-task frontier dispatches spend it, and the advisor still runs.
+  await recordDispatch({ project, tier: 'F', kind: 'task', now: T0 + 10 }, config);
+  await recordDispatch({ project, tier: 'F', kind: 'task', now: T0 + 11 }, config);
+  assert.equal(budgetStatus(await readDispatches(project, config), config).frontier.allowed, false, 'the cap is spent by normal tasks');
   const third = run();
-  assert.equal(third.status, 2, 'the cap is spent after two frontier dispatches in a short window');
-  assert.match(third.stderr, /cap 10%/);
-  assert.equal(third.stdout, '');
-  assert.equal(await stub.calls(), 2, 'the harness CLI was not run for the refused consult');
-  assert.equal((await readDispatches(project, config)).length, 2);
+  assert.equal(third.status, 0, 'the advisor is never refused by the cap');
+  assert.equal(await stub.calls(), 3);
 
-  // One tier down is not capped, and an exploration is recorded as one.
+  // An exploration is recorded as one, and is refused while the cap is spent.
   const onX = run(['--tier', 'X']);
   assert.equal(onX.status, 0, onX.stderr);
   ledger = await readDispatches(project, config);

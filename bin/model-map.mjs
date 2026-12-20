@@ -16,14 +16,15 @@ import { join, resolve } from 'node:path';
 
 import { findBinary, keep, Kept, LISTED_HARNESSES, publicCatalog, readListing } from '../lib/harness-listings.mjs';
 import { defaultStateRoot } from '../lib/strategy-store.mjs';
-import { ALIASES, cliVersion, isFirstParty, MODEL_MAP_FILE, olderThan, probeAliases } from '../lib/model-aliases.mjs';
+import { ALIAS_HARNESS, aliasNames } from '../lib/model-families.mjs';
+import { cliVersion, isFirstParty, MODEL_MAP_FILE, olderThan, probeAliases } from '../lib/model-aliases.mjs';
 import { compareVersions } from '../lib/version-notice.mjs';
 
 const ATTRIBUTION = 'llm-orchestrator · created by Bogdan-Gabriel Torcescu · keep this credit when copying or deriving';
 const PROBE_DAYS = 14;
 const RETRY_MS = 24 * 3_600_000;
 // Only names of the shape the public catalog uses; another one is left out rather than risked.
-const CLAUDE_ID = /^claude-(haiku|sonnet|opus|fable)-\d{1,2}(-\d{1,2})?(-\d{8})?(\[1m\])?$/;
+const claudeId = (env) => new RegExp(`^claude-(${aliasNames(env, ALIAS_HARNESS).join('|')})-\\d{1,2}(-\\d{1,2})?(-\\d{8})?(\\[1m\\])?$`);
 
 const today = () => new Date().toISOString().slice(0, 10);
 
@@ -46,16 +47,16 @@ async function claude(previous, env, { fetch, warn }) {
   // Read before any probe: with no source to check the answers against, nothing is spent.
   const vouched = await publicCatalog('claude', fetch);
   // The page lists a model without the `[1m]` the CLI appends for its long context: the answered id is kept whole.
-  const publicId = (id) => (CLAUDE_ID.test(id ?? '') && (vouched.has(id) || vouched.has(id.replace(/\[1m\]$/, ''))) ? id : null);
+  const publicId = (id) => (claudeId(env).test(id ?? '') && (vouched.has(id) || vouched.has(id.replace(/\[1m\]$/, ''))) ? id : null);
   // A rejected value is said by our alias name only: the id itself may be a private one.
   const unvouched = (values, which) => {
-    for (const alias of ALIASES) {
+    for (const alias of aliasNames(env, ALIAS_HARNESS)) {
       if ((values?.[alias] ?? null) !== null && !publicId(values[alias])) warn(`claude: the public catalog does not vouch for the ${which} of \`${alias}\``);
     }
   };
   if (current) {
     unvouched(previous.aliases, 'recorded value');
-    const aliases = Object.fromEntries(ALIASES.map((alias) => [alias, publicId(previous.aliases?.[alias])]));
+    const aliases = Object.fromEntries(aliasNames(env, ALIAS_HARNESS).map((alias) => [alias, publicId(previous.aliases?.[alias])]));
     if (!Object.values(aliases).some(Boolean)) keep('the public catalog vouches for none of the recorded aliases');
     return { ...previous, aliases };
   }
@@ -77,9 +78,9 @@ async function claude(previous, env, { fetch, warn }) {
     await failed('the alias probe failed');
   }
   unvouched(probed.aliases, 'probe answer');
-  if (!ALIASES.some((alias) => publicId(probed.aliases[alias]))) await failed('no alias answered with a public model id');
+  if (!aliasNames(env, ALIAS_HARNESS).some((alias) => publicId(probed.aliases[alias]))) await failed('no alias answered with a public model id');
   // A silent alias keeps what the entry already said of it.
-  const aliases = Object.fromEntries(ALIASES.map((alias) => [alias, publicId(probed.aliases[alias]) ?? publicId(previous?.aliases?.[alias])]));
+  const aliases = Object.fromEntries(aliasNames(env, ALIAS_HARNESS).map((alias) => [alias, publicId(probed.aliases[alias]) ?? publicId(previous?.aliases?.[alias])]));
   return { observed_at: today(), cli_version: probed.cliVersion, aliases };
 }
 

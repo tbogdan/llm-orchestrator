@@ -220,3 +220,35 @@ test('narrowed shards retain inherited core fallback evidence obligations', () =
   assert.ok(contract.required_capabilities.some(item => item.id === core.id));
   assert.deepEqual(contract.fallback_plan, [fallback]);
 });
+
+test('a blocked dispatch (kilo, no inventory) describes no seat: no kept model, no cost, the registry is not seated', async () => {
+  const { execFileSync } = await import('node:child_process');
+  const { mkdtempSync } = await import('node:fs');
+  const { join } = await import('node:path');
+  const { tmpdir } = await import('node:os');
+  const project = mkdtempSync(join(tmpdir(), 'dispatch-not-seated-'));
+  const output = execFileSync(process.execPath, [new URL('../bin/dispatch.mjs', import.meta.url).pathname,
+    '--task-type', 'FEATURE', '--phase', 'implementation', '--harness', 'kilo', '--dry-run', '--project', project],
+  { encoding: 'utf8', env: { ...process.env, LLM_ORCHESTRATOR_NO_ENFORCE: '1' } });
+  assert.match(output, /registry, not seated/);
+  assert.doesNotMatch(output, /kept gpt-|\$\d+(\.\d+)? per task on/);
+  assert.match(output.split('\n')[0], /^dispatch: S T2 — no seat \(no ladder for this harness: pass --inventory \(see models discover\)\); list this harness's models: run `.*models discover --harness kilo/);
+  assert.match(output, /^evidence: cost not shown, the seat is registry, not seated$/m);
+  assert.match(output, /equal-score: none - registry, not seated \(no ladder for this harness/);
+});
+
+test('dispatchHeader: a blocked seat says "no seat (<reason>)" and names models discover without an inventory; a seat that is not blocked and names no model throws', async () => {
+  const { dispatchHeader } = await import('../lib/dispatch-evidence.mjs');
+  const d = { tier: 'F', thinking_level: 'T3', model: null, effort: null, role: 'backend-fixer', est_usd_per_task: null, estimated: false };
+  // Not blocked with no model is a defect (route's seat decision seats a model exactly when nothing blocks): never a header.
+  assert.throws(() => dispatchHeader(d, { harness: 'claude', cli: 'llm-orchestrator' }), /is not blocked and names no model/);
+  assert.throws(() => dispatchHeader(d, { harness: 'claude', inventory: true }), /is not blocked and names no model/);
+  const blocked = dispatchHeader(d, { blocked: 'no eligible model', harness: 'kilo', cli: 'llm-orchestrator' });
+  assert.equal(blocked, 'dispatch: F T3 — no seat (no eligible model); list this harness\'s models: run `llm-orchestrator models discover --harness kilo --config --output inventory.json`, or --input <snapshot> from the session, then pass --inventory inventory.json, role backend-fixer');
+  assert.equal(dispatchHeader(d, { blocked: 'no eligible model', harness: 'kilo', inventory: true }), 'dispatch: F T3 — no seat (no eligible model), role backend-fixer');
+  assert.doesNotMatch(blocked, /per task|seated/);
+  const seated = dispatchHeader({ ...d, tier: 'S', thinking_level: 'T2', model: 'claude-sonnet-5-5', effort: 'medium', est_usd_per_task: 0.78 }, { harness: 'claude' });
+  // A seated header names no discover hint, whatever the inventory.
+  assert.doesNotMatch(seated, /models discover|no model list/);
+  assert.equal(seated, 'dispatch: S T2 — claude-sonnet-5-5 (effort medium), role backend-fixer, about $0.78 per task');
+});
