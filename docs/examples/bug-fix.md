@@ -42,14 +42,14 @@ The `dispatch` and `next:` lines (`--role backend-fixer --area business-logic --
 
 ```
 dispatch: S T3 — claude-sonnet-5-5 (effort high), role backend-fixer, about ~$2.0001 per task (estimated, not measured)
-next: start the subagent with model "sonnet" (runs claude-sonnet-5-5 here) (Agent tool `model` parameter) and ask for T3 thinking in its prompt; a subagent does not inherit them
+next: start the subagent with model "sonnet" (runs claude-sonnet-5-5 by the package's model map of 2026-12-19) (Agent tool `model` parameter) and ask for T3 thinking in its prompt; a subagent does not inherit them
 ```
 
 For the review:
 
 ```
-dispatch: X T3 — claude-fable-5-2 (effort low), role code-reviewer, about ~$3.8081 per task (estimated, not measured)
-next: start the subagent with model "fable" (runs claude-fable-5-2 here) (Agent tool `model` parameter) and ask for low effort (the equal-score seat's effort, not the pair's T3) in its prompt; a subagent does not inherit them
+dispatch: X T3 — claude-opus-5-5 (effort high), role code-reviewer, about ~$4.2185 per task (estimated, not measured)
+next: start the subagent with model "opus" (runs claude-opus-5-5 by the package's model map of 2026-12-19) (Agent tool `model` parameter) and ask for T3 thinking in its prompt; a subagent does not inherit them
 ```
 
 ## Worker prompt

@@ -197,7 +197,7 @@ local sessions: dispatch calls: 403  with --area: 137
 
 ```text
 dispatch: S T3 — claude-sonnet-5-5 (effort high), role backend-fixer, about ~$2.0001 per task (estimated, not measured)
-next: start the subagent with model "sonnet" (runs claude-sonnet-5-5 here) (Agent tool `model` parameter) and ask for T3 thinking in its prompt; a subagent does not inherit them
+next: start the subagent with model "sonnet" (runs claude-sonnet-5-5 by the package's model map of 2026-12-19) (Agent tool `model` parameter) and ask for T3 thinking in its prompt; a subagent does not inherit them
 ```
 
 **Red test.** Written and run before any code changed:

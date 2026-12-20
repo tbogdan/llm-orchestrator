@@ -222,3 +222,45 @@ test('docs: the same brief rule holds for the repository docs (README.md, docs/*
   const wrong = briefDisagreements(briefs);
   assert.deepEqual(wrong, [], `${wrong.length} docs brief figure(s) disagree with their dispatch line's marker`);
 });
+
+// ---------------------------------------------------------------------------
+// Site Fable seats: Fable is the advisor's seat, and no other seat of a site example shows it
+// ---------------------------------------------------------------------------
+
+/** A site line that names Fable as a model of an example seat (the advisor, a prose sentence about Fable in general, and the F tier are not that). */
+const FABLE_WORD = /fable/i;
+const ADVISOR_OR_FRONTIER = /advisor|\bF\s*·?\s*T3\b/i;
+/** A seat token that is not the frontier tier: `X · fable`, `X·T3`, `X T3`, `dispatch: X T3`, or a bare `· fable` next to a tier. */
+const NON_FRONTIER_SEAT = /\b[WSX]\s*·\s*T?\d|\b[WSX] T\d|\bX seat\b|\bdispatch: [WSX] T\d|·\s*fable\b|fable\s*·\s*(?:low|medium|high|xhigh|max)\b/i;
+
+/** The site lines that name Fable as a seat's model: [{ where, text }]. orders-data is read ticket by ticket and brief line by brief line. */
+function siteFableSeats(base = SITE_DIR) {
+  const found = [];
+  for (const file of SITE_FILES.filter((name) => existsSync(join(base, name)))) {
+    const text = readFileSync(join(base, file), 'utf8');
+    const data = /<script type="application\/json" id="orders-data">([\s\S]*?)<\/script>/.exec(text);
+    const at = data ? text.slice(0, data.index).split('\n').length : -1;
+    text.split('\n').forEach((raw, index) => {
+      if (index + 1 === at) return;
+      const line = plain(raw);
+      if (FABLE_WORD.test(line)) found.push({ where: `${file}:${index + 1}`, text: line });
+    });
+    if (data) {
+      for (const order of JSON.parse(data[1])) {
+        for (const [index, ticket] of (order.tickets ?? []).entries()) {
+          const line = ticket.join(' · ');
+          if (FABLE_WORD.test(line)) found.push({ where: `${file}:${at} orders-data[${order.id}].tickets[${index}]`, text: line });
+        }
+        for (const [index, line] of (order.brief ?? []).entries()) {
+          if (FABLE_WORD.test(line)) found.push({ where: `${file}:${at} orders-data[${order.id}].brief[${index}]`, text: line });
+        }
+      }
+    }
+  }
+  return found;
+}
+
+test('site: Fable is named only on the advisor seat (or in prose about Fable), never on an X, S or W seat', { skip: siteAbsent }, () => {
+  const offenders = siteFableSeats().filter(({ text }) => !ADVISOR_OR_FRONTIER.test(text) && NON_FRONTIER_SEAT.test(text));
+  assert.deepEqual(offenders, [], `${offenders.length} site line(s) put fable on a non-advisor seat:\n${offenders.map(({ where, text }) => `${where}: ${text.slice(0, 140)}`).join('\n')}`);
+});
