@@ -15,7 +15,8 @@
     "confirmation_max_words",
     "surface_patterns",
     "runaway_tool_calls",
-    "long_run_hours"
+    "long_run_hours",
+    "gate_limits"
   ],
   "properties": {
     "_attribution": {
@@ -95,6 +96,28 @@
     "long_run_hours": {
       "type": "integer",
       "minimum": 1
+    },
+    "gate_limits": {
+      "type": "object",
+      "description": "The flow gate's thresholds and windows (lib/flow-gate.mjs reads each through lib/signals.mjs GATE_LIMITS): counts of calls or files, and minutes.",
+      "required": ["short_files", "trivial_work_calls", "trivial_live_calls", "light_files", "light_work_calls", "stop_continues", "dispatch_calls_per_shard", "evidence_calls_per_shard", "dispatch_nudges", "undispatched_grace", "running_agent_minutes", "running_agent_unseen_minutes", "card_gate_window_minutes", "card_current_minutes"],
+      "properties": {
+        "short_files": { "type": "integer", "minimum": 0 },
+        "trivial_work_calls": { "type": "integer", "minimum": 0 },
+        "trivial_live_calls": { "type": "integer", "minimum": 0 },
+        "light_files": { "type": "integer", "minimum": 0 },
+        "light_work_calls": { "type": "integer", "minimum": 0 },
+        "stop_continues": { "type": "integer", "minimum": 0 },
+        "dispatch_calls_per_shard": { "type": "integer", "minimum": 0 },
+        "evidence_calls_per_shard": { "type": "integer", "minimum": 0 },
+        "dispatch_nudges": { "type": "integer", "minimum": 0 },
+        "undispatched_grace": { "type": "integer", "minimum": 0 },
+        "running_agent_minutes": { "type": "integer", "minimum": 0 },
+        "running_agent_unseen_minutes": { "type": "integer", "minimum": 0 },
+        "card_gate_window_minutes": { "type": "integer", "minimum": 0 },
+        "card_current_minutes": { "type": "integer", "minimum": 0 }
+      },
+      "additionalProperties": false
     },
     "surface_groups": {
       "type": "array",

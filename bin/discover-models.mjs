@@ -248,7 +248,9 @@ function providerId(value, fallback) {
  * keys come from the alias table (one ANTHROPIC_DEFAULT_<ALIAS>_MODEL per alias name), so a family the table adds is read too.
  */
 export function readClaudeSettings(text, env = process.env) {
-  const CLAUDE_MODEL_ENV = ['ANTHROPIC_MODEL', ...aliasNames(env, ALIAS_HARNESS).map(overrideKey), 'ANTHROPIC_SMALL_FAST_MODEL', 'CLAUDE_CODE_SUBAGENT_MODEL'];
+  // The table's model variables: the main model first, then each alias override, then the rest (the order the reader keeps).
+  const [mainModel, ...otherModelEnv] = HARNESSES_TABLE.claude.modelEnv;
+  const CLAUDE_MODEL_ENV = [mainModel, ...aliasNames(env, ALIAS_HARNESS).map(overrideKey), ...otherModelEnv];
   const settings = parseJsonObject(text);
   if (!settings) return null;
   const ids = [settings.model, ...(Array.isArray(settings.availableModels) ? settings.availableModels : [])];

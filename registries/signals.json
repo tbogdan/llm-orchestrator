@@ -113,6 +113,22 @@
   ],
   "runaway_tool_calls": 300,
   "long_run_hours": 8,
+  "gate_limits": {
+    "short_files": 3,
+    "trivial_work_calls": 8,
+    "trivial_live_calls": 2,
+    "light_files": 3,
+    "light_work_calls": 20,
+    "stop_continues": 2,
+    "dispatch_calls_per_shard": 2,
+    "evidence_calls_per_shard": 1,
+    "dispatch_nudges": 2,
+    "undispatched_grace": 4,
+    "running_agent_minutes": 30,
+    "running_agent_unseen_minutes": 5,
+    "card_gate_window_minutes": 60,
+    "card_current_minutes": 240
+  },
   "source_extensions": [
     "mjs", "cjs", "js", "jsx", "ts", "tsx", "mts", "cts", "vue", "svelte", "astro",
     "py", "pyi", "ipynb", "rb", "erb", "php", "go", "rs", "java", "kt", "kts", "scala", "groovy", "swift", "cs", "fs", "vb", "dart",

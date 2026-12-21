@@ -90,6 +90,32 @@
       }
     },
     "thinking_level_order": { "type": "array", "items": { "type": "string" }, "minItems": 6 },
+    "effort_order": { "type": "array", "items": { "type": "string" }, "minItems": 1, "uniqueItems": true, "description": "Reasoning efforts, lowest first: the order a dispatch raises or lowers an effort by." },
+    "complexities": { "type": "array", "items": { "enum": ["SIMPLE", "MODERATE", "COMPLEX", "CRITICAL"] }, "minItems": 4, "uniqueItems": true, "description": "Complexity levels, lowest first: the one list every reader of a complexity takes (lib/vocabulary.mjs)." },
+    "complexity_default": { "type": "string", "enum": ["SIMPLE", "MODERATE", "COMPLEX", "CRITICAL"], "description": "The complexity a dispatch, a route or a flow takes when none is named or inferred." },
+    "bounded_complexities": { "type": "array", "items": { "type": "string" }, "description": "Complexities that are bounded work: a downward swap, and a review seat's score bar, apply to them (never to judgment phases)." },
+    "provider_aliases": { "type": "object", "description": "Spellings gateways use for a provider, folded onto the registry's name (lower case keys).", "additionalProperties": { "type": "string" } },
+    "money_areas": { "type": "array", "items": { "type": "string" }, "description": "The risk areas (keys of risk_floors) that are money: a dispatch with one of them makes a money run." },
+    "price_basket": {
+      "type": "object",
+      "required": ["input_weight", "output_weight", "baseline_usd"],
+      "properties": {
+        "input_weight": { "type": "number", "minimum": 0 },
+        "output_weight": { "type": "number", "minimum": 0 },
+        "baseline_usd": { "type": "number", "exclusiveMinimum": 0, "description": "The basket price that is index 100 (the token-basket index)." }
+      },
+      "additionalProperties": false
+    },
+    "review_seat": {
+      "type": "object",
+      "required": ["independence_cost_factor", "over_writer_points", "same_price_share"],
+      "properties": {
+        "independence_cost_factor": { "type": "number", "minimum": 1, "description": "A review seat may pay up to this many times the mapped seat's cost for a model other than the writer's." },
+        "over_writer_points": { "type": "number", "minimum": 0, "description": "A review seat on bounded work must score at least this many points above the writer's measured score." },
+        "same_price_share": { "type": "number", "minimum": 0, "maximum": 1, "description": "Two costs within this share of the mapped seat's are the same price." }
+      },
+      "additionalProperties": false
+    },
     "haiku_budget_rule": { "type": "string" },
     "inventory_ladder": {
       "type": "object",

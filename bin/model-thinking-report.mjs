@@ -4,12 +4,12 @@ import {readFileSync, realpathSync, writeFileSync} from 'node:fs';
 import {fileURLToPath} from 'node:url';
 
 import {costFlag, plainAmount, renderCost} from '../lib/cost-figure.mjs';
+import {canonicalProvider as registryProvider, EFFORT_ORDER, loadMatrix, registryProviders} from '../lib/router.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const dataPath = `${root}models/model-thinking-data.json`;
 const reportPath = `${root}models/model-thinking-matrix.md`;
 const topModelsPath = `${root}models/top-models.json`;
-const EFFORT_ORDER = ['none', 'low', 'medium', 'high', 'xhigh', 'max', 'ultra'];
 
 // Cost per task is published to four decimals: print what is there, never fewer than two. Rendered by lib/cost-figure.mjs:
 // an estimated cost (carried or bridged) prints `~$X estimated`, a measured one `$X`; null prints `—`.
@@ -25,10 +25,14 @@ const index = (value) => value === null ? '—' : String(Math.round(value));
 // A benchmark cost index derived from an estimated cost takes a leading `~` only, never the word.
 const costIndex = (value, estimated = false) => value === null ? '—' : `${estimated ? '~' : ''}${index(value)}`;
 
+// The price basket and the benchmark baseline are the registry's (routing-matrix price_basket; the dataset's benchmark cost).
+const BENCHMARK_BASELINE_USD = JSON.parse(readFileSync(dataPath, 'utf8')).index_baselines.benchmark_cost_usd;
+
 export function calculateIndices({cost_usd, input_usd_per_mtok, output_usd_per_mtok}) {
+  const basket = loadMatrix().price_basket;
   return {
-    benchmark_cost_index: cost_usd === null ? null : (100 * cost_usd) / 0.5,
-    token_basket_index: (100 * (input_usd_per_mtok + (0.25 * output_usd_per_mtok))) / 9
+    benchmark_cost_index: cost_usd === null ? null : (100 * cost_usd) / BENCHMARK_BASELINE_USD,
+    token_basket_index: (100 * (input_usd_per_mtok * basket.input_weight + (basket.output_weight * output_usd_per_mtok))) / basket.baseline_usd
   };
 }
 
@@ -50,17 +54,10 @@ function strategy(model, measurement, previous) {
   return previous ? 'Compare only with adjacent measured effort; higher effort raises observed cost.' : 'First measured effort for this model; no internal effort comparison.';
 }
 
-const providerAliases = {
-  openai: new Set(['openai']),
-  anthropic: new Set(['anthropic']),
-  xai: new Set(['xai', 'x.ai']),
-  xiaomi: new Set(['xiaomi'])
-};
-
+// A provider's one name: the registry's spelling (routing-matrix provider_aliases) when the model registry carries it, else null.
 function canonicalProvider(provider) {
-  if (typeof provider !== 'string') return null;
-  const normalized = provider.trim().toLowerCase();
-  return Object.entries(providerAliases).find(([, aliases]) => aliases.has(normalized))?.[0] ?? null;
+  const name = registryProvider(provider);
+  return name !== null && registryProviders().includes(name) ? name : null;
 }
 
 function expectedProvider(model) {

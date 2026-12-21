@@ -42,7 +42,6 @@ const ALLOW = [
   // flow-gate: `codex` is a boolean field of the parsed event, not a per-harness table.
   { file: 'lib/flow-gate.mjs', match: 'codex: fromCodex(payload),', reason: 'boolean event field, not a table' },
   // harness-listings / mcp-check: model-listing readers and MCP config file names (theme F, t471; follow-up t469).
-  { file: 'lib/harness-listings.mjs', match: "export const LISTED_HARNESSES = ['codex', 'opencode', 'kilo'];", reason: 'harnesses with a published model listing (t471)' },
   { file: 'lib/harness-listings.mjs', match: 'claude: {', reason: 'listing reader per harness (t471)' },
   { file: 'lib/harness-listings.mjs', match: 'opencode: {', reason: 'listing reader per harness (t471)' },
   { file: 'lib/harness-listings.mjs', match: 'kilo: { url:', reason: 'listing URL and reader (t471)' },

@@ -74,6 +74,14 @@
     }
   },
   "thinking_level_order": ["T0", "T1", "T2", "T3", "T4", "T5"],
+  "effort_order": ["none", "low", "medium", "high", "xhigh", "max", "ultra"],
+  "complexities": ["SIMPLE", "MODERATE", "COMPLEX", "CRITICAL"],
+  "complexity_default": "MODERATE",
+  "bounded_complexities": ["SIMPLE", "MODERATE"],
+  "provider_aliases": {"x.ai": "xai", "x-ai": "xai", "z-ai": "z.ai", "zai": "z.ai"},
+  "money_areas": ["payments", "in-app-purchase", "store-billing", "refund", "entitlement"],
+  "price_basket": {"input_weight": 1, "output_weight": 0.25, "baseline_usd": 9},
+  "review_seat": {"independence_cost_factor": 2, "over_writer_points": 3, "same_price_share": 0.01},
   "haiku_budget_rule": "Applies to the Claude W fallback, Haiku 4.5 (the W seat, Haiku 5.5, takes `effort`). Haiku 4.5 has no `effort` parameter — only `thinking: enabled` + `budget_tokens`. T0/T1 = thinking off, T2 = small budget, T3 = moderate budget. If a task would need T4+, escalate to S instead of inflating the budget: a small model that thinks a lot does not become a frontier model.",
   "inventory_ladder": {
     "applies_when": "The active harness or provider has no hard-coded ladder in this matrix (anything other than the Claude and Codex ladders), or the caller passes a runtime inventory.",

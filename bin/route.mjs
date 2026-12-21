@@ -4,7 +4,7 @@
 import { readFileSync } from 'node:fs';
 import { basename } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { canonicalArea, canonicalComplexity, canonicalHarness, canonicalRisk, canonicalTaskType, readDispatch, readScoreMargin, splitEquals, AREAS } from '../lib/vocabulary.mjs';
+import { canonicalArea, canonicalComplexity, canonicalHarness, canonicalRisk, canonicalTaskType, readDispatch, readScoreMargin, splitEquals, AREAS, DEFAULT_COMPLEXITY } from '../lib/vocabulary.mjs';
 import { costFields, derivedCost } from '../lib/cost-figure.mjs';
 import { classify, RouteRefusal, REFUSAL_CODES, reviewContext, assertWriter, frontierRoomFor, seatable, configuredOnly, trustConfigured, cheapestThinkingFor, seatDecision, seatEscalated, estimatedNote, inventoryLadder, estimateFlow, explain, rowEstimated, TASK_TYPES, COMPLEXITIES, RISKS, HARNESSES, loadMatrix, loadTopModels, registryProviders, canonicalProvider, EFFORT_ORDER as EFFORT_LEVELS } from '../lib/router.mjs';
 
@@ -248,7 +248,7 @@ function execute(argv) {
   const unprovenNote = unproven > 0
     ? `The inventory lists ${unproven} configured ${unproven === 1 ? 'model' : 'models'} and none exposed or verified, so nothing is seated. Confirm them from the running session (models discover --input), or pass --trust-configured to route on the configuration with each seat labelled.`
     : null;
-  const complexity = values.complexity ?? 'MODERATE';
+  const complexity = values.complexity ?? DEFAULT_COMPLEXITY;
   const provider = values.provider ?? null;
   const harness = values.harness ?? null;
   const explicitFable51 = values.explicit_fable_5_1 === true;
