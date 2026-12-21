@@ -11,6 +11,7 @@ import { spawnSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { AVAILABILITY_RANK, HARNESSES } from '../lib/router.mjs';
 import { ALIAS_HARNESS, aliasNames } from '../lib/model-families.mjs';
+import { HARNESSES as HARNESSES_TABLE } from '../lib/harness.mjs';
 import { overrideKey, probeAliases } from '../lib/model-aliases.mjs';
 import { LISTED_HARNESSES, looksLikeKey, looksLikeModelId, parseJsonObject, probeListing } from '../lib/harness-listings.mjs';
 
@@ -465,12 +466,7 @@ const HOME_SOURCES = {
 };
 
 // The directory each harness lets the environment move, and the home-relative prefix it replaces.
-const ENV_ROOTS = {
-  claude: ['CLAUDE_CONFIG_DIR', '.claude/'],
-  codex: ['CODEX_HOME', '.codex/'],
-  opencode: ['XDG_CONFIG_HOME', '.config/'],
-  kilo: ['XDG_CONFIG_HOME', '.config/'],
-};
+const envRootOf = (harness) => [HARNESSES_TABLE[harness].configDirEnv, `${HARNESSES_TABLE[harness].configDirDefault}/`];
 
 /**
  * Where a harness keeps its configuration: `{ root, relative, display, label, read }` per
@@ -478,7 +474,7 @@ const ENV_ROOTS = {
  * matching directory under the home; an explicit `--home` ignores the environment.
  */
 function configSources(harness, { home, env = {}, homeExplicit = false } = {}) {
-  const [variable, prefix] = ENV_ROOTS[harness];
+  const [variable, prefix] = envRootOf(harness);
   const override = !homeExplicit && typeof env[variable] === 'string' && isAbsolute(env[variable]) ? env[variable] : null;
   return HOME_SOURCES[harness].map(([relative, read]) => (override && relative.startsWith(prefix)
     ? { root: override, relative: relative.slice(prefix.length), display: `$${variable}/${relative.slice(prefix.length)}`, label: `$${variable}`, read }

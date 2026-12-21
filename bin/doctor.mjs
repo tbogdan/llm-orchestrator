@@ -11,7 +11,7 @@ import { promisify } from 'node:util';
 import { builtinAdvisorNote } from '../lib/advisor.mjs';
 import { aliasReport } from '../lib/model-aliases.mjs';
 import { listingStaleNote } from '../lib/harness-listings.mjs';
-import { normalizeHarness } from '../lib/harness.mjs';
+import { HARNESS_IDS, normalizeHarness } from '../lib/harness.mjs';
 import { resolveCapabilities } from '../lib/capability-resolver.mjs';
 import { discoverProject } from '../lib/project-discovery.mjs';
 import { discoverTools } from '../lib/tool-discovery.mjs';
@@ -20,7 +20,7 @@ import { checkConditionalMandatoryTools, checkMandatoryTools, checkRecommendedTo
 
 const MAX_FILE_BYTES = 64 * 1024;
 const MAX_DIRECTORY_ENTRIES = 64;
-const HARNESSES = new Set(['codex', 'claude', 'opencode', 'kilo']);
+const HARNESSES = new Set(HARNESS_IDS);
 const TASK_TYPES = new Set(['diagnostic', 'feature', 'bug', 'incident', 'refactor', 'review', 'deployment', 'research', 'documentation', 'config', 'harness', 'code', 'library', 'api', 'skill']);
 // The task types `run start` and `dispatch` take, read as the doctor's own tasks.
 const TASK_ALIASES = { bug_fix: 'bug', bugfix: 'bug', investigation: 'diagnostic', deploy: 'deployment' };

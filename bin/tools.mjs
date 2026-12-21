@@ -8,7 +8,7 @@
  */
 import { checkMcpServers, formatMcpCheck } from '../lib/mcp-check.mjs';
 import { resolveProjectRoot } from '../lib/project-root.mjs';
-import { CLI_COMMAND } from '../lib/harness.mjs';
+import { CLI_COMMAND, DEFAULT_HARNESS } from '../lib/harness.mjs';
 import { defaultStateRoot } from '../lib/strategy-store.mjs';
 import { INSTALL_HARNESSES, installTools, missingTools, toolNotices, unpinnedLines } from '../lib/tool-install.mjs';
 import { acceptanceLine, consentFor, readGateAcceptance } from '../lib/auto-install.mjs';
@@ -124,7 +124,7 @@ if (args.length === 0 || args.includes('--help') || args.includes('-h')) {
       process.stdout.write(`${options.json ? JSON.stringify({ project, ...report }) : formatMcpCheck(report)}\n`);
       if (!report.ok) process.exitCode = 1;
     } else if (options.action === 'missing') {
-      const harness = options.harness ?? 'claude';
+      const harness = options.harness ?? DEFAULT_HARNESS;
       const missing = await missingTools(project, { harness });
       const notices = await toolNotices(project);
       const acceptance = await readGateAcceptance();
