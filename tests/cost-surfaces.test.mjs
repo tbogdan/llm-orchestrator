@@ -494,7 +494,15 @@ function flowCostLines(spec, args) {
   const lines = routeText(spec, args);
   const phases = lines.filter((line) => /^ {2}\S+ — [WSXF] /.test(line));
   const roles = lines.filter((line) => /^ {6}roles: .*\$\d/.test(line));
-  return { phases, roles };
+  return { lines, phases, roles };
+}
+/** The roles line printed under the named phase: found by the phase's own header, not by its position among the roles lines. */
+function specialistRoleLine(lines, phase = 'specialist_evidence') {
+  const header = lines.findIndex((line) => line.startsWith(`  ${phase} — `));
+  assert.notEqual(header, -1, `no ${phase} phase line`);
+  const roles = lines.slice(header + 1).find((line) => line.startsWith('      roles: '));
+  assert.ok(roles && printedFigures(roles).length > 0, `the ${phase} phase has no priced roles line`);
+  return roles;
 }
 const FLOW_CASES = [
   ['BUG_FIX claude', ['--task', 'BUG_FIX', '--flow', '--complexity', 'MODERATE', '--harness', 'claude']],
@@ -511,8 +519,8 @@ test('(i) a carried flow: every marked figure of a phase line and a role-group l
 });
 
 test('(i) a mixed flow with a carried non-head group: `~` on the carried group only; the measured twin has no `~` on any phase or role line', () => {
-  const { roles } = flowCostLines(NON_HEAD, MIXED_FLOW);
-  const groups = roles[0].split('; ');
+  const { lines } = flowCostLines(NON_HEAD, MIXED_FLOW);
+  const groups = specialistRoleLine(lines).split('; ');
   const tracer = printedFigures(groups.find((part) => part.includes('route-data-flow-tracer')))[0];
   const fixer = printedFigures(groups.find((part) => part.includes('backend-fixer')))[0];
   assert.ok(tracer.marked && tracer.figure.startsWith('~'), `the carried group: ${tracer.figure}`);

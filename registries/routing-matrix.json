@@ -264,6 +264,10 @@
   "writing_phases": ["implementation", "fix", "change", "migration"],
   "read_only_phases": ["evidence", "specialist_evidence", "reproduce", "evidence_collection", "source_collection", "pre_checks", "pre_check", "smoke", "soak"],
   "mechanical_phases": ["mechanical", "mechanical_steps"],
+  "cheap_seat_exemptions": [
+    {"task_type": "INCIDENT", "phase": "evidence", "role": "production-telemetry-collector", "reason": "The production telemetry collector only reads logs, metrics and traces and decides nothing, so its evidence seat keeps the phase's own W T0-T1 pair even under a payments or auth area, instead of the area's non-writing floor of S T3."},
+    {"task_type": "FEATURE", "phase": "mechanical", "max_implementation_floor": "S T2", "reason": "A mechanical step is a rename or a move with the test suite as its check, so under an area whose implementation floor is S T2 or lower (api-crud) it keeps the phase's own W T0-T1 pair instead of that floor."}
+  ],
   "risk_floors": {
     "text": {"implementation": "S T1", "review": "S T2", "independent_review": false},
     "i18n": {"implementation": "S T1", "review": "S T2", "independent_review": false},

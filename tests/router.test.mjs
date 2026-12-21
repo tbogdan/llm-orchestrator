@@ -31,7 +31,7 @@ test('both registries carry the attribution marker as the first key', () => {
   }
 });
 
-test('the registry is exactly 35 models: 17 incumbents (10 seated, 7 frozen deprecated fallbacks) and 18 measured candidates', () => {
+test('the registry is exactly 35 models: 17 incumbents (8 seated, 9 frozen deprecated fallbacks) and 18 measured candidates', () => {
   // AA v5.1 refresh (2026-12-20). 17 incumbents: the seat-holders (Luna, Terra, Sol 6.2, Astra 6.3, Haiku 5.5, Sonnet 5.5, Opus 5.5,
   // Fable 5.2 and the GPT-6 Luna / GPT-6.1 Terra successors they hold) plus the deprecated models they succeeded, which Artificial Analysis no
   // longer scores: they keep a frozen v5.0.2 reading (`measured_version`, `lifecycle.status: deprecated`) as fallback seats and for harness-id
@@ -63,8 +63,25 @@ test('the registry is exactly 35 models: 17 incumbents (10 seated, 7 frozen depr
     assert.equal(typeof model.observed_at, 'string', `${model.key} has no observed_at`);
     assert.ok(model.indices?.thinking_cost_index, `${model.key} has no thinking_cost_index`);
   }
-  assert.equal(top.candidates.length, 1, 'Step 5 stays an unpromoted candidate');
+  // Step 5 (legacy shape) plus the two 5.6 Claude candidates of the 21 Dec refresh; none of them is promoted into `models`.
+  // The five unscored 21 Dec models sit in `watchlist` (no score, so they cannot sit in `candidates`).
+  assert.deepEqual(top.candidates.map((candidate) => candidate.key), ['step-5', 'claude-opus-5-6', 'claude-sonnet-5-6'], 'Step 5 stays an unpromoted candidate, with the two 5.6 Claude candidates beside it');
   assert.equal(top.candidates[0].key, 'step-5');
+  assert.deepEqual(top.watchlist.map((entry) => entry.key), ['gemini-4-argon', 'mistral-large-4', 'mistral-medium-3-5', 'devstral-2', 'qwen4-35b-a3b']);
+});
+
+test('a watchlist entry has no measured score and is never ranked, with or without --include-candidates', () => {
+  // A watchlist entry has no measured score; it is not routable until Artificial Analysis publishes one.
+  const watchlist = new Set(loadTopModels().watchlist.map((entry) => entry.key));
+  assert.equal(watchlist.size, 5);
+  for (const pair of Object.keys(loadMatrix().resolution)) {
+    for (const row of rankModels({ pair, includeCandidates: true })) {
+      assert.ok(!watchlist.has(row.model), `${row.model} is ranked for ${pair}`);
+    }
+  }
+  const cli = spawnSync(process.execPath, [CLI, '--task', 'FEATURE', '--phase', 'implementation', '--area', 'api-crud', '--include-candidates', '--json'], { encoding: 'utf8', cwd: root });
+  assert.equal(cli.status, 0, cli.stderr);
+  for (const key of watchlist) assert.ok(!cli.stdout.includes(`"${key}"`), `${key} appears in the routed ranking`);
 });
 
 test('candidate tiers come from the documented score bands, never from a display name', () => {
@@ -528,13 +545,13 @@ function assertEstimatedRow(row, message) {
 }
 
 test('Claude Opus 5.5 succeeds Opus 5 on price, with Opus 5 as the fallback', () => {
-  // X T3 on Claude, AA v5.1. Opus 5.5 `medium` is 45 @ $2.9844 (the X T3 seat, registries/routing-matrix.json); `high` is 48 @ $4.2185 (AA v5.1 raised Claude costs; Opus 5.5 was 52 @ $3.4647 on v5.0.2).
+  // X T3 on Claude, AA v5.1. Opus 5.5 `medium` is 45 @ $2.91 (the X T3 seat, registries/routing-matrix.json), a published measurement since the 20 Dec comparison-page reading; `high` is 48 @ $4.17 (AA v5.1 raised Claude costs; Opus 5.5 was 52 @ $3.4647 on v5.0.2).
   // Opus 5 is deprecated and frozen on its one v5.0.2 point (`max`), so its `high` is a labelled cross-version estimate,
   // never a measured figure; succession names Opus 5.5 and keeps Opus 5 behind it.
   const rows = admittedModels(rankModels({ pair: 'X T3', provider: 'anthropic' }));
   assert.equal(rows[0].model, 'claude-opus-5-5');
   assert.equal(rows[0].effort, 'medium');
-  assert.equal(rows[0].est_usd_per_task, 2.9844);
+  assert.equal(rows[0].est_usd_per_task, 2.91);
   assert.ok(rows[0].cap_notes.some((note) => note.includes('succeeds claude-opus-5')));
   assert.equal(rows[1].model, 'claude-opus-5', 'Opus 5 must stay directly behind as the fallback');
   assertEstimatedRow(rows[1], 'Opus 5 `high` is unmeasured (frozen v5.0.2 reading): its figure is the registry estimate, labelled, never a measured one');
@@ -549,7 +566,7 @@ test('Claude Opus 5.5 succeeds Opus 5 on price, with Opus 5 as the fallback', ()
 test('GPT-6.2 Sol holds the Codex X seat, measured; GPT-6.1 Sol, GPT-6 Sol, GPT-5.6 Sol and Luna keep their places behind it', () => {
   const x = admittedModels(rankModels({ pair: 'X T3', provider: 'openai' }));
   assert.equal(x[0].model, 'gpt-6-2-sol');
-  assert.equal(x[0].est_usd_per_task, 0.6334, 'AA v5.1: GPT-6.2 Sol `high` is 51 @ ~$0.6334 (cost carried from the v5.0.2 curve; the v5.0.2 figure was 55 @ $0.5636)');
+  assert.equal(x[0].est_usd_per_task, 0.5296, 'AA v5.1: GPT-6.2 Sol `high` is 51 @ ~$0.5296 (cost estimated from the gpt-6-1-sol v5.0.2 effort/max shape × the $1.14 max; the v5.0.2 own reading was 55 @ $0.5636)');
   assert.ok(x[0].cap_notes.some((note) => note.includes('succeeds gpt-6-1-sol')));
   assert.equal(x[1].model, 'gpt-6-1-sol', 'GPT-6.1 Sol stays directly behind as the measured fallback');
   assert.equal(x[1].est_usd_per_task, 0.591);

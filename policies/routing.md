@@ -24,6 +24,11 @@ with prices, thinking controls, context windows and measured cost per task lives
 `models/top-models.json` (schema: `schemas/top-models.schema.json`), whose `measured` values are
 copied verbatim from `models/model-thinking-data.json`.
 
+`watchlist` in `models/top-models.json` (schema: `schemas/top-models.schema.json`) lists provider models
+that are known but unscored: same fields as a candidate, with no `measured` score and no `tier`. A watchlist
+entry has no measured score; it is not routable until Artificial Analysis publishes one. No ranker reads the
+array, and an entry moves to `candidates` only once its score is measured.
+
 `lib/router.mjs` applies them (`classify`, `rankModels`, `cheapestThinkingFor`, `estimateFlow`,
 `explain`) and `bin/route.mjs` exposes them:
 
@@ -286,11 +291,11 @@ seat-holder's standing, from `models/top-models.json`:
 | --- | --- | --- | --- |
 | Claude Haiku 5.5 | Haiku 4.5 (Claude W) | $0.1/$0.5, cache read $0.01 | low 17 @ ~$0.243 … max 34 @ $2.28; holds every W seat |
 | Claude Sonnet 5.5 | no listed predecessor (Claude S) | $2/$10, cache read $0.1 | low 23 @ ~$0.6251 … max 52 @ $12.25; holds every S seat, review seats included; fallback-labelled |
-| Claude Opus 5.5 | Opus 5 (Claude X) | $4/$20, cache read $0.2 | low 32 @ ~$1.1877 … max 55 @ $12.22; holds every X seat; fallback-labelled |
+| Claude Opus 5.5 | Opus 5 (Claude X) | $4/$20, cache read $0.2 | low 32 @ $1.16 … max 55 @ $12.22; holds every X seat; fallback-labelled |
 | Claude Fable 5.2 | no listed predecessor (Claude F) | $8/$40, cache read $0.2 | low 51 @ ~$3.8081 … max 62 @ $32.63; holds F T3, F T4, F T5 and the F review seats; fallback-labelled |
 | GPT-6 Luna | GPT-5.6 Luna (Codex W) | $0.1/$0.5, cache read $0.01 | none 9 @ ~$0.1268 … max 24 @ $0.27; holds every W seat |
 | GPT-6.1 Terra | GPT-5.6 Terra (Codex S) | $1/$5, cache read $0.05 | none 28 @ ~$0.2538 … max 47 @ $1.08; holds the Codex S seat; GPT-6 Sol one notch down and GPT-5.6 Terra are its fallbacks |
-| GPT-6.2 Sol | GPT-6.1 Sol (Codex X) | $2/$10, cache read $0.1 | low 36 @ ~$0.2063 … max 54 @ $1.14; holds every X seat, X T4 and its independent second reviewer included; GPT-6.1 Sol is the frozen fallback |
+| GPT-6.2 Sol | GPT-6.1 Sol (Codex X) | $2/$10, cache read $0.1 | low 36 @ ~$0.1447 … max 54 @ $1.14; holds every X seat, X T4 and its independent second reviewer included; GPT-6.1 Sol is the frozen fallback |
 | GPT-6.3 Astra | GPT-6.2 Astra (Codex F) | $8/$40, cache read not recorded | low 39 @ ~$1.5858 … max 61 @ $8.06; holds F T3, F T4, F T5 and the F review seats; GPT-6.2 Astra and GPT-6 Astra are the frozen fallbacks |
 
 Claude notes: Fable 5.1 ($10 / $50 list) is deprecated: Artificial Analysis no longer scores it, so its
@@ -345,7 +350,7 @@ enormously between models at the same effort:
 | GPT-6.1 Terra `low` / `medium` / `high` / `xhigh` / `max` | 25 / 34 / 38 / 41 / 47 | ~$0.0801 / ~$0.1897 / ~$0.2914 / ~$0.4503 / $1.08 | Codex S; `low` 25 @ ~$0.0801 beats every Luna point from `high` up |
 | GPT-6 Sol (frozen v5.0.2) `max` | 44 | $2.4658 | frozen fallback; `max` only |
 | GPT-6.1 Sol (frozen v5.0.2) `low` / `medium` / `high` / `xhigh` / `max` | 35 / 46 / 50 / 52 / 55 | $0.1615 / $0.3594 / $0.591 / $0.764 / $1.2721 | frozen fallback for Sol |
-| GPT-6.2 Sol `low` / `medium` / `high` / `xhigh` / `max` | 36 / 48 / 51 / 52 / 54 | ~$0.2063 / ~$0.4564 / ~$0.6334 / ~$0.7282 / $1.14 | Codex X; every point is on the efficient frontier |
+| GPT-6.2 Sol `low` / `medium` / `high` / `xhigh` / `max` | 36 / 48 / 51 / 52 / 54 | ~$0.1447 / ~$0.3221 / ~$0.5296 / ~$0.6847 / $1.14 | Codex X; every point is on the efficient frontier |
 | GPT-6 Astra (frozen v5.0.2) `low` / `medium` / `high` / `xhigh` / `max` | 43 / 52 / 55 / 55 / 57 | $1.4237 / $2.7324 / $3.2386 / $3.6589 / $6.2447 | frozen fallback |
 | GPT-6.2 Astra (frozen v5.0.2) `low` / `medium` / `high` / `xhigh` / `max` | 46 / 57 / 60 / 62 / 62 | $0.6617 / $1.6177 / $2.0739 / $2.5211 / $3.9979 | frozen fallback for Astra |
 | GPT-6.3 Astra `low` / `medium` / `high` / `xhigh` / `max` | 39 / 54 / 58 / 59 / 61 | ~$1.5858 / ~$3.394 / ~$4.1806 / ~$4.9026 / $8.06 | Codex F; `xhigh` 59 and `max` 61 are the top Codex points |
@@ -353,7 +358,7 @@ enormously between models at the same effort:
 | Claude Haiku 5.5 `low` / `medium` / `high` / `xhigh` / `max` | 17 / 22 / 26 / 31 / 34 | ~$0.243 / ~$0.5093 / ~$0.8798 / ~$1.378 / $2.28 | Claude W |
 | Claude Sonnet 5.5 `low` / `medium` / `high` / `xhigh` / `max` | 23 / 28 / 38 / 46 / 52 | ~$0.6251 / ~$0.9544 / ~$2.0001 / ~$5.0024 / $12.25 | Claude S, fallback-labelled |
 | Claude Opus 5 (frozen v5.0.2) `max` | 44 | $11.8215 | frozen X fallback; `max` only |
-| Claude Opus 5.5 `low` / `medium` / `high` / `xhigh` / `max` | 32 / 45 / 48 / 54 / 55 | ~$1.1877 / ~$2.9844 / ~$4.2185 / ~$7.3629 / $12.22 | Claude X, fallback-labelled |
+| Claude Opus 5.5 `low` / `medium` / `high` / `xhigh` / `max` | 32 / 45 / 48 / 54 / 55 | $1.16 / $2.91 / $4.17 / $7.40 / $12.22 | Claude X, fallback-labelled |
 | Claude Fable 5.2 `low` / `medium` / `high` / `xhigh` / `max` | 51 / 54 / 58 / 59 / 62 | ~$3.8081 / ~$4.6754 / ~$11.1622 / ~$18.2322 / $32.63 | Claude F, fallback-labelled; highest score measured, highest cost |
 | Claude Fable 5.1 (frozen v5.0.2) `low` / `medium` / `high` / `xhigh` / `max` | 39 / 43 / 47 / 50 / 49 | $4.4711 / $5.5643 / $7.54 / $10.8475 / $12.994 | frozen; `max` scores below `xhigh` |
 
@@ -411,28 +416,18 @@ else is *dominated* — strictly worse on both axes, never the right default.
 | GPT-6 Luna `low` | 9 | ~$0.0091 |
 | GPT-6 Luna `medium` | 16 | ~$0.075 |
 | GPT-6.1 Terra `low` | 25 | ~$0.0801 |
-| GPT-6.1 Terra `medium` | 34 | ~$0.1897 |
-| GPT-6.2 Sol `low` | 36 | ~$0.2063 |
+| GPT-6.2 Sol `low` | 36 | ~$0.1447 |
 | GPT-6.1 Terra `high` | 38 | ~$0.2914 |
-| GPT-6.1 Terra `xhigh` | 41 | ~$0.4503 |
-| GPT-6.2 Sol `medium` | 48 | ~$0.4564 |
-| GPT-6.2 Sol `high` | 51 | ~$0.6334 |
-| GPT-6.2 Sol `xhigh` | 52 | ~$0.7282 |
+| GPT-6.2 Sol `medium` | 48 | ~$0.3221 |
+| GPT-6.2 Sol `high` | 51 | ~$0.5296 |
+| GPT-6.2 Sol `xhigh` | 52 | ~$0.6847 |
 | GPT-6.2 Sol `max` | 54 | $1.14 |
 | GPT-6.3 Astra `high` | 58 | ~$4.1806 |
 | GPT-6.3 Astra `xhigh` | 59 | ~$4.9026 |
 | GPT-6.3 Astra `max` | 61 | $8.06 |
 | Claude Fable 5.2 `max` | 62 | $32.63 |
 
-Computed over the live (non-deprecated) incumbents, v5.1 measured scores, with costs as printed (`~` =
-estimated from the headline cost). Dominated, with what beats them (each ratio is `$/task` of the dominated
-point over the dominating one): GPT-6 Luna `none`, `high`, `xhigh` and `max` (GPT-6.1 Terra `low`, 25 @ ~$0.0801,
-is cheaper and stronger than the last three), every Haiku 5.5 point (GPT-6.1 Terra `low` or `medium` is 3.0x
-to 12.0x cheaper at an equal or higher score), GPT-6.1 Terra `none` and `max` (GPT-6.2 Sol `medium`, 48 @
-~$0.4564, is 2.4x cheaper than Terra `max`), **every Sonnet 5.5 point** (`high` 38 @ ~$2.0001 — GPT-6.1 Terra
-`high` is 6.9x cheaper for the same score), **every Opus 5.5 point** (`high` 48 @ ~$4.2185 — GPT-6.2 Sol
-`medium` is 9.2x cheaper for the same score), GPT-6.3 Astra `low` and `medium`, and **every Fable 5.2 point
-below `max`** (`high` 58 @ ~$11.1622 — GPT-6.3 Astra `high` is 2.7x cheaper for the same score). The frozen
+Computed over the live (non-deprecated) incumbents, v5.1 measured scores, with costs as printed (`~` = estimated from the headline cost). Dominated, with what beats them (each ratio is `$/task` of the dominated point over the dominating one): GPT-6 Luna `none`, `high`, `xhigh` and `max` (GPT-6.1 Terra `low`, 25 @ ~$0.0801, is cheaper and stronger than the last three), GPT-6.1 Terra `none`, `medium` and `xhigh` (GPT-6.2 Sol `low`, 36 @ ~$0.1447, is 1.8x and 1.3x cheaper than Terra `none` and `medium` at a higher score; GPT-6.2 Sol `medium`, 48 @ ~$0.3221, is 1.4x cheaper than Terra `xhigh` at a higher score), GPT-6.1 Terra `max` (GPT-6.2 Sol `medium`, 48 @ ~$0.3221, is 3.4x cheaper at a higher score), GPT-6.3 Astra `low` and `medium`, every Haiku 5.5 point (GPT-6.1 Terra `low` or GPT-6.2 Sol `low` is 3.0x to 15.8x cheaper at an equal or higher score), **every Sonnet 5.5 point** (`high` 38 @ ~$2.0001 — GPT-6.1 Terra `high` is 6.9x cheaper for the same score), **every Opus 5.5 point** (`high` 48 @ $4.17 — GPT-6.2 Sol `medium` is 12.9x cheaper for the same score), and **every Fable 5.2 point below `max`** (`high` 58 @ ~$11.1622 — GPT-6.3 Astra `high` is 2.7x cheaper for the same score). The frozen
 v5.0.2 rows (Haiku 4.5, GPT-6.1 Sol, GPT-6 / 6.2 Astra, Opus 5, Fable 5.1 …) are on another scale and are not placed on this frontier.
 
 Read that as the default *preference* when a task is provider-flexible, and weigh it against limits
@@ -447,11 +442,11 @@ the price data cannot see:
   config never overrides a risk-floor row.
 - **Quota reality**: subscription windows are not per-token billing. See "Quota windows".
 
-**Terra holds the S seat on cost.** GPT-6.1 Terra `low`, `medium`, `high` and `xhigh` are all on the
-frontier, and `low`, `medium` and `high` are the Codex S T1/T2/T3 seats. **Firm — never run Terra above `high`**:
-GPT-6.2 Sol `medium` (48 @ ~$0.4564) is higher-scoring than Terra `xhigh` (41 @ ~$0.4503) at the same cost, and beats
-Terra `max` (47 @ $1.08) at less than half the cost; escalate the model, never the dial. GPT-6.2 Sol `low` (36 @
-~$0.2063) sits between Terra `medium` (34 @ ~$0.1897) and `high` (38 @ ~$0.2914) on both axes, so the equal-score
+**Terra holds the S seat on cost.** GPT-6.1 Terra `low` and `high` are on the frontier; `medium` and `xhigh` are dominated by GPT-6.2 Sol (see the table above),
+and `low`, `medium` and `high` are the Codex S T1/T2/T3 seats. **Firm — never run Terra above `high`**:
+GPT-6.2 Sol `medium` (48 @ ~$0.3221) is higher-scoring than Terra `xhigh` (41 @ ~$0.4503) at less cost, and beats
+Terra `max` (47 @ $1.08) at under a third of the cost; escalate the model, never the dial. GPT-6.2 Sol `low` (36 @
+~$0.1447) beats Terra `medium` (34 @ ~$0.1897) on both axes and costs less than Terra `high` (38 @ ~$0.2914), so the equal-score
 rule below may seat it on an S pair.
 
 Benchmark hygiene: fallback-assisted runs are labelled as such and must not be read as clean
@@ -519,8 +514,8 @@ budget; if it would need T4+, escalate to S instead of inflating the budget. A s
 thinks a lot does not become a frontier model — thinking and model size are not substitutes.
 
 Codex: `high` is the **ceiling for Terra and Sol** — never dispatch `xhigh` or `max` there; escalate
-the model instead. (GPT-6.2 Sol `xhigh` at 52 @ ~$0.7282 and `max` at 54 @ $1.14 are on the v5.1
-frontier, one and three points above `high` (51 @ ~$0.6334); the ceiling is a policy cap, kept because a T4 seat buys
+the model instead. (GPT-6.2 Sol `xhigh` at 52 @ ~$0.6847 and `max` at 54 @ $1.14 are on the v5.1
+frontier, one and three points above `high` (51 @ ~$0.5296); the ceiling is a policy cap, kept because a T4 seat buys
 an independent second reviewer rather than a deeper dial.)
 
 **Luna runs `xhigh` at W T3 by policy, not on cost.** On v5.1 GPT-6 Luna `xhigh` is 21 @ ~$0.1849 and `max` 24 @ $0.27;
@@ -638,7 +633,7 @@ resolution for the pair, candidate admission; a deprecated model and one with no
     below the mapped seat's score (it may rise, never fall). Everywhere else, and with the writer's effort or its score
     unknown, it is the mapped seat's score. **When no row clears the over-writer bar** and that bar is above the mapped
     seat's score, the pool is settled again at the mapped seat's score: its first row takes the seat with status
-    `below_bar` (independent of the writer, below the writer + 3). Worked example (`route --task FEATURE --phase review --harness claude --complexity MODERATE --writer-model claude-sonnet-5-5 --writer-effort medium`): the writer is Sonnet 5.5 `medium` (28), so the over-writer bar is 31; the pair is S T3, where the bar never falls below the mapped seat's score, Sonnet 5.5 `high` (38 @ ~$2.0001, ceiling 2x = ~$4.0002). The first other-model row at or above 38 within that ceiling is Opus 5.5 `medium` (45 @ ~$2.9844), which takes the seat. With writer effort `high` (38) the bar is 41 and the same row clears it.
+    `below_bar` (independent of the writer, below the writer + 3). Worked example (`route --task FEATURE --phase review --harness claude --complexity MODERATE --writer-model claude-sonnet-5-5 --writer-effort medium`): the writer is Sonnet 5.5 `medium` (28), so the over-writer bar is 31; the pair is S T3, where the bar never falls below the mapped seat's score, Sonnet 5.5 `high` (38 @ ~$2.0001, ceiling 2x = ~$4.0002). The first other-model row at or above 38 within that ceiling is Opus 5.5 `medium` (45 @ $2.91), which takes the seat. With writer effort `high` (38) the bar is 41 and the same row clears it.
   - **The order** (`order`): first the rows that cost at most the mapped seat (within the 1% same-price share), by price;
     with a writer, a price within 1% of the mapped one counts as the mapped one (with none, the real cost orders, as the
     equal-score rule always did); then the dearer rows, by score per dollar, best first; at each step a different provider
@@ -708,8 +703,8 @@ advisory that stays inside one tier; the `equal-score` line is what dispatch app
 
 The measured alternatives above are **in the matrix**, not in a footnote: `models/top-models.json`
 carries 35 entries — 17 seated on a provider ladder (the current seat-holders and the models they succeeded, nine of
-them deprecated and frozen as fallbacks) and 18 measured candidates (`admission: "candidate"`), plus one unpromoted
-entry in `candidates` (Step 5). A candidate's `tier` is not a ladder seat; it is a placement from `tier_bands`,
+them deprecated and frozen as fallbacks) and 18 measured candidates (`admission: "candidate"`), plus three entries in
+`candidates` (Step 5, Claude Opus 5.6 and Claude Sonnet 5.6), none of them routed; the `watchlist` holds five unscored entries. A candidate's `tier` is not a ladder seat; it is a placement from `tier_bands`,
 read off the best measured Artificial Analysis v5.1.0 score:
 
 | Band | Score | Candidates placed there |
@@ -834,7 +829,7 @@ re-dispatch one tier up, keeping the thinking level. Never ask it to improvise a
 **T4/T5 on Codex**: on the Sol and Terra families there is no usable effort above `high`, so X T4 stays
 *GPT-6.2 Sol high + an independent GPT-6.2 Sol high reviewer* (different agent, no shared history) —
 that pairing is a risk-floor rule, not a capability workaround, and Astra does not replace it. Both
-seats are the measured model (GPT-6.2 Sol `high`, 51 @ ~$0.6334 on v5.1). T5 exists only as
+seats are the measured model (GPT-6.2 Sol `high`, 51 @ ~$0.5296 on v5.1). T5 exists only as
 GPT-6.3 Astra `max` and is essentially never correct; narrow the task instead.
 
 **F on Codex**: dispatch GPT-6.3 Astra at `high` (default F), at `xhigh` (F T4, hardest case) or at
@@ -912,10 +907,14 @@ a role whose permission profile is RW (a test, a mechanical step, a verification
 with no role named, a phase that writes the change (`implementation`, `fix`, `change`, `migration`;
 `writing_phases` in the registry) or seats a role that writes, or no phase at all. A role whose
 permission profile is not RW keeps S T3 (`non_writing`) in any phase or none. The X T3 choice rests on this: in [the model comparison](../models/model-thinking-matrix.md), Opus 5.5 `medium`
-scores 45 at ~$2.9844 per task against 38 at ~$2.0001 for Sonnet 5.5 `high` (costs scaled from each model's headline cost).
+scores 45 at $2.91 per task against 38 at ~$2.0001 for Sonnet 5.5 `high` (costs scaled from each model's headline cost).
 
 **Project risk-floor rows in the consuming project's `## Orchestration bindings (project)` section
 override these upward, never downward.**
+
+### Cheap-seat exemptions
+
+`cheap_seat_exemptions` in `registries/routing-matrix.json` lists the seats that keep their phase's own pair even under a risk area: the INCIDENT evidence seat of the production telemetry collector, which only reads logs, metrics and traces and decides nothing, and the FEATURE mechanical step under an area whose implementation floor is S T2 or lower (api-crud). An entry matches a seat by task type, phase and, when it names one, role, and `max_implementation_floor` limits it to areas at or below that floor. Every other seat keeps its floor, including the INCIDENT specialist, synthesis, fix, verify and review seats under payments, the read-only tracer, and mechanical work under payments, auth, security and business-logic.
 
 ## Agent defaults
 

@@ -307,22 +307,22 @@
         [
           "low",
           36,
-          0.2063
+          0.1447
         ],
         [
           "medium",
           48,
-          0.4564
+          0.3221
         ],
         [
           "high",
           51,
-          0.6334
+          0.5296
         ],
         [
           "xhigh",
           52,
-          0.7282
+          0.6847
         ],
         [
           "max",
@@ -517,34 +517,28 @@
         [
           "low",
           32,
-          1.1877
+          1.16
         ],
         [
           "medium",
           45,
-          2.9844
+          2.91
         ],
         [
           "high",
           48,
-          4.2185
+          4.17
         ],
         [
           "xhigh",
           54,
-          7.3629
+          7.4
         ],
         [
           "max",
           55,
           12.22
         ]
-      ],
-      "cost_estimated": [
-        "low",
-        "medium",
-        "high",
-        "xhigh"
       ]
     },
     {
@@ -1273,6 +1267,156 @@
           0.0882
         ]
       ]
+    },
+    {
+      "key": "claude-opus-5-6",
+      "display_name": "Claude Opus 5.6",
+      "provider": "Anthropic",
+      "api_id": "claude-opus-5-6",
+      "input_usd_per_mtok": 4,
+      "output_usd_per_mtok": 20,
+      "source": "https://www.anthropic.com/news/claude-opus-5-6",
+      "price_source": "https://platform.claude.com/docs/en/about-claude/pricing",
+      "price_note": "Provider list price read 2026-12-21 (Anthropic announcement and pricing page); not a live account tariff. Only the max $/task is published; the other points are estimates.",
+      "measurements": [
+        [
+          "low",
+          59,
+          1.079
+        ],
+        [
+          "medium",
+          59,
+          2.7072
+        ],
+        [
+          "high",
+          61,
+          3.8794
+        ],
+        [
+          "xhigh",
+          62,
+          6.8857
+        ],
+        [
+          "max",
+          65,
+          11.37
+        ]
+      ],
+      "cost_estimated": [
+        "low",
+        "medium",
+        "high",
+        "xhigh"
+      ]
+    },
+    {
+      "key": "claude-sonnet-5-6",
+      "display_name": "Claude Sonnet 5.6",
+      "provider": "Anthropic",
+      "api_id": "claude-sonnet-5-6",
+      "input_usd_per_mtok": 2,
+      "output_usd_per_mtok": 10,
+      "source": "https://www.anthropic.com/news/claude-sonnet-5-6",
+      "price_source": "https://platform.claude.com/docs/en/about-claude/pricing",
+      "price_note": "Provider list price read 2026-12-21 (Anthropic announcement and pricing page); not a live account tariff. Only the max $/task is published; the other points are estimates.",
+      "measurements": [
+        [
+          "low",
+          46,
+          0.7421
+        ],
+        [
+          "medium",
+          49,
+          1.8619
+        ],
+        [
+          "high",
+          54,
+          2.6682
+        ],
+        [
+          "xhigh",
+          57,
+          4.7358
+        ],
+        [
+          "max",
+          59,
+          7.82
+        ]
+      ],
+      "cost_estimated": [
+        "low",
+        "medium",
+        "high",
+        "xhigh"
+      ]
+    }
+  ],
+  "watchlist": [
+    {
+      "key": "gemini-4-argon",
+      "display_name": "Gemini 4 Argon",
+      "provider": "Google",
+      "api_id": null,
+      "input_usd_per_mtok": 4,
+      "output_usd_per_mtok": 20,
+      "source": "https://antigravity.google/docs/business/models/",
+      "price_source": "https://antigravity.google/docs/business/models/",
+      "price_note": "Provider list price read 2026-12-21; no Artificial Analysis score published, so no measurements.",
+      "measurements": []
+    },
+    {
+      "key": "mistral-large-4",
+      "display_name": "Mistral Large 4",
+      "provider": "Mistral",
+      "api_id": null,
+      "input_usd_per_mtok": 0.7,
+      "output_usd_per_mtok": 2.1,
+      "source": "https://docs.mistral.ai/",
+      "price_source": "https://docs.mistral.ai/",
+      "price_note": "Provider list price read 2026-12-21; no Artificial Analysis score published, so no measurements.",
+      "measurements": []
+    },
+    {
+      "key": "mistral-medium-3-5",
+      "display_name": "Mistral Medium 3.5",
+      "provider": "Mistral",
+      "api_id": null,
+      "input_usd_per_mtok": 1.5,
+      "output_usd_per_mtok": 7.5,
+      "source": "https://docs.mistral.ai/",
+      "price_source": "https://docs.mistral.ai/",
+      "price_note": "Provider list price read 2026-12-21; no Artificial Analysis score published, so no measurements.",
+      "measurements": []
+    },
+    {
+      "key": "devstral-2",
+      "display_name": "Devstral 2",
+      "provider": "Mistral",
+      "api_id": null,
+      "input_usd_per_mtok": 0.4,
+      "output_usd_per_mtok": 2,
+      "source": "https://docs.mistral.ai/",
+      "price_source": "https://docs.mistral.ai/",
+      "price_note": "Provider list price read 2026-12-21; no Artificial Analysis score published, so no measurements.",
+      "measurements": []
+    },
+    {
+      "key": "qwen4-35b-a3b",
+      "display_name": "Qwen4 35B A3B",
+      "provider": "Alibaba",
+      "api_id": null,
+      "input_usd_per_mtok": 0.06,
+      "output_usd_per_mtok": 0.36,
+      "source": "https://qwen.ai/",
+      "price_source": "https://qwen.ai/",
+      "price_note": "Provider list price read 2026-12-21; no Artificial Analysis score published, so no measurements.",
+      "measurements": []
     }
   ],
   "benchmark_note": "Artificial Analysis labels the version `v5.1` and shows no patch number; `v5.1.0` is its semver spelling. It publishes the cost per task of one variant per model; a cost in `cost_estimated` is scaled from the v5.0.2 effort curve (see top-models.json `usd_method`), not published. A row with `benchmark_version: v5.0.2` is a deprecated model Artificial Analysis no longer scores: its points are the last reading, frozen."

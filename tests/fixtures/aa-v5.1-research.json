@@ -639,23 +639,107 @@
    },
    "xhigh": {
     "score": 54,
-    "usd_per_task": null,
+    "usd_per_task": 7.4,
     "source": "https://artificialanalysis.ai/models/claude-opus-5-5"
    },
    "high": {
     "score": 48,
-    "usd_per_task": null,
+    "usd_per_task": 4.17,
     "source": "https://artificialanalysis.ai/models/claude-opus-5-5"
    },
    "medium": {
     "score": 45,
-    "usd_per_task": null,
+    "usd_per_task": 2.91,
     "source": "https://artificialanalysis.ai/models/claude-opus-5-5"
    },
    "low": {
     "score": 32,
-    "usd_per_task": null,
+    "usd_per_task": 1.16,
     "source": "https://artificialanalysis.ai/models/claude-opus-5-5"
+   }
+  }
+ },
+ {
+  "key": "claude-opus-5-6",
+  "provider": "anthropic",
+  "aa_slug": "claude-opus-5-6",
+  "aa_name": "Claude Opus 5.6",
+  "deprecated": false,
+  "price": {
+   "input": 4,
+   "output": 20,
+   "source": "https://platform.claude.com/docs/en/about-claude/pricing",
+   "as_of": "2026-12-21"
+  },
+  "context_window_label": "1M",
+  "headline_effort": "max",
+  "measured": {
+   "low": {
+    "score": 59,
+    "usd_per_task": null,
+    "source": "https://artificialanalysis.ai/models/claude-opus-5-6"
+   },
+   "medium": {
+    "score": 59,
+    "usd_per_task": null,
+    "source": "https://artificialanalysis.ai/models/claude-opus-5-6"
+   },
+   "high": {
+    "score": 61,
+    "usd_per_task": null,
+    "source": "https://artificialanalysis.ai/models/claude-opus-5-6"
+   },
+   "xhigh": {
+    "score": 62,
+    "usd_per_task": null,
+    "source": "https://artificialanalysis.ai/models/claude-opus-5-6"
+   },
+   "max": {
+    "score": 65,
+    "usd_per_task": 11.37,
+    "source": "https://artificialanalysis.ai/models/claude-opus-5-6"
+   }
+  }
+ },
+ {
+  "key": "claude-sonnet-5-6",
+  "provider": "anthropic",
+  "aa_slug": "claude-sonnet-5-6",
+  "aa_name": "Claude Sonnet 5.6",
+  "deprecated": false,
+  "price": {
+   "input": 2,
+   "output": 10,
+   "source": "https://platform.claude.com/docs/en/about-claude/pricing",
+   "as_of": "2026-12-21"
+  },
+  "context_window_label": "1M",
+  "headline_effort": "max",
+  "measured": {
+   "low": {
+    "score": 46,
+    "usd_per_task": null,
+    "source": "https://artificialanalysis.ai/models/claude-sonnet-5-6"
+   },
+   "medium": {
+    "score": 49,
+    "usd_per_task": null,
+    "source": "https://artificialanalysis.ai/models/claude-sonnet-5-6"
+   },
+   "high": {
+    "score": 54,
+    "usd_per_task": null,
+    "source": "https://artificialanalysis.ai/models/claude-sonnet-5-6"
+   },
+   "xhigh": {
+    "score": 57,
+    "usd_per_task": null,
+    "source": "https://artificialanalysis.ai/models/claude-sonnet-5-6"
+   },
+   "max": {
+    "score": 59,
+    "usd_per_task": 7.82,
+    "source": "https://artificialanalysis.ai/models/claude-sonnet-5-6"
    }
   }
  },

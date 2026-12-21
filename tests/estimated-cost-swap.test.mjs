@@ -209,7 +209,8 @@ for (const flow of REAL_FLOWS) {
     for (const { phase, replacing, replaced } of estimatedOnes) {
       assert.match(phase.equal_score, /estimated/, `${phase.phase}: the equal-score text does not mark the estimate: ${phase.equal_score}`);
       assert.equal(phase.usd_estimated, replacing, `${phase.phase}: the phase row's usd_estimated`);
-      assert.equal(phase.swapped_from.usd_estimated, replaced, `${phase.phase}: swapped_from.usd_estimated`);
+      // A measured point carries no usd_estimated key (undefined): it is not an estimate, so only `true` marks one.
+      assert.equal(phase.swapped_from.usd_estimated === true, replaced, `${phase.phase}: swapped_from.usd_estimated`);
       const line = text.find((candidate) => candidate.startsWith(`  ${phase.phase} — `));
       assert.ok(line && /estimated/.test(line), `${phase.phase}: the --flow text line does not mark the estimate: ${line}`);
     }

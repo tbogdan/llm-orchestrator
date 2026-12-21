@@ -182,6 +182,22 @@
     "writing_phases": { "type": "array", "items": { "type": "string" } },
     "read_only_phases": { "description": "Flow phases that collect evidence: complexity does not raise their pair. Their floor follows the seated roles, never this list: with no role named, one that seats a role that writes takes the area's implementation floor.", "type": "array", "items": { "type": "string" } },
     "mechanical_phases": { "description": "Flow phases of mechanical, well-defined work: complexity does not raise their pair (the area's implementation floor still applies to whoever writes).", "type": "array", "items": { "type": "string" } },
+    "cheap_seat_exemptions": {
+      "description": "Cheap-seat exemptions from the risk-area floor: a seat whose task_type and phase (and role, when named) match an entry keeps the phase's own pair, and the area's floor is not applied to it. max_implementation_floor limits the exemption to areas whose implementation floor is at or below it.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["task_type", "phase", "reason"],
+        "properties": {
+          "task_type": { "type": "string" },
+          "phase": { "type": "string" },
+          "role": { "type": "string" },
+          "max_implementation_floor": { "type": "string" },
+          "reason": { "type": "string", "minLength": 1 }
+        },
+        "additionalProperties": false
+      }
+    },
     "risk_floors": {
       "type": "object",
       "patternProperties": {

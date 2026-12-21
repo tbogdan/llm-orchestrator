@@ -11,6 +11,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { documentedValues, evaluate } from './vocabulary-matrix.mjs';
+import { cheapSeatExemption } from '../lib/router.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const frozen = JSON.parse(readFileSync(join(root, 'tests', 'fixtures', 'vocabulary-v1.12.21.json'), 'utf8'));
@@ -41,7 +42,15 @@ const readOnly = (role) => {
 const guarded = (role) => role === '' || !readOnly(role);
 
 const flows = frozen.flows;
-const floors = JSON.parse(readFileSync(join(root, 'registries', 'routing-matrix.json'), 'utf8')).risk_floors;
+const matrix = JSON.parse(readFileSync(join(root, 'registries', 'routing-matrix.json'), 'utf8'));
+const floors = matrix.risk_floors;
+// The one allowed difference from v1.12.21 for a writer: a cheap-seat exemption (cheapSeatExemption, the registry's
+// cheap_seat_exemptions) takes the phase's own pair in place of the area floor. Only that cell, and only that pair, is allowed.
+const exemptTo = (task, phase, role, area, cell) => {
+  const entry = cheapSeatExemption({ task_type: task, phase, role, area }, matrix);
+  const own = matrix.task_flows[task]?.phases.find((row) => row.phase === phase)?.pair;
+  return Boolean(entry) && own !== undefined && cell.split('/')[0] === own.replace(/\s/g, '');
+};
 const nonWriting = new Set(Object.keys(floors).filter((area) => floors[area].non_writing));
 
 test('every call v1.12.21 accepted is accepted, and no writer or reviewer is priced lower', { timeout: 600000 }, async () => {
@@ -61,7 +70,7 @@ test('every call v1.12.21 accepted is accepted, and no writer or reviewer is pri
           if (is[index] === 'refused') { refused.push(`${call} --area ${area}`); return; }
           const [pairWas, floorWas] = cell.split('/');
           const [pairIs, floorIs] = is[index].split('/');
-          if (guarded(role) && (below(pairIs, pairWas) || below(floorIs, floorWas))) cheaper.push(`${call} --area ${area}: ${cell} -> ${is[index]}`);
+          if (guarded(role) && (below(pairIs, pairWas) || below(floorIs, floorWas)) && !exemptTo(task, phase, role, area, is[index])) cheaper.push(`${call} --area ${area}: ${cell} -> ${is[index]}`);
         });
       }
     }
@@ -84,7 +93,7 @@ test('every call v1.12.21 accepted is accepted, and no writer or reviewer is pri
       const is = now.route[task]?.[phase]?.['general-purpose']?.split(' ');
       if (!was) continue;
       frozen.lists.areas.forEach((area, index) => {
-        if (is?.[index] !== was[index] && !nonWriting.has(area)) drift.push(`${task} ${phase} ${area}: ${was[index]} -> ${is?.[index]}`);
+        if (is?.[index] !== was[index] && !nonWriting.has(area) && !exemptTo(task, phase, 'general-purpose', area, is?.[index] ?? '')) drift.push(`${task} ${phase} ${area}: ${was[index]} -> ${is?.[index]}`);
       });
     }
   }

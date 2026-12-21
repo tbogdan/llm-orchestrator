@@ -93,7 +93,7 @@ test('accepts the checked-in Codex availability inventory', () => {
   assert.match(stdout, /Availability comparison — runtime snapshot/);
   // Both points' $/task are cost_estimated (scaled, not published): marked `~$X estimated` (and a `~` index) like the matrix (changed 20 Dec).
   assert.match(stdout, /GPT-6 Luna \| `gpt-6-luna` \| low \| 9 \| ~\$0\.0091 estimated \| ~2 \|/);
-  assert.match(stdout, /GPT-6\.2 Sol \| `gpt-6\.2-sol` \| high \| 51 \| ~\$0\.6334 estimated \| ~127 \|/);
+  assert.match(stdout, /GPT-6\.2 Sol \| `gpt-6\.2-sol` \| high \| 51 \| ~\$0\.5296 estimated \| ~106 \|/);
   assert.match(stdout, /GPT-6 Sol \| `gpt-6-sol` \| low \| — \| — \| — \|/, 'a point AA v5.1 does not publish is listed blank, never rated (GPT-6 Sol keeps one frozen v5.0.2 point, `max`)');
   assert.match(stdout, /gpt-5.5 \| openai \| low, medium, high, xhigh \| no AA v5.1.0 dataset row/);
 });

@@ -76,22 +76,25 @@ test('t209: judgment and writing phases on COMPLEX/CRITICAL keep the fit refusal
 
 test('t209: classify still does not raise the phase, and the floors are untouched', () => {
   const seat = classify({ task_type: 'FEATURE', phase: 'mechanical', role: 'code-simplifier', complexity: 'COMPLEX', area: 'api-crud', harness: 'claude' });
-  assert.equal(seat.pair, 'S T2', 'the api-crud implementation floor still applies');
+  // A mechanical step under api-crud (implementation floor S T2) is a cheap-seat exemption (cheap_seat_exemptions): the
+  // phase's own W T0-T1 pair stands. The floor still applies everywhere else.
+  assert.equal(seat.pair, 'W T0-T1', 'the api-crud mechanical exemption keeps the phase pair');
   assert.equal(classify({ task_type: 'FEATURE', phase: 'mechanical', role: 'code-simplifier', complexity: 'COMPLEX', area: 'payments', harness: 'claude' }).pair, 'X T3');
 });
 
 test('t209: dispatch --dry-run seats the cheaper swap on a COMPLEX mechanical shard and a CRITICAL evidence collector', async (t) => {
   const f = await fixture(t);
-  for (const args of [
-    ['--task-type', 'FEATURE', '--phase', 'mechanical', '--role', 'code-simplifier', '--area', 'api-crud', '--complexity', 'COMPLEX'],
-    ['--task-type', 'INCIDENT', '--phase', 'specialist_evidence', '--role', 'route-data-flow-tracer', '--area', 'api-crud', '--complexity', 'CRITICAL'],
-    ['--task-type', 'INCIDENT', '--phase', 'evidence', '--role', 'production-telemetry-collector', '--area', 'api-crud', '--complexity', 'CRITICAL'],
+  // Each seat: the cheap-seat exemptions (cheap_seat_exemptions) keep the phase's own W T0-T1 pair for a mechanical step
+  // and for the telemetry collector under api-crud; the tracer on the evidence phase has no exemption and keeps the S T2 bar.
+  for (const [args, pattern] of [
+    [['--task-type', 'FEATURE', '--phase', 'mechanical', '--role', 'code-simplifier', '--area', 'api-crud', '--complexity', 'COMPLEX'], `^dispatch: W T1 — ${HAIKU} \\(effort low\\)`],
+    [['--task-type', 'INCIDENT', '--phase', 'specialist_evidence', '--role', 'route-data-flow-tracer', '--area', 'api-crud', '--complexity', 'CRITICAL'], `^dispatch: S T2 — ${HAIKU} \\(effort high\\)`],
+    [['--task-type', 'INCIDENT', '--phase', 'evidence', '--role', 'production-telemetry-collector', '--area', 'api-crud', '--complexity', 'CRITICAL'], `^dispatch: W T1 — ${HAIKU} \\(effort low\\)`],
   ]) {
     const out = f.dispatch(args);
     assert.equal(out.status, 0, out.stderr);
     const head = out.stdout.split('\n').find((line) => line.startsWith('dispatch:'));
-    // Registry figures, not the fixture's: the W seat that scores within the margin of the S T2 bar (Haiku high).
-    assert.match(head, new RegExp(`^dispatch: S T2 — ${HAIKU} \\(effort high\\)`), `${args.join(' ')}\n${head}`);
+    assert.match(head, new RegExp(pattern), `${args.join(' ')}\n${head}`);
     assert.doesNotMatch(out.stdout, /task fit:/, args.join(' '));
   }
   // Control: the writing phase of the same COMPLEX task keeps the refusal.
@@ -134,8 +137,10 @@ test('t208: INCIDENT CRITICAL payments prices specialist_evidence per role group
     assert.equal(seat.pair, group.pair, group.roles[0]);
   }
   assert.equal(phase.est_usd_phase, Number((2 * reader.est_usd_per_task + 2 * writer.est_usd_per_task).toFixed(4)));
-  // The histogram counts each group at its own tier.
-  assert.equal(result.tier_histogram.S.dispatches, 4 + 2, 'evidence ×4 at S T3 and the two tracer dispatches');
+  // The histogram counts each group at its own tier: the evidence phase's tracer dispatches (S T3, two) and this phase's
+  // (two); the telemetry collector's two dispatches are an exemption at W T0-T1.
+  assert.equal(result.tier_histogram.S.dispatches, 2 + 2, 'two tracer dispatches of evidence and two of specialist_evidence');
+  assert.equal(result.tier_histogram.W.dispatches, 2, 'the telemetry collector dispatches of evidence (exempt)');
   // The line says which roles were assumed for which dispatches.
   assert.match(explain(result), /route-data-flow-tracer ×1 .*S T3.*backend-fixer ×1 .*X T3.*route-data-flow-tracer ×1 .*S T3.*backend-fixer ×1 .*X T3/);
 });
@@ -153,7 +158,11 @@ test('t208: the writer floor is never lowered: one dispatch of a mixed phase is 
   assert.equal(named.role_groups, undefined);
   // Phases whose roles all write, or all read, are priced as before.
   const result = flow('INCIDENT', 'CRITICAL', { area: 'payments' });
-  for (const name of ['evidence', 'fix', 'synthesis', 'verify', 'review']) assert.equal(phaseOf(result, name).role_groups, undefined, name);
+  for (const name of ['fix', 'synthesis', 'verify', 'review']) assert.equal(phaseOf(result, name).role_groups, undefined, name);
+  // The evidence phase is mixed in another way: the telemetry collector is a cheap-seat exemption, the tracer is not.
+  const evidence = phaseOf(result, 'evidence').role_groups;
+  assert.equal(evidence.find((group) => group.roles[0] === 'production-telemetry-collector').pair, 'W T0-T1');
+  assert.equal(evidence.find((group) => group.roles[0] === 'route-data-flow-tracer').pair, 'S T3');
   assert.equal(phaseOf(result, 'fix').pair, 'X T3');
   assert.equal(phaseOf(result, 'review').pair, 'X T4');
 });

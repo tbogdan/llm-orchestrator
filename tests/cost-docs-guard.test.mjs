@@ -156,13 +156,23 @@ test('GUARD: the site holds brief samples to check', { skip: siteAbsent }, () =>
   assert.ok(briefs.some((brief) => brief.where.includes('orders-data')), 'the orders-data JSON of index.html was not read');
 });
 
-/** The figures of the briefs that disagree with their dispatch line's marker. */
+/**
+ * The figures of the briefs that disagree with their marker. A dispatch line (and any other brief line) is judged by its
+ * brief's marker. An `evidence:` line is MIXED (lib/dispatch-evidence.mjs prints the seat's cost and the tier below's
+ * cost, each with its own marker), so each of its figures is judged by its own consistency: `~` before it and the word
+ * `estimated` after it together, or neither (`$2.91 per task (measured)`).
+ */
 function briefDisagreements(briefs) {
   const wrong = [];
   for (const brief of briefs) {
     const estimated = brief.lines[0].text.endsWith(MARK);
     for (const { where, text } of brief.lines) {
       for (const entry of printedFigures(text)) {
+        if (text.startsWith('evidence: ')) {
+          const tilde = entry.figure.startsWith('~');
+          if (tilde !== entry.marked) wrong.push(`${where}: ${entry.figure} has ${tilde ? 'a ~ but no (estimated) word' : 'an (estimated) word but no ~'}: ${text.slice(0, 160)}`);
+          continue;
+        }
         const marked = entry.marked || entry.figure.startsWith('~');
         if (estimated && !marked) wrong.push(`${where}: ${entry.figure} is unmarked in an estimated brief: ${text.slice(0, 160)}`);
         if (!estimated && marked) wrong.push(`${where}: ${entry.figure} is marked in a measured brief: ${text.slice(0, 160)}`);
@@ -175,6 +185,33 @@ function briefDisagreements(briefs) {
 test('site: a brief whose dispatch line is estimated marks every $ figure of its lines, an unmarked one none', { skip: siteAbsent }, () => {
   const wrong = briefDisagreements(SITE_FILES.filter((file) => existsSync(join(SITE_DIR, file))).flatMap((file) => siteBriefs(file)));
   assert.deepEqual(wrong, [], `${wrong.length} site brief figure(s) disagree with their dispatch line's marker`);
+});
+
+test('briefs: a measured seat beside an estimated tier below passes on its mixed evidence line', () => {
+  const brief = {
+    where: 'synthetic:1',
+    lines: [
+      { where: 'synthetic:1', text: 'dispatch: X T3 — claude-opus-5-5 (effort medium), role code-reviewer, about $2.91 per task (measured)' },
+      { where: 'synthetic:2', text: 'evidence: $2.91 per task (measured) on X T3 vs ~$2.00 (estimated) on S T3, the tier below: ~$0.91 (estimated) more' },
+    ],
+  };
+  assert.deepEqual(briefDisagreements([brief]), []);
+});
+
+test('briefs: an evidence figure with a ~ but no (estimated) word, or the reverse, is flagged', () => {
+  const brief = (evidence) => ({
+    where: 'synthetic:1',
+    lines: [
+      { where: 'synthetic:1', text: 'dispatch: X T3 — claude-opus-5-5 (effort medium), role code-reviewer, about $2.91 per task (measured)' },
+      { where: 'synthetic:2', text: evidence },
+    ],
+  });
+  const tildeOnly = briefDisagreements([brief('evidence: $2.91 per task (measured) on X T3 vs ~$2.00 on S T3, the tier below: ~$0.91 (estimated) more')]);
+  assert.equal(tildeOnly.length, 1, `expected one flag for the ~ figure without the word: ${tildeOnly.join('\n')}`);
+  assert.match(tildeOnly[0], /~\$2\.00 has a ~ but no \(estimated\) word/);
+  const wordOnly = briefDisagreements([brief('evidence: $2.91 per task (measured) on X T3 vs $2.00 (estimated) on S T3, the tier below: ~$0.91 (estimated) more')]);
+  assert.equal(wordOnly.length, 1, `expected one flag for the (estimated) word without the ~: ${wordOnly.join('\n')}`);
+  assert.match(wordOnly[0], /\$2\.00 has an \(estimated\) word but no ~/);
 });
 
 // ---------------------------------------------------------------------------

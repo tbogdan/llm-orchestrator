@@ -224,6 +224,9 @@ test('a requested model that is exposed but outranked is not reported as unavail
   delete cheaper.lifecycle;
   cheaper.price.input_usd_per_mtok = 1;
   cheaper.price.output_usd_per_mtok = 1;
+  // Ranking is by $/task: GPT-6.2 Sol `high` is now ~$0.5296 (estimated, down from ~$0.6334), below GPT-6.1 Sol's measured
+  // $0.591, so the copy's GPT-6.1 Sol `high` drops to $0.5 to stay the cheaper one.
+  cheaper.measured.high.usd_per_task = 0.5;
   const inventory = { revision: 3, models: [exposedModel('gpt-6.2-sol', { efforts: ['high'] }), exposedModel('gpt-6.1-sol', { efforts: ['high'] })] };
   const routed = buildShardRouting({ task_type: 'BUG_FIX', phase: 'fix', area: 'refund' }, { harness: 'codex', inventory, topModels });
   assert.equal(routed.pair, 'X T3');
@@ -247,7 +250,7 @@ test('a requested model that is exposed but outranked is not reported as unavail
 test('the reason trace carries the review seat: what holds it, its notes, and what it refused', () => {
   const critical = buildShardRouting({ shard_id: 'pay', task_type: 'FEATURE', phase: 'implementation', area: 'payments', risk: 'critical' }, { harness: 'codex' });
   assert.equal(critical.review_floor, 'X T4');
-  assert.equal(critical.review_model_effective, 'gpt-6.2-sol', 'the critical review seat keeps the measured model: GPT-6.2 Sol `high` is 51 @ ~$0.6334 on AA v5.1');
+  assert.equal(critical.review_model_effective, 'gpt-6.2-sol', 'the critical review seat keeps the measured model: GPT-6.2 Sol `high` is 51 @ ~$0.5296 on AA v5.1');
   assert.equal(critical.review_effort_effective, 'high');
   assert.match(critical.selection_reason, /review seat X T4 → gpt-6\.2-sol high/);
   assert.match(critical.selection_reason, /review seat: T4 requires an independent second reviewer on this model/);

@@ -48,7 +48,7 @@ next: start the subagent with model "sonnet" (runs claude-sonnet-5-5 by the pack
 For the review:
 
 ```
-dispatch: X T3 — claude-opus-5-5 (effort medium), role code-reviewer, about ~$2.9844 per task (estimated, not measured)
+dispatch: X T3 — claude-opus-5-5 (effort medium), role code-reviewer, about $2.91 per task
 next: start the subagent with model "opus" (runs claude-opus-5-5 by the package's model map of 2026-12-19) (Agent tool `model` parameter) and ask for T3 thinking in its prompt; a subagent does not inherit them
 ```
 

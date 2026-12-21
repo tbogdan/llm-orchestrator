@@ -12,7 +12,7 @@ import { parseOptions } from '../bin/cli-options.mjs';
 import { run as route } from '../bin/route.mjs';
 import { loadLearning } from '../lib/budget.mjs';
 import { parseRoutingCalls, parseRunArgs } from '../lib/flow-gate.mjs';
-import { classify, loadMatrix, parsePair, TASK_TYPES } from '../lib/router.mjs';
+import { cheapSeatExemption, classify, loadMatrix, parsePair, TASK_TYPES } from '../lib/router.mjs';
 import { validateSignature } from '../lib/strategy-store.mjs';
 import { fixture } from './dispatch-fixture.mjs';
 
@@ -182,6 +182,8 @@ test('invariant: for every task type, phase name and role, route and the gate cr
 
 test('invariant (C5): no writer below the area implementation floor and no reviewer below the review floor, in any phase', () => {
   const below = [];
+  // Writer seats skipped because a cheap-seat exemption (cheapSeatExemption) matched them: the only skips in this invariant.
+  const skipped = new Set();
   for (const task_type of TASK_TYPES) {
     for (const { phase } of matrix.task_flows[task_type].phases) {
       for (const [area, floor] of Object.entries(matrix.risk_floors)) {
@@ -194,6 +196,8 @@ test('invariant (C5): no writer below the area implementation floor and no revie
           }
           for (const role of WRITERS) {
             const routed = classify({ task_type, phase, role, area, ...options });
+            const exempt = cheapSeatExemption({ task_type, phase, role, area }, matrix);
+            if (exempt) { skipped.add(JSON.stringify(exempt)); continue; }
             // A writer seated in a review phase reviews: the review floor holds that seat.
             const held = routed.review_seat ? reviewFloor : floor.implementation;
             if (!notBelow(routed.pair, held)) below.push(`writer ${task_type}/${phase}/${role}/${area} ${JSON.stringify(options)}: ${routed.pair} < ${held}`);
@@ -207,6 +211,12 @@ test('invariant (C5): no writer below the area implementation floor and no revie
     }
   }
   assert.deepEqual(below.slice(0, 20), [], `${below.length} seats below their floor`);
+  // The skips are exactly the registry's exemption for mechanical steps (FEATURE, area floor S T2 or lower): no other entry
+  // and no other seat is excused from the floor.
+  const mechanical = matrix.cheap_seat_exemptions.find((entry) => entry.task_type === 'FEATURE' && entry.phase === 'mechanical');
+  assert.ok(mechanical, 'the registry carries the FEATURE mechanical exemption');
+  assert.ok(skipped.size > 0, 'the exemption applies to some writer seat');
+  assert.deepEqual([...skipped], [JSON.stringify(mechanical)]);
 });
 
 test('C5: the reported seat: a code-simplifier in FEATURE mechanical on payments is priced at the implementation floor; read-only roles keep the non-writing one', () => {

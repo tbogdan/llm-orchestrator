@@ -160,9 +160,9 @@ for (const [name, file] of [['top-models.json', 'models/top-models.json'], ['mod
 // Every research model: measured points, list price
 // ---------------------------------------------------------------------------
 
-test('the research fixture exists, is an array of 48 records, and every record has key, provider and measured', () => {
+test('the research fixture exists, is an array of 50 records, and every record has key, provider and measured', () => {
   assert.ok(Array.isArray(research), 'the fixture is an array');
-  assert.equal(research.length, 48);
+  assert.equal(research.length, 50);
   for (const record of research) {
     assert.equal(typeof record.key, 'string', 'key');
     assert.equal(typeof record.provider, 'string', `${record.key} provider`);
@@ -176,7 +176,14 @@ test('the research publishes a $/task for the headline variant of every scored m
     if (scored.length === 0) continue;
     const costed = scored.filter(([, point]) => typeof point.usd_per_task === 'number').map(([effort]) => effort);
     if (record.key === 'muse-wonder-full') { assert.deepEqual(costed, [], 'Muse Wonder Full has no published cost'); continue; }
-    assert.deepEqual(costed, [record.headline_effort], `${record.key}: the one costed variant is the headline variant`);
+    // The headline variant is always costed. A cost on another variant is allowed only when that point is itself sourced
+    // (Opus 5.5 publishes every effort's $/task on its comparison page, each point with its own `source`); an unsourced one is
+    // a scaled estimate and has no place in the research.
+    assert.ok(costed.includes(record.headline_effort), `${record.key}: the headline variant carries a $/task`);
+    const unsourced = scored
+      .filter(([effort, point]) => effort !== record.headline_effort && typeof point.usd_per_task === 'number' && typeof point.source !== 'string')
+      .map(([effort]) => effort);
+    assert.deepEqual(unsourced, [], `${record.key}: a $/task off the headline variant needs its own source`);
   }
 });
 
@@ -237,6 +244,23 @@ for (const model of research) {
     const registryHeadline = Object.entries(EFFORT_NAMES[model.key] ?? {}).find(([name]) => name === headline)?.[1][0] ?? headline;
     for (const [effort, point] of Object.entries(entry.measured ?? {})) {
       if (point?.usd_estimated !== true) continue;
+      // A method that names its shape is checked as it computes: the frozen gpt-6-1-sol v5.0.2 curve (GPT-6.2 Sol has its own
+      // v5.0.2 reading, but its $/task is scaled from the gpt-6-1-sol shape by the method), unrounded; or a peer's v5.1
+      // measured $/task ratio to its max (the 5.6 candidates scale Opus 5.5's measured shape), rounded to four decimals.
+      const frozenShape = point.usd_method.match(/^v5\.0\.2 ([a-z0-9.-]+) effort\/max cost shape/);
+      const measuredShape = point.usd_method.match(/^([a-z0-9.-]+) measured \$\/task ratio to its max/);
+      if (frozenShape) {
+        const peer = frozenShape[1];
+        const shape = usd502(peer, effort) / usd502(peer, 'max');
+        assert.equal(point.usd_per_task, round4(shape * headlineUsd), `${key} ${effort} frozen-curve shape of ${peer}`);
+        continue;
+      }
+      if (measuredShape) {
+        const peer = research.find((record) => record.key === measuredShape[1]);
+        const shape = round4(peer.measured[effort].usd_per_task / peer.measured.max.usd_per_task);
+        assert.equal(point.usd_per_task, round4(shape * headlineUsd), `${key} ${effort} measured-ratio shape of ${measuredShape[1]}`);
+        continue;
+      }
       const own = usd502(key, effort);
       const ownHeadline = usd502(key, registryHeadline);
       if (own !== null && ownHeadline !== null) {

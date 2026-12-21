@@ -21,7 +21,11 @@ test('INCIDENT CRITICAL: evidence collection is not raised; with no area it keep
 
 test('INCIDENT CRITICAL in payments: a collecting phase of read-only roles takes the non-writing floor S T3, not X T3; writers keep the X floor', () => {
   const result = flow('INCIDENT', 'CRITICAL', { area: 'payments' });
-  assert.equal(phaseOf(result, 'evidence').pair, 'S T3');
+  // The evidence phase seats two read-only roles. The tracer takes the non-writing floor; the production telemetry collector
+  // is a cheap-seat exemption (registries/routing-matrix.json cheap_seat_exemptions) and keeps the phase's own W T0-T1.
+  const groups = phaseOf(result, 'evidence').role_groups;
+  assert.equal(groups.find((group) => group.roles[0] === 'route-data-flow-tracer').pair, 'S T3');
+  assert.equal(groups.find((group) => group.roles[0] === 'production-telemetry-collector').pair, 'W T0-T1');
   // specialist_evidence seats backend-fixer, a role that writes: read-only is a property of the seated roles, not of the
   // phase name, so it takes the implementation floor (CRITICAL itself still raises no collecting phase).
   assert.equal(phaseOf(result, 'specialist_evidence').pair, 'X T3');
@@ -30,9 +34,15 @@ test('INCIDENT CRITICAL in payments: a collecting phase of read-only roles takes
 });
 
 test('a read-only evidence role is seated at the non-writing floor in its collection phase, with a reason that says why', () => {
-  const seat = classify({ task_type: 'INCIDENT', phase: 'evidence', role: 'production-telemetry-collector', complexity: 'CRITICAL', area: 'payments' });
-  assert.equal(seat.pair, 'S T3');
-  assert.ok(seat.reason.some((line) => /does not raise evidence/.test(line)), seat.reason.join('\n'));
+  const tracer = classify({ task_type: 'INCIDENT', phase: 'evidence', role: 'route-data-flow-tracer', complexity: 'CRITICAL', area: 'payments' });
+  assert.equal(tracer.pair, 'S T3');
+  assert.ok(tracer.reason.some((line) => /does not raise evidence/.test(line)), tracer.reason.join('\n'));
+});
+
+test('the production telemetry collector is the cheap-seat exemption: under payments it keeps W T0-T1, with a reason that names it', () => {
+  const collector = classify({ task_type: 'INCIDENT', phase: 'evidence', role: 'production-telemetry-collector', complexity: 'CRITICAL', area: 'payments' });
+  assert.equal(collector.pair, 'W T0-T1');
+  assert.ok(collector.reason.some((line) => /cheap-seat exemption for INCIDENT\/evidence/.test(line)), collector.reason.join('\n'));
 });
 
 test('FEATURE COMPLEX: the mechanical phase keeps W; plan, tdd, implementation and reviews are raised as before', () => {
