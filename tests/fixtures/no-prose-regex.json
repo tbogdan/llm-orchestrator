@@ -1,0 +1,1220 @@
+{
+  "_note": "Allow-list for tests/no-prose-regex.test.mjs. Each top-level regex, any() or regex-source declaration in the prose-scope files whose source holds an English word run is listed here by file and name. verdict: DECLINED = an English-prose classifier that gates a decision, kept until its spec (specs) lands; STRUCTURAL = an exact protocol token or printed constant; CODE = code vocabulary (command, path, id, env grammar), not prose. A new name fails the test until it is listed with a reason.",
+  "specs": {
+    "S1": "Turn end, structural. `asks` = a question-tool call in the turn (AskUserQuestion, request_user_input, question: PostToolUse already reads these in answeredQuestion). `defers`, `continues`, `waits` = a model-emitted end-of-turn marker line, e.g. `[[llm-orchestrator:turn-end defers]]`, read from last_assistant_message. Absent marker must not turn a question into `none`: a closing question mark with no question call stays the existing `question` nudge. Migration: ship the marker and read it beside the English path for one release, measure on tests/fixtures/closing-corpus.json and tests/classifier-corpus.test.mjs, then delete the English allow-lists. Needs a decision: the marker is a new model protocol (gate reads it; fail-open if the model omits it). step1: marker read (lib/flow-gate.mjs turnEndMarker, registries/signals.json turn_end_markers; verdict stays DECLINED until step 2 deletes the English allow-lists).",
+    "S2": "Prompt kind, structural. Extend the existing `signal --prompt-kind` set with `confirm` (model-emitted in the CLI the model already runs after a fix round). The gate reads the kind instead of promptShape().confirmation and takes topic stems only from the model's --topic key. Readers: lib/flow-gate.mjs proposal carry (confirmation-only prompts), request complexity default. DONE in part 1 (decided 2026-12-21): `confirm` is a kind (PROMPT_KINDS, classifyPrompt sets signals.prompt_kind, proposalCarried reads it; a bare ok/yes with no kind is new work; a request naming no file and at most 4 words is no evidence: MODERATE default). Part 2 (topic stems from --topic only) is open: topicKey stays DECLINED until decided.",
+    "S3": "Request facts, declared. Complexity, areas and surfaces come from what the model declares as codes (`start --complexity`, `dispatch --area`, `--surface safari,webkit` against a code list). Undeclared FEATURE requests read MODERATE and no surface, which changes short-flow eligibility and surface checks for undeclared runs. Needs a decision by the user (cost and enforcement), then migration of registries/learning.json measures and registries/signals.json surface_patterns / interface_patterns. DONE in part 1 (decided 2026-12-21, user accepted MODERATE + no surface for undeclared FEATURE): `run start --complexity <LEVEL> --surface <codes>` (lib/flow-gate.mjs parseRunArgs, runDeclarationErrors, requestSurfacesFor; registries/signals.json surface_codes); dispatch --area was already a code. Word measures and surface words remain the fallback for non-FEATURE runs (DECLINED, reasons say so); interface_patterns untouched.",
+    "S4": "Safety-net phrases, structural. A reason is required when the model's prompt kind is `reopened` (or `complaint` once S2 lands), not when a phrase from complaint_patterns appears. Migration: keep the phrase check as a log-only signal for one release.",
+    "S6": "Definition-of-done naming, structural. The gate prints a verbatim constant for each check question (as E2E_QUESTION does for e2e) and the waiver reads that constant, not the words of the question. Migration: the impact question text changes once; an old question stops waiving impact until it is asked again."
+  },
+  "files": {
+    "lib/flow-gate.mjs": {
+      "ancestorCommandLines": {
+        "verdict": "CODE",
+        "reason": "shell-grammar"
+      },
+      "CLAUDE_WORD": {
+        "verdict": "CODE",
+        "reason": "shell-grammar"
+      },
+      "PRINT_OPTION": {
+        "verdict": "CODE",
+        "reason": "shell-grammar"
+      },
+      "claudePrint": {
+        "verdict": "CODE",
+        "reason": "shell-grammar"
+      },
+      "CLAUDE_COMMAND": {
+        "verdict": "CODE",
+        "reason": "shell-grammar"
+      },
+      "CLAUDE_HOSTED": {
+        "verdict": "CODE",
+        "reason": "shell-grammar"
+      },
+      "any": {
+        "verdict": "CODE",
+        "reason": "regex builder helpers"
+      },
+      "ASKS": {
+        "verdict": "DECLINED",
+        "spec": "S1",
+        "reason": "turn-end classifier (English closing-sentence reading). DECLINED, spec S1: asks = a question-tool call in the turn; defers/continues/waits need a structural end-of-turn marker"
+      },
+      "WAITS": {
+        "verdict": "DECLINED",
+        "spec": "S1",
+        "reason": "turn-end classifier (English closing-sentence reading). DECLINED, spec S1: asks = a question-tool call in the turn; defers/continues/waits need a structural end-of-turn marker"
+      },
+      "CONTINUES": {
+        "verdict": "DECLINED",
+        "spec": "S1",
+        "reason": "turn-end classifier (English closing-sentence reading). DECLINED, spec S1: asks = a question-tool call in the turn; defers/continues/waits need a structural end-of-turn marker"
+      },
+      "FIX_ITEMS": {
+        "verdict": "DECLINED",
+        "spec": "S1",
+        "reason": "turn-end classifier (English closing-sentence reading). DECLINED, spec S1: asks = a question-tool call in the turn; defers/continues/waits need a structural end-of-turn marker"
+      },
+      "OBJECT_STOP": {
+        "verdict": "DECLINED",
+        "spec": "S1",
+        "reason": "turn-end classifier (English closing-sentence reading). DECLINED, spec S1: asks = a question-tool call in the turn; defers/continues/waits need a structural end-of-turn marker"
+      },
+      "OBJECT_WORDS": {
+        "verdict": "DECLINED",
+        "spec": "S1",
+        "reason": "turn-end classifier (English closing-sentence reading). DECLINED, spec S1: asks = a question-tool call in the turn; defers/continues/waits need a structural end-of-turn marker"
+      },
+      "EN_OBJECT": {
+        "verdict": "DECLINED",
+        "spec": "S1",
+        "reason": "turn-end classifier (English closing-sentence reading). DECLINED, spec S1: asks = a question-tool call in the turn; defers/continues/waits need a structural end-of-turn marker"
+      },
+      "EN_TAIL": {
+        "verdict": "DECLINED",
+        "spec": "S1",
+        "reason": "turn-end classifier (English closing-sentence reading). DECLINED, spec S1: asks = a question-tool call in the turn; defers/continues/waits need a structural end-of-turn marker"
+      },
+      "EN_VERB": {
+        "verdict": "DECLINED",
+        "spec": "S1",
+        "reason": "turn-end classifier (English closing-sentence reading). DECLINED, spec S1: asks = a question-tool call in the turn; defers/continues/waits need a structural end-of-turn marker"
+      },
+      "EN_ASKING": {
+        "verdict": "DECLINED",
+        "spec": "S1",
+        "reason": "turn-end classifier (English closing-sentence reading). DECLINED, spec S1: asks = a question-tool call in the turn; defers/continues/waits need a structural end-of-turn marker"
+      },
+      "EN_STATING": {
+        "verdict": "DECLINED",
+        "spec": "S1",
+        "reason": "turn-end classifier (English closing-sentence reading). DECLINED, spec S1: asks = a question-tool call in the turn; defers/continues/waits need a structural end-of-turn marker"
+      },
+      "BARE_EN": {
+        "verdict": "DECLINED",
+        "spec": "S1",
+        "reason": "turn-end classifier (English closing-sentence reading). DECLINED, spec S1: asks = a question-tool call in the turn; defers/continues/waits need a structural end-of-turn marker"
+      },
+      "BARE_EN_IMPERATIVE": {
+        "verdict": "DECLINED",
+        "spec": "S1",
+        "reason": "turn-end classifier (English closing-sentence reading). DECLINED, spec S1: asks = a question-tool call in the turn; defers/continues/waits need a structural end-of-turn marker"
+      },
+      "IF_TRAILING": {
+        "verdict": "DECLINED",
+        "spec": "S1",
+        "reason": "turn-end classifier (English closing-sentence reading). DECLINED, spec S1: asks = a question-tool call in the turn; defers/continues/waits need a structural end-of-turn marker"
+      },
+      "IF_LEADING": {
+        "verdict": "DECLINED",
+        "spec": "S1",
+        "reason": "turn-end classifier (English closing-sentence reading). DECLINED, spec S1: asks = a question-tool call in the turn; defers/continues/waits need a structural end-of-turn marker"
+      },
+      "OUTWARD": {
+        "verdict": "DECLINED",
+        "spec": "S1",
+        "reason": "turn-end classifier (English closing-sentence reading). DECLINED, spec S1: asks = a question-tool call in the turn; defers/continues/waits need a structural end-of-turn marker"
+      },
+      "OFFER_FORM": {
+        "verdict": "DECLINED",
+        "spec": "S1",
+        "reason": "turn-end classifier (English closing-sentence reading). DECLINED, spec S1: asks = a question-tool call in the turn; defers/continues/waits need a structural end-of-turn marker"
+      },
+      "CHOICE": {
+        "verdict": "DECLINED",
+        "spec": "S1",
+        "reason": "turn-end classifier (English closing-sentence reading). DECLINED, spec S1: asks = a question-tool call in the turn; defers/continues/waits need a structural end-of-turn marker"
+      },
+      "IRREVERSIBLE_PARTS": {
+        "verdict": "DECLINED",
+        "spec": "S1",
+        "reason": "turn-end classifier (English closing-sentence reading). DECLINED, spec S1: asks = a question-tool call in the turn; defers/continues/waits need a structural end-of-turn marker"
+      },
+      "OWNED_ACTION_PARTS": {
+        "verdict": "DECLINED",
+        "spec": "S1",
+        "reason": "turn-end classifier (English closing-sentence reading). DECLINED, spec S1: asks = a question-tool call in the turn; defers/continues/waits need a structural end-of-turn marker"
+      },
+      "IRREVERSIBLE_SOURCE": {
+        "verdict": "DECLINED",
+        "spec": "S1",
+        "reason": "turn-end classifier (English closing-sentence reading). DECLINED, spec S1: asks = a question-tool call in the turn; defers/continues/waits need a structural end-of-turn marker"
+      },
+      "ACTION_SOURCE": {
+        "verdict": "DECLINED",
+        "spec": "S1",
+        "reason": "turn-end classifier (English closing-sentence reading). DECLINED, spec S1: asks = a question-tool call in the turn; defers/continues/waits need a structural end-of-turn marker"
+      },
+      "APPROVAL_SOURCE": {
+        "verdict": "DECLINED",
+        "spec": "S1",
+        "reason": "turn-end classifier (English closing-sentence reading). DECLINED, spec S1: asks = a question-tool call in the turn; defers/continues/waits need a structural end-of-turn marker"
+      },
+      "PROPOSAL_ACTION": {
+        "verdict": "DECLINED",
+        "spec": "S1",
+        "reason": "turn-end classifier (English closing-sentence reading). DECLINED, spec S1: asks = a question-tool call in the turn; defers/continues/waits need a structural end-of-turn marker"
+      },
+      "GERUND_TAIL_EN": {
+        "verdict": "DECLINED",
+        "spec": "S1",
+        "reason": "turn-end classifier (English closing-sentence reading). DECLINED, spec S1: asks = a question-tool call in the turn; defers/continues/waits need a structural end-of-turn marker"
+      },
+      "PROPOSALS": {
+        "verdict": "DECLINED",
+        "spec": "S1",
+        "reason": "turn-end classifier (English closing-sentence reading). DECLINED, spec S1: asks = a question-tool call in the turn; defers/continues/waits need a structural end-of-turn marker"
+      },
+      "ADDRESSES_USER": {
+        "verdict": "DECLINED",
+        "spec": "S1",
+        "reason": "turn-end classifier (English closing-sentence reading). DECLINED, spec S1: asks = a question-tool call in the turn; defers/continues/waits need a structural end-of-turn marker"
+      },
+      "proposes": {
+        "verdict": "DECLINED",
+        "spec": "S1",
+        "reason": "turn-end classifier (English closing-sentence reading). DECLINED, spec S1: asks = a question-tool call in the turn; defers/continues/waits need a structural end-of-turn marker"
+      },
+      "IMPERATIVE_CHOICE": {
+        "verdict": "DECLINED",
+        "spec": "S1",
+        "reason": "turn-end classifier (English closing-sentence reading). DECLINED, spec S1: asks = a question-tool call in the turn; defers/continues/waits need a structural end-of-turn marker"
+      },
+      "imperativeChoice": {
+        "verdict": "DECLINED",
+        "spec": "S1",
+        "reason": "turn-end classifier (English closing-sentence reading). DECLINED, spec S1: asks = a question-tool call in the turn; defers/continues/waits need a structural end-of-turn marker"
+      },
+      "ALTERNATIVE_NOUNS": {
+        "verdict": "DECLINED",
+        "spec": "S1",
+        "reason": "turn-end classifier (English closing-sentence reading). DECLINED, spec S1: asks = a question-tool call in the turn; defers/continues/waits need a structural end-of-turn marker"
+      },
+      "ALTERNATIVES": {
+        "verdict": "DECLINED",
+        "spec": "S1",
+        "reason": "turn-end classifier (English closing-sentence reading). DECLINED, spec S1: asks = a question-tool call in the turn; defers/continues/waits need a structural end-of-turn marker"
+      },
+      "EITHER_CHOICE": {
+        "verdict": "DECLINED",
+        "spec": "S1",
+        "reason": "turn-end classifier (English closing-sentence reading). DECLINED, spec S1: asks = a question-tool call in the turn; defers/continues/waits need a structural end-of-turn marker"
+      },
+      "COULD_CHOICE": {
+        "verdict": "DECLINED",
+        "spec": "S1",
+        "reason": "turn-end classifier (English closing-sentence reading). DECLINED, spec S1: asks = a question-tool call in the turn; defers/continues/waits need a structural end-of-turn marker"
+      },
+      "NUMBERED": {
+        "verdict": "DECLINED",
+        "spec": "S1",
+        "reason": "turn-end classifier (English closing-sentence reading). DECLINED, spec S1: asks = a question-tool call in the turn; defers/continues/waits need a structural end-of-turn marker"
+      },
+      "NUMBERED_OPTIONS": {
+        "verdict": "DECLINED",
+        "spec": "S1",
+        "reason": "turn-end classifier (English closing-sentence reading). DECLINED, spec S1: asks = a question-tool call in the turn; defers/continues/waits need a structural end-of-turn marker"
+      },
+      "bareOffer": {
+        "verdict": "DECLINED",
+        "spec": "S1",
+        "reason": "turn-end classifier (English closing-sentence reading). DECLINED, spec S1: asks = a question-tool call in the turn; defers/continues/waits need a structural end-of-turn marker"
+      },
+      "ownWords": {
+        "verdict": "CODE",
+        "reason": "quote and code stripping"
+      },
+      "TRAILING_NOISE": {
+        "verdict": "CODE",
+        "reason": "emoji and whitespace grammar at a message end"
+      },
+      "englishTurnEndSignal": {
+        "verdict": "DECLINED",
+        "spec": "S1",
+        "reason": "turn-end classifier (English closing-sentence reading). DECLINED, spec S1: asks = a question-tool call in the turn; defers/continues/waits need a structural end-of-turn marker"
+      },
+      "TURN_END_PREFIX": {
+        "verdict": "STRUCTURAL",
+        "reason": "turn-end-marker"
+      },
+      "TURN_END_MARK": {
+        "verdict": "STRUCTURAL",
+        "reason": "turn-end-marker"
+      },
+      "TEST_PATH": {
+        "verdict": "CODE",
+        "reason": "shell-grammar"
+      },
+      "PATCH_FILE": {
+        "verdict": "CODE",
+        "reason": "shell-grammar"
+      },
+      "SEMANTIC_EDIT": {
+        "verdict": "CODE",
+        "reason": "shell-grammar"
+      },
+      "SERENA_REPL_TOOL": {
+        "verdict": "CODE",
+        "reason": "shell-grammar"
+      },
+      "ADVISOR_ROLE": {
+        "verdict": "CODE",
+        "reason": "advisor role id grammar"
+      },
+      "GENERATED_PROMPT": {
+        "verdict": "STRUCTURAL",
+        "reason": "matches harness-generated tags and fixed prefixes, not the user words"
+      },
+      "REMOTE_MCP": {
+        "verdict": "CODE",
+        "reason": "MCP server name grammar (tool ids)"
+      },
+      "NEVER_PROJECT": {
+        "verdict": "CODE",
+        "reason": "shell-grammar"
+      },
+      "INLINE_REASON": {
+        "verdict": "CODE",
+        "reason": "shell-grammar"
+      },
+      "within": {
+        "verdict": "CODE",
+        "reason": "shell-grammar"
+      },
+      "inRiskArea": {
+        "verdict": "CODE",
+        "reason": "shell-grammar"
+      },
+      "ROOT_TEST_DIR": {
+        "verdict": "CODE",
+        "reason": "shell-grammar"
+      },
+      "TEST_NAME": {
+        "verdict": "CODE",
+        "reason": "shell-grammar"
+      },
+      "DJANGO_SETTINGS": {
+        "verdict": "CODE",
+        "reason": "shell-grammar"
+      },
+      "SOURCE_EXTENSIONS": {
+        "verdict": "CODE",
+        "reason": "shell-grammar"
+      },
+      "SYMBOL_EDIT": {
+        "verdict": "CODE",
+        "reason": "shell-grammar"
+      },
+      "relativeInside": {
+        "verdict": "CODE",
+        "reason": "shell-grammar"
+      },
+      "LIVE_SOURCE": {
+        "verdict": "CODE",
+        "reason": "shell-grammar"
+      },
+      "INSTRUCTION_PATH": {
+        "verdict": "CODE",
+        "reason": "shell-grammar"
+      },
+      "READ_COMMAND": {
+        "verdict": "CODE",
+        "reason": "shell-grammar"
+      },
+      "ORCHESTRATOR_CALL": {
+        "verdict": "CODE",
+        "reason": "shell-grammar"
+      },
+      "LOAD_SKILL": {
+        "verdict": "CODE",
+        "reason": "shell-grammar"
+      },
+      "SED_ADDRESS": {
+        "verdict": "CODE",
+        "reason": "shell-grammar"
+      },
+      "SED_STEP": {
+        "verdict": "CODE",
+        "reason": "shell-grammar"
+      },
+      "awkReads": {
+        "verdict": "CODE",
+        "reason": "shell-grammar"
+      },
+      "curlReads": {
+        "verdict": "CODE",
+        "reason": "shell-grammar"
+      },
+      "GIT_GLOBAL_VALUED": {
+        "verdict": "CODE",
+        "reason": "shell-grammar"
+      },
+      "GIT_GLOBAL": {
+        "verdict": "CODE",
+        "reason": "shell-grammar"
+      },
+      "GIT_READ_SETTING": {
+        "verdict": "CODE",
+        "reason": "shell-grammar"
+      },
+      "GIT_READ_VARIABLE": {
+        "verdict": "CODE",
+        "reason": "shell-grammar"
+      },
+      "REF_FILTER": {
+        "verdict": "CODE",
+        "reason": "shell-grammar"
+      },
+      "REF_FLAG": {
+        "verdict": "CODE",
+        "reason": "shell-grammar"
+      },
+      "CONFIG_FLAG": {
+        "verdict": "CODE",
+        "reason": "shell-grammar"
+      },
+      "CONFIG_VALUED": {
+        "verdict": "CODE",
+        "reason": "shell-grammar"
+      },
+      "CONFIG_GET": {
+        "verdict": "CODE",
+        "reason": "shell-grammar"
+      },
+      "listsRefs": {
+        "verdict": "CODE",
+        "reason": "shell-grammar"
+      },
+      "gitReads": {
+        "verdict": "CODE",
+        "reason": "shell-grammar"
+      },
+      "findReads": {
+        "verdict": "CODE",
+        "reason": "shell-grammar"
+      },
+      "DUAL_USE": {
+        "verdict": "CODE",
+        "reason": "shell-grammar"
+      },
+      "segmentReads": {
+        "verdict": "CODE",
+        "reason": "shell-grammar"
+      },
+      "scratchTarget": {
+        "verdict": "CODE",
+        "reason": "shell-grammar"
+      },
+      "SUDO_VALUED_LONG": {
+        "verdict": "CODE",
+        "reason": "shell-grammar"
+      },
+      "SCRATCH": {
+        "verdict": "CODE",
+        "reason": "shell-grammar"
+      },
+      "PATCH_MOVE": {
+        "verdict": "CODE",
+        "reason": "shell-grammar"
+      },
+      "INFRA_VERB": {
+        "verdict": "CODE",
+        "reason": "shell-grammar"
+      },
+      "RELEASE_WORD": {
+        "verdict": "CODE",
+        "reason": "shell-grammar"
+      },
+      "ONLY_CHECKS": {
+        "verdict": "CODE",
+        "reason": "shell-grammar"
+      },
+      "MCP_WRITE": {
+        "verdict": "CODE",
+        "reason": "shell-grammar"
+      },
+      "mcpWrites": {
+        "verdict": "CODE",
+        "reason": "shell-grammar"
+      },
+      "bareWords": {
+        "verdict": "CODE",
+        "reason": "shell-grammar"
+      },
+      "writtenBy": {
+        "verdict": "CODE",
+        "reason": "shell-grammar"
+      },
+      "downloadWrites": {
+        "verdict": "CODE",
+        "reason": "shell-grammar"
+      },
+      "gitWrites": {
+        "verdict": "CODE",
+        "reason": "shell-grammar"
+      },
+      "writesUnnamed": {
+        "verdict": "CODE",
+        "reason": "shell-grammar"
+      },
+      "runsWriter": {
+        "verdict": "CODE",
+        "reason": "shell-grammar"
+      },
+      "EXEC_VALUED": {
+        "verdict": "CODE",
+        "reason": "shell-grammar"
+      },
+      "sshSettings": {
+        "verdict": "CODE",
+        "reason": "shell-grammar"
+      },
+      "RUNNER_VALUED": {
+        "verdict": "CODE",
+        "reason": "shell-grammar"
+      },
+      "packageRunnerCommand": {
+        "verdict": "CODE",
+        "reason": "shell-grammar"
+      },
+      "changesState": {
+        "verdict": "CODE",
+        "reason": "shell-grammar"
+      },
+      "riskyCommand": {
+        "verdict": "CODE",
+        "reason": "shell-grammar"
+      },
+      "namedTemp": {
+        "verdict": "CODE",
+        "reason": "shell-grammar"
+      },
+      "directoryMove": {
+        "verdict": "CODE",
+        "reason": "shell-grammar"
+      },
+      "MOVE_WORD": {
+        "verdict": "CODE",
+        "reason": "shell-grammar"
+      },
+      "shellEffects": {
+        "verdict": "CODE",
+        "reason": "shell-grammar"
+      },
+      "PYTHON_FLAG": {
+        "verdict": "CODE",
+        "reason": "shell-grammar"
+      },
+      "NODE_VALUED": {
+        "verdict": "CODE",
+        "reason": "shell-grammar"
+      },
+      "RUNNER_REWRITES": {
+        "verdict": "CODE",
+        "reason": "shell-grammar"
+      },
+      "checksOnly": {
+        "verdict": "CODE",
+        "reason": "shell-grammar"
+      },
+      "ANY_SHELL": {
+        "verdict": "CODE",
+        "reason": "shell-grammar"
+      },
+      "STARTUP_FILE": {
+        "verdict": "CODE",
+        "reason": "shell-grammar"
+      },
+      "hereStrings": {
+        "verdict": "CODE",
+        "reason": "shell-grammar"
+      },
+      "RUNS_LETTERS": {
+        "verdict": "CODE",
+        "reason": "shell-grammar"
+      },
+      "RUNS_VALUED": {
+        "verdict": "CODE",
+        "reason": "shell-grammar"
+      },
+      "RUNS_OPTION_NAME": {
+        "verdict": "CODE",
+        "reason": "shell-grammar"
+      },
+      "RUNS_LONG_OPTION": {
+        "verdict": "CODE",
+        "reason": "shell-grammar"
+      },
+      "NO_STARTUP_OPTION": {
+        "verdict": "CODE",
+        "reason": "shell-grammar"
+      },
+      "shellScript": {
+        "verdict": "CODE",
+        "reason": "shell-grammar"
+      },
+      "interpreters": {
+        "verdict": "CODE",
+        "reason": "shell-grammar"
+      },
+      "SPAWN_WORD": {
+        "verdict": "CODE",
+        "reason": "shell-grammar"
+      },
+      "UNSEEN_WORD": {
+        "verdict": "CODE",
+        "reason": "shell-grammar"
+      },
+      "ALLOWED_PROGRAM": {
+        "verdict": "CODE",
+        "reason": "shell-grammar"
+      },
+      "PYTHON_ALLOWED": {
+        "verdict": "CODE",
+        "reason": "shell-grammar"
+      },
+      "PYTHON_WARNING": {
+        "verdict": "CODE",
+        "reason": "shell-grammar"
+      },
+      "PHP_SETTING": {
+        "verdict": "CODE",
+        "reason": "shell-grammar"
+      },
+      "NODE_ALLOWED": {
+        "verdict": "CODE",
+        "reason": "shell-grammar"
+      },
+      "PYTHON_ALIASED": {
+        "verdict": "CODE",
+        "reason": "shell-grammar"
+      },
+      "PYTHON_IMPORT": {
+        "verdict": "CODE",
+        "reason": "shell-grammar"
+      },
+      "PYTHON_UNSEEN": {
+        "verdict": "CODE",
+        "reason": "shell-grammar"
+      },
+      "NODE_BUILTIN": {
+        "verdict": "CODE",
+        "reason": "shell-grammar"
+      },
+      "NODE_OTHER_REQUIRE": {
+        "verdict": "CODE",
+        "reason": "shell-grammar"
+      },
+      "NODE_OTHER_IMPORT": {
+        "verdict": "CODE",
+        "reason": "shell-grammar"
+      },
+      "NODE_OTHER_FROM": {
+        "verdict": "CODE",
+        "reason": "shell-grammar"
+      },
+      "NODE_UNSEEN": {
+        "verdict": "CODE",
+        "reason": "shell-grammar"
+      },
+      "PHP_UNSEEN": {
+        "verdict": "CODE",
+        "reason": "shell-grammar"
+      },
+      "literalLine": {
+        "verdict": "CODE",
+        "reason": "shell-grammar"
+      },
+      "allowedInput": {
+        "verdict": "CODE",
+        "reason": "shell-grammar"
+      },
+      "pythonImportsAllowed": {
+        "verdict": "CODE",
+        "reason": "shell-grammar"
+      },
+      "phpCallsAllowed": {
+        "verdict": "CODE",
+        "reason": "shell-grammar"
+      },
+      "codeAllowed": {
+        "verdict": "CODE",
+        "reason": "shell-grammar"
+      },
+      "shellPathWords": {
+        "verdict": "CODE",
+        "reason": "shell-grammar"
+      },
+      "selfContained": {
+        "verdict": "CODE",
+        "reason": "shell-grammar"
+      },
+      "RUNS_VARIABLE": {
+        "verdict": "CODE",
+        "reason": "shell-grammar"
+      },
+      "settingOnly": {
+        "verdict": "CODE",
+        "reason": "shell-grammar"
+      },
+      "TEST_RUN": {
+        "verdict": "CODE",
+        "reason": "shell-grammar"
+      },
+      "REWRITES": {
+        "verdict": "CODE",
+        "reason": "shell-grammar"
+      },
+      "LINT_RUN": {
+        "verdict": "CODE",
+        "reason": "shell-grammar"
+      },
+      "SHELL_OPTIONS": {
+        "verdict": "CODE",
+        "reason": "shell-grammar"
+      },
+      "setsPipefail": {
+        "verdict": "CODE",
+        "reason": "shell-grammar"
+      },
+      "unsetsPipefail": {
+        "verdict": "CODE",
+        "reason": "shell-grammar"
+      },
+      "pipefailScope": {
+        "verdict": "CODE",
+        "reason": "shell-grammar"
+      },
+      "statusCarries": {
+        "verdict": "CODE",
+        "reason": "shell-grammar"
+      },
+      "joinedCommands": {
+        "verdict": "CODE",
+        "reason": "shell-grammar"
+      },
+      "releasesCode": {
+        "verdict": "CODE",
+        "reason": "shell-grammar"
+      },
+      "stdinOf": {
+        "verdict": "CODE",
+        "reason": "shell-grammar"
+      },
+      "gitConfigAliases": {
+        "verdict": "CODE",
+        "reason": "shell-grammar"
+      },
+      "XARGS_VALUED": {
+        "verdict": "CODE",
+        "reason": "shell-grammar"
+      },
+      "WATCH_VALUED": {
+        "verdict": "CODE",
+        "reason": "shell-grammar"
+      },
+      "FIND_EXEC": {
+        "verdict": "CODE",
+        "reason": "shell-grammar"
+      },
+      "INTERPRETER_NAME": {
+        "verdict": "CODE",
+        "reason": "shell-grammar"
+      },
+      "releaseWords": {
+        "verdict": "CODE",
+        "reason": "shell-grammar"
+      },
+      "GIT_TEXT_VALUED": {
+        "verdict": "CODE",
+        "reason": "shell-grammar"
+      },
+      "gitReleases": {
+        "verdict": "CODE",
+        "reason": "shell-grammar"
+      },
+      "SPAWN_CALL": {
+        "verdict": "CODE",
+        "reason": "shell-grammar"
+      },
+      "BACKTICK_RUNS": {
+        "verdict": "CODE",
+        "reason": "shell-grammar"
+      },
+      "PRINT_CALL": {
+        "verdict": "CODE",
+        "reason": "shell-grammar"
+      },
+      "PRINT_REDIRECTED": {
+        "verdict": "CODE",
+        "reason": "shell-grammar"
+      },
+      "unprinted": {
+        "verdict": "CODE",
+        "reason": "shell-grammar"
+      },
+      "codeReleases": {
+        "verdict": "CODE",
+        "reason": "shell-grammar"
+      },
+      "gitAliases": {
+        "verdict": "CODE",
+        "reason": "shell-grammar"
+      },
+      "bashOutcome": {
+        "verdict": "CODE",
+        "reason": "shell-grammar"
+      },
+      "TEST_PROGRAMS": {
+        "verdict": "CODE",
+        "reason": "shell-grammar"
+      },
+      "TESTING_TOOLS": {
+        "verdict": "CODE",
+        "reason": "shell-grammar"
+      },
+      "INTERPRETER": {
+        "verdict": "CODE",
+        "reason": "shell-grammar"
+      },
+      "NOTHING_RUNS": {
+        "verdict": "CODE",
+        "reason": "shell-grammar"
+      },
+      "MODULE_UTILITY": {
+        "verdict": "CODE",
+        "reason": "shell-grammar"
+      },
+      "WRAPPER_VALUE": {
+        "verdict": "CODE",
+        "reason": "shell-grammar"
+      },
+      "runsWords": {
+        "verdict": "CODE",
+        "reason": "shell-grammar"
+      },
+      "setsNoexec": {
+        "verdict": "CODE",
+        "reason": "shell-grammar"
+      },
+      "slashed": {
+        "verdict": "CODE",
+        "reason": "shell-grammar"
+      },
+      "isInstructionRead": {
+        "verdict": "CODE",
+        "reason": "shell-grammar"
+      },
+      "shellReadSkill": {
+        "verdict": "CODE",
+        "reason": "shell-grammar"
+      },
+      "skillReadCommand": {
+        "verdict": "CODE",
+        "reason": "shell-grammar"
+      },
+      "endsHeredoc": {
+        "verdict": "CODE",
+        "reason": "shell-grammar"
+      },
+      "substitutionAt": {
+        "verdict": "CODE",
+        "reason": "shell-grammar"
+      },
+      "PACKAGE_WORD": {
+        "verdict": "CODE",
+        "reason": "shell-grammar"
+      },
+      "wrapperWidth": {
+        "verdict": "CODE",
+        "reason": "shell-grammar"
+      },
+      "orchestratorArgs": {
+        "verdict": "CODE",
+        "reason": "shell-grammar"
+      },
+      "variableExpander": {
+        "verdict": "CODE",
+        "reason": "shell-grammar"
+      },
+      "CLI_WORD": {
+        "verdict": "CODE",
+        "reason": "CLI name grammar"
+      },
+      "innerScripts": {
+        "verdict": "CODE",
+        "reason": "shell-grammar"
+      },
+      "shellWord": {
+        "verdict": "CODE",
+        "reason": "shell-grammar"
+      },
+      "dispatchRefusal": {
+        "verdict": "CODE",
+        "reason": "shell-grammar"
+      },
+      "toolsCalls": {
+        "verdict": "CODE",
+        "reason": "shell-grammar"
+      },
+      "AUTO_INSTALL_FILES": {
+        "verdict": "CODE",
+        "reason": "file names of the auto-install record"
+      },
+      "e2eArgs": {
+        "verdict": "CODE",
+        "reason": "shell-grammar"
+      },
+      "e2eCommands": {
+        "verdict": "CODE",
+        "reason": "shell-grammar"
+      },
+      "parseRoutingCalls": {
+        "verdict": "CODE",
+        "reason": "shell-grammar"
+      },
+      "GENERAL_SUBAGENT": {
+        "verdict": "CODE",
+        "reason": "role id grammar"
+      },
+      "isDispatchTool": {
+        "verdict": "CODE",
+        "reason": "shell-grammar"
+      },
+      "opsLines": {
+        "verdict": "CODE",
+        "reason": "shell-grammar"
+      },
+      "INVOCATION": {
+        "verdict": "CODE",
+        "reason": "shell-grammar"
+      },
+      "EXPANDED_COMMAND": {
+        "verdict": "CODE",
+        "reason": "shell-grammar"
+      },
+      "SKILL_MENTION": {
+        "verdict": "CODE",
+        "reason": "shell-grammar"
+      },
+      "invokesCommand": {
+        "verdict": "CODE",
+        "reason": "shell-grammar"
+      },
+      "asksEndToEnd": {
+        "verdict": "STRUCTURAL",
+        "reason": "exact match of the E2E_QUESTION constant the gate itself prints: no word classifier"
+      },
+      "DOD_NAMED": {
+        "verdict": "DECLINED",
+        "spec": "S6",
+        "reason": "English check names (impact map, e2e) matched in the question text. Spec S6: the gate prints a verbatim check constant and the waiver reads that constant, as E2E_QUESTION does"
+      },
+      "CHECK_WORD": {
+        "verdict": "CODE",
+        "reason": "part of a slash-word that names a check; read with questionPathsOut (S6 replaces it)"
+      },
+      "questionPathsOut": {
+        "verdict": "CODE",
+        "reason": "path and file-name grammar taken out of a question before its check names are read"
+      },
+      "SURFACE_TOOL": {
+        "verdict": "CODE",
+        "reason": "tool-name grammar for the surface hit (tool ids, not prose)"
+      },
+      "surfaceTextOf": {
+        "verdict": "CODE",
+        "reason": "shell-grammar"
+      },
+      "namesLedgerItself": {
+        "verdict": "CODE",
+        "reason": "shell-grammar"
+      },
+      "SSH_COMMAND_OPTION": {
+        "verdict": "CODE",
+        "reason": "shell-grammar"
+      },
+      "xargsCall": {
+        "verdict": "CODE",
+        "reason": "shell-grammar"
+      },
+      "LEDGER_WRITE_WORD": {
+        "verdict": "CODE",
+        "reason": "shell-grammar"
+      },
+      "lineForms": {
+        "verdict": "CODE",
+        "reason": "shell-grammar"
+      },
+      "keyCase": {
+        "verdict": "CODE",
+        "reason": "shell-grammar"
+      },
+      "STATE_VARIABLES": {
+        "verdict": "CODE",
+        "reason": "shell-grammar"
+      },
+      "placings": {
+        "verdict": "CODE",
+        "reason": "shell-grammar"
+      },
+      "TREE_READERS": {
+        "verdict": "CODE",
+        "reason": "shell-grammar"
+      },
+      "NAMES_ONLY_READS": {
+        "verdict": "CODE",
+        "reason": "shell-grammar"
+      },
+      "FILTER_OPTION": {
+        "verdict": "CODE",
+        "reason": "shell-grammar"
+      },
+      "KEY_FILTER_WORD": {
+        "verdict": "CODE",
+        "reason": "shell-grammar"
+      },
+      "treeFilters": {
+        "verdict": "CODE",
+        "reason": "shell-grammar"
+      },
+      "filterMatchesKey": {
+        "verdict": "CODE",
+        "reason": "shell-grammar"
+      },
+      "readsTree": {
+        "verdict": "CODE",
+        "reason": "shell-grammar"
+      },
+      "readsSignalKey": {
+        "verdict": "CODE",
+        "reason": "shell-grammar"
+      },
+      "operandReach": {
+        "verdict": "CODE",
+        "reason": "shell-grammar"
+      },
+      "findWords": {
+        "verdict": "CODE",
+        "reason": "shell-grammar"
+      },
+      "commandReach": {
+        "verdict": "CODE",
+        "reason": "shell-grammar"
+      },
+      "FIND_VALUED": {
+        "verdict": "CODE",
+        "reason": "shell-grammar"
+      },
+      "FIND_DESTROYS": {
+        "verdict": "CODE",
+        "reason": "shell-grammar"
+      },
+      "findPattern": {
+        "verdict": "CODE",
+        "reason": "shell-grammar"
+      },
+      "findRegex": {
+        "verdict": "CODE",
+        "reason": "shell-grammar"
+      },
+      "parseFind": {
+        "verdict": "CODE",
+        "reason": "shell-grammar"
+      },
+      "findReach": {
+        "verdict": "CODE",
+        "reason": "shell-grammar"
+      },
+      "execDestroys": {
+        "verdict": "CODE",
+        "reason": "shell-grammar"
+      },
+      "findTest": {
+        "verdict": "CODE",
+        "reason": "shell-grammar"
+      },
+      "gitCleanReaches": {
+        "verdict": "CODE",
+        "reason": "shell-grammar"
+      },
+      "OFF_TREE_PROGRAM": {
+        "verdict": "CODE",
+        "reason": "shell-grammar"
+      },
+      "OFF_TREE_RUNNER": {
+        "verdict": "CODE",
+        "reason": "shell-grammar"
+      },
+      "OFF_TREE_WORD": {
+        "verdict": "CODE",
+        "reason": "shell-grammar"
+      },
+      "GH_WRITES": {
+        "verdict": "CODE",
+        "reason": "shell-grammar"
+      },
+      "AWS_READS": {
+        "verdict": "CODE",
+        "reason": "shell-grammar"
+      },
+      "OFF_TREE_VERBS": {
+        "verdict": "CODE",
+        "reason": "shell-grammar"
+      },
+      "CODE_REACHES": {
+        "verdict": "CODE",
+        "reason": "shell-grammar"
+      },
+      "codeReaches": {
+        "verdict": "CODE",
+        "reason": "shell-grammar"
+      },
+      "reachLabel": {
+        "verdict": "CODE",
+        "reason": "shell-grammar"
+      },
+      "wordsLeaveTree": {
+        "verdict": "CODE",
+        "reason": "shell-grammar"
+      },
+      "unreadEvent": {
+        "verdict": "CODE",
+        "reason": "shell-grammar"
+      },
+      "SCRIPT_RUN": {
+        "verdict": "CODE",
+        "reason": "shell-grammar"
+      },
+      "definitionFamily": {
+        "verdict": "CODE",
+        "reason": "shell-grammar"
+      },
+      "CODEX_WRITER": {
+        "verdict": "CODE",
+        "reason": "harness agent id grammar"
+      },
+      "OPT_OUT_LINE": {
+        "verdict": "STRUCTURAL",
+        "reason": "the documented opt-out marker line `orchestrate-core: off`: a protocol token"
+      },
+      "DEPENDENCY_PATH": {
+        "verdict": "CODE",
+        "reason": "vendored dependency directory grammar"
+      },
+      "plainCallArgs": {
+        "verdict": "CODE",
+        "reason": "shell-grammar"
+      },
+      "settleCalls": {
+        "verdict": "CODE",
+        "reason": "shell-grammar"
+      },
+      "addCalls": {
+        "verdict": "CODE",
+        "reason": "shell-grammar"
+      }
+    },
+    "lib/signals.mjs": {
+      "topicKey": {
+        "verdict": "DECLINED",
+        "spec": "S2",
+        "reason": "topic stems: English content words of the prompt decide whether a prompt reopens a topic. S2 part 2 (stems only from the model's --topic key) is not decided: the kind `confirm` landed; the topic-key change waits for its own decision"
+      },
+      "matchesSafetyNet": {
+        "verdict": "DECLINED",
+        "spec": "S4",
+        "reason": "English safety-net phrases (registries/signals.json complaint_patterns) decide whether a reason is needed"
+      },
+      "SURFACES": {
+        "verdict": "DECLINED",
+        "spec": "S3",
+        "reason": "browser/OS surface words (registries/signals.json surface_patterns) read off the words of a non-FEATURE request, when no surface is declared (`run start --surface`, S3). A FEATURE names none from its words. Follow-up: retire the word fallback once the other run types declare their surfaces"
+      },
+      "INTERFACES": {
+        "verdict": "DECLINED",
+        "spec": "S3",
+        "reason": "English interface phrases (`add a new function`) read off the prompt"
+      },
+      "EXTENSION": {
+        "verdict": "CODE",
+        "reason": "source file extension list"
+      },
+      "promptShape": {
+        "verdict": "CODE",
+        "reason": "prompt shape: word count, content stems and named files. The confirmation words are gone (S2): the model's prompt kind (`signal --prompt-kind confirm`) decides a confirmation"
+      }
+    },
+    "lib/complexity.mjs": {
+      "measureRequest": {
+        "verdict": "DECLINED",
+        "spec": "S3",
+        "reason": "learning.json measures (English edge-case, interface and log phrases) score the request for a run with no declared complexity, except a FEATURE (MODERATE, S3). Follow-up: retire the word measures once dispatch declares every complexity (`--complexity`)"
+      },
+      "vagueFile": {
+        "verdict": "CODE",
+        "reason": "path shape (glob characters, trailing separator)"
+      },
+      "inferComplexity": {
+        "verdict": "STRUCTURAL",
+        "reason": "printed reason text of the no-evidence short request (a word count decides it, no word is read)"
+      }
+    },
+    "lib/risk-paths.mjs": {
+      "RISK_FILE": {
+        "verdict": "CODE",
+        "reason": "risk file names (.env, .tf, CI workflow paths)"
+      },
+      "DOC_OR_STYLE": {
+        "verdict": "CODE",
+        "reason": "file extensions of docs and stylesheets"
+      },
+      "pathWords": {
+        "verdict": "CODE",
+        "reason": "path grammar: camel case, separators and digits. The words it splits off are compared with the registry's (registries/risk-areas.json, S5)"
+      },
+      "areaOfPath": {
+        "verdict": "STRUCTURAL",
+        "reason": "printed area name of the .env rule and the matching procedure; the area words are registry data (registries/risk-areas.json, S5)"
+      },
+      "vocabularyOf": {
+        "verdict": "CODE",
+        "reason": "regex builder and set assembly for registry data (registries/risk-areas.json); no word is written here"
+      }
+    },
+    "lib/done-definition.mjs": {
+      "oneLine": {
+        "verdict": "CODE",
+        "reason": "whitespace grammar"
+      },
+      "cleanPath": {
+        "verdict": "CODE",
+        "reason": "path grammar"
+      },
+      "segmentTokens": {
+        "verdict": "CODE",
+        "reason": "shell segment grammar"
+      },
+      "relativePath": {
+        "verdict": "CODE",
+        "reason": "path grammar"
+      },
+      "shellSafe": {
+        "verdict": "CODE",
+        "reason": "shell quoting grammar"
+      }
+    },
+    "lib/advisor.mjs": {
+      "TRUTHY": {
+        "verdict": "CODE",
+        "reason": "environment flag values (1/true/yes/on): config grammar, not a model's prose"
+      }
+    }
+  },
+  "reasons": {
+    "shell-grammar": "shell, ledger, tool-call or path grammar of the Bash/tool classifier: code vocabulary (command, flag, file or program names), not prose",
+    "turn-end-marker": "the model's end-of-turn marker grammar `[[llm-orchestrator:turn-end <kind>]]` (S1 step 1): an exact protocol token built from registries/signals.json turn_end_markers, not prose"
+  }
+}

@@ -33,6 +33,7 @@ import { aliasOf, ASK_TO_PROBE, resolveAlias, sameModel, staleNote } from '../li
 import { ALIAS_HARNESS, aliasNames } from '../lib/model-families.mjs';
 import { CLI_COMMAND } from '../lib/harness.mjs';
 import { resolveProjectRoot } from '../lib/project-root.mjs';
+import { useProjectRiskAreas } from '../lib/risk-paths.mjs';
 import { areaBelow, complexityFor, complexityLine, decideRouting } from '../lib/complexity.mjs';
 import { announceProfileChange, readProfileInfo } from '../lib/profile.mjs';
 import { readSessionRun, readSessionSignals } from '../lib/session-signals.mjs';
@@ -193,6 +194,8 @@ if (args.length === 0 || args.includes('--help') || args.includes('-h')) {
     }
     const harness = options.harness ?? harnessFromEnvironment();
     const project = await resolveProjectRoot(options.project ?? process.env.CLAUDE_PROJECT_DIR ?? process.cwd());
+    // The project's own risk words (.orchestrator/risk-areas.json) join the defaults before the areas are read (S5).
+    useProjectRiskAreas(project);
     // On Codex, one warning when the flow hooks are not trusted there (Codex skips them). Never blocks, never writes.
     try {
       const { codexTrustWarning, inCodexSession } = await import('../lib/install-health.mjs');
@@ -558,7 +561,7 @@ if (args.length === 0 || args.includes('--help') || args.includes('-h')) {
         else if (request) next.push(`no request file of this session is here (the ${request.count} request files here belong to other sessions): set LLM_ORCHESTRATOR_SESSION to this session's id, or write the user's request into the brief verbatim, item by item; do not give the subagent another session's file`);
       }
     }
-    if (complexity.confirmation) next.push('the request file holds only a confirmation, so it says nothing of the task: write the agreed scope into the brief, quoted from the conversation, item by item');
+    if (complexity.noTask) next.push('the request names no file and is too short to say what the task is (a confirmation, or nothing), so it says nothing of the task: write the agreed scope into the brief, quoted from the conversation, item by item');
     // Claude Code's Agent tool takes a model family, not a model id.
     const family = harness === 'claude' ? aliasOf(seat?.model, process.env, ALIAS_HARNESS) : null;
     const alias = family ? await resolveAlias(family) : null;

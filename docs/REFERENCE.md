@@ -705,9 +705,12 @@ more instructions:
   closed runs of the last 14 days. A real user prompt after a fix round waits for the session model to say
   what it is, in any language, when it continues the open run's work, or, after the run was reviewed or
   closed, shares word stems with that topic (an unrelated request holds nothing; a topic classified `new`
-  stops holding). The next writing subagent is refused until the model runs `llm-orchestrator signal --prompt-kind new|followup|reopened`
+  stops holding). The next writing subagent is refused until the model runs `llm-orchestrator signal --prompt-kind new|followup|reopened|confirm`
   (`--topic <key>` picks the topic, the key is in the refusal; `reopened` records that the earlier fix
-  did not work). A short "yes" or "continue" is classified too, and `followup` releases it. The hook never
+  did not work). A short "yes" or "continue" is classified too, and `followup` releases it. `confirm` says the prompt
+  only confirms the proposal before it: the run's request then carries that proposal (the one kept at the prior Stop, else
+  the transcript's). The gate reads that kind and never a confirmation word, so a bare "ok" or "yes" with no kind is new work
+  and carries nothing. The hook never
   reads the prompt for this and spends no inference; `registries/signals.json` lists a few English
   phrases ("still broken", "still not", "not fixed") only as a safety net (a prompt in another language is mapped by the model): when one matches, calling the prompt
   `followup` or `new` needs `--reason "<why>"`. A prompt before any fix round holds nothing.
@@ -857,6 +860,19 @@ more instructions:
   exactly as a `SendMessage` does. A resume by a type that several implementers of the run share names none of
   them, so no round is counted against a guess, except while a fix round is owed: then it is that round, held
   and counted like a resume by id, with a note.
+- **Declared facts (S3).** What a request is comes as codes the run declares, never as the words of the request:
+  `run start --type FEATURE --shards <n> --complexity <SIMPLE|MODERATE|COMPLEX|CRITICAL> --surface <codes>` (codes:
+  `surface_codes` in `registries/signals.json`: safari, webkit, firefox, chrome, ios, android, windows, macos, store build;
+  an unlisted code is refused by the CLI, before any run is written). A FEATURE with no declared complexity reads MODERATE
+  and no surface, so it never takes the short flow by its wording; a declared level is the run's level, and a declared
+  surface is the run's surface (the words of its later prompts add none). The words of the request remain the fallback
+  for the other run types (their surfaces), and the risk words below stay the safety reading.
+- **Risk words (S5).** The English path words that make a change a risk and name its area (`auth`, `payments`, `refund`,
+  `schema-migration`, `security`, and the stems in `registries/risk-areas.json`) are data: the defaults always apply. A project
+  adds its own words in `.orchestrator/risk-areas.json` (schema `schemas/risk-areas-project.schema.json`):
+  `{ "risk_words": ["zahlung"], "areas": { "payments": ["rechnung"] } }`. A project file only adds: a word is letters and
+  digits (at most 40), an unknown key or an area the registry does not have makes the file read as no file, with the
+  defaults in force. The gate and `dispatch` read the file of the project they run in.
 - **The short flow.** A FEATURE run takes it when the router reads the request SIMPLE (a SIMPLE declared on a
   routing call below that reading does not qualify), the request names no risk area, no routing call names an area
   other than `none`, no file in a risk area is touched and at most 3 project files change. It gets one implementer

@@ -17,7 +17,7 @@ import { join } from 'node:path';
 import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 
-import { handleHook, normalizePayload } from '../lib/flow-gate.mjs';
+import { applyPromptKind, handleHook, normalizePayload } from '../lib/flow-gate.mjs';
 import { requestPath } from '../lib/request-file.mjs';
 import { skippableIds } from '../lib/tool-use.mjs';
 
@@ -309,7 +309,7 @@ test('G7-8: in a DEPLOY run `git push` and `npm publish` wait for a test run aft
 // `assistant` lines whose `message.content` is a string or a list of blocks); the Stop event carries the same text.
 const PROPOSAL = 'Propun urmatorul plan: 1) extrag logica de retry din src/http.mjs intr-un modul separat, 2) adaug backoff exponential cu jitter, 3) acopar cazurile 429 si 503 cu teste. Continui cu acest plan?';
 
-async function proposalSession(t, prompt) {
+async function proposalSession(t, prompt, kind = null) {
   const r = await rig(t, { request: null });
   const transcript = join(r.root, 'transcript.jsonl');
   const lines = [
@@ -322,6 +322,8 @@ async function proposalSession(t, prompt) {
   const more = { transcript_path: transcript };
   await r.send('Stop', { ...more, last_assistant_message: PROPOSAL });
   await r.send('UserPromptSubmit', { ...more, prompt });
+  // The model says what the prompt is (`signal --prompt-kind`): a confirmation carries the proposal, no kind carries nothing.
+  if (kind) await applyPromptKind(r.root, { session: 's1', kind, env: { LLM_ORCHESTRATOR_STATE: join(r.home, 'state') }, home: r.home });
   await r.tool('Skill', { skill: 'orchestrate-core' }, more);
   assert.equal(denied(await r.shell('llm-orchestrator run start --type FEATURE --shards 2', more)), null, 'the run opens');
   return { ...r, request: () => readFile(r.file, 'utf8') };
@@ -330,11 +332,17 @@ async function proposalSession(t, prompt) {
 test('G7-9: a run whose prompts are only a confirmation keeps the last assistant proposal in the request file, before the confirmation', async (t) => {
   // The confirmation is English: the orchestrator has no confirmation words of another language (the model maps them). The
   // proposal stays a sample input in another language; the orchestrator has no lexicon.
-  const r = await proposalSession(t, 'Yes, continue');
+  const r = await proposalSession(t, 'Yes, continue', 'confirm');
   const text = await r.request();
   assert.ok(text.includes(PROPOSAL), `the request file holds the proposal:\n${text}`);
   assert.ok(text.includes('Yes, continue'), 'and the confirmation');
   assert.ok(text.indexOf(PROPOSAL) < text.indexOf('Yes, continue'), 'the proposal comes first');
+});
+
+test('S2: the same words with no kind are new work: the request file does not carry the proposal', async (t) => {
+  const r = await proposalSession(t, 'Yes, continue');
+  const text = await r.request();
+  assert.equal(text.includes(PROPOSAL), false, `a bare confirmation with no kind carries nothing:\n${text}`);
 });
 
 test('G7-9: a request that is not a confirmation is written as it was, without the proposal', async (t) => {

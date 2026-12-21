@@ -38,9 +38,10 @@ async function rig(t, { request = SIMPLE, harness = null, env: extraEnv = {} } =
   return {
     root, send, tool, shell,
     state: async () => JSON.parse(await readFile(join(root, '.orchestrator-run', 'sessions', 's1.json'), 'utf8')),
-    async open(type = 'FEATURE') {
+    // S3: a FEATURE reads MODERATE until its level is declared; `complexity` declares it at start.
+    async open(type = 'FEATURE', complexity = null) {
       assert.equal(denied(await tool('Skill', { skill: 'orchestrate-core' })), null, 'the skill loads');
-      assert.equal(denied(await shell(`llm-orchestrator run start --type ${type} --shards 1`)), null, 'the run opens');
+      assert.equal(denied(await shell(`llm-orchestrator run start --type ${type} --shards 1${complexity ? ` --complexity ${complexity}` : ''}`)), null, 'the run opens');
     },
     async implementer() {
       await shell(`llm-orchestrator dispatch --task-type FEATURE --phase implementation --role backend-fixer --area none`);
@@ -124,7 +125,7 @@ for (const toolName of REPL_NAMES) {
 
 test('G1: repl writes count toward the short-flow file limit, an unreadable path as one project file', async (t) => {
   const r = await rig(t);
-  await r.open();
+  await r.open('FEATURE', 'SIMPLE');
   await r.implementer();
   const agent = { agent_id: 'impl-1', agent_type: FIXER };
   for (const path of ['src/a.mjs', 'src/b.mjs', 'src/c.mjs']) await r.tool('mcp__serena__serena_repl', { code: `s.edit.replace_content('${path}', 'a', 'b', mode='literal')` }, agent);

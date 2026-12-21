@@ -65,9 +65,10 @@ async function rig(t, { request = SIMPLE, env: extraEnv = {}, extra = {} } = {})
     root, send, tool, shell, log,
     first: request === null ? null : await send('UserPromptSubmit', { prompt: request }),
     state: async () => JSON.parse(await readFile(join(root, '.orchestrator-run', 'sessions', 's1.json'), 'utf8')),
-    async open(type = 'FEATURE') {
+    // S3: a FEATURE reads MODERATE until its level is declared; `complexity` declares it at start.
+    async open(type = 'FEATURE', complexity = null) {
       assert.equal(denied(await tool('Skill', { skill: 'orchestrate-core' })), null, 'the skill loads');
-      const opened = await shell(`llm-orchestrator run start --type ${type} --shards 1`);
+      const opened = await shell(`llm-orchestrator run start --type ${type} --shards 1${complexity ? ` --complexity ${complexity}` : ''}`);
       assert.equal(denied(opened), null, 'the run opens');
       return opened;
     },
@@ -102,7 +103,7 @@ async function rig(t, { request = SIMPLE, env: extraEnv = {}, extra = {} } = {})
 
 test('S1: a SIMPLE FEATURE with no risk area takes the short flow: one implementer and one reviewer, no tdd/advisor, no memory or sequential-thinking reminder, hold or close check', async (t) => {
   const r = await rig(t);
-  assert.match(said(await r.open()), /Short flow: this FEATURE reads SIMPLE/, 'the run start names the short flow');
+  assert.match(said(await r.open('FEATURE', 'SIMPLE')), /Short flow: this FEATURE reads SIMPLE/, 'the run start names the short flow');
   const told = await r.work(14);
   assert.doesNotMatch(told, /MemPalace|Sequential/i, 'no memory or sequential-thinking reminder');
   // A main-thread command after many work calls: never held for an unused memory tool.
@@ -154,7 +155,7 @@ for (const [why, breakIt] of [
 ]) {
   test(`S1: ${why} ends the short flow, said once, and the full flow applies from then on`, async (t) => {
     const r = await rig(t);
-    await r.open();
+    await r.open('FEATURE', 'SIMPLE');
     assert.doesNotMatch(await r.work(4), /MemPalace/, 'short at first');
     await breakIt(r);
     const told = await r.work(12);

@@ -138,7 +138,8 @@ test('strategy decide infers the complexity too', async () => {
 });
 
 // The gate.
-async function bench({ type = 'FEATURE', env = {}, text = BIG } = {}) {
+// `complexity` is declared on the run start (S3): an undeclared FEATURE reads MODERATE, whatever its words say.
+async function bench({ type = 'FEATURE', env = {}, text = BIG, complexity = null } = {}) {
   const root = await mkdtemp(join(tmpdir(), 'complexity-gate-'));
   const home = await mkdtemp(join(tmpdir(), 'complexity-gate-home-'));
   await mkdir(join(root, '.git'));
@@ -151,7 +152,7 @@ async function bench({ type = 'FEATURE', env = {}, text = BIG } = {}) {
   const file = requestPath(root, 's1');
   await send('UserPromptSubmit', { prompt: text });
   await tool('Skill', { skill: 'orchestrate-core' });
-  await shell(`llm-orchestrator run start --type ${type} --shards 3`);
+  await shell(`llm-orchestrator run start --type ${type} --shards 3${complexity ? ` --complexity ${complexity}` : ''}`);
   const agent = async (role = 'llm-orchestrator:backend-fixer') => {
     await shell('llm-orchestrator budget spend --tier S --area none');
     return tool('Agent', { subagent_type: role, prompt: `Read ${file} first, then do the work.` });
@@ -167,7 +168,7 @@ const denied = (output) => (output?.hookSpecificOutput?.permissionDecision === '
 
 test('a COMPLEX run refuses the first writing subagent until its decision phase was dispatched', async () => {
   for (const [type, phase] of [['FEATURE', 'plan'], ['BUG_FIX', 'hypothesis'], ['REFACTOR', 'analysis']]) {
-    const b = await bench({ type });
+    const b = await bench({ type, complexity: 'COMPLEX' });
     const reason = denied(await b.agent());
     assert.ok(reason, type);
     assert.match(reason, new RegExp(`dispatch --task-type ${type} --phase ${phase} `), reason);
@@ -180,22 +181,29 @@ test('a COMPLEX run refuses the first writing subagent until its decision phase 
 });
 
 test('the gate does not bind a dry run, a read-only role, a small request, a declared lower complexity or NO_ENFORCE', async () => {
-  const dry = await bench();
+  const dry = await bench({ complexity: 'COMPLEX' });
   await dry.shell('llm-orchestrator dispatch --task-type FEATURE --phase plan --area none --dry-run');
   assert.ok(denied(await dry.agent()));
   assert.equal(denied(await dry.agent('llm-orchestrator:explore')), null);
   const small = await bench({ text: SMALL });
   assert.equal(denied(await small.tdd()), null);
   assert.equal(denied(await small.agent()), null);
-  const declared = await bench();
+  const declared = await bench({ complexity: 'COMPLEX' });
   await declared.shell('llm-orchestrator route --task FEATURE --phase implementation --complexity MODERATE --complexity-reason "only docs change"');
   assert.equal(denied(await declared.tdd()), null);
   assert.equal(denied(await declared.agent()), null);
   // A lower level with no reason does not take the run out of the gate: the inferred level stands.
-  const unreasoned = await bench();
+  const unreasoned = await bench({ complexity: 'COMPLEX' });
   await unreasoned.shell('llm-orchestrator dispatch --task-type FEATURE --phase tdd --role llm-orchestrator:test-engineer --area none --complexity moderate');
   assert.match(denied(await unreasoned.agent()), /COMPLEX \(inferred/);
   assert.equal(denied(await (await bench({ env: { LLM_ORCHESTRATOR_NO_ENFORCE: '1' } })).agent()), null);
+});
+
+test('S3: an undeclared FEATURE reads MODERATE: its long request does not make it COMPLEX; its writer waits for the failing test', async () => {
+  const b = await bench();
+  assert.match(denied(await b.agent()), /the test-engineer writes the failing test first/);
+  assert.equal(denied(await b.tdd()), null);
+  assert.equal(denied(await b.agent()), null, 'MODERATE needs the failing test, not a COMPLEX plan');
 });
 
 test('a declared COMPLEX binds a run whose request reads small', async () => {

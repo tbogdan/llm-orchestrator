@@ -232,7 +232,7 @@ test('adherenceSummary counts runs, trivial runs, runs started outside the flow 
     { task_type: null, trivial: true, skipped_flow: false, started_outside_flow: false, planned_shards: null, subagents_started: 0 },
     { task_type: null, trivial: false, skipped_flow: true, started_outside_flow: false, planned_shards: null, subagents_started: 0 },
   ]);
-  assert.deepEqual(summary, { tasks: 4, runs: 3, trivial: 1, skipped_flow: 1, started_outside_flow: 1, planned_but_not_dispatched: 1, runs_without_plan: 0, inline_declared: 0, inline_after_nudge: 0, dispatch_calls: 0, unrouted_dispatches: 0, denied_dispatches: 0, plain_questions: 0, frontier_uses: 0, strategy_captures: 0, runs_closed_incomplete: 0, runs_dispatching_without_decide: 0, tool_reminders: 0, tool_reminders_followed: 0, tool_skips_applied: 0, tool_use: {}, trivial_overreach: 0, forced_continues: 0, role_dispatches: 0, generic_dispatches: 0, runs_without_roles: 0, below_fan_out: 0 });
+  assert.deepEqual(summary, { tasks: 4, runs: 3, trivial: 1, skipped_flow: 1, started_outside_flow: 1, planned_but_not_dispatched: 1, runs_without_plan: 0, inline_declared: 0, inline_after_nudge: 0, dispatch_calls: 0, unrouted_dispatches: 0, denied_dispatches: 0, plain_questions: 0, frontier_uses: 0, strategy_captures: 0, runs_closed_incomplete: 0, runs_dispatching_without_decide: 0, tool_reminders: 0, tool_reminders_followed: 0, tool_skips_applied: 0, tool_use: {}, trivial_overreach: 0, forced_continues: 0, role_dispatches: 0, generic_dispatches: 0, runs_without_roles: 0, below_fan_out: 0, turn_end_stops: 0, turn_end_marked: 0, turn_end_agreed: 0, turn_end_disagreed: 0 });
 });
 
 test('an event delivered twice (plugin + CLI install) is counted once', () => {

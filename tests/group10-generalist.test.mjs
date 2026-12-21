@@ -61,9 +61,10 @@ async function rig(t, { harness = null, request = SIMPLE } = {}) {
   });
   return {
     root, home, env, send, tool, shell, file, cli,
-    async open(type = 'FEATURE', shards = 1) {
+    // S3: a FEATURE reads MODERATE until its level is declared; `complexity` declares it at start.
+    async open(type = 'FEATURE', shards = 1, complexity = null) {
       assert.equal(denied(await tool('Skill', { skill: 'orchestrate-core' })), null, 'the skill loads');
-      assert.equal(denied(await shell(`llm-orchestrator run start --type ${type} --shards ${shards}`)), null, 'the run opens');
+      assert.equal(denied(await shell(`llm-orchestrator run start --type ${type} --shards ${shards}${complexity ? ` --complexity ${complexity}` : ''}`)), null, 'the run opens');
     },
     /** A subagent start through the harness's own tool: OpenCode and Kilo `task`, Claude Code `Agent`. */
     start(name, prompt = `Read ${file} first, then build it.`) {
@@ -140,7 +141,7 @@ for (const harness of PLUGIN_HARNESSES) {
 
   test(`R3: ${harness} — a \`generalist\` start is matched to the \`dispatch --role general\` record (brief) and closed by an APPROVE`, async (t) => {
     const r = await rig(t, { harness });
-    await r.open();
+    await r.open('FEATURE', 1, 'SIMPLE');
     assert.equal(r.cli(['run', 'start', '--type', 'FEATURE', '--shards', '1', '--project', r.root]).status, 0);
     const brief = join(r.root, 'brief.md');
     await writeFile(brief, 'BRIEF-FIRST-LINE build the slug helper\nmore\n');

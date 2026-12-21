@@ -12,7 +12,7 @@ import { homedir } from 'node:os';
 import { closeRunTask, openRunTask } from '../lib/budget.mjs';
 import { currentRun, releaseUnstarted, sessionOfEnv } from '../lib/decisions.mjs';
 import { doneDefinitionBrief, readDoneDefinition, readRunRecord, surfaceTable } from '../lib/done-definition.mjs';
-import { canonicalType, followUpNoteFor, INLINE_REASON, NO_INLINE_TYPES, notDoneNoteFor, opsLines, parseRunArgs, projectEngagement, TASK_TYPES } from '../lib/flow-gate.mjs';
+import { canonicalType, followUpNoteFor, INLINE_REASON, NO_INLINE_TYPES, notDoneNoteFor, opsLines, parseRunArgs, projectEngagement, runDeclarationErrors, TASK_TYPES } from '../lib/flow-gate.mjs';
 import { samePath } from '../lib/project-root.mjs';
 import { leftItems, listItems, markListed, takeShown } from '../lib/todo.mjs';
 
@@ -21,6 +21,9 @@ const USAGE = `Usage: llm-orchestrator run start --type <${TASK_TYPES.join('|')}
        llm-orchestrator run start --light --type <TYPE>   (single-part task, no risk area; not DEPLOY, INCIDENT or FEATURE, nor OPS)
        llm-orchestrator run start --trivial "<reason>"
        llm-orchestrator run close
+Declare the request's facts as codes (no word of the request is read for them): --complexity <SIMPLE|MODERATE|COMPLEX|CRITICAL>
+and --surface <codes> (comma-separated: safari, webkit, firefox, chrome, ios, android, windows, macos, store build). An undeclared
+FEATURE reads MODERATE with no surface.
 In a typed FEATURE, BUG_FIX or REFACTOR run the flow gate has subagents make the changes (Claude Code, Codex),
 refuses close until a reviewer started after the last change, refuses --trivial and --light over it,
 and refuses --inline for FEATURE and BUG_FIX. An OPS run needs --pre and --rollback, refuses edits to project
@@ -119,6 +122,10 @@ async function releaseShown() {
 const args = process.argv.slice(2);
 if (args.length === 0 || args.includes('--help') || args.includes('-h')) {
   process.stdout.write(`${USAGE}\n`);
+} else if (args[0] === 'start' && runDeclarationErrors(args).length > 0) {
+  // A declared code the registry does not list is refused before anything is written: the run is not opened.
+  process.stderr.write(`${runDeclarationErrors(args).join('\n')}\n${USAGE}\n`);
+  process.exitCode = 1;
 } else {
   const parsed = parseRunArgs(args);
   const inlineAt = args.indexOf('--inline');

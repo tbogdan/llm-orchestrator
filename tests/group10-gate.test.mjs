@@ -55,9 +55,10 @@ async function rig(t, { request = SIMPLE, harness = null, keep = [], env: extraE
   return {
     root, home, env, send, tool, shell, file,
     state: async () => JSON.parse(await readFile(join(root, '.orchestrator-run', 'sessions', 's1.json'), 'utf8')),
-    async open(type = 'FEATURE', shards = 1) {
+    // S3: a FEATURE reads MODERATE until its level is declared; `complexity` declares it at start.
+    async open(type = 'FEATURE', shards = 1, complexity = null) {
       assert.equal(denied(await tool('Skill', { skill: 'orchestrate-core' })), null, 'the skill loads');
-      assert.equal(denied(await shell(`llm-orchestrator run start --type ${type} --shards ${shards}`)), null, 'the run opens');
+      assert.equal(denied(await shell(`llm-orchestrator run start --type ${type} --shards ${shards}${complexity ? ` --complexity ${complexity}` : ''}`)), null, 'the run opens');
     },
     /** Main-thread work calls (reads), returning everything they were told. */
     async work(count) {
@@ -150,7 +151,7 @@ test('A4: a dispatch in a loop over `$(seq …)` or `{1..12}` is credited once, 
     const line = `${loop} llm-orchestrator dispatch --task-type FEATURE --phase implementation --role backend-fixer --area none; done`;
     assert.equal(parseRoutingCalls(line).spend, 1, `${loop}: credited once`);
     const r = await rig(t);
-    await r.open('FEATURE', 2);
+    await r.open('FEATURE', 2, 'SIMPLE');
     await r.shell(line);
     assert.equal(denied(await r.tool('Agent', { subagent_type: FIXER, prompt: `Read ${r.file} first, then build it.` })), null, `${loop}: the first start is paid`);
     const refused = denied(await r.tool('Agent', { subagent_type: FIXER, prompt: `Read ${r.file} first, then build the rest.` })) ?? '';

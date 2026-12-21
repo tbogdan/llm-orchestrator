@@ -143,7 +143,6 @@ test('the registry carries the thresholds the functions read', () => {
   assert.equal(REGISTRY.stem_overlap, 0.4);
   assert.equal(REGISTRY.window_days, 14);
   assert.equal(REGISTRY.confirmation_max_words, 4);
-  for (const word of ['yes', 'continue', 'ok', 'go']) assert.ok(REGISTRY.confirmation_words.includes(word), word);
-  // Sample input; the orchestrator has no lexicon: confirmation words are English only (the model maps the user's language).
-  for (const word of ['da', 'continua']) assert.ok(!REGISTRY.confirmation_words.includes(word), word);
+  // S2: a confirmation is the model's kind (`signal --prompt-kind confirm`), never a word list of the registry.
+  assert.equal(REGISTRY.confirmation_words, undefined);
 });

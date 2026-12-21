@@ -57,10 +57,11 @@ async function rig(t, { request = SIMPLE, harness = null, env: extra = {} } = {}
   return {
     root, home, env, send, tool, shell, start, file,
     state: async () => JSON.parse(await readFile(join(root, '.orchestrator-run', 'sessions', 's1.json'), 'utf8')),
-    async open(type = 'FEATURE', shards = 1) {
+    // S3: a FEATURE reads MODERATE until its level is declared; `complexity` declares it at start.
+    async open(type = 'FEATURE', shards = 1, complexity = null) {
       const load = harness === 'codex' ? ['Bash', { command: 'cat ~/.agents/skills/orchestrate-core/SKILL.md' }] : harness ? ['skill', { name: 'orchestrate-core' }] : ['Skill', { skill: 'orchestrate-core' }];
       assert.equal(denied(await tool(...load)), null, 'the skill loads');
-      assert.equal(denied(await shell(`llm-orchestrator run start --type ${type} --shards ${shards}`)), null, 'the run opens');
+      assert.equal(denied(await shell(`llm-orchestrator run start --type ${type} --shards ${shards}${complexity ? ` --complexity ${complexity}` : ''}`)), null, 'the run opens');
     },
   };
 }
@@ -132,7 +133,7 @@ test('G1/F2: the generic-role refusal and the decision refusal name the explore 
 /** A FEATURE run whose fixer changed a file and whose reviewer started and has run nothing yet. */
 async function reviewing(t) {
   const r = await rig(t);
-  await r.open('FEATURE', 1);
+  await r.open('FEATURE', 1, 'SIMPLE');
   await r.shell('llm-orchestrator dispatch --task-type FEATURE --phase implementation --role backend-fixer --area none');
   assert.equal(denied(await r.start('backend-fixer')), null);
   await r.send('SubagentStart', { agent_id: 'f1', agent_type: 'llm-orchestrator:backend-fixer' });
@@ -249,7 +250,7 @@ test('G3: the Codex fix-round hold prints the exact read, and that read clears i
   const r = await rig(t, { harness: 'codex' });
   await mkdir(join(r.home, '.agents', 'skills', 'systematic-debugging'), { recursive: true });
   await writeFile(join(r.home, '.agents', 'skills', 'systematic-debugging', 'SKILL.md'), '# Systematic debugging\n');
-  await r.open('FEATURE', 2);
+  await r.open('FEATURE', 2, 'SIMPLE');
   for (const id of ['f1', 'f2']) {
     await r.shell('llm-orchestrator dispatch --task-type FEATURE --phase implementation --role backend-fixer --area none');
     if (id === 'f2') {

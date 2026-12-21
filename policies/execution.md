@@ -76,6 +76,7 @@ and keeps no word list for another language. A closing question it cannot read (
 script) is the structural `question` signal: once per prompt, with own work in it, the Stop hook asks you
 to decide which it is (fix your own defect now, or ask a decision that is the user's through the question
 tool). You map the user's language onto the English vocabulary (confirmations, complaints, profile, prompt kinds).
+End the final message with the marker line `[[llm-orchestrator:turn-end defers]]`, `[[llm-orchestrator:turn-end continues]]` or `[[llm-orchestrator:turn-end waits]]` that names how the turn ends (none when it ends on a question asked through the question tool); the Stop hook reads the marker before the wording.
 
 Do not invent new API routes, pages, tests or agents merely because the request is underspecified —
 infer within the supported scope of what the project already does, and state consequential

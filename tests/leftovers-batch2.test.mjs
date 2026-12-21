@@ -170,6 +170,10 @@ test('C4: schemas/flow-ledger.schema.json $defs/run declares tdd_started, debugg
 test('C4: the run object the gate writes through a full flow (failing test first, debugging skill, implementer, change, review) validates against $defs/run with 0 errors', async (t) => {
   const b = await dodBench(t);
   await b.open();
+  // S3: an undeclared FEATURE reads MODERATE, so the failing test comes first: the tdd dispatch, then the test-engineer's start.
+  await b.shell('llm-orchestrator dispatch --task-type FEATURE --phase tdd --role llm-orchestrator:test-engineer --area none');
+  await b.shell('llm-orchestrator budget spend --tier S --area none');
+  assert.equal(refusal(await b.tool('Agent', { subagent_type: 'llm-orchestrator:test-engineer', description: 'failing test', prompt: `Read ${requestPath(b.project, 's1')} and write the failing test.` })), null, 'setup: the test-engineer starts');
   const tester = { agent_id: 'tdd-1', agent_type: 'llm-orchestrator:test-engineer' };
   await b.send('SubagentStart', tester);
   await b.send('SubagentStop', tester);

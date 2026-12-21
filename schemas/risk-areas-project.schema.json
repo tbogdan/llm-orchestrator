@@ -1,0 +1,22 @@
+{
+  "_attribution": "llm-orchestrator · created by Bogdan-Gabriel Torcescu · https://www.linkedin.com/in/bogdantorcescu/ · keep this credit when copying or deriving",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/tbogdan/llm-orchestrator/main/schemas/risk-areas-project.schema.json",
+  "title": "Project risk-area words (.orchestrator/risk-areas.json): additive only",
+  "description": "The defaults of registries/risk-areas.json always apply. A project file only adds words: risk_words join the risk words, areas names an area of the registry and adds its words. Anything else, or a word that is not letters and digits, makes the file read as no file.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "$schema": { "type": "string" },
+    "_note": { "type": "string" },
+    "risk_words": { "type": "array", "maxItems": 200, "items": { "type": "string", "pattern": "^[\\p{L}\\p{N}]{1,40}$" } },
+    "areas": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "array",
+        "maxItems": 200,
+        "items": { "type": "string", "pattern": "^[\\p{L}\\p{N}]{1,40}$" }
+      }
+    }
+  }
+}

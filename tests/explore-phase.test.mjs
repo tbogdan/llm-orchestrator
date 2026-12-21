@@ -74,7 +74,7 @@ const denied = (output) => (output?.hookSpecificOutput?.permissionDecision === '
 const EXPLORE = 'llm-orchestrator dispatch --task-type FEATURE --phase explore --role explore --area none';
 const UNROUTED = /cost-effective routing is enforced/;
 
-async function rig(t, { interfaces = 2, harness = null } = {}) {
+async function rig(t, { interfaces = 2, harness = null, complexity = null } = {}) {
   const root = await mkdtemp(join(tmpdir(), 'explore-'));
   const home = await mkdtemp(join(tmpdir(), 'explore-home-'));
   t.after(() => Promise.all([rm(root, { recursive: true, force: true }), rm(home, { recursive: true, force: true })]));
@@ -92,7 +92,8 @@ async function rig(t, { interfaces = 2, harness = null } = {}) {
   const prompt = `Read ${requestPath(root, 's1')} first, then do the work.`;
   await send('UserPromptSubmit', { prompt: requestOf(interfaces) });
   await tool('Skill', { skill: 'orchestrate-core' });
-  assert.equal(denied(await shell('llm-orchestrator run start --type FEATURE --shards 3')), null);
+  // S3: an undeclared FEATURE reads MODERATE whatever its size, so a COMPLEX run declares its level at start.
+  assert.equal(denied(await shell(`llm-orchestrator run start --type FEATURE --shards 3${complexity ? ` --complexity ${complexity}` : ''}`)), null);
   const start = (role) => tool('Agent', { subagent_type: role.includes(':') || /^[A-Z]/.test(role) ? role : `llm-orchestrator:${role}`, prompt });
   return { shell, tool, start, prompt };
 }
@@ -154,7 +155,7 @@ test('gate: an explore dispatch is not the tdd phase, nor the decision phase of 
   await moderate.shell('llm-orchestrator budget spend --tier S --area none');
   assert.match(denied(await moderate.start('backend-fixer')) ?? '', /failing test first[\s\S]*not dispatched that phase/);
 
-  const complex = await rig(t, { interfaces: 6 });
+  const complex = await rig(t, { interfaces: 6, complexity: 'COMPLEX' });
   await complex.shell(EXPLORE);
   await complex.shell('llm-orchestrator budget spend --tier S --area none');
   assert.match(denied(await complex.start('backend-fixer')) ?? '', /its plan is decided before any subagent writes/);

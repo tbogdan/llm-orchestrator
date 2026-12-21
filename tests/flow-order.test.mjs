@@ -28,7 +28,7 @@ const MODERATE = (() => {
   return text;
 })();
 
-async function bench({ type = 'FEATURE', env = {}, before = null, text = MODERATE, payload = {} } = {}) {
+async function bench({ type = 'FEATURE', env = {}, before = null, text = MODERATE, payload = {}, declare = '' } = {}) {
   const root = await mkdtemp(join(tmpdir(), 'flow-order-'));
   const home = await mkdtemp(join(tmpdir(), 'flow-order-home-'));
   await mkdir(join(root, '.git'));
@@ -42,7 +42,7 @@ async function bench({ type = 'FEATURE', env = {}, before = null, text = MODERAT
   const file = requestPath(root, 's1');
   await send('UserPromptSubmit', { prompt: text });
   await tool('Skill', { skill: 'orchestrate-core' });
-  await shell(`llm-orchestrator run start --type ${type} --shards 3`);
+  await shell(`llm-orchestrator run start --type ${type} --shards 3${declare}`);
   const start = async (role, extra = {}) => {
     await shell('llm-orchestrator budget spend --tier S --area none');
     return tool('Agent', { subagent_type: `llm-orchestrator:${role}`, prompt: `Read ${file} first, then do the work.`, ...extra });
@@ -210,12 +210,15 @@ test('a generic writer is held like `general`: a Codex worker or default child, 
   assert.equal(denied(await b.tool('spawn_agent', { message: 'review it' })), null);
 });
 
-test('a SIMPLE feature owes no failing test first: declared on a dispatch, or read from a short request', async () => {
+// S3: a FEATURE's level is declared (run start or dispatch --complexity), never read from the words of a short request.
+test('a SIMPLE feature owes no failing test first: declared on a dispatch, or declared at run start', async () => {
   const declared = await bench();
   await declared.shell('llm-orchestrator dispatch --task-type FEATURE --phase implementation --role llm-orchestrator:backend-fixer --area none --complexity SIMPLE --complexity-reason "a one-line change"');
   assert.equal(denied(await declared.start('backend-fixer')), null);
-  const short = await bench({ text: 'Add a --quiet flag to the export command.' });
+  const short = await bench({ text: 'Add a --quiet flag to the export command.', declare: ' --complexity SIMPLE' });
   assert.equal(denied(await short.start('backend-fixer')), null);
+  const undeclared = await bench({ text: 'Add a --quiet flag to the export command.' });
+  assert.match(denied(await undeclared.start('backend-fixer')), /--phase tdd/, 'an undeclared FEATURE reads MODERATE, whatever its words');
   const raised = await bench({ text: 'Add a --quiet flag to the export command.' });
   await raised.shell('llm-orchestrator route --task FEATURE --phase implementation --complexity MODERATE');
   assert.match(denied(await raised.start('backend-fixer')), /--phase tdd/, 'a declared complexity wins over the reading');

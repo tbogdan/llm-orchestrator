@@ -1,0 +1,103 @@
+{
+  "_attribution": "llm-orchestrator · created by Bogdan-Gabriel Torcescu · https://www.linkedin.com/in/bogdantorcescu/ · keep this credit when copying or deriving",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/tbogdan/llm-orchestrator/main/schemas/risk-areas.schema.json",
+  "title": "Risk-area path words (English defaults)",
+  "type": "object",
+  "required": [
+    "version",
+    "risk_words",
+    "security_words",
+    "risk_stem",
+    "ops_area_words",
+    "areas",
+    "security_risk_prefixes",
+    "security_risk_words"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "_attribution": {
+      "type": "string"
+    },
+    "_note": {
+      "type": "string"
+    },
+    "$schema": {
+      "type": "string"
+    },
+    "version": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "risk_words": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^[\\p{L}\\p{N}]{1,40}$"
+      }
+    },
+    "security_words": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^[\\p{L}\\p{N}]{1,40}$"
+      }
+    },
+    "risk_stem": {
+      "type": "string",
+      "minLength": 1
+    },
+    "ops_area_words": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^[\\p{L}\\p{N}]{1,40}$"
+      }
+    },
+    "areas": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": [
+          "area",
+          "words"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "area": {
+            "type": "string",
+            "pattern": "^[a-z][a-z-]*$"
+          },
+          "words": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^[\\p{L}\\p{N}]{1,40}$"
+            }
+          },
+          "stem": {
+            "type": "boolean"
+          },
+          "_note": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "security_risk_prefixes": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^[\\p{L}\\p{N}]{1,40}$"
+      }
+    },
+    "security_risk_words": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^[\\p{L}\\p{N}]{1,40}$"
+      }
+    }
+  }
+}

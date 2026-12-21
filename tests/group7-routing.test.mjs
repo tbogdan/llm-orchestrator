@@ -14,7 +14,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { complexityFor } from '../lib/complexity.mjs';
-import { handleHook } from '../lib/flow-gate.mjs';
+import { handleHook, proposalCarried } from '../lib/flow-gate.mjs';
 import { areaOfPath, isRiskPath } from '../lib/risk-paths.mjs';
 import { promptShape } from '../lib/signals.mjs';
 import { fixture, linesWith } from './dispatch-fixture.mjs';
@@ -76,28 +76,23 @@ test('R7-2: a word that only contains one of them is none, a document is none, a
 });
 
 // ------------------------------------------------------------------ R7-3
-test('R7-3: a confirmation followed by a short reference is a confirmation; a real instruction is not', () => {
-  // English only: the orchestrator has no confirmation words of another language; the model maps the user's language.
-  const confirmations = ['yes, continue with group 6', 'ok, go ahead with the plan', 'yes do it', 'yes continue', 'yes'];
-  const instructions = ['yes, and also add X to Y', 'yes, add retry logic to the fetcher', 'ok, now rename parseDate in lib/date.mjs'];
-  const wrong = [
-    ...confirmations.filter((text) => promptShape(text).confirmation !== true).map((text) => `"${text}" must be a confirmation`),
-    ...instructions.filter((text) => promptShape(text).confirmation !== false).map((text) => `"${text}" must not be a confirmation`),
-  ];
-  assert.deepEqual(wrong, []);
-  // Sample input; the orchestrator has no lexicon: a confirmation in another language is not read as one by the gate.
-  for (const text of ['Da, continuă cu grupul 6', 'Da continua']) assert.equal(promptShape(text).confirmation, false, text);
+// S2: a confirmation is the model's kind (`signal --prompt-kind confirm`), never the words of the prompt.
+test('R7-3: the words of a prompt never make it a confirmation: the kind does (promptShape reads none)', () => {
+  for (const text of ['yes, continue with group 6', 'ok, go ahead with the plan', 'yes do it', 'yes', 'yes, and also add X to Y']) {
+    assert.equal(promptShape(text).confirmation, undefined, text);
+    assert.equal(proposalCarried({ signals: {} }), false, `${text}: no kind, no proposal`);
+  }
 });
 
-test('R7-3: a request file holding such a reference gets the confirmation treatment (MODERATE by default), a real instruction does not', async (t) => {
-  for (const text of ['yes, continue with group 6', 'ok, go ahead with the plan', 'yes do it']) {
+test('R7-3: a request file holding only a bare confirmation (no task words) is no evidence: MODERATE by default; a request naming a task is read by its words', async (t) => {
+  for (const text of ['yes, continue', 'ok go', 'yes']) {
     const f = await fixture(t, { request: text });
     const read = await complexityFor({ project: f.project, env: { LLM_ORCHESTRATOR_SESSION: f.session } });
     assert.deepEqual([read.complexity, read.source], ['MODERATE', 'default'], `"${text}" is no evidence of complexity`);
   }
   const f = await fixture(t, { request: 'yes, and also add X to Y' });
   const read = await complexityFor({ project: f.project, env: { LLM_ORCHESTRATOR_SESSION: f.session } });
-  assert.notEqual(read.source, 'default', 'an instruction is evidence, so it is not read as a bare confirmation');
+  assert.notEqual(read.source, 'default', 'an instruction is evidence, so it is not read as no evidence');
 });
 
 // ------------------------------------------------------------------ R7-4

@@ -80,11 +80,13 @@ export async function dodBench(t, { request = NEUTRAL, done, optOut = false } = 
   };
   b.prompt = (text) => send('UserPromptSubmit', { prompt: text });
   /** A typed run, seen by the hook and recorded by the command; returns the `run start` CLI result (its stdout is the brief). */
-  b.open = async (type = 'FEATURE', { text = request, shards = 2 } = {}) => {
+  // S3: a FEATURE reads MODERATE until its level is declared; `complexity` declares it at start (`run start --complexity`).
+  b.open = async (type = 'FEATURE', { text = request, shards = 2, complexity = null } = {}) => {
     await b.prompt(text);
     await tool('Skill', { skill: 'orchestrate-core' });
-    await shell(`llm-orchestrator run start --type ${type} --shards ${shards}`);
-    const started = cli(['run', 'start', '--type', type, '--shards', String(shards)]);
+    const level = complexity ? ['--complexity', complexity] : [];
+    await shell(`llm-orchestrator run start --type ${type} --shards ${shards}${complexity ? ` --complexity ${complexity}` : ''}`);
+    const started = cli(['run', 'start', '--type', type, '--shards', String(shards), ...level]);
     assert.equal(started.status, 0, `run start: ${started.stderr}`);
     return started;
   };

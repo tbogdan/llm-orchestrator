@@ -23,7 +23,8 @@ import { dodBench, E2E_QUESTION, refusal, SKIPS } from './fixtures/dod-bench.mjs
  */
 async function slowEdit(t, { readDeadline, payloadExtra = {}, envExtra = {} } = {}) {
   const b = await dodBench(t);
-  await b.open();
+  // S3: declared SIMPLE, so the short flow is the state the unread call ends (an undeclared FEATURE reads MODERATE).
+  await b.open('FEATURE', { complexity: 'SIMPLE' });
   const agent = { agent_id: 'impl-slow', agent_type: 'llm-orchestrator:backend-fixer' };
   await b.send('SubagentStart', agent);
   const env = { LLM_ORCHESTRATOR_STATE: b.state, LLM_ORCHESTRATOR_SKIP_TOOLS: SKIPS, ...envExtra };

@@ -9,7 +9,7 @@
 //      tests/ and docs are not scanned here: the tests hold non-English INPUT SAMPLES as data, and the docs have their own check below.
 //   2. DOCS (README.md, SKILL.md, protocol.md, docs/REFERENCE.md, policies/*.md and the agent, command, workflow and skill text) hold no
 //      non-English letter and no marker word, and docs/REFERENCE.md or policies/execution.md states the rule in one place.
-//   3. SIGNALS REGISTRY: registries/signals.json `confirmation_words` and `complaint_patterns` hold English entries only.
+//   3. SIGNALS REGISTRY: registries/signals.json `complaint_patterns` holds English entries only (S2 removed `confirmation_words`).
 // Every failure names file:line, so the fixer sees exactly what to remove.
 import './state-preload.mjs';
 import test from 'node:test';
@@ -201,15 +201,15 @@ test('docs: one place states that the orchestrator speaks English and the model 
 
 // ------------------------------------------------------------------ signals registry
 
-test('signals registry: confirmation_words and complaint_patterns hold English entries only', () => {
+test('signals registry: complaint_patterns hold English entries only; no confirmation word list is left (S2: the kind confirm decides)', () => {
   const signals = JSON.parse(readFileSync(join(ROOT, 'registries', 'signals.json'), 'utf8'));
-  for (const key of ['confirmation_words', 'complaint_patterns']) {
+  assert.equal(signals.confirmation_words, undefined, 'the confirmation words are the model\'s kind, not a list');
+  for (const key of ['complaint_patterns']) {
     const entries = signals[key];
     assert.ok(Array.isArray(entries) && entries.length > 0, `${key} is missing or empty`);
     const foreign = entries.filter((entry) => /[^\x20-\x7E]/.test(entry) || String(entry).match(MARKER) !== null);
     assert.deepEqual(foreign, [], `${key} holds non-English entries: ${JSON.stringify(foreign)}`);
   }
   // The English entries the safety net relies on stay.
-  assert.ok(signals.confirmation_words.includes('yes') && signals.confirmation_words.includes('continue'));
   assert.ok(signals.complaint_patterns.includes('still not') && signals.complaint_patterns.includes('not fixed'));
 });
