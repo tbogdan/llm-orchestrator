@@ -164,6 +164,8 @@ same holds when a question tool fails or gets no answer. Review and delegation s
 5. **Prove and remember.** Fresh test output, then a memory checkpoint and a strategy card if a
    top-tier model helped.
 
+$/task is the Artificial Analysis benchmark cost of one benchmark task for that model and effort: a relative comparison between models, not the billed cost of a dispatch. A risk-area floor (for example auth or payments) can raise the price of a flow far more than the model choice does.
+
 What one routing decision looks like (excerpt of `llm-orchestrator dispatch --task-type FEATURE --phase implementation --role backend-fixer --area api-crud --tags api,validation --harness claude --dry-run`):
 
 ```text
@@ -290,7 +292,13 @@ llm-orchestrator profile set economy --global     # every project; the project's
 llm-orchestrator profile show                     # the one in effect, and where it came from
 ```
 
-A risk floor (money, auth, migrations) and the step-up after a failed review always come first: a profile never lowers either. The dispatch brief shows the one in effect as `profile: <name> (<source>)`. `profile set` and `profile show` take `--project <dir>` to act on another directory.
+A risk floor (money, auth, migrations) and the step-up after a failed review always come first: a profile never lowers either. A cost profile never goes below a risk-area floor. A phase that seats a read-only role keeps its pair, and the profile does not move it. The dispatch brief shows the one in effect as `profile: <name> (<source>)`. `profile set` and `profile show` take `--project <dir>` to act on another directory.
+
+**Same dispatch, three budgets.** A BUG_FIX fix by the backend-fixer at MODERATE with no risk area, on the Claude ladder (`route --task BUG_FIX --phase fix --role llm-orchestrator:backend-fixer --complexity MODERATE --provider anthropic --score-margin off --profile <name>`): quality seats claude-sonnet-5-5 at high, ~$2.00 estimated per task; balanced and economy both seat it at medium, ~$0.95 estimated per task. Economy does not move a writing seat, so the two match here.
+
+**Where economy changes the seat.** A FEATURE review by the code-reviewer at CRITICAL with no risk area: balanced seats claude-opus-5-5 at medium, ~$2.98 estimated per task; economy seats claude-sonnet-5-5 at high, ~$2.00 estimated per task (`route --task FEATURE --phase review --role llm-orchestrator:code-reviewer --complexity CRITICAL --provider anthropic --score-margin off --profile <name>`). A risk floor beats the profile: with `--area auth` under economy the seat is claude-opus-5-5 at xhigh (X T4), the independent review floor.
+
+A risk floor beats the profile every time. $/task is the Artificial Analysis benchmark cost proxy for one task, a relative comparison between seats, not a billed figure.
 
 ## What it does not do
 

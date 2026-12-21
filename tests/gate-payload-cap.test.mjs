@@ -710,7 +710,7 @@ test('hookSniffer: a non-ASCII or escaped transcript path is not read (no prefix
   assert.doesNotThrow(() => sniffed(bytes.subarray(0, split), bytes.subarray(split)));
 });
 
-test('past the cap: every other payload fails open, with exit 0, no answer and no entry', async (t) => {
+test('past the cap: every other payload fails open, with exit 0, no answer and no entry; a PreToolUse payload is denied with the size reason and no entry', async (t) => {
   const s = await session(t);
   const pad = 'x'.repeat(MAX_HOOK_PAYLOAD_BYTES + 10);
   const reviewer = await s.reviewer();
@@ -718,29 +718,36 @@ test('past the cap: every other payload fails open, with exit 0, no answer and n
   const cases = [
     ['PostToolUse, its event after the padding', json([['tool_response', { stdout: pad }], ['hook_event_name', 'PostToolUse'], ['session_id', s.id], ['cwd', s.project], ['tool_name', 'Bash'], ['tool_input', { command: 'npm test' }], ['tool_use_id', 'p1']])],
     ['UserPromptSubmit', json([['hook_event_name', 'UserPromptSubmit'], ['session_id', s.id], ['cwd', s.project], ['prompt', pad]])],
-    ['PreToolUse run close, padded', json([['hook_event_name', 'PreToolUse'], ['session_id', s.id], ['cwd', s.project], ['tool_name', 'Bash'], ['tool_input', { command: 'llm-orchestrator run close', description: pad }], ['tool_use_id', 'p2']])],
+    ['PreToolUse run close, padded', json([['hook_event_name', 'PreToolUse'], ['session_id', s.id], ['cwd', s.project], ['tool_name', 'Bash'], ['tool_input', { command: 'llm-orchestrator run close', description: pad }], ['tool_use_id', 'p2']]), true],
     ['SubagentStop with no agent_id', json([['hook_event_name', 'SubagentStop'], ['session_id', s.id], ['cwd', s.project], ['agent_type', REVIEWER_TYPE], ['last_assistant_message', pad]])],
     ['no hook_event_name', json([['session_id', s.id], ['cwd', s.project], ['agent_id', reviewer.agent_id], ['agent_type', REVIEWER_TYPE], ['last_assistant_message', pad]])],
     // A subagent's tool call carries agent_id and agent_type: past the cap it is no end, wherever the event name stands.
-    ['PreToolUse of a subagent, padded', json([['hook_event_name', 'PreToolUse'], ['session_id', s.id], ['cwd', s.project], ...agent, ['tool_name', 'Bash'], ['tool_input', { command: 'npm test', description: pad }], ['tool_use_id', 'p4']])],
+    ['PreToolUse of a subagent, padded', json([['hook_event_name', 'PreToolUse'], ['session_id', s.id], ['cwd', s.project], ...agent, ['tool_name', 'Bash'], ['tool_input', { command: 'npm test', description: pad }], ['tool_use_id', 'p4']]), true],
     ['PostToolUse of a subagent, padded', json([['hook_event_name', 'PostToolUse'], ['session_id', s.id], ['cwd', s.project], ...agent, ['tool_name', 'Bash'], ['tool_input', { command: 'npm test' }], ['tool_response', { stdout: pad }], ['tool_use_id', 'p5']])],
     ['PostToolUse of a subagent, its event after the padding', json([['tool_response', { stdout: pad }], ['hook_event_name', 'PostToolUse'], ['session_id', s.id], ['cwd', s.project], ...agent, ['tool_name', 'Bash'], ['tool_input', { command: 'npm test' }], ['tool_use_id', 'p6']])],
     // A nested SubagentStop that names the reviewer, before the top-level event: nested keys are never read.
     ['PostToolUse with a nested SubagentStop first', json([['tool_input', { hook_event_name: 'SubagentStop', agent_id: reviewer.agent_id, agent_type: REVIEWER_TYPE, session_id: s.id, cwd: s.project }], ['tool_response', { stdout: pad }], ['hook_event_name', 'PostToolUse'], ['session_id', s.id], ['cwd', s.project], ['tool_name', 'Bash'], ['tool_use_id', 'p7']])],
   ];
-  for (const [name, payload] of cases) {
+  for (const [name, payload, denied] of cases) {
     const before = (await s.entries()).length;
     const run = await s.run();
     assert.ok(run, `${name}: the session run is read`);
     const result = await s.gate(payload, 2);
     assert.equal(result.signal, null, `${name}: no hang`);
     assert.equal(result.status, 0, name);
-    assert.equal(result.stdout, '', `${name}: no answer (no denial)`);
+    if (denied) {
+      // A PreToolUse past the cap is the one fail-closed case: the gate cannot examine the call, so it refuses it and names the limit.
+      const answer = JSON.parse(result.stdout.trim() || 'null');
+      assert.equal(decision(answer), 'deny', `${name}: a PreToolUse past the cap is denied`);
+      assert.match(answer.hookSpecificOutput.permissionDecisionReason, /1,048,576 bytes/, `${name}: the reason names the limit`);
+    } else {
+      assert.equal(result.stdout, '', `${name}: no answer (no denial)`);
+    }
     assert.deepEqual(await s.ends(before), [], `${name}: no reviewer entry`);
     assert.equal((await s.entries()).length, before, `${name}: no entry`);
     assert.equal((await s.run())?.shards?.length, run.shards?.length, `${name}: no stop recorded`);
   }
-  // The close stays held by the gate when it is read: the padded one above was not denied only because it was not read.
+  // The close within the cap is refused by the gate's own rules (a different reason from the size refusal above).
   const close = await s.gate(json([['hook_event_name', 'PreToolUse'], ['session_id', s.id], ['cwd', s.project], ['tool_name', 'Bash'], ['tool_input', { command: 'llm-orchestrator run close' }], ['tool_use_id', 'p3']]));
   assert.equal(close.status, 0);
   assert.equal(decision(JSON.parse(close.stdout.trim() || 'null')), 'deny', 'the same close within the cap is refused');
@@ -773,15 +780,21 @@ test('past the cap: the gate stops reading as soon as the event name shows no Su
   // Three rows: a gate that waits for the end of stdin takes the bound on each, so the table stays inside the hook timeout.
   const rows = [
     ['PostToolUse of a subagent, event name first', json([['hook_event_name', 'PostToolUse'], ['session_id', 's'], ...agent, ['tool_name', 'Bash'], ['tool_input', { command: 'npm test' }], ['tool_response', { stdout: pad }]])],
-    ['PreToolUse, event name first, no agent id', json([['hook_event_name', 'PreToolUse'], ['session_id', 's'], ['tool_name', 'Bash'], ['tool_input', { command: 'npm test', description: pad }]])],
+    ['PreToolUse, event name first, no agent id', json([['hook_event_name', 'PreToolUse'], ['session_id', 's'], ['tool_name', 'Bash'], ['tool_input', { command: 'npm test', description: pad }]]), true],
     ['Stop, event name first', json([['hook_event_name', 'Stop'], ['session_id', 's'], ['last_assistant_message', pad]])],
   ];
-  for (const [name, text] of rows) {
+  for (const [name, text, denied] of rows) {
     const result = await gateOpen(text, env);
     assert.equal(result.timedOut, false, `${name}: the gate does not wait for the end of stdin`);
     assert.equal(result.signal, null, name);
     assert.equal(result.status, 0, name);
-    assert.equal(result.stdout, '', `${name}: no answer`);
+    if (denied) {
+      const answer = JSON.parse(result.stdout.trim() || 'null');
+      assert.equal(decision(answer), 'deny', `${name}: a PreToolUse past the cap is denied`);
+      assert.match(answer.hookSpecificOutput.permissionDecisionReason, /1,048,576 bytes/, `${name}: the reason names the limit`);
+    } else {
+      assert.equal(result.stdout, '', `${name}: no answer`);
+    }
   }
   // A SubagentStop reads on for its agent id: with stdin open it does not end early.
   const control = await gateOpen(json([['hook_event_name', 'SubagentStop'], ['session_id', 's'], ['last_assistant_message', pad]]), env, 1500);

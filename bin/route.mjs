@@ -56,9 +56,8 @@ const USAGE = `Usage: route.mjs --task <${TASK_TYPES.join('|')}> [--phase <phase
                          --harness's own alias table holds; with no --harness no alias resolves; one that resolves nowhere
                          is refused); it takes the place of the --ledger's writer: a review seat takes the
                          first row, under one order (at most the mapped cost first, by price; then dearer rows within 2x
-                         by score per dollar), of another model's measured rows at or above the review bar; tier F is free
-                         when it costs no more than the reference and scores higher, a dearer F needs room under the cap
-                         and no non-F row; the reason says "review independence: none within the ceiling" exactly when the
+                         by score per dollar), of another model's measured rows at or above the review bar; any tier F seat
+                         is paid frontier work and needs room under the cap (a dearer F also needs no non-F row); the reason says "review independence: none within the ceiling" exactly when the
                          seat is the writer's model
   --writer-effort <e>    the effort the writer ran at: with --writer-model it gives the writer's measured score, and a review seat
                          on SIMPLE or MODERATE work outside the strict-risk areas is judged first against that + 3
@@ -70,8 +69,8 @@ const USAGE = `Usage: route.mjs --task <${TASK_TYPES.join('|')}> [--phase <phase
                          the last one in a writing phase, else the last one in a mechanical phase (its review bar is then
                          the mapped seat's score); the same rule every surface reads (lib/router.mjs reviewContext). --json
                          prints the seat's review context as review_context
-  --frontier-spent       the 10% frontier cap is spent: a review seat's independence pick never takes a PAID tier F
-                         step-up (a tier F seat that costs no more than the reference and scores higher is free and stays);
+  --frontier-spent       the 10% frontier cap is spent: a review seat's independence pick never takes a tier F seat
+                         (an equal-score swap onto tier F counts against the cap too, so the mapped seat stays);
                          --json says which in equal_score.frontier (free, paid or null)
   --frontier <c>/<t>     the run's frontier count and window size (budget status): a review seat's independence pick
                          takes a PAID tier F step-up only when one more frontier dispatch fits the cap (the rule

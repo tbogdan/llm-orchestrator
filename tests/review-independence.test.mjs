@@ -255,10 +255,12 @@ test('M2: a same-price different model (within 1%, higher score) is independence
   assert.equal(b.decision.independence, 'met');
 });
 
-test('M2: a free F at +0.5% with the cap spent is taken, never labelled none', () => {
-  const d = review(registry(sonnet(), frontierModel({ low: [50, 0.7839] })), { writerModel: SONNET, frontierRoom: false });
-  assert.equal(pickOf(d).model, 'front-f');
-  assert.ok(!d.decision.reason.includes(NONE_LINE), d.decision.reason);
+test('M2: a free F at +0.5% with the cap spent is not taken (a swap needs room under the cap); with room it is taken, never labelled none', () => {
+  const spent = review(registry(sonnet(), frontierModel({ low: [50, 0.7839] })), { writerModel: SONNET, frontierRoom: false });
+  assert.notEqual(pickOf(spent).model, 'front-f', spent.decision.reason);
+  const open = review(registry(sonnet(), frontierModel({ low: [50, 0.7839] })), { writerModel: SONNET, frontierRoom: true });
+  assert.equal(pickOf(open).model, 'front-f');
+  assert.ok(!open.decision.reason.includes(NONE_LINE), open.decision.reason);
 });
 
 test('M1: a writer that resolves nowhere never produces an independence claim', () => {

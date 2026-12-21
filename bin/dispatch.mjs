@@ -86,8 +86,9 @@ and the brief prints a marker line; the start is refused unless its prompt carri
 --writer-model KEY names the model that wrote the change under review (a registry key, an id a registry model records, or an
 alias the harness's own alias table holds; a name that resolves nowhere is refused): a review seat takes the first row, under one order (at most the
 mapped seat's cost first, by price; then dearer rows within 2x by score per dollar), of another model's measured rows at or above
-the review bar: a tier F seat that costs no more than the reference and scores higher is free, a dearer one needs room under the
-cap and no non-F row (refused at spend time, the seat is routed again with --frontier-spent). The brief says so; it says
+the review bar: any tier F seat is paid frontier work and needs room under the cap (a tier F seat that costs no more than the
+reference and scores higher is recorded as an equal-score swap, but it counts too; a dearer one also needs no non-F row). A spent cap
+refuses it at spend time and the seat is routed again with --frontier-spent. The brief says so; it says
 "review independence: none within the ceiling" exactly when the seat is the writer's model. Without the flag the model of the
 run's last writing dispatch is used, when the run ledger has one.
 --writer-effort EFFORT names the effort the writer ran at (the ledger's entry gives it when the writer comes from the ledger): with the
@@ -98,8 +99,9 @@ judged against the mapped seat's score (status below_bar); unknown, the mapped s
 (default 2) of the seat the pair maps takes the seat, and so does one at the same price (within 1%) with a strictly higher score;
 0 means exact ties only, off never. A downward swap needs SIMPLE or MODERATE
 work outside a judgment phase; a W-tier model never replaces a higher seat in a strict-risk area; a review seat never moves a
-tier down: it takes only its tier or higher. A swap onto tier F that is cheaper than the mapped seat (or the same price at a higher score) is the economical variant, not frontier work: it is written as ledger
-kind equal-score, never refused by the frontier cap, and left out of the frontier count (it stays one of the window's dispatches).
+tier down: it takes only its tier or higher. A swap onto tier F that is cheaper than the mapped seat (or the same price at a higher score) is still paid frontier work: it is written as ledger
+kind equal-score and counts against the ${config.budget.frontier_share_max * 100}% frontier cap like any other tier F dispatch. A spent cap refuses the swap and the mapped seat stays.
+Only the advisor is outside the cap.
 Real dispatch, --dry-run and route give the same seat whatever the cap says. The brief always carries an equal-score line.
 --dry-run decides and prints without writing the ledger. Exit 0: dispatch as the brief says. Exit 1: bad arguments.`;
 
@@ -364,12 +366,14 @@ if (args.length === 0 || args.includes('--help') || args.includes('-h')) {
     }
     // Why the advisor runs below the frontier tier, when the cap is spent: said on a `degraded: advisor` line.
     let advisorDegraded = null;
-    // A swap onto the frontier tier from a pair routed below it is the cheaper variant the algorithm picked, not frontier work:
-    // its own ledger kind (`equal-score`), written whatever the cap says, left out of the frontier count, never dropped.
-    // (A pair routed on the frontier tier is a genuine frontier seat: the cap counts and refuses it as before.)
+    // A swap onto the frontier tier from a pair routed below it is the cheaper (or same-price, higher-score) variant the algorithm
+    // picked, and it is still paid frontier work: it keeps its own ledger kind (`equal-score`), but it counts against the frontier cap
+    // like any tier F dispatch, and a spent cap refuses it and the mapped seat runs. Only the advisor is outside the cap.
+    // (A pair routed on the frontier tier is a genuine frontier seat: the cap counts and refuses it the same way.)
     // The brief and the gate keep the routed tier; only the ledger line says tier F.
     // An independence pick of tier F is free (an equal-score seat, with its own evidence) or paid (a normal-task F seat: counted).
-    // The one reading of route's `frontier` field: a swap onto tier F from a pair routed below it that is not a paid pick.
+    // The one reading of route's `frontier` field: `free` is a swap onto tier F from a pair routed below it that costs no more than the
+    // seat it replaces (no extra cost; it still counts against the cap), `paid` is any other tier F pick.
     const frontierOf = (seatSwap) => seatSwap?.frontier ?? null;
     const paidFrontier = frontierOf(swap) === 'paid';
     kind = kindOf({ exploring, seatSwap: swap });

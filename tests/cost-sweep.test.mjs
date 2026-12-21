@@ -105,6 +105,9 @@ const ADVISOR_PACKET = (() => {
 const FIX = (ctx) => ['--task', 'BUG_FIX', '--phase', 'fix', '--role', 'backend-fixer', '--harness', ctx.harness, ...ctx.inv];
 const REVIEW = (ctx) => ['--task', 'BUG_FIX', '--phase', 'review', '--role', 'code-reviewer', ...ctx.reviewArea, '--harness', ctx.harness, ...ctx.inv];
 const DISPATCH_FIX = (ctx) => ['--task-type', 'BUG_FIX', '--phase', 'fix', '--role', 'backend-fixer', ...ctx.fixArea, '--complexity', 'MODERATE', '--harness', ctx.harness, ...ctx.inv];
+// A seat that still takes the equal-score swap (code-reviewer, security: opus-5-5 xhigh -> fable-5-2 medium). backend-fixer
+// on the same area is opus-5-5 medium and swaps nothing, so the ledger the budget row reads would hold no swap.
+const DISPATCH_SWAP = (ctx) => ['--task-type', 'BUG_FIX', '--phase', 'review', '--role', 'llm-orchestrator:code-reviewer', '--area', 'security', '--complexity', 'MODERATE', '--harness', ctx.harness, ...ctx.inv];
 const PLAN_FLOW = { task_type: 'BUG_FIX', complexity: 'MODERATE', harness: 'claude', shards: [
   { id: 'fix', task_type: 'BUG_FIX', phase: 'fix', role: 'backend-fixer', area: 'auth' },
   { id: 'review', task_type: 'BUG_FIX', phase: 'review', role: 'code-reviewer', area: 'auth', depends_on: ['fix'] },
@@ -129,7 +132,7 @@ export const CLI_MODES = [
   ...both({ bin: 'dispatch.mjs', mode: '--dry-run', kind: 'cli', args: (ctx) => [...DISPATCH_FIX(ctx), '--dry-run'], bridged: true }),
   ...both({ bin: 'dispatch.mjs', mode: '--dry-run review --writer-model', kind: 'cli', args: (ctx) => ['--task-type', 'BUG_FIX', '--phase', 'review', '--role', 'code-reviewer', ...ctx.fixArea, '--complexity', 'MODERATE', '--harness', ctx.harness, ...ctx.inv, '--writer-model', ctx.writer, '--writer-effort', 'medium', '--dry-run'], bridged: true }),
   // bin/budget.mjs status, after a real dispatch IN a scratch project (its ledger is the scratch project's).
-  ...both({ bin: 'budget.mjs', mode: 'status', kind: 'project', args: () => ['status'], setup: (run, project, env) => runIn(run, project, 'dispatch.mjs', DISPATCH_FIX(run.ctx), env) }),
+  ...both({ bin: 'budget.mjs', mode: 'status', kind: 'project', args: () => ['status'], setup: (run, project, env) => runIn(run, project, 'dispatch.mjs', DISPATCH_SWAP(run.ctx), env) }),
   // bin/strategy.mjs
   ...both({ bin: 'strategy.mjs', mode: 'decide', kind: 'project', args: () => ['decide', '--task-type', 'BUG_FIX', '--phase', 'fix', '--area', 'auth', '--tags', 'auth,session'], figures: 'none', why: 'the learning decision: action, card, signature; no price' }),
   { bin: 'strategy.mjs', mode: 'advisor', kind: 'project', format: 'text', args: (ctx) => ['advisor', '--packet', ADVISOR_PACKET, '--harness', ctx.harness], figures: 'none', why: 'the advisor brief and how to consult: no price' },

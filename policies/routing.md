@@ -645,13 +645,14 @@ resolution for the pair, candidate admission; a deprecated model and one with no
     than the writer's first, then the higher score, then the model key, then the effort. One boundary rule decides every
     "within 1%" (`sameCost`, `atMostSame` in lib/router.mjs).
   - **Tier F.** A frontier row that costs no more than the reference (the first admitted non-F row, else the mapped seat;
-    within the same-price share) and scores strictly higher is free: always admitted, also with the 10% cap spent, never
-    counted against it (recorded as an equal-score seat with that reference as its evidence), and it beats the reference.
-    Any other frontier row is a paid step-up on a normal task: admitted only with room under the cap (`frontierRoom`;
-    `--frontier-spent` says there is none; `--frontier <count>/<total>` passes the run's count and window, read by the
-    budget's own rule `frontierRoomFor`) and no admitted non-F row, and it counts against the cap. Every surface counts a
-    dispatch by one predicate, `countsAgainstFrontier` (lib/router.mjs: charged on tier F and of a kind other than
-    `equal-score` or `advisor`), on the ledger kind `seatKind` names. Advisor dispatches stay outside the cap.
+    within the same-price share) and scores strictly higher costs nothing extra and beats the reference (recorded as an
+    equal-score seat with that reference as its evidence), but it is frontier work like any other: it is admitted only with
+    room under the cap, and it counts against it. Any other frontier row is a paid step-up on a normal task: admitted only
+    with room under the cap (`frontierRoom`; `--frontier-spent` says there is none; `--frontier <count>/<total>` passes the
+    run's count and window, read by the budget's own rule `frontierRoomFor`) and no admitted non-F row, and it counts
+    against the cap. With the cap spent both are refused and the seat stays on the non-F row, else the mapped seat. Every
+    surface counts a dispatch by one predicate, `countsAgainstFrontier` (lib/router.mjs: charged on tier F and of a kind
+    other than `advisor`), on the ledger kind `seatKind` names. Advisor dispatches stay outside the cap.
   - **The seat** is the first admitted row at the over-writer bar (a free F, else the first non-F row, else a paid F),
     else the first admitted row at the mapped seat's score, else the mapped seat. Everything said about it is read off that
     row alone: `none` and the fixed line `review independence: none within the ceiling` exactly when its model is the
@@ -693,13 +694,13 @@ resolution for the pair, candidate admission; a deprecated model and one with no
 reports `tier_histogram` (by mapped pair tier) and `picked_tier_histogram` (by the tier of the model each dispatch is
 seated on), and applies the same rule per phase, so the estimate prices what dispatch will run, and the `dispatch`
 brief always carries an `equal-score` line (swap, none, or off). A swap onto the frontier tier from a
-pair routed below it is the economical variant the algorithm picked, not frontier work: it is written as
+pair routed below it is paid frontier work: it is written as
 ledger kind `equal-score` (with the replaced seat and the saving on the line; a same-price swap carries
-`--saves 0 --score-gain <points>`), never refused by the
-frontier cap and left out of the frontier count the cap and the exploration headroom read, so a cheaper
-Fable seat does not use up room the advisor needs. It stays one of the window's dispatches. Real
-dispatch, `--dry-run` and `route` give the same seat whatever the cap state. A pair routed on the
-frontier tier itself is a genuine frontier seat and the cap counts and refuses it as before.
+`--saves 0 --score-gain <points>`), and it counts against the 10% frontier cap, in the count the cap and the
+exploration headroom read, so it uses up room like any other frontier seat. A spent cap refuses the swap and
+the mapped seat is kept. Only the advisor stays outside the cap. Real
+dispatch, `--dry-run` and `route` give the same seat for the same cap state. A pair routed on the
+frontier tier itself is a genuine frontier seat and the cap counts and refuses it the same way.
 `--cheapest-thinking` is a separate
 advisory that stays inside one tier; the `equal-score` line is what dispatch applies.
 
@@ -781,7 +782,7 @@ this row.
 | S T2 | Sonnet 5.5 `medium` | $2 / $10 | GPT-6.1 Terra `medium` | $1 / $5 |
 | S T3 | Sonnet 5.5 `high` | $2 / $10 | GPT-6.1 Terra `high` | $1 / $5 |
 | X T2 | Opus 5.5 `medium` | $4 / $20 | GPT-6.2 Sol `medium` | $2 / $10 |
-| X T3 | Opus 5.5 `high` | $4 / $20 | GPT-6.2 Sol `high` | $2 / $10 |
+| X T3 | Opus 5.5 `medium` | $4 / $20 | GPT-6.2 Sol `high` | $2 / $10 |
 | X T4 | Opus 5.5 `xhigh` | $4 / $20 | GPT-6.2 Sol `high` + independent GPT-6.2 Sol `high` reviewer | 2x ($2 / $10) |
 | F T3 | Fable 5.2 `high` | $8 / $40 | GPT-6.3 Astra `high` | $8 / $40 |
 | F T4 | Fable 5.2 `xhigh` | $8 / $40 | GPT-6.3 Astra `xhigh` | $8 / $40 |
@@ -910,8 +911,8 @@ frontier model this way is not a consult and owes no strategy card.
 a role whose permission profile is RW (a test, a mechanical step, a verification included), and,
 with no role named, a phase that writes the change (`implementation`, `fix`, `change`, `migration`;
 `writing_phases` in the registry) or seats a role that writes, or no phase at all. A role whose
-permission profile is not RW keeps S T3 (`non_writing`) in any phase or none. The X T3 choice rests on this: in [the model comparison](../models/model-thinking-matrix.md), Opus 5.5 `high`
-scores 48 at ~$4.2185 per task against 38 at ~$2.0001 for Sonnet 5.5 `high` (costs scaled from each model's headline cost).
+permission profile is not RW keeps S T3 (`non_writing`) in any phase or none. The X T3 choice rests on this: in [the model comparison](../models/model-thinking-matrix.md), Opus 5.5 `medium`
+scores 45 at ~$2.9844 per task against 38 at ~$2.0001 for Sonnet 5.5 `high` (costs scaled from each model's headline cost).
 
 **Project risk-floor rows in the consuming project's `## Orchestration bindings (project)` section
 override these upward, never downward.**
@@ -923,7 +924,7 @@ override these upward, never downward.**
 | explore, route-data-flow-tracer, production-telemetry-collector | W T0–T1 | Haiku, thinking off | Luna `low` |
 | test-engineer, code-simplifier, backend-fixer (standard), frontend-fixer (standard), code-reviewer (default), general | S T2 | Sonnet `medium` | Terra `medium` |
 | db-migration-author, adversarial-skeptic, frontend-specialist | S T3 | Sonnet `high` | Terra `high` |
-| db-concurrency-specialist | X T3 | Opus `high` | Sol `high` |
+| db-concurrency-specialist | X T3 | Opus `medium` | Sol `high` |
 | provider-webhook-specialist | X T2 (T3 on broken signatures/idempotency) | Opus `medium`/`high` | Sol `medium`/`high` |
 | advisor | F T3 — consulted at a decision point only, outside the 10% frontier cap ([learning](learning.md)) | Fable `high` | Astra `high` |
 | orchestrator / planning | S T3 default; X T3–T4 when complex; F only frontier | Sonnet high; Opus high/xhigh; Fable high | Terra high; Sol high for high-risk cross-system work; Astra high for frontier planning |
@@ -933,12 +934,12 @@ override these upward, never downward.**
 | Flow | Segment | Pair | Claude | Codex |
 | --- | --- | --- | --- | --- |
 | INVESTIGATION | evidence collection (tracer, telemetry, explore) | W T0–T1 | Haiku | Luna low |
-| | evidence synthesis | S T2; X T3 if complex | Sonnet medium; Opus high | Terra medium; Sol high |
+| | evidence synthesis | S T2; X T3 if complex | Sonnet medium; Opus medium | Terra medium; Sol high |
 | | adversarial-skeptic | S T3 | Sonnet high | Terra high |
 | FEATURE | plan / design | S T3; X T3–T4 complex; F T4 frontier | Sonnet high; Opus high/xhigh; Fable xhigh | Terra high; Sol high (+2nd Sol at T4); Astra xhigh |
 | | TDD (test-engineer) | S T2 | Sonnet medium | Terra medium |
 | | standard implementation (API CRUD / UI components) | S T2 | Sonnet medium | Terra medium |
-| | money/security implementation | X T3 | Opus high | Sol high |
+| | money/security implementation | X T3 | Opus medium | Sol high |
 | | mechanical subtasks | W T0–T1 | Haiku | Luna low |
 | | review | S T3; risk floors override upward | Sonnet high | Terra high |
 | | re-review (verify fixes landed) | S T1 | Sonnet low | Terra low |
@@ -946,7 +947,7 @@ override these upward, never downward.**
 | | hypothesis (logic) | S T3 | Sonnet high | Terra high |
 | | hypothesis money/concurrency/security | X T3–T4 | Opus high/xhigh | Sol high (+2nd Sol at T4) |
 | | standard fix | S T2 | Sonnet medium | Terra medium |
-| | money/concurrency/security fix | X T3 | Opus high | Sol high |
+| | money/concurrency/security fix | X T3 | Opus medium | Sol high |
 | | regression test | S T2 | Sonnet medium | Terra medium |
 | REFACTOR | analysis + incremental plan | S T2 | Sonnet medium | Terra medium |
 | | mechanical steps (moves, scoped extractions) | W T0 | Haiku | Luna low |
@@ -954,8 +955,8 @@ override these upward, never downward.**
 | DEPLOY | pre-checks, smoke | W T0 | Haiku | Luna low |
 | | soak / telemetry interpretation | S T2 | Sonnet medium | Terra medium |
 | CONFIG | standard config change | S T2 | Sonnet medium | Terra medium |
-| | DB migration (migration + provenance) | S T3; X T3 under the `schema-migration` floor | Sonnet high; Opus high | Terra high; Sol high |
-| | migration on money tables | X T3 impl + X T4 review | Opus high → Opus xhigh | Sol high → Sol high + 2nd Sol high |
+| | DB migration (migration + provenance) | S T3; X T3 under the `schema-migration` floor | Sonnet high; Opus medium | Terra high; Sol high |
+| | migration on money tables | X T3 impl + X T4 review | Opus medium → Opus xhigh | Sol high → Sol high + 2nd Sol high |
 | REVIEW | default review | S T2–T3 | Sonnet medium/high | Terra medium/high |
 | | money/security diff review | X T4 | Opus xhigh | Sol high + 2nd Sol high |
 | RESEARCH | source collection | W T0–T1 | Haiku | Luna low |
@@ -964,7 +965,7 @@ override these upward, never downward.**
 | | change (config, service, host) | S T2 | Sonnet medium | Terra medium |
 | | verify (a command after the last change) | W T0–T1 | Haiku | Luna low |
 | INCIDENT | evidence | 4x W/S T1–T2 + S log specialist + S DB/runtime specialist | Haiku/Sonnet + Sonnet + Sonnet | Luna/Terra + Terra + Terra |
-| | synthesis | X T3; F T3 only if X finds no solid hypothesis | Opus high; Fable high | Sol high; Astra high |
+| | synthesis | X T3; F T3 only if X finds no solid hypothesis | Opus medium; Fable high | Sol high; Astra high |
 
 Every task type also takes `--phase explore`, for the read-only roles `explore`, `route-data-flow-tracer` and `production-telemetry-collector` alone (any other role, or none, is refused; a reviewer is told the phase it reviews in): it routes at RESEARCH source collection's W T0–T1 pair, raised only by the area's non-writing floor (never by complexity), and its `dispatch` pays for a start of the role it names only, counting as no decision, `tdd`, implementation or review phase.
 
@@ -1032,8 +1033,8 @@ numbers. Until that exists, the per-technology map is empty and honestly so.
   that cap, at most 3% may be exploratory upgrades of small tasks. No hook sees which model a
   harness ran, so an orchestrator that never calls the CLI is not capped; the rule binds the
   orchestrator, and the CLI makes it checkable. A cheaper (or same-price, higher-score) equal-score swap onto F (ledger kind
-  `equal-score`) is not counted against the cap and never refused; it is valid only on F and only
-  with the evidence of the swap. See [learning](learning.md).
+  `equal-score`) is paid frontier work: it counts against the cap, and a spent cap refuses it and keeps the mapped
+  seat; it is valid only on F and only with the evidence of the swap. The advisor stays outside the cap. See [learning](learning.md).
 - **Spend the cap on decisions, not on whole tasks.** F is consulted as an advisor at a plan,
   design, hypothesis or synthesis decision; the routed tier does the work. Each consult leaves a
   strategy card, so the same class of task does not need F again.

@@ -21,22 +21,26 @@ const CARRIED = { carried: 'all' };
 const MEASURED = { carried: 'none' };
 const only = (...points) => ({ carried: points });
 
-const AUTH_FIX = ['--task', 'BUG_FIX', '--phase', 'fix', '--role', 'backend-fixer', '--area', 'auth', '--harness', 'claude'];
+// The equal-score swap seat under the current registry: BUG_FIX `fix` of the independent code-reviewer in the security area
+// maps opus-5-5 xhigh (54 @ $7.36) and swaps to fable-5-2 medium (54 @ $4.68), saving $2.6875 (tests/equal-score-cap.test.mjs).
+const SWAP_FIX = ['--task', 'BUG_FIX', '--phase', 'fix', '--role', 'llm-orchestrator:code-reviewer', '--area', 'security', '--harness', 'claude'];
 const marked = (text) => printedFigures(text).map((entry) => entry.marked);
 const lineOf = (lines, prefix) => lines.find((line) => line.trim().startsWith(prefix)) ?? assert.fail(`no line starting "${prefix}" in:\n${lines.join('\n')}`);
 const money = /\$\d[\d.]*/;
 
 // ---------------------------------------------------------------------------
 // (a) route --cheapest-thinking: router.mjs 1326-1356 (cheapestThinkingFor), 2164-2166 (the three text lines)
-//     Today's lines: `  <name> <effort> — $4.22/task, score 48, ... (incumbent)`, `  Baseline: <model> <effort> — $4.22/task, score 48`,
-//     `  Score loss 0; saving $0.00/task`.
+//     Today's lines: `  <name> <effort> — $0.95/task, score 37, ... (incumbent)`, `  Baseline: <model> <effort> — $2.00/task, score 38`,
+//     `  Score loss 1; saving $1.05/task`.
 // ---------------------------------------------------------------------------
 
-const CHEAPEST = [...AUTH_FIX, '--cheapest-thinking'];
-// One model, two efforts: high (the baseline, 48 @ $4.2185) and medium (47 @ $2.9844, the cheapest within 2 points, the pick).
-const SPLIT = { patch: { 'claude-opus-5-5:medium': { score: 47 } } };
-const BASELINE_ONLY = { ...SPLIT, ...only('claude-opus-5-5:high') };
-const PICK_ONLY = { ...SPLIT, ...only('claude-opus-5-5:medium') };
+// The explore seat (S T3: claude-sonnet-5-5 high, 38 @ $2.0001). The registry has no seat whose baseline and cheaper
+// point sit within 2 points of each other (the X T3 seat admits only medium), so the split is patched in: the medium point
+// is given score 37, within 2 points of the baseline and cheaper, so it is the pick; the baseline stays the registry's 38.
+const CHEAPEST = ['--task', 'BUG_FIX', '--phase', 'fix', '--role', 'explore', '--area', 'auth', '--harness', 'claude', '--cheapest-thinking'];
+const SPLIT = { patch: { 'claude-sonnet-5-5:medium': { score: 37 } } };
+const BASELINE_ONLY = { ...SPLIT, ...only('claude-sonnet-5-5:high') };
+const PICK_ONLY = { ...SPLIT, ...only('claude-sonnet-5-5:medium') };
 
 function cheapestLines(spec) {
   const lines = routeText(spec, CHEAPEST);
@@ -87,27 +91,27 @@ test('(a) cheapest-thinking --json: the pick and the baseline flag usd_estimated
 });
 
 // ---------------------------------------------------------------------------
-// (b) route --json equal_score.swap (bin/route.mjs:215): the swap (fable low) replaces the mapped seat (opus high)
+// (b) route --json equal_score.swap (bin/route.mjs:215): the swap (fable medium) replaces the mapped seat (opus xhigh)
 // ---------------------------------------------------------------------------
 
-const SWAP = 'claude-fable-5-2:low';
-const MAPPED = 'claude-opus-5-5:high';
+const SWAP = 'claude-fable-5-2:medium';
+const MAPPED = 'claude-opus-5-5:xhigh';
 
 test('(b) equal_score.swap: saved_usd, derived from the swap and the mapped seat, is flagged when either is carried (route.mjs:215)', () => {
   for (const [name, spec, swapFlag, mappedFlag] of [['both carried', CARRIED, true, true], ['swap carried', only(SWAP), true, false], ['mapped carried', only(MAPPED), false, true]]) {
-    const { swap, mapped } = routeJson(spec, AUTH_FIX).equal_score;
+    const { swap, mapped } = routeJson(spec, SWAP_FIX).equal_score;
     assert.ok(swap && mapped, `${name}: the case has no swap`);
     assert.equal(swap.usd_estimated === true, swapFlag, `${name}: swap.usd_estimated`);
     assert.equal(mapped.usd_estimated === true, mappedFlag, `${name}: mapped.usd_estimated`);
     assert.equal(swap.saved_usd_estimated, true, `${name}: swap.saved_usd (derived) has no saved_usd_estimated: true`);
   }
-  const { swap } = routeJson(MEASURED, AUTH_FIX).equal_score;
+  const { swap } = routeJson(MEASURED, SWAP_FIX).equal_score;
   assert.equal('usd_estimated' in swap, false);
   assert.equal('saved_usd_estimated' in swap, false, 'a saving of two measured points has no flag');
 });
 
 test('(b) the equal-score reason line: the saving carries estimated exactly when the swap or the mapped seat is carried', () => {
-  const saves = (spec) => routeText(spec, AUTH_FIX).find((line) => line.startsWith('equal-score:')) ?? assert.fail('no equal-score line');
+  const saves = (spec) => routeText(spec, SWAP_FIX).find((line) => line.startsWith('equal-score:')) ?? assert.fail('no equal-score line');
   for (const spec of [CARRIED, only(SWAP), only(MAPPED)]) {
     assert.match(saves(spec), /saves ~\$\d[\d.]*\/task estimated/, `the saving is not marked: ${saves(spec)}`);
   }
@@ -117,7 +121,7 @@ test('(b) the equal-score reason line: the saving carries estimated exactly when
 // ---------------------------------------------------------------------------
 // (c) route --flow, a mixed phase whose NON-head group is carried
 //     INCIDENT MODERATE area auth: specialist_evidence seats the tracer on sonnet high (the non-head group) and the
-//     backend-fixer on fable low (the head: the dearest group). Only the tracer's point is carried.
+//     backend-fixer on opus medium (the head: the dearest group). Only the tracer's point is carried.
 // ---------------------------------------------------------------------------
 
 const MIXED_FLOW = ['--task', 'INCIDENT', '--flow', '--complexity', 'MODERATE', '--area', 'auth', '--harness', 'claude'];
@@ -129,7 +133,7 @@ test('(c) a mixed phase with a carried non-head group: the phase is flagged, its
   const flow = routeJson(NON_HEAD, MIXED_FLOW);
   const phase = phaseOf(flow, 'specialist_evidence');
   assert.equal(phase.role_groups.length, 2, 'the phase is not mixed');
-  const [head, other] = [phase.role_groups.find((group) => group.model === 'claude-fable-5-2'), phase.role_groups.find((group) => group.model === 'claude-sonnet-5-5')];
+  const [head, other] = [phase.role_groups.find((group) => group.model === 'claude-opus-5-5'),phase.role_groups.find((group) => group.model === 'claude-sonnet-5-5')];
   assert.ok(head && other, `unexpected groups: ${JSON.stringify(phase.role_groups)}`);
   assert.notEqual(head.usd_estimated, true, 'the head group is measured in this registry');
   assert.equal(other.usd_estimated, true, 'the non-head group is carried');
@@ -171,8 +175,8 @@ test('(c) the flow of a measured twin has no flag anywhere in the total and mean
 });
 
 test('(c) the cost-band warning names its mean as estimated when the mean averages a carried cost (router.mjs:2097-2098)', () => {
-  // COMPLEX payments on a carried registry: the mean is above the ceiling, so the warning prints the mean.
-  const lines = routeText(CARRIED, ['--task', 'FEATURE', '--flow', '--complexity', 'COMPLEX', '--area', 'payments', '--harness', 'claude']);
+  // BUG_FIX MODERATE auth on a carried registry: the mean (~$2.94) is above the $1.86 ceiling, so the warning prints the mean.
+  const lines = routeText(CARRIED, ['--task', 'BUG_FIX', '--flow', '--complexity', 'MODERATE', '--area', 'auth', '--harness', 'claude']);
   const warning = lines.find((line) => /warning: mean ~?\$/.test(line));
   assert.ok(warning, `no mean warning in the case:\n${lines.join('\n')}`);
   assert.equal(printedFigures(warning)[0]?.marked, true, `the warned mean is not marked: ${warning}`);
@@ -209,7 +213,7 @@ const rankedHeadings = (lines) => lines.filter((line) => line.startsWith('Ranked
 
 test('(d) the ranked heading does not claim measured over a carried row, and the legend prints when only usd_estimated rows exist', () => {
   for (const spec of [CARRIED, only(MAPPED)]) {
-    const lines = routeText(spec, AUTH_FIX);
+    const lines = routeText(spec, SWAP_FIX);
     const headings = rankedHeadings(lines);
     assert.ok(headings.length > 0, 'no ranked heading');
     for (const heading of headings) assert.doesNotMatch(heading, /measured/, `the heading says measured over a carried row: ${heading}`);
@@ -218,7 +222,7 @@ test('(d) the ranked heading does not claim measured over a carried row, and the
 });
 
 test('(d) GUARD: on a measured twin the heading keeps its wording and no legend prints', () => {
-  const lines = routeText(MEASURED, AUTH_FIX);
+  const lines = routeText(MEASURED, SWAP_FIX);
   for (const heading of rankedHeadings(lines)) assert.match(heading, /cheapest measured \$\/task first/);
   assert.ok(!lines.some((line) => /^\s*~ estimated:/.test(line)), 'a legend prints with no estimated row');
 });
@@ -228,7 +232,7 @@ test('(d) GUARD: on a measured twin the heading keeps its wording and no legend 
 // ---------------------------------------------------------------------------
 
 function spend(spec, project, extra) {
-  const result = runInProject(spec, project, 'bin/budget.mjs', ['spend', '--tier', 'F', '--kind', 'equal-score', '--signature', 'cost-surfaces', '--swapped-from', 'claude-opus-5-5:high', ...extra]);
+  const result = runInProject(spec, project, 'bin/budget.mjs', ['spend', '--tier', 'F', '--kind', 'equal-score', '--signature', 'cost-surfaces', '--swapped-from', 'claude-opus-5-5:xhigh', ...extra]);
   assert.equal(result.status, 0, `budget spend ${extra.join(' ')} exited ${result.status}: ${result.stderr}${result.stdout}`);
 }
 const status = (project, json = false) => {
@@ -264,7 +268,7 @@ test('(e) budget status: the total is flagged when any swap of the window is est
 test('(e) a dispatch whose swap is seated on a carried point records an estimated saving that budget status labels (bin/dispatch.mjs:397-398)', () => {
   for (const [name, spec, labelled] of [['both carried', CARRIED, true], ['only the mapped seat carried', only(MAPPED), true], ['measured twin', MEASURED, false]]) {
     const project = scratchProject();
-    const dispatched = runInProject(spec, project, 'bin/dispatch.mjs', ['--task-type', 'BUG_FIX', '--phase', 'fix', '--role', 'backend-fixer', '--area', 'auth', '--complexity', 'MODERATE', '--harness', 'claude']);
+    const dispatched = runInProject(spec, project, 'bin/dispatch.mjs', ['--task-type', 'BUG_FIX', '--phase', 'fix', '--role', 'llm-orchestrator:code-reviewer', '--area', 'security', '--complexity', 'MODERATE', '--harness', 'claude']);
     assert.equal(dispatched.status, 0, `${name}: dispatch exited ${dispatched.status}: ${dispatched.stderr}`);
     assert.match(status(project) ?? '', /1 equal-score swap/, `${name}: the dispatch recorded no swap`);
     if (labelled) assert.match(status(project), /saved ~\$\d[\d.]* estimated/, `${name}: ${status(project)}`);

@@ -168,11 +168,34 @@ function estimatedSwaps(result, topModels) {
   }).filter((swap) => swap.replacing || swap.replaced);
 }
 
+/**
+ * What review independence adds to a flow. The margin-off flow keeps the writer's seat on the review phase (it runs no
+ * swaps at all), so it is not a fair baseline by itself: the fair one is the off total with the same independence applied,
+ * i.e. plus the surcharge of every independence pick. A pick costs its phase's dispatches times the gap to the seat it
+ * replaces; flow totals are the sum of the phases' est_usd_phase (= dispatches x est_usd_per_task).
+ */
+const independenceSurcharge = (result) => result.phases
+  .filter((phase) => phase.swapped_from && phase.review_independence)
+  .reduce((sum, phase) => sum + (phase.est_usd_phase - phase.dispatches * phase.swapped_from.est_usd_per_task), 0);
+
 for (const flow of REAL_FLOWS) {
-  test(`the ${flow.name} Claude flow total with swaps is not above the total with --score-margin off`, () => {
+  test(`the ${flow.name} Claude flow total with swaps is not above the margin-off total with the same review independence applied`, () => {
     const withSwaps = runFlow(flow.args);
     const mappedSeats = runFlow(flow.args, ['--score-margin', 'off']);
-    assert.ok(withSwaps.est_total_usd <= mappedSeats.est_total_usd + 1e-9, `flow total ${withSwaps.est_total_usd} is above the mapped-seat total ${mappedSeats.est_total_usd}`);
+    const surcharge = independenceSurcharge(withSwaps);
+    const fairOff = mappedSeats.est_total_usd + surcharge;
+    assert.ok(withSwaps.est_total_usd <= fairOff + 1e-9, `flow total ${withSwaps.est_total_usd} is above the margin-off total ${mappedSeats.est_total_usd} plus the independence surcharge ${surcharge} (${fairOff})`);
+  });
+
+  test(`the ${flow.name} Claude flow: no equal-score swap costs more than the seat it replaces; only review-independence picks may`, () => {
+    const result = runFlow(flow.args);
+    for (const phase of result.phases.filter((entry) => entry.swapped_from)) {
+      if (phase.review_independence) {
+        assert.equal(phase.review_context?.reviewSeat, true, `${phase.phase}: a review-independence pick outside a review seat`);
+        continue;
+      }
+      assert.ok(phase.est_usd_per_task <= phase.swapped_from.est_usd_per_task + 1e-9, `${phase.phase}: the equal-score swap to ${phase.model} ${phase.effort} costs ${phase.est_usd_per_task}, above the replaced ${phase.swapped_from.est_usd_per_task}`);
+    }
   });
 
   test(`the ${flow.name} Claude flow keeps its swaps that rest on a usd_estimated point, and every flow printer marks them estimated`, () => {

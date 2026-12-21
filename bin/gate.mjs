@@ -25,7 +25,7 @@ const INTERPRETER_WORD = /python|php|node|ruby|perl|deno|bun/i;
  * The payload: `{ text }` within MAX_HOOK_PAYLOAD_BYTES. Past it the payload is not parsed: the rest of stdin is read in
  * constant memory for the top-level string fields SNIFF_KEYS names (`hookSniffer` in lib/review-tokens.mjs), and every SubagentStop with an agent id becomes `{ over }`
  * (`overLimitPayload`), an end whose message is past the limit (a reviewer's end is owed over_limit; another agent's end is
- * recorded as a stop). Any other payload is null (fail open), and reading stops as soon as its event is known not to be a
+ * recorded as a stop). A PreToolUse payload is denied (fail closed); any other payload is null (dropped), and reading stops as soon as its event is known not to be a
  * SubagentStop. Within the cap, small chunks are joined in pieces of COALESCE_BYTES, so a writer of tiny chunks holds few
  * buffers; past it, every chunk is fed as it arrives.
  */
@@ -56,12 +56,30 @@ async function readStdin() {
     const held = Buffer.concat([...chunks, ...pending, chunk]);
     chunks.length = 0;
     pending = [];
-    if (sniff.feed(held)) return null;
+    if (sniff.feed(held)) return overRead(sniff.found);
   }
   if (!sniff) return { text: Buffer.concat([...chunks, ...pending]).toString('utf8') };
-  const over = overLimitPayload(sniff.found);
+  return overRead(sniff.found);
+}
+
+/**
+ * What an over-cap payload reads as: a PreToolUse is refused (`refuse`, fail closed: the gate cannot examine the call), a
+ * SubagentStop with an agent id is an end (`over`), and any other payload is null (fail open).
+ */
+function overRead(found) {
+  if (found?.hook_event_name === 'PreToolUse') return { refuse: true };
+  const over = overLimitPayload(found);
   return over ? { over } : null;
 }
+
+/** The refusal of a PreToolUse payload past the cap, naming the limit. */
+const overCapRefusal = () => ({
+  hookSpecificOutput: {
+    hookEventName: 'PreToolUse',
+    permissionDecision: 'deny',
+    permissionDecisionReason: `The hook payload is larger than ${MAX_HOOK_PAYLOAD_BYTES_TEXT}, so the flow gate cannot examine this call and refuses it. Make the call smaller and run it again.`,
+  },
+});
 
 function projectFrom(args, payload) {
   const index = args.indexOf('--project');
@@ -74,11 +92,13 @@ function projectFrom(args, payload) {
 try {
   const args = process.argv.slice(2);
   if (args.includes('--help') || args.includes('-h')) {
-    process.stdout.write(`Usage: llm-orchestrator gate [--project ROOT] [--harness NAME] < hook-payload.json\nHook handler for flow adherence. Adds model-only reminders and denies the calls that skip the flow: an unrouted subagent, and in a typed code run a main-thread change or an unreviewed close. At the end of a turn it may answer decision:block when a typed run is open. A payload past ${MAX_HOOK_PAYLOAD_BYTES_TEXT} is not parsed; every SubagentStop with an agent id is handled as an end whose message is past the limit (a reviewer's end is owed over_limit), and any other payload is dropped.\n`);
+    process.stdout.write(`Usage: llm-orchestrator gate [--project ROOT] [--harness NAME] < hook-payload.json\nHook handler for flow adherence. Adds model-only reminders and denies the calls that skip the flow: an unrouted subagent, and in a typed code run a main-thread change or an unreviewed close. At the end of a turn it may answer decision:block when a typed run is open. A PreToolUse payload past ${MAX_HOOK_PAYLOAD_BYTES_TEXT} is denied (fail closed); a SubagentStop with an agent id past the limit is handled as an end whose message is past the limit (a reviewer's end is owed over_limit); any other payload past the limit is dropped.\n`);
   } else {
     const read = await readStdin();
     const payload = read?.over ?? (read?.text ? JSON.parse(read.text) : null);
-    if (payload && typeof payload === 'object') {
+    if (read?.refuse) {
+      process.stdout.write(`${JSON.stringify(overCapRefusal())}\n`);
+    } else if (payload && typeof payload === 'object') {
       // A hook installed for one harness names it; Codex SessionStart carries nothing that says so.
       const at = args.indexOf('--harness');
       if (at !== -1 && args[at + 1] && typeof payload.harness !== 'string') payload.harness = args[at + 1];

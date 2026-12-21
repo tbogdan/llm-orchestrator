@@ -528,13 +528,13 @@ function assertEstimatedRow(row, message) {
 }
 
 test('Claude Opus 5.5 succeeds Opus 5 on price, with Opus 5 as the fallback', () => {
-  // X T3 on Claude, AA v5.1. Opus 5.5 `high` is 48 @ $4.2185 (AA v5.1 raised Claude costs; Opus 5.5 was 52 @ $3.4647 on v5.0.2).
+  // X T3 on Claude, AA v5.1. Opus 5.5 `medium` is 45 @ $2.9844 (the X T3 seat, registries/routing-matrix.json); `high` is 48 @ $4.2185 (AA v5.1 raised Claude costs; Opus 5.5 was 52 @ $3.4647 on v5.0.2).
   // Opus 5 is deprecated and frozen on its one v5.0.2 point (`max`), so its `high` is a labelled cross-version estimate,
   // never a measured figure; succession names Opus 5.5 and keeps Opus 5 behind it.
   const rows = admittedModels(rankModels({ pair: 'X T3', provider: 'anthropic' }));
   assert.equal(rows[0].model, 'claude-opus-5-5');
-  assert.equal(rows[0].effort, 'high');
-  assert.equal(rows[0].est_usd_per_task, 4.2185);
+  assert.equal(rows[0].effort, 'medium');
+  assert.equal(rows[0].est_usd_per_task, 2.9844);
   assert.ok(rows[0].cap_notes.some((note) => note.includes('succeeds claude-opus-5')));
   assert.equal(rows[1].model, 'claude-opus-5', 'Opus 5 must stay directly behind as the fallback');
   assertEstimatedRow(rows[1], 'Opus 5 `high` is unmeasured (frozen v5.0.2 reading): its figure is the registry estimate, labelled, never a measured one');
@@ -643,7 +643,7 @@ test('an id that does not normalise to exactly one registry model stays unmatche
 });
 
 test('a row matched through the inventory carries the inventory id as its dispatchable api_id', () => {
-  const inventory = { models: [exposed('openrouter/anthropic/claude-opus-5-5', { efforts: ['high', 'xhigh'] })] };
+  const inventory = { models: [exposed('openrouter/anthropic/claude-opus-5-5', { efforts: ['medium', 'high', 'xhigh'] })] };
   const row = admittedModels(rankModels({ pair: 'X T3', inventory }))[0];
   assert.equal(row.model, 'claude-opus-5-5');
   assert.equal(row.api_id, 'openrouter/anthropic/claude-opus-5-5');
@@ -1248,7 +1248,7 @@ test('review seats: the floor decides the model, a re-review stays cheap until a
 test('auth, security, payments and schema migrations implement on X T3', () => {
   for (const area of ['auth', 'security', 'payments', 'schema-migration']) {
     const result = classify({ task_type: 'FEATURE', phase: 'implementation', area, harness: 'claude' });
-    assert.deepEqual([result.pair, result.review_floor, result.resolution.model, result.resolution.effort], ['X T3', 'X T4', 'claude-opus-5-5', 'high'], area);
+    assert.deepEqual([result.pair, result.review_floor, result.resolution.model, result.resolution.effort], ['X T3', 'X T4', 'claude-opus-5-5', 'medium'], area);
   }
   for (const [area, pair] of [['business-logic', 'S T3'], ['realtime', 'S T3'], ['api-crud', 'S T2']]) {
     assert.equal(classify({ task_type: 'FEATURE', phase: 'implementation', area }).pair, pair, area);

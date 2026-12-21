@@ -536,7 +536,7 @@ const route = (shard, topModels, options = {}) => buildShardRouting(shard, { har
 test('a swapped seat reaches model_effective, effort_effective and est_usd_per_task; model_requested stays the matrix model', () => {
   const routing = route(SHARD, R1());
   assert.equal(routing.model_requested, OPUS);
-  assert.equal(routing.effort_requested, 'high');
+  assert.equal(routing.effort_requested, 'medium');
   assert.equal(routing.model_effective, FABLE);
   assert.equal(routing.effort_effective, 'low');
   assert.equal(routing.est_usd_per_task, 3.1);

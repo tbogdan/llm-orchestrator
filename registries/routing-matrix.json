@@ -134,7 +134,7 @@
       "codex": {"model": "gpt-6.2-sol", "effort": "medium"}
     },
     "X T3": {
-      "claude": {"model": "claude-opus-5-5", "effort": "high"},
+      "claude": {"model": "claude-opus-5-5", "effort": "medium"},
       "codex": {"model": "gpt-6.2-sol", "effort": "high"}
     },
     "X T4": {

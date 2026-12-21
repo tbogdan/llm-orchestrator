@@ -17,9 +17,10 @@
 //   - the order: cost band (at most the mapped cost within SAME_PRICE_SHARE first); in that band the price, a price within
 //     SAME_PRICE_SHARE of the mapped one counting as the mapped one; above it the score per dollar, best first; then
 //     another provider than the writer's; then the higher score; then the model key; then the effort;
-//   - tier F (mapped below F): a free F (cost at most the reference's within SAME_PRICE_SHARE, strictly higher score than
-//     the reference, the reference being the first admitted non-F row or else the mapped seat) beats the reference; else
-//     the reference; else, with room under the frontier cap, the first paid F; else nothing at that bar.
+//   - tier F (mapped below F): every F row, a free one included, needs room under the frontier cap (an equal-score swap onto
+//     F counts against it); with room, a free F (cost at most the reference's within SAME_PRICE_SHARE, strictly higher score
+//     than the reference, the reference being the first admitted non-F row or else the mapped seat) beats the reference;
+//     else the reference; else the first paid F; else nothing at that bar. With the cap spent no F row is admitted.
 import './state-preload.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -144,7 +145,7 @@ function oracle(c, mapped, writerEffort = c.writerEffort) {
       && TIERS.indexOf(tierOf(row)) >= TIERS.indexOf(parsed.tier)).sort(order);
     const nonF = admitted.filter((row) => !isF(row));
     const reference = nonF[0] ?? { score: mapped.score, cost: m };
-    const free = admitted.filter((row) => isF(row) && row.cost - reference.cost <= reference.cost * SAME_PRICE_SHARE && row.score > reference.score);
+    const free = !c.frontierRoom ? [] : admitted.filter((row) => isF(row) && row.cost - reference.cost <= reference.cost * SAME_PRICE_SHARE && row.score > reference.score);
     const paid = admitted.filter((row) => isF(row));
     if (free.length > 0) return { bar, final: free[0], frontier: 'free', pool: free, reference, nonF };
     if (nonF.length > 0) return { bar, final: nonF[0], frontier: null, pool: nonF, reference, nonF };
@@ -206,11 +207,11 @@ function check(c, seed) {
     assert.ok(final.est_usd_per_task - expected.reference.cost <= expected.reference.cost * SAME_PRICE_SHARE, `P5 free cost ${where}`);
     assert.ok(final.score > expected.reference.score, `P5 free score ${where}`);
   }
-  // P6: with the cap spent the decision never takes a paid F, and is the room=true decision when that is not a paid F.
+  // P6: with the cap spent the decision never takes an F (a free one included), and is the room=true decision when that is no F.
   const withRoom = decide(c.topModels, c, { frontierRoom: true });
   const spent = decide(c.topModels, c, { frontierRoom: false });
-  assert.notEqual(spent.decision.frontier, 'paid', `P6 ${where}`);
-  if (withRoom.decision.frontier !== 'paid') assert.ok(same(withRoom.final, spent.final), `P6 equal ${where}`);
+  assert.equal(spent.decision.frontier ?? null, null, `P6 ${where}`);
+  if ((withRoom.decision.frontier ?? null) === null) assert.ok(same(withRoom.final, spent.final), `P6 equal ${where}`);
   // P7: the key, an api id and the alias of the writer give one decision.
   const provider = c.topModels.models.find((entry) => entry.key === c.writerKey).provider;
   const names = [c.writerKey, `${provider}/${c.writerKey}`, ...(c.harness !== ALIAS_HARNESS ? [] : ALIASES.filter(([, id]) => id === c.writerKey).map(([name]) => name))];

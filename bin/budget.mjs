@@ -31,15 +31,14 @@ exit 2 with the reason — and nothing written — when it may not. "record" wri
 happened, whatever the cap says, and warns when it was over. "check" only reads: exit 0 or 2.
 --kind review-floor is never refused and needs --area: a risk-floor area whose floor is tier ${config.budget.frontier_tier} (${frontierFloorAreas(config).join(', ')}).
 --kind equal-score is an equal-score swap onto tier ${config.budget.frontier_tier} that is cheaper than the mapped seat, or at the same price (within ${SAME_PRICE_PERCENT}%) with a higher
-score (dispatch writes it): it is recorded, never
-refused, and left out of the frontier count the cap and the exploration headroom read. It stays one of the window's dispatches, and "status"
-lists it apart. It is valid only on tier ${config.budget.frontier_tier}, and only with the evidence of the swap: --swapped-from, the seat it replaced
+score (dispatch writes it): it is paid frontier work, so it counts against the frontier cap and is refused (exit 2, nothing written)
+when the cap is spent; the mapped seat then stays. "status" lists it apart. Only the advisor is outside the cap. It is valid only on tier ${config.budget.frontier_tier}, and only with the evidence of the swap: --swapped-from, the seat it replaced
 (model:effort), and --saves, the positive saving per task in USD; a same-price swap gives --saves 0 with --score-gain, the positive score points
 it gains over the replaced seat. --saves-estimated says the saving is derived from a carried $/task (a registry point marked usd_estimated, on
 the swap or on the replaced seat): "status" then prints the saved total \`estimated\` and flags saved_usd_estimated; a line without it is measured. Without that evidence, or on another tier, it is an error and nothing is written;
-it is no way to run declared frontier work outside the cap (a frontier task is --kind task, under the cap). The evidence is self-reported:
+it is no way to run declared frontier work outside the cap (a frontier task is --kind task, under the same cap). The evidence is self-reported:
 "spend" checks its form, not that route chose the swap (it is not given the task, phase, role and area route decided on); "dispatch"
-writes it from its own route decision, and a line written by hand with a made-up swap is a declared frontier dispatch outside the cap.
+writes it from its own route decision, and a line written by hand with a made-up swap is a declared frontier dispatch under the cap like any other.
 --task is the task id, stored as a hash, so shards of one task are not counted as repeats of its class;
 without it, the id of the open run ("run start" until "run close") is used.
 The project is the repository root above --project (default: the current directory).
@@ -79,7 +78,7 @@ function formatStatus(status) {
     `Dispatches in window: ${status.dispatches} (window ${status.window})`,
     `Tiers: ${TIERS.map((tier) => `${tier} ${status.tiers[tier]}`).join(' · ')}`,
     `Frontier: ${status.frontier.count} (${(status.frontier.share * 100).toFixed(1)}% of cap ${status.frontier.share_max * 100}%) — ${status.frontier.allowed ? 'one more is allowed' : `refused: ${status.frontier.reason}`}`,
-    `Equal-score: ${status.equal_score.count} equal-score ${status.equal_score.count === 1 ? 'swap' : 'swaps'} onto tier ${status.frontier.tier}, saved ${renderCost(saved, { unit: '', digits: 2, tilde: true })} (dispatches of the window, not counted against the frontier cap; ${status.equal_score.same_price ?? 0} same-price ${(status.equal_score.same_price ?? 0) === 1 ? 'swap counts' : 'swaps count'} as nothing saved, though each may cost up to ${percentOf(status.equal_score.same_price_share ?? SAME_PRICE_SHARE)}% more)`,
+    `Equal-score: ${status.equal_score.count} equal-score ${status.equal_score.count === 1 ? 'swap' : 'swaps'} onto tier ${status.frontier.tier}, saved ${renderCost(saved, { unit: '', digits: 2, tilde: true })} (dispatches of the window; each one counts against the frontier cap; ${status.equal_score.same_price ?? 0} same-price ${(status.equal_score.same_price ?? 0) === 1 ? 'swap counts' : 'swaps count'} as nothing saved, though each may cost up to ${percentOf(status.equal_score.same_price_share ?? SAME_PRICE_SHARE)}% more)`,
     `Exploration: ${status.exploration.count} (cap ${status.exploration.share_max * 100}%) — ${status.exploration.allowed ? 'one upgrade is allowed' : `not now: ${status.exploration.reason}`}`,
   ];
   return lines.join('\n');

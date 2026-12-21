@@ -122,11 +122,12 @@ test('grid: profile, cheap read-only, step-up, review streak and thresholds, flo
   for (const extra of terms) {
     for (const [task, role] of [['BUG_FIX', null], ['FEATURE', 'backend-fixer'], ['FEATURE', 'code-reviewer'], ['INCIDENT', 'explore']]) {
       for (const complexity of ['SIMPLE', 'COMPLEX']) {
-        const estimate = estimateFlow(task, complexity, null, { harness: 'claude', role, ...extra });
+        // The cap is spent on both surfaces: a single seat has no window of the flow's own dispatches to read the cap from.
+        const estimate = estimateFlow(task, complexity, null, { harness: 'claude', role, ...extra, frontierRoom: false });
         estimate.phases.forEach((phase, index) => {
           if (!role && phase.role_groups) return;
           const routing = buildShardRouting({ id: 's', task_type: task, phase: phase.phase, agent: role }, {
-            harness: 'claude', complexity, ledger: ledgerBefore(estimate, index, null, null), ...extra,
+            harness: 'claude', complexity, ledger: ledgerBefore(estimate, index, null, null), ...extra, frontierRoom: false,
           });
           compare(`${task} ${phase.phase} role ${role} ${complexity} ${JSON.stringify(extra)}`, phase, routing, complexity);
           compared += 1;
@@ -207,15 +208,16 @@ test('sweep: the same input value gives the same seat on every surface (defaults
     // The writer by registry key, by a provider-prefixed id, by an api id that differs from its key, or by alias (claude).
     const writerName = pick([null, writerKey, `${writer.provider}/${writerKey}`, 'gpt-6.1-terra', onClaude ? alias : null].filter((name, at) => at === 0 || name));
     const terms = { reviewStreak, stepUp, area, risk };
-    const estimate = estimateFlow(task, complexity, null, { harness, role, writerModel: writerName, writerEffort: writerName ? 'medium' : null, ...terms });
+    // The cap is spent on every surface (a single seat reads no window of the flow's dispatches), so the swaps are barred alike.
+    const estimate = estimateFlow(task, complexity, null, { harness, role, writerModel: writerName, writerEffort: writerName ? 'medium' : null, ...terms, frontierRoom: false });
     const phase = estimate.phases[phaseIndex];
     if (!role && phase.role_groups) continue;
     const label = `#${index} ${task} ${phase.phase} role ${role} ${complexity} harness ${harness} ${JSON.stringify(terms)} writer ${writerName}`;
     const ledger = ledgerBefore(estimate, phaseIndex, writerName, writerName ? 'medium' : null);
     const shard = { id: 's', task_type: task, phase: phase.phase, agent: role };
-    const routing = buildShardRouting(shard, { harness, complexity, ledger, ...terms });
+    const routing = buildShardRouting(shard, { harness, complexity, ledger, ...terms, frontierRoom: false });
     compare(`${label} buildShardRouting`, phase, routing, complexity);
-    const contracts = buildShardContracts({ task_type: task, complexity, shards: [shard] }, { harness, ledger, ...terms });
+    const contracts = buildShardContracts({ task_type: task, complexity, shards: [shard] }, { harness, ledger, ...terms, frontierRoom: false });
     compare(`${label} buildShardContracts`, phase, contracts.shards[0].routing, complexity);
     // The none line: present exactly when the final model is the writer's (the main seat's lines only).
     const main = routing.selection_reason.split('; ').filter((line) => line.startsWith('seat: ')).join('; ');
@@ -223,7 +225,7 @@ test('sweep: the same input value gives the same seat on every surface (defaults
     assert.equal(main.includes(REVIEW_INDEPENDENCE_NONE), onWriter, `${label}: none line`);
     const routed = JSON.parse(routeRun(['--task', task, '--phase', phase.phase, ...(role ? ['--role', role] : []), '--complexity', complexity,
       '--harness', harness, ...(area ? ['--area', area] : []), ...(risk ? ['--risk', risk] : []), '--review-streak', String(reviewStreak),
-      ...(stepUp ? ['--step-up'] : []), '--ledger', ledgerArgument(ledger), '--json']));
+      ...(stepUp ? ['--step-up'] : []), '--ledger', ledgerArgument(ledger), '--frontier-spent', '--json']));
     const final = routed.equal_score.swap ?? routed.equal_score.mapped;
     assert.equal(routed.pair, phase.pair, `${label} route: pair`);
     assert.deepEqual(routed.review_context, phase.review_context, `${label} route: review context`);

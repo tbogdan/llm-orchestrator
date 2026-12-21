@@ -128,12 +128,13 @@ test('control: a paid swap onto another family does not make a start on fable a 
 
 test('the real dispatch of a cheaper swap onto fable leaves a start on it no consult in the gate', async (t) => {
   const b = await bench(t);
-  const out = b.cli(['dispatch', '--task-type', 'BUG_FIX', '--phase', 'fix', '--role', ROLE('backend-fixer'), '--area', 'security', '--harness', 'claude', '--json']);
+  // code-reviewer on the security area still takes the swap (opus-5-5 xhigh -> fable-5-2 medium); backend-fixer no longer does.
+  const out = b.cli(['dispatch', '--task-type', 'BUG_FIX', '--phase', 'fix', '--role', ROLE('code-reviewer'), '--area', 'security', '--harness', 'claude', '--json']);
   assert.equal(out.status, 0, out.stderr);
   const brief = JSON.parse(out.stdout);
   assert.equal(brief.budget.kind, 'equal-score', JSON.stringify(brief.budget));
   assert.equal(brief.dispatch.agent_model, 'fable');
-  assert.equal(denied(await b.start('backend-fixer', 'fable')), null);
+  assert.equal(denied(await b.start('code-reviewer', 'fable')), null);
   const state = await stateOf(b);
   assert.ok(!state.run?.frontier_starts?.length, 'the swap this dispatch paid for is a worker seat');
 });

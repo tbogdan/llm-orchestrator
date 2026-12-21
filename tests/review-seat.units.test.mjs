@@ -142,16 +142,20 @@ test('t477: buildShardRouting returns the decision\'s frontier (paid with room, 
   assert.equal(room.review_context.writerKey, 'cap-s');
 });
 
-test('t478: estimateFlow counts a paid tier F review pick against the frontier cap when the run\'s count is passed', () => {
+test('t478: estimateFlow counts a tier F review pick, a paid one and an equal-score swap onto F, against the frontier cap when the run\'s count is passed', () => {
   const topModels = capRegistry();
   const flow = (frontier) => estimateFlow('BUG_FIX', 'MODERATE', 'anthropic', { topModels, role: 'code-reviewer', writerModel: 'cap-s', writerEffort: 'medium', ...(frontier ? { frontier } : {}) });
-  const paid = (result) => result.phases.filter((phase) => phase.review_frontier === 'paid').reduce((sum, phase) => sum + phase.dispatches, 0);
+  const picks = (result, kinds) => result.phases.filter((phase) => kinds.includes(phase.review_frontier)).reduce((sum, phase) => sum + phase.dispatches, 0);
+  const paid = (result) => picks(result, ['paid']);
+  // Every tier F pick uses the cap (a free F is an equal-score swap onto F, which counts too); only the advisor is outside it.
+  const counted = (result) => picks(result, ['paid', 'free']);
   const open = flow({ count: 0, total: 0 });
   assert.ok(paid(open) > 0, 'fixture: the flow makes a paid F pick');
-  assert.deepEqual(open.frontier, { count: paid(open), total: open.dispatches }, 'every paid pick is counted, every dispatch is in the window');
-  // A cap that one more frontier dispatch would break: no paid pick, the same flow otherwise.
+  assert.ok(picks(open, ['free']) > 0, 'fixture: the flow makes an equal-score swap onto F (a free F)');
+  assert.deepEqual(open.frontier, { count: counted(open), total: open.dispatches }, 'every paid pick and every swap onto F is counted, every dispatch is in the window');
+  // A cap that one more frontier dispatch would break: no F pick of either kind, the same flow otherwise.
   const full = flow({ count: 2, total: 0 });
-  assert.equal(paid(full), 0);
+  assert.equal(counted(full), 0);
   assert.equal(full.frontier.count, 2);
   // Without the count, frontierRoom stands for the whole flow, as before.
   assert.equal(flow(null).frontier, null);

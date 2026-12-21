@@ -1367,8 +1367,9 @@
         "control": "effort",
         "levels": ["low", "medium", "high", "xhigh", "max"],
         "always_on": true,
+        "tier_effort": {"X": {"T3": "medium"}},
         "default_for_tier": "high",
-        "note": "Thinking is always on: omit `thinking` or send `adaptive`; `disabled` and `budget_tokens` return 400 at every effort. The API default effort is `medium` (one below Opus 5), so X always sets effort explicitly — `high` for T3, `xhigh` for T4. Forced `tool_choice` any/tool returns 400 — use `auto` + instruction, `strict: true`, or structured outputs. Thinking blocks are model-bound; keep transcripts append-only. Computer use only via `computer_toolset_20260801`."
+        "note": "Thinking is always on: omit `thinking` or send `adaptive`; `disabled` and `budget_tokens` return 400 at every effort. The API default effort is `medium` (one below Opus 5), so X always sets effort explicitly — `medium` for T3 (its seat in registries/routing-matrix.json: 45 @ ~$2.98 per task, against 48 @ ~$4.22 at `high`), `xhigh` for T4. Forced `tool_choice` any/tool returns 400 — use `auto` + instruction, `strict: true`, or structured outputs. Thinking blocks are model-bound; keep transcripts append-only. Computer use only via `computer_toolset_20260801`."
       },
       "price": {
         "input_usd_per_mtok": 4,

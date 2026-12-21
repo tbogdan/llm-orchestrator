@@ -1080,7 +1080,7 @@ test('every figure with a size unit next to a payload or a cap is the hook paylo
 test('gate --help states the payload cap from MAX_HOOK_PAYLOAD_BYTES_TEXT, and the reference names the constant', async () => {
   const help = execFileSync(process.execPath, [join(ROOT, 'bin', 'gate.mjs'), '--help'], { cwd: ROOT, encoding: 'utf8' });
   // The whole cap sentence, built from the constant: no hand-typed number, and no other word may drift.
-  const GOLDEN_CAP_SENTENCE = `A payload past ${MAX_HOOK_PAYLOAD_BYTES_TEXT} is not parsed; every SubagentStop with an agent id is handled as an end whose message is past the limit (a reviewer's end is owed over_limit), and any other payload is dropped.`;
+  const GOLDEN_CAP_SENTENCE = `A PreToolUse payload past ${MAX_HOOK_PAYLOAD_BYTES_TEXT} is denied (fail closed); a SubagentStop with an agent id past the limit is handled as an end whose message is past the limit (a reviewer's end is owed over_limit); any other payload past the limit is dropped.`;
   assert.ok(help.includes(GOLDEN_CAP_SENTENCE), 'gate --help states the cap sentence verbatim');
   assert.equal(help.split('over_limit').length - 1, 1, 'gate --help names over_limit once');
   assert.deepEqual(wrongPayloadFigures(help), [], 'gate --help states no other payload figure');

@@ -205,3 +205,24 @@ test('notes and docs agree with the routes', () => {
   for (const path of ['README.md', 'docs/REFERENCE.md']) assert.doesNotMatch(read(path), /copy\s+instructions/, path);
   assert.doesNotMatch(read('README.md'), /Every tool has a route/);
 });
+
+test('no third-party install step floats without a reason: a floating fetch passes only with an unpinned marker that gives a one-line reason', () => {
+  // The browser download of playwright@<version> install is pinned by the version it names; the scanner reads it as floating
+  // only through its chrome rule, so it is left out here.
+  // A marker is a string of more than 20 characters on one line, the reason; a marker of any other shape excuses nothing.
+  const reasoned = (marker) => typeof marker === 'string' && marker.trim().length > 20 && !/[\r\n]/.test(marker);
+  const floats = [];
+  for (const tool of registry) {
+    const places = fetches(tool);
+    for (const [where, text, marker] of places) {
+      for (const open of floating(text).filter((source) => !/^playwright@/.test(source))) {
+        if (!reasoned(marker)) floats.push(`${tool.id} (${where}): ${open}`);
+      }
+    }
+    // The one-line install text: it passes where a reasoned marker names the same source, in this tool or in the one it installs through.
+    const via = tool.install_via ? fetches(registry.find((entry) => entry.id === tool.install_via) ?? { install_steps: {} }) : [];
+    const excused = [...places, ...via].filter(([, , marker]) => reasoned(marker)).flatMap(([, text]) => floating(text));
+    for (const open of floating((tool.install ?? '').replaceAll('`', ' '))) if (!excused.includes(open)) floats.push(`${tool.id} (install line): ${open}`);
+  }
+  assert.deepEqual(floats, []);
+});

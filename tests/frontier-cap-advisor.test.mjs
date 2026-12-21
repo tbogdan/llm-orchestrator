@@ -84,12 +84,15 @@ test('a dearer F is not picked over a qualifying non-F model', () => {
   assert.ok(!result.decision.frontier);
 });
 
-test('cap spent: a free F (same price or cheaper, higher score) is still taken and is recorded as an equal-score seat', () => {
-  const result = review(registry(sonnet(), model({ key: 'alt-s', tier: 'S', measured: { medium: [40, 0.9] } }), model({ key: 'frontier-x', tier: 'F', measured: { medium: [62, 0.9] } })), { frontierRoom: false });
-  assert.equal(result.pick.model, 'frontier-x');
-  assert.equal(result.decision.frontier, 'free');
-  assert.equal(result.decision.swap.evidence.from_model, 'alt-s');
-  assert.ok(result.decision.swap.evidence.score_gain > 0);
+test('cap spent: a free F (same price or cheaper, higher score) is not taken either: a swap onto F needs room under the cap', () => {
+  const pool = () => registry(sonnet(), model({ key: 'alt-s', tier: 'S', measured: { medium: [40, 0.9] } }), model({ key: 'frontier-x', tier: 'F', measured: { medium: [62, 0.9] } }));
+  const spent = review(pool(), { frontierRoom: false });
+  assert.equal(spent.pick.model, 'alt-s', 'no room: the best non-F candidate runs');
+  const open = review(pool(), { frontierRoom: true });
+  assert.equal(open.pick.model, 'frontier-x');
+  assert.equal(open.decision.frontier, 'free');
+  assert.equal(open.decision.swap.evidence.from_model, 'alt-s');
+  assert.ok(open.decision.swap.evidence.score_gain > 0);
 });
 
 test('cap spent: a dearer F is a paid step-up and is not taken: the best non-F candidate, or the none line', () => {

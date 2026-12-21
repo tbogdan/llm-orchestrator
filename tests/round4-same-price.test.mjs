@@ -124,7 +124,7 @@ test('the ledger: --saves 0 is valid only with a positive --score-gain, and only
   assert.match(validateDispatch({ tier: 'F', kind: 'task', scoreGain: '2' }), /equal-score/);
 });
 
-test('budget spend writes a same-price swap as kind equal-score outside the frontier count, with its gain on the line', async (t) => {
+test('budget spend writes a same-price swap as kind equal-score, counted against the frontier cap, with its gain on the line', async (t) => {
   const f = await fixture(t);
   const budget = (args) => f.run('llm-orchestrator.mjs', ['budget', ...args, '--project', f.project]);
   const spent = budget(['spend', '--tier', 'F', '--kind', 'equal-score', '--swapped-from', 'claude-opus-5-5:high', '--saves', '0', '--score-gain', '2']);
@@ -137,7 +137,7 @@ test('budget spend writes a same-price swap as kind equal-score outside the fron
   assert.equal(line.saves_usd, 0);
   assert.equal(line.score_gain, 2);
   const status = JSON.parse(budget(['status', '--json']).stdout);
-  assert.equal(status.frontier.count, 0);
+  assert.equal(status.frontier.count, 1, 'the swap is frontier work under the cap');
   assert.equal(status.equal_score.count, 1);
 });
 
