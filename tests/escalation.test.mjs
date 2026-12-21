@@ -23,8 +23,10 @@
 //     invariant in one sentence. At streak 0 none of these is printed (every review brief still says any finding is a
 //     BLOCK and asks for every finding in one pass, in its own words).
 //   - The gate refuses an implementer start at streak >= 2 with a reason that contains `review_streak` and names the way out:
-//     the advisor role, the plan role (`orchestrator`), and `strategy consider`. Released by an advisor or plan subagent that
-//     STARTED (SubagentStart) after the last BLOCK, or by `tools skip review_streak` after an answered question.
+//     the advisor role, the plan role (`orchestrator`), and `strategy consider`. At the advisor levels (`advisor_at` in
+//     registries/learning.json: 2, 4, 6) only an advisor that STARTED (SubagentStart) after the last BLOCK releases it; a plan
+//     subagent alone does not. At the other levels (3, 5, ...) a plan subagent or an advisor that started after the last BLOCK
+//     releases it. `tools skip review_streak` after an answered question releases any level until the next BLOCK.
 //     A dispatch alone releases nothing. A test-engineer start is never held by it.
 //   - At streak >= 4 the refusal also says to ask the user through the question tool: redesign, descope or continue.
 //   - The closed run's history row carries `review_streak` (the largest streak of the run), and validates against
@@ -33,7 +35,7 @@ import './state-preload.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdir, mkdtemp, readFile, realpath, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -159,7 +161,8 @@ async function bench(t) {
 /**
  * A FEATURE run with `rounds` fix rounds, each built, reviewed and BLOCKed: the failing test first, the debugging skill
  * once, and before every later round the plan dispatch (no plan subagent) and a brief that names the class-level step.
- * Every start in it is allowed: round 2 starts at streak 1.
+ * A round that starts at an advisor level (streak 2, 4, 6: round 3, 5, 7) is preceded by an advisor consult, which the
+ * streak needs there. Every start in it is allowed: round 2 starts at streak 1.
  */
 async function blocked(t, rounds) {
   const b = await bench(t);
@@ -169,7 +172,15 @@ async function blocked(t, rounds) {
   await b.started('test-engineer');
   await b.tool('Skill', { skill: 'superpowers:systematic-debugging' });
   for (let round = 1; round <= rounds; round += 1) {
-    if (round > 1) await b.dispatch(PLAN, { dry: true });
+    if (round > 2 && round % 2 === 1) await advise(b);
+    else if (round > 1) {
+      // Off the advisor levels a plan subagent started after the last BLOCK releases the streak (streak 3 needs it).
+      await b.dispatch(PLAN, { dry: true });
+      if (round > 2) {
+        assert.equal(denied(await b.start('orchestrator')), null, `setup: the plan subagent of round ${round} starts`);
+        await b.started('orchestrator');
+      }
+    }
     await b.dispatch(IMPLEMENT);
     const prompt = `Read ${b.file} first, then do the work.${round > 1 ? CLASS_LEVEL : ''}`;
     assert.equal(denied(await b.start('backend-fixer', { prompt })), null, `setup: the implementer of round ${round} starts (streak ${round - 1})`);
@@ -191,6 +202,14 @@ async function nextRound(b) {
   return b.start('backend-fixer', { prompt: `Read ${b.file} first, then do the work.${CLASS_LEVEL}` });
 }
 
+/** An advisor consult after the last BLOCK: the advisor dispatch, `strategy consider`, and the advisor's start. */
+async function advise(b) {
+  await b.dispatch(ADVISOR);
+  await b.command(['strategy', 'consider', '--task-type', 'FEATURE', '--phase', 'plan', '--none', '--reason', 'no card covers a repeated review BLOCK on this feature', '--memory-checked']);
+  assert.equal(denied(await b.start('advisor')), null, 'the advisor starts');
+  await b.started('advisor');
+}
+
 // ------------------------------------------------------------------ (c) the gate
 test('E1c: at two consecutive BLOCKs the next implementer start is refused with review_streak, naming the advisor, the plan role and strategy consider', async (t) => {
   const b = await blocked(t, 2);
@@ -208,14 +227,45 @@ test('E1c control: at one BLOCK the next implementer starts (streak 1 is no esca
   assert.equal(denied(await nextRound(b)), null);
 });
 
-test('E1c: a plan subagent that started after the last BLOCK releases it', async (t) => {
-  const b = await blocked(t, 2);
-  assert.match(denied(await nextRound(b)) ?? '', STREAK, 'baseline: held at streak 2');
+// Invariant (1.12.31): at the advisor levels (streak 2, 4, 6) a plan subagent alone does not release the streak; an advisor
+// that started after the last BLOCK does. A user waiver releases it at every level (below).
+for (const level of [2, 4, 6]) {
+  test(`E1c: at streak ${level} a plan subagent that started after the last BLOCK does not release it; an advisor does`, async (t) => {
+    const b = await blocked(t, level);
+    assert.match(denied(await nextRound(b)) ?? '', STREAK, `baseline: held at streak ${level}`);
+    await b.dispatch(PLAN, { dry: true });
+    assert.equal(denied(await b.start('orchestrator')), null, 'the plan subagent starts (it is not an implementer)');
+    await b.started('orchestrator');
+    await b.dispatch(IMPLEMENT);
+    const held = denied(await b.start('backend-fixer', { prompt: `Read ${b.file} first.${CLASS_LEVEL}` }));
+    assert.match(held ?? '', STREAK, 'the plan subagent alone releases nothing at this level');
+    assert.match(held ?? '', /advisor/, 'the refusal names the advisor');
+    assert.match(held ?? '', /a plan subagent alone does not release/, 'the refusal says a plan subagent alone does not release');
+    await advise(b);
+    await b.dispatch(IMPLEMENT);
+    assert.equal(denied(await b.start('backend-fixer', { prompt: `Read ${b.file} first.${CLASS_LEVEL}` })), null, 'the implementer after the advisor');
+  });
+}
+
+test('E1c control: at streak 3 (not an advisor level) a plan subagent that started after the last BLOCK releases it', async (t) => {
+  const b = await blocked(t, 3);
+  assert.match(denied(await nextRound(b)) ?? '', STREAK, 'baseline: held at streak 3');
   await b.dispatch(PLAN, { dry: true });
   assert.equal(denied(await b.start('orchestrator')), null, 'the plan subagent starts');
   await b.started('orchestrator');
   await b.dispatch(IMPLEMENT);
   assert.equal(denied(await b.start('backend-fixer', { prompt: `Read ${b.file} first.${CLASS_LEVEL}` })), null, 'the implementer after the plan subagent');
+});
+
+test('E1c: at streak 6 the user waiver releases the hold, after an answered question', async (t) => {
+  const b = await blocked(t, 6);
+  assert.match(denied(await nextRound(b)) ?? '', STREAK, 'baseline: held at streak 6');
+  await b.answer();
+  assert.equal(denied(await b.shell('llm-orchestrator tools skip review_streak --reason "the user wants one more round as is"')), null, 'the waiver after the answer');
+  const skip = b.cli(['tools', 'skip', 'review_streak', '--reason', 'the user wants one more round as is', '--project', b.root]);
+  assert.equal(skip.status, 0, `the waiver is recorded: ${skip.stderr}`);
+  await b.dispatch(IMPLEMENT);
+  assert.equal(denied(await b.start('backend-fixer', { prompt: `Read ${b.file} first.${CLASS_LEVEL}` })), null, 'the implementer after the waiver');
 });
 
 test('E1c: an advisor subagent that started after the last BLOCK releases it', async (t) => {
@@ -277,11 +327,9 @@ test('E1c control: a test-engineer start at streak 2 is not held by the review s
 });
 
 test('E1c control: an APPROVE that counts after two BLOCKs resets the streak, so a --reopen implementer is not held by it; one that does not count keeps it', async (t) => {
-  // Counted: the plan subagent releases the round, the fix is made, a new reviewer starts after it, then the APPROVE.
+  // Counted: the advisor releases the round, the fix is made, a new reviewer starts after it, then the APPROVE.
   const b = await blocked(t, 2);
-  await b.dispatch(PLAN, { dry: true });
-  assert.equal(denied(await b.start('orchestrator')), null, 'setup: the plan subagent starts');
-  await b.started('orchestrator');
+  await advise(b);
   await b.dispatch(IMPLEMENT);
   assert.equal(denied(await b.start('backend-fixer', { prompt: `Read ${b.file} first.${CLASS_LEVEL}` })), null, 'setup: the fix round starts');
   const fixer = await b.started('backend-fixer');
@@ -329,11 +377,13 @@ test('E1e: the closed run records review_streak (its largest streak) and the row
   assert.ok(property, 'historyLine declares review_streak');
   assert.equal(property.type, 'integer');
   const b = await blocked(t, 2);
-  // The only path from a BLOCK to done is a fix, then a new review: the plan subagent releases the streak, the implementer
+  // The only path from a BLOCK to done is a fix, then a new review: the advisor releases the streak, the implementer
   // changes the code, a reviewer started after that change runs a check, and its APPROVE is recorded after it started.
-  await b.dispatch(PLAN, { dry: true });
-  assert.equal(denied(await b.start('orchestrator')), null, 'the plan subagent starts');
-  await b.started('orchestrator');
+  await advise(b);
+  // The advisor's answer is distilled into a card: the close owes one for a consulted advisor.
+  const card = join(b.root, 'advisor-card.md');
+  await writeFile(card, '## When\n- Two consecutive reviews BLOCK on the same predicate.\n\n## Steps\n- Re-analyse the predicate in one place.\n\n## Traps\n- A plan subagent alone is not a re-analysis.\n\n## Verify\n- The next review passes.\n');
+  assert.equal((await b.command(['strategy', 'add', '--task-type', 'FEATURE', '--phase', 'plan', '--tags', 'review-loop,escalation', '--title', 'Re-analyse a repeated review BLOCK before the next fix', '--file', card])).status, 0, 'strategy add');
   await b.dispatch(IMPLEMENT);
   assert.equal(denied(await b.start('backend-fixer', { prompt: `Read ${b.file} first.${CLASS_LEVEL}` })), null, 'the fix round starts');
   const fixer = await b.started('backend-fixer');

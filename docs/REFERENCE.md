@@ -747,7 +747,10 @@ more instructions:
   `test-engineer` keeps its tier and takes one thinking level more; the reviewer keeps its seat. With no higher
   seat, the brief says `degraded: escalation`. The gate refuses an implementer start (reason `review_streak`)
   until an advisor or a plan subagent (the `orchestrator` role or the built-in Plan) started after the last
-  BLOCK. A dispatch alone releases nothing. The two ways out are
+  BLOCK. At the advisor levels, 2, 4 and 6 in a row (`review_streak.advisor_at` in `registries/learning.json`), only an
+  advisor that started after the last BLOCK releases the hold: a plan subagent alone does not, and the refusal says so.
+  At the other levels (3, 5, ...) a plan subagent releases it as before. A dispatch alone releases nothing. The ways out are
+  (at an advisor level only the first)
   `llm-orchestrator dispatch --task-type FEATURE --phase plan --role llm-orchestrator:advisor --area none`,
   then `strategy consider` and the advisor's start, or
   `llm-orchestrator dispatch --task-type FEATURE --phase plan --role llm-orchestrator:orchestrator --area none`
@@ -2005,7 +2008,7 @@ What it cannot do: no hook sees which model a harness actually ran, so the ledge
 - **Question nudge.** A closing that ends in a question mark (of any script) that no English rule recognises reads the `question` signal: the Stop hook nudges once per prompt to ask through the question tool instead of ending the turn on a bare question.
 - **English only.** The orchestrator holds no non-English lexicon in code, registries, hooks or docs; the model maps the user's language onto the English rules.
 - **Work items.** `todo` keeps one list per project; an open item blocks the turn end and `run close` of the session whose key it carries (see Work items).
-- **Review-streak escalation.** Consecutive review BLOCKs escalate: a step-up seat for the next implementer, an advisor or plan subagent before it, and the user decides at the fourth.
+- **Review-streak escalation.** Consecutive review BLOCKs escalate: a step-up seat for the next implementer, an advisor before it (at 2, 4 and 6 in a row the advisor is owed; a plan subagent alone does not release it), and the user decides at the fourth.
 - **Advisor look first.** Before an advisor consult the session looks at its memory and the stored strategy cards (`strategy consider`); the user waives it with `tools skip advisor` after a question.
 - **Impact map.** A typed FEATURE, BUG_FIX, REFACTOR or DEPLOY run closes only with an impact map (`llm-orchestrator impact`) that settles every surface listed in `.orchestrator/done.json`, or `impact none` (see Definition of done).
 - **End-to-end question for money runs.** A run that touches money is held at close until the user was asked whether to run an e2e (end-to-end) sandbox test and the answer was recorded with `llm-orchestrator e2e`.

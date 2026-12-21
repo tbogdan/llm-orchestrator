@@ -55,7 +55,7 @@ const here = dirname(fileURLToPath(import.meta.url));
 const config = loadLearning();
 const FRONTIER = config.budget.frontier_tier;
 // Consecutive review failures: the thresholds, the BLOCK criteria a review brief carries, and the task types the steps apply to.
-const STREAK = config.review_streak ?? { escalate_at: 2, user_decides_at: 4, block_criteria: null };
+const STREAK = config.review_streak ?? { escalate_at: 2, user_decides_at: 4, advisor_at: [2, 4, 6], block_criteria: null };
 const STREAK_TYPES = new Set(['FEATURE', 'BUG_FIX', 'REFACTOR']);
 
 const USAGE = `Usage: llm-orchestrator dispatch --task-type TYPE --phase PHASE [--role ROLE] [--area AREA|none] [--files a,b] [--area-reason TEXT] [--tags a,b]
@@ -626,7 +626,13 @@ if (args.length === 0 || args.includes('--help') || args.includes('-h')) {
         escalationLines.push('the reviewer keeps its seat; its brief carries the BLOCK criteria (next: review brief lines)');
       }
       if (roleName && streakTable?.implementer_roles?.includes(roleName)) {
-        escalationLines.push(`the implementer start is refused (review_streak) until an advisor or a plan subagent started after the last BLOCK: \`${CLI_COMMAND} dispatch --task-type ${taskType} --phase ${decisionPhase} --role ${shown('llm-orchestrator:advisor')} --area <area|none>\` then \`${CLI_COMMAND} strategy consider\` and the advisor start, or \`${CLI_COMMAND} dispatch --task-type ${taskType} --phase ${decisionPhase} --role ${shown('llm-orchestrator:orchestrator')} --area <area|none>\` and the plan subagent's start; a dispatch alone releases nothing`);
+        // At an advisor level (streak 2, 4, 6: registries/learning.json advisor_at) only the advisor releases the hold.
+        const advisorOwed = (STREAK.advisor_at ?? []).includes(streak);
+        const advisorStart = `\`${CLI_COMMAND} dispatch --task-type ${taskType} --phase ${decisionPhase} --role ${shown('llm-orchestrator:advisor')} --area <area|none>\` then \`${CLI_COMMAND} strategy consider\` and the advisor start`;
+        const planStart = `\`${CLI_COMMAND} dispatch --task-type ${taskType} --phase ${decisionPhase} --role ${shown('llm-orchestrator:orchestrator')} --area <area|none>\` and the plan subagent's start`;
+        escalationLines.push(advisorOwed
+          ? `the implementer start is refused (review_streak) until an advisor started after the last BLOCK: ${advisorStart}; a plan subagent alone does not release it, and a dispatch alone releases nothing`
+          : `the implementer start is refused (review_streak) until an advisor or a plan subagent started after the last BLOCK: ${advisorStart}, or ${planStart}; a dispatch alone releases nothing`);
       }
       if (advisorRole || roleName === 'orchestrator') {
         escalationLines.push('brief this subagent with every BLOCK finding of the streak: re-analyse the strategy, the fix plan and the integrity checks, and state the invariant in one sentence');

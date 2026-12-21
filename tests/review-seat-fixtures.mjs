@@ -50,11 +50,20 @@ export const registry = (models) => ({ schema_version: 1, models: [...models].so
  */
 export const BASELINE = 'd149247';
 
+// The baseline's bridge reader parsed the English of its own estimate note (`bridge model(s): `). Today's producer writes a
+// count-aware note and carries the bridge models as the structural field `estimate_bridges` (lib/router.mjs bridgeList), and the
+// baseline's reader cannot parse that note. Its reader is given the same structural read here; the decision logic is untouched.
+const BASELINE_BRIDGE_READER = /function bridgeList\(row\) \{[\s\S]*?\n\}/;
+const STRUCTURAL_BRIDGE_READER = "function bridgeList(row) { if (row?.estimated !== true) return ''; return (row.estimate_bridges ?? []).join(', ') || 'none named'; }";
+
 /** The router as committed at BASELINE, loaded beside today's lib/ (its relative imports and URLs pointed at lib/). */
 export async function headRouter() {
   const root = fileURLToPath(new URL('..', import.meta.url));
   const libUrl = pathToFileURL(join(root, 'lib', 'router.mjs')).href;
-  const source = execFileSync('git', ['show', `${BASELINE}:lib/router.mjs`], { cwd: root, encoding: 'utf8', maxBuffer: 32 * 1024 * 1024 })
+  const committed = execFileSync('git', ['show', `${BASELINE}:lib/router.mjs`], { cwd: root, encoding: 'utf8', maxBuffer: 32 * 1024 * 1024 });
+  if (!BASELINE_BRIDGE_READER.test(committed)) throw new Error(`${BASELINE}: bridgeList not found in lib/router.mjs`);
+  const source = committed
+    .replace(BASELINE_BRIDGE_READER, STRUCTURAL_BRIDGE_READER)
     .replace(/from '\.\/([^']+)'/g, (_, file) => `from '${new URL(file, libUrl).href}'`)
     .replace(/import\.meta\.url/g, JSON.stringify(libUrl));
   const file = join(mkdtempSync(join(tmpdir(), 'router-head-')), 'router-head.mjs');

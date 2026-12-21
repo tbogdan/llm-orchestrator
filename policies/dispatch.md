@@ -109,7 +109,9 @@ names a model and an effort. The gate accepts the start on the printed model and
 (`review record --verdict BLOCK`) of the open run; an APPROVE, a new run, or a `--reopen` after an APPROVE
 starts it at 0. At 2 the next fix round is not one more of the same kind:
 - The gate refuses an implementer start (`review_streak`) until an advisor or a plan subagent (the
-  `orchestrator` role or the built-in Plan) started after the last BLOCK. A dispatch alone releases nothing.
+  `orchestrator` role or the built-in Plan) started after the last BLOCK. At 2, 4 and 6 in a row (`advisor_at` in
+  `registries/learning.json`) the advisor is owed: only an advisor that started after the last BLOCK releases the
+  hold, and a plan subagent alone does not. A dispatch alone releases nothing.
   Brief that subagent with every BLOCK finding: it re-analyses the strategy, the fix plan and the checks, and
   states the invariant in one sentence. A `test-engineer` start is never held.
 - `dispatch` prints `escalation:` lines: the streak, the stepped seat and the pre-review checklist (the
