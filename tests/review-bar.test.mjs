@@ -5,7 +5,7 @@ import './state-preload.mjs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { rankModels, admittedModels, equalScoreDecision, estimateFlow, REVIEW_OVER_WRITER_POINTS } from '../lib/router.mjs';
+import { EFFORT_ORDER, rankModels, admittedModels, equalScoreDecision, estimateFlow, REVIEW_OVER_WRITER_POINTS } from '../lib/router.mjs';
 import { withCtx } from './review-seat-fixtures.mjs';
 
 const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'];
@@ -86,7 +86,11 @@ test('estimateFlow: every review seat clears the writer score + 3 on SIMPLE and 
     const writing = flow.phases.find((phase) => ['fix', 'implementation'].includes(phase.phase));
     const reviewing = flow.phases.find((phase) => phase.phase === 'review');
     assert.ok(reviewing.score >= reviewing.review_bar, 'the seat clears its own bar');
-    assert.notEqual(reviewing.model, writing.model, `${type} ${complexity} ${provider}`);
+    // Another model, or the writer's own model at a strictly higher effort (review independence rests on a higher thinking level).
+    if (reviewing.model === writing.model) {
+      assert.ok(EFFORT_ORDER.indexOf(reviewing.effort) > EFFORT_ORDER.indexOf(writing.effort), `${type} ${complexity} ${provider}: the writer's model reviews at ${reviewing.effort}, not above the writer's ${writing.effort}`);
+      assert.equal(reviewing.review_independence, 'effort', `${type} ${complexity} ${provider}`);
+    }
     if (reviewing.review_independence === 'below_bar') {
       // AA v5.1 leaves one flow with no other-model seat at the writer's bar inside the independence cost limit (BUG_FIX MODERATE
       // on OpenAI: GPT-6.1 Terra `medium` 34 writes, so the bar is 37; GPT-6.2 Sol `low` is 36, its `medium` costs more than twice

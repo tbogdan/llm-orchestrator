@@ -16,30 +16,42 @@ import { costBand, costSummary, estimateFlow, loadMatrix } from '../lib/router.m
 import { buildShardContracts } from '../lib/dispatch-contract.mjs';
 import { validate } from './schema-validator.mjs';
 import { CLI, ROOT } from './fixtures/dod-bench.mjs';
+import { variantPackage, variantRegistry } from './cost-registry-fixture.mjs';
 
 const readJson = (file) => JSON.parse(readFileSync(join(ROOT, file), 'utf8'));
 const verdict = (mean, harness, complexity) => costSummary({ total: mean * 6, measured: 6, dispatches: 6, harness, complexity }).warnings;
 
 // ------------------------------------------------------------------ M1. the ceiling of a COMPLEX flow
 
-// AA v5.1 re-priced the Claude flows (MODERATE $0.86-1.02): the default band is [0.74, 1.30], too expensive above $1.86 and
-// twice that ($3.72) for COMPLEX and CRITICAL. A COMPLEX FEATURE flow costs about $1.7 and a CRITICAL one about $2.9.
-test('M1: reproduction through the CLI: a COMPLEX FEATURE flow on Claude costs about $1.7 and is not flagged too expensive', () => {
-  const run = spawnSync(process.execPath, [CLI, 'route', '--flow', '--task', 'FEATURE', '--complexity', 'COMPLEX', '--harness', 'claude', '--json'], { encoding: 'utf8' });
+// The default band is [0.56, 1.00], too expensive above $1.42 and twice that ($2.84) for COMPLEX and CRITICAL. On the live Claude
+// registry (Opus 5.6 and Sonnet 5.6 measured since 22 Dec) a COMPLEX FEATURE flow costs about $1.1 ($1.8 under the payments floors) and a
+// CRITICAL one about the same, inside the MODERATE ceiling, so no live flow shows the scaled ceiling at work. These cases run on a
+// scratch registry where every Opus 5.6 and Sonnet 5.6 $/task is scaled by 1.4 (tests/cost-registry-fixture.mjs): a COMPLEX FEATURE flow
+// under the payments floors then costs about $2.5 and a CRITICAL one about $2.5, between the ceiling and twice it.
+const doubled = (() => {
+  const patch = {};
+  for (const model of variantRegistry({}).models.filter((entry) => ['claude-opus-5-6', 'claude-sonnet-5-6'].includes(entry.key))) {
+    for (const [effort, point] of Object.entries(model.measured)) patch[`${model.key}:${effort}`] = { usd_per_task: Math.round(point.usd_per_task * 1.4 * 10000) / 10000 };
+  }
+  return { patch };
+})();
+const doubledCli = `${variantPackage(doubled)}bin/llm-orchestrator.mjs`;
+test('M1: reproduction through the CLI: a COMPLEX FEATURE flow on Claude costs about $2.5 and is not flagged too expensive', () => {
+  const run = spawnSync(process.execPath, [doubledCli, 'route', '--flow', '--task', 'FEATURE', '--complexity', 'COMPLEX', '--area', 'payments', '--harness', 'claude', '--json'], { encoding: 'utf8' });
   assert.equal(run.status, 0, run.stderr);
   const flow = JSON.parse(run.stdout);
-  assert.ok(flow.mean_usd_per_task > 1.3 && flow.mean_usd_per_task < 3.72, `the mean is above the healthy band and below twice the ceiling: ${flow.mean_usd_per_task}`);
+  assert.ok(flow.mean_usd_per_task > 1.0 && flow.mean_usd_per_task < 2.84, `the mean is above the healthy band and below twice the ceiling: ${flow.mean_usd_per_task}`);
   assert.doesNotMatch(flow.warnings.join('\n'), /above \$/, `not flagged: ${flow.warnings.join(' | ')}`);
 });
 
 test('M1: a CRITICAL flow above twice the ceiling is still flagged, with the ceiling it was judged on', () => {
-  // On AA v5.1 a CRITICAL FEATURE flow on Claude costs about $2.9: above the MODERATE ceiling ($1.86), below twice it ($3.72).
-  const run = spawnSync(process.execPath, [CLI, 'route', '--flow', '--task', 'FEATURE', '--complexity', 'CRITICAL', '--harness', 'claude', '--json'], { encoding: 'utf8' });
+  // On the scaled registry a CRITICAL FEATURE flow on Claude under the payments floors costs about $2.5: above the MODERATE ceiling ($1.42), below twice it ($2.84).
+  const run = spawnSync(process.execPath, [doubledCli, 'route', '--flow', '--task', 'FEATURE', '--complexity', 'CRITICAL', '--area', 'payments', '--harness', 'claude', '--json'], { encoding: 'utf8' });
   const flow = JSON.parse(run.stdout);
-  assert.ok(flow.mean_usd_per_task > 1.86 && flow.mean_usd_per_task < 3.72, `setup: a CRITICAL FEATURE flow costs between the ceiling and twice it: ${flow.mean_usd_per_task}`);
+  assert.ok(flow.mean_usd_per_task > 1.42 && flow.mean_usd_per_task < 2.84, `setup: a CRITICAL FEATURE flow costs between the ceiling and twice it: ${flow.mean_usd_per_task}`);
   assert.doesNotMatch(flow.warnings.join('\n'), /above \$/, 'not flagged under the scaled ceiling');
-  // The same mean priced against twice the ceiling's bound: a flow above $3.72 is flagged with the scaled ceiling named.
-  assert.match(verdict(4.0, 'claude', 'CRITICAL').join('\n'), /above \$3\.72/);
+  // The same mean priced against twice the ceiling's bound: a flow above $2.84 is flagged with the scaled ceiling named.
+  assert.match(verdict(4.0, 'claude', 'CRITICAL').join('\n'), /above \$2\.84/);
 });
 
 test('M1: the multiplier is data: cost_discipline.complex_ceiling_factor, described by the schema, 2 today', () => {
@@ -70,13 +82,13 @@ test('M1: costBand scales only the ceiling, only for COMPLEX and CRITICAL, on ev
   }
 });
 
-test('M1: costSummary: a COMPLEX mean between the ceiling and twice it is not flagged; above twice it is; MODERATE and SIMPLE keep $1.86', () => {
+test('M1: costSummary: a COMPLEX mean between the ceiling and twice it is not flagged; above twice it is; MODERATE and SIMPLE keep $1.42', () => {
   assert.deepEqual(verdict(2.5, 'claude', 'COMPLEX'), []);
   assert.deepEqual(verdict(2.5, 'claude', 'CRITICAL'), []);
-  assert.match(verdict(4.0, 'claude', 'COMPLEX').join(' '), /above \$3\.72/);
-  assert.match(verdict(4.0, 'claude', 'CRITICAL').join(' '), /above \$3\.72/);
+  assert.match(verdict(4.0, 'claude', 'COMPLEX').join(' '), /above \$2\.84/);
+  assert.match(verdict(4.0, 'claude', 'CRITICAL').join(' '), /above \$2\.84/);
   for (const complexity of ['MODERATE', 'SIMPLE', undefined]) {
-    assert.match(verdict(2.5, 'claude', complexity).join(' '), /above \$1\.86/, `${complexity}: the ceiling is unchanged`);
+    assert.match(verdict(2.5, 'claude', complexity).join(' '), /above \$1\.42/, `${complexity}: the ceiling is unchanged`);
   }
 });
 
@@ -88,20 +100,20 @@ test('M1: the Codex ladder scales its own ceiling: $0.45 is too expensive for MO
 
 test('M1: too cheap is the same for every complexity', () => {
   for (const complexity of ['SIMPLE', 'MODERATE', 'COMPLEX', 'CRITICAL']) {
-    assert.match(verdict(0.3, 'claude', complexity).join(' '), /below \$0\.46/, complexity);
+    assert.match(verdict(0.3, 'claude', complexity).join(' '), /below \$0\.35/, complexity);
     assert.doesNotMatch(verdict(0.5, 'claude', complexity).join(' '), /below/, complexity);
   }
 });
 
 test('M1: estimateFlow judges its own complexity: COMPLEX is not flagged at $2.5, the same flow priced MODERATE is', () => {
-  // The COMPLEX FEATURE flow itself costs $1.7 on AA v5.1, inside the MODERATE ceiling, so the verdict is shown at a mean
+  // The COMPLEX FEATURE flow itself costs $2.5 on the scaled registry (payments floors), above the MODERATE ceiling, so the verdict is shown at a mean
   // between the ceiling and twice it: the flow's own warnings stay empty, and the same total read as MODERATE is flagged.
-  const complex = estimateFlow('FEATURE', 'COMPLEX', null, { harness: 'claude' });
-  assert.ok(complex.mean_usd_per_task > 1.3 && complex.mean_usd_per_task < 3.72);
+  const complex = estimateFlow('FEATURE', 'COMPLEX', null, { harness: 'claude', area: 'payments', topModels: variantRegistry(doubled) });
+  assert.ok(complex.mean_usd_per_task > 1.42 && complex.mean_usd_per_task < 2.84, `the scaled COMPLEX flow sits between the ceiling and twice it: ${complex.mean_usd_per_task}`);
   assert.deepEqual(costSummary({ total: 2.5 * complex.dispatches, measured: complex.dispatches, dispatches: complex.dispatches, harness: 'claude', complexity: 'COMPLEX' }).warnings, []);
   assert.doesNotMatch(complex.warnings.join('\n'), /above \$/);
   // The verdict is the band's, not a property of the figure: the same mean read as a MODERATE flow is flagged.
-  assert.match(costSummary({ total: 2.5 * complex.dispatches, measured: complex.dispatches, dispatches: complex.dispatches, harness: 'claude', complexity: 'MODERATE' }).warnings.join(' '), /above \$1\.86/);
+  assert.match(costSummary({ total: 2.5 * complex.dispatches, measured: complex.dispatches, dispatches: complex.dispatches, harness: 'claude', complexity: 'MODERATE' }).warnings.join(' '), /above \$1\.42/);
 });
 
 test('M1: the rule and its reason are documented in policies/routing.md Cost discipline and in the registry note', () => {

@@ -9,8 +9,17 @@ import test from 'node:test';
 
 import { buildShardContracts, buildShardRouting, fanOutWarning, rerouteRemaining } from '../lib/dispatch-contract.mjs';
 import { loadLearning } from '../lib/budget.mjs';
+import { FRONTIER_SWAP_REGISTRY } from './dispatch-fixture.mjs';
 import { estimateFlow, loadMatrix, loadTopModels, resolveInventoryModel } from '../lib/router.mjs';
 
+// The live registry has no swap onto tier F since Opus 5.6 undercuts every Fable 5.2 point, so the paid frontier pick these
+// invariants walk (the cap window, the paid dispatches) would never occur. This file runs on the registry of
+// FRONTIER_SWAP_REGISTRY (tests/dispatch-fixture.mjs), applied to the in-process registry the router, the plan and route.mjs
+// all read: Fable 5.2 `xhigh` is 62 @ $2.00 and replaces Opus 5.6 `xhigh` (62 @ $3.48) on the X T4 seats.
+for (const [point, change] of Object.entries(FRONTIER_SWAP_REGISTRY.patch)) {
+  const [key, effort] = point.split(':');
+  Object.assign(loadTopModels().models.find((entry) => entry.key === key).measured[effort], change);
+}
 const matrix = loadMatrix();
 const COMPLEXITIES = ['SIMPLE', 'MODERATE', 'COMPLEX', 'CRITICAL'];
 const HARNESSES = ['claude', 'codex', 'opencode', 'kilo', null];
@@ -180,7 +189,7 @@ test('assertWriter names the alias table only for a harness that has one', async
 // One input value, one seat, on every surface: estimateFlow, buildShardRouting, a one-shard buildShardContracts and
 // `route --ledger --json`. The sweep varies inputs each surface used to default or normalise its own way: a review streak
 // with no thresholds passed, a truthy step-up that is not `true`, a harness spelled another way, the area and the risk,
-// and the writer named by key, api id or alias. The none line is present exactly when the final model is the writer's.
+// and the writer named by key, api id or alias. The none line is present exactly when the final model is the writer's at the writer's effort or lower.
 test('sweep: the same input value gives the same seat on every surface (defaults and spellings read once)', async () => {
   const { random } = await import('./review-seat-fixtures.mjs');
   const { run: routeRun } = await import('../bin/route.mjs');
@@ -221,7 +230,12 @@ test('sweep: the same input value gives the same seat on every surface (defaults
     compare(`${label} buildShardContracts`, phase, contracts.shards[0].routing, complexity);
     // The none line: present exactly when the final model is the writer's (the main seat's lines only).
     const main = routing.selection_reason.split('; ').filter((line) => line.startsWith('seat: ')).join('; ');
-    const onWriter = Boolean(phase.review_context?.writerKey) && phase.model === phase.review_context.writerKey;
+    const onWriterModel = Boolean(phase.review_context?.writerKey) && phase.model === phase.review_context.writerKey;
+    // The writer's model at a strictly higher effort is a review on a higher thinking level (status `effort`, no none line),
+    // or `none` when that seat is not admitted: the line and the status agree.
+    const { EFFORT_ORDER } = await import('../lib/router.mjs');
+    const higher = onWriterModel && EFFORT_ORDER.indexOf(phase.effort) > EFFORT_ORDER.indexOf(phase.review_context.writerEffort) && EFFORT_ORDER.indexOf(phase.review_context.writerEffort) !== -1;
+    const onWriter = higher ? phase.review_independence === 'none' : onWriterModel;
     assert.equal(main.includes(REVIEW_INDEPENDENCE_NONE), onWriter, `${label}: none line`);
     const routed = JSON.parse(routeRun(['--task', task, '--phase', phase.phase, ...(role ? ['--role', role] : []), '--complexity', complexity,
       '--harness', harness, ...(area ? ['--area', area] : []), ...(risk ? ['--risk', risk] : []), '--review-streak', String(reviewStreak),
@@ -242,7 +256,7 @@ test('sweep: the same input value gives the same seat on every surface (defaults
 });
 
 test('the frontier count: a one-shard-per-phase plan seats each phase as estimateFlow, and counts one line per shard', () => {
-  const writer = 'claude-opus-5-5';
+  const writer = 'claude-opus-5-6';
   for (const [task, complexity] of [['INVESTIGATION', 'MODERATE'], ['FEATURE', 'COMPLEX'], ['BUG_FIX', 'CRITICAL']]) {
     const frontier = { count: 2, total: 26 };
     const estimate = estimateFlow(task, complexity, null, { harness: 'claude', writerModel: writer, frontier });
@@ -363,7 +377,7 @@ test('every plan shape counts one window line per shard; the estimate agrees onl
  * The seat `route --ledger --frontier` gives the plan's last shard at the real window: the window start plus one line per
  * shard routed before it (what `budget spend` records), with the ledger those shards wrote.
  */
-async function routeLast({ task_type, complexity = 'MODERATE', area, writer = 'claude-opus-5-5' }, planBefore, shards, frontierIn) {
+async function routeLast({ task_type, complexity = 'MODERATE', area, writer = 'claude-opus-5-6' }, planBefore, shards, frontierIn) {
   const { run: routeRun } = await import('../bin/route.mjs');
   const { ledgerArgument } = await import('../lib/decisions.mjs');
   const before = buildShardContracts({ task_type, complexity, harness: 'claude', area, shards: shards.slice(0, -1) },
@@ -399,7 +413,7 @@ test('REFACTOR: the plan counts its shards as the budget does, and its review se
     [one, { count: 2, total: 24 }, 28, 'below'], [one, { count: 2, total: 25 }, 29, 'below'],
     [two, { count: 2, total: 24 }, 29, 'exact'], [three, { count: 2, total: 24 }, 30, 'above'],
   ]) {
-    const options = { harness: 'claude', area: 'auth', writerModel: 'claude-opus-5-5', frontier: { ...start } };
+    const options = { harness: 'claude', area: 'auth', writerModel: 'claude-opus-5-6', frontier: { ...start } };
     const plan = buildShardContracts({ task_type: 'REFACTOR', complexity: 'MODERATE', harness: 'claude', area: 'auth', shards }, options);
     const where = `${shards.length} shards from ${start.count}/${start.total}`;
     assert.equal(plan.ledger.frontier.total, start.total + shards.length, `${where}: window start + one line per shard`);
@@ -413,7 +427,7 @@ test('REFACTOR: the plan counts its shards as the budget does, and its review se
     const final = await assertSeatAsRoute(where, input, plan, shards, start);
     // At 2/29 before the review (three mechanical shards) the cap has room again for a paid pick: route decides it, and the
     // plan follows route, not the estimate. Below or at the minimum (2/27, 2/28) the seat stays on the writer's model.
-    if (against !== 'above') assert.equal(final.model, 'claude-opus-5-5', `${where}: the seat route gives at the window the budget holds`);
+    if (against !== 'above') assert.equal(final.model, 'claude-opus-5-6', `${where}: the seat route gives at the window the budget holds`);
   }
 });
 
@@ -424,7 +438,7 @@ test('INVESTIGATION above the minimum: the plan window is the budget\'s, and adv
   assert.equal(shards.at(-1).phase, 'adversarial_review');
   assert.equal(shards.filter((shard) => shard.phase === 'evidence_collection').length, 3);
   const start = { count: 2, total: 25 };
-  const options = { harness: 'claude', area: 'auth', writerModel: 'claude-opus-5-5' };
+  const options = { harness: 'claude', area: 'auth', writerModel: 'claude-opus-5-6' };
   const plan = buildShardContracts({ task_type: 'INVESTIGATION', complexity: 'MODERATE', shards }, { ...options, frontier: { ...start } });
   const estimate = estimateFlow('INVESTIGATION', 'MODERATE', null, { ...options, frontier: { ...start } });
   assert.deepEqual(plan.ledger.frontier, { count: 3, total: 30 });
@@ -437,7 +451,7 @@ test('rerouteRemaining adds only its pending shards to the live window, and seat
     // Three shards on the parallel phase: the fan-out minimum at COMPLEX (3), below it at CRITICAL (4).
     const perParallel = 3;
     const shards = flowShards('FEATURE', perParallel);
-    const options = { harness: 'claude', writerModel: 'claude-opus-5-5' };
+    const options = { harness: 'claude', writerModel: 'claude-opus-5-6' };
     const full = buildShardContracts({ task_type: 'FEATURE', complexity, harness: 'claude', shards }, { ...options, frontier: { count: 0, total: 10 } });
     const parallel = matrix.task_flows.FEATURE.phases.find((phase) => phase.parallelizable).phase;
     const firstParallel = shards.findIndex((shard) => shard.phase === parallel);
@@ -720,9 +734,9 @@ test('T2: every shard is seated at the ledger and window of every shard routed b
     { id: 'review-a', task_type: 'REFACTOR', phase: 'review' },
     { id: 'review-b', task_type: 'REFACTOR', phase: 'review' },
   ];
-  const input = { task_type: 'REFACTOR', area: 'auth', writer: 'claude-opus-5-5' };
+  const input = { task_type: 'REFACTOR', area: 'auth', writer: 'claude-opus-5-6' };
   const flow = { task_type: 'REFACTOR', complexity: 'MODERATE', harness: 'claude', area: 'auth' };
-  const options = { harness: 'claude', area: 'auth', writerModel: 'claude-opus-5-5' };
+  const options = { harness: 'claude', area: 'auth', writerModel: 'claude-opus-5-6' };
   const start = { count: 2, total: 26 };
   const plan = buildShardContracts({ ...flow, shards: base }, { ...options, frontier: { ...start } });
   const after = await assertSequential('probe2', input, plan, base, start);
@@ -755,7 +769,7 @@ test('T3: estimateFlow counts a paid tier F seat one dispatch at a time; the dis
     for (const complexity of ['MODERATE', 'COMPLEX', 'CRITICAL']) {
       for (const total of [24, 26, 27, 28, 29, 40]) {
         const start = { count: 2, total };
-        const estimate = estimateFlow(task_type, complexity, null, { harness: 'claude', area: 'auth', writerModel: 'claude-opus-5-5', role: 'code-reviewer', frontier: { ...start } });
+        const estimate = estimateFlow(task_type, complexity, null, { harness: 'claude', area: 'auth', writerModel: 'claude-opus-5-6', role: 'code-reviewer', frontier: { ...start } });
         // Replay the window in spend order: each paid dispatch is admitted only while the window has room.
         const window = { ...start };
         for (const phase of estimate.phases) {
@@ -782,7 +796,7 @@ test('T3: estimateFlow counts a paid tier F seat one dispatch at a time; the dis
 // B2 (round 12): estimateFlow decides every dispatch of a phase one at a time, at the ledger and the window the
 // dispatches before it left (a dispatch of the same phase included), then charges it, as the plan routes its shards.
 test('B2: INCIDENT MODERATE auth, code-reviewer on every shard, window 0/26: the plan equals the estimate dispatch by dispatch', () => {
-  const options = { harness: 'claude', writerModel: 'claude-opus-5-5', area: 'auth' };
+  const options = { harness: 'claude', writerModel: 'claude-opus-5-6', area: 'auth' };
   const frontier = { count: 0, total: 26 };
   const estimate = estimateFlow('INCIDENT', 'MODERATE', null, { ...options, role: 'code-reviewer', frontier: { ...frontier } });
   // Exactly the fan-out minimum (2) on every parallel phase, one shard elsewhere.
@@ -796,7 +810,7 @@ test('B2: INCIDENT MODERATE auth, code-reviewer on every shard, window 0/26: the
 
 test('B2: INCIDENT COMPLEX, no role (a mixed phase seats its roles in turn), window 1/27: the plan equals the estimate dispatch by dispatch', () => {
   for (const [complexity, frontier] of [['COMPLEX', { count: 1, total: 27 }], ['MODERATE', { count: 0, total: 26 }]]) {
-    const options = { harness: 'claude', writerModel: 'claude-opus-5-5', area: 'auth' };
+    const options = { harness: 'claude', writerModel: 'claude-opus-5-6', area: 'auth' };
     const estimate = estimateFlow('INCIDENT', complexity, null, { ...options, frontier: { ...frontier } });
     const fan = matrix.fan_out_minimum[complexity];
     const shards = matrix.task_flows.INCIDENT.phases.flatMap((phase) => Array.from({ length: phase.parallelizable ? fan : 1 }, (_, at) => ({ id: `${phase.phase}-${at}`, task_type: 'INCIDENT', phase: phase.phase, agent: phase.roles?.[at % phase.roles.length] })));
@@ -817,7 +831,7 @@ test('B2 property: over the review grid (every type, complexity, harness, writer
   let index = 0;
   let compared = 0;
   for (const task of Object.keys(matrix.task_flows)) for (const complexity of Object.keys(matrix.fan_out_minimum)) for (const harness of ['claude', 'codex', null]) {
-    for (const writer of [null, 'claude-opus-5-5', 'claude-sonnet-5-5']) for (const area of [null, 'auth']) for (const role of ROLES) {
+    for (const writer of [null, 'claude-opus-5-6', 'claude-sonnet-5-5']) for (const area of [null, 'auth']) for (const role of ROLES) {
       for (const count of [0, 1, 2, 3]) for (const total of [0, 9, 18, 19, 20, 25, 26, 27, 28, 29, 30, 38, 39]) {
         if (count > total) continue;
         index += 1;
@@ -841,7 +855,7 @@ test('n2: role_groups name the role each group seated; groups are folded only wh
     [['route-data-flow-tracer'], 1, false], [['backend-fixer'], 1, true], [['route-data-flow-tracer'], 1, false], [['backend-fixer'], 1, true],
   ]);
   // A named role seats that role on every group.
-  const named = estimateFlow('INCIDENT', 'MODERATE', null, { harness: 'claude', writerModel: 'claude-opus-5-5', area: 'auth', role: 'code-reviewer', frontier: { count: 0, total: 26 } });
+  const named = estimateFlow('INCIDENT', 'MODERATE', null, { harness: 'claude', writerModel: 'claude-opus-5-6', area: 'auth', role: 'code-reviewer', frontier: { count: 0, total: 26 } });
   for (const entry of named.phases) for (const group of entry.role_groups ?? []) assert.deepEqual(group.roles, ['code-reviewer'], entry.phase);
   // Without a frontier window, a phase of one role seats every dispatch alike: no role_groups.
   for (const entry of estimateFlow('FEATURE', 'COMPLEX', null, { harness: 'claude' }).phases) assert.equal(entry.role_groups, undefined, entry.phase);

@@ -71,7 +71,8 @@ const harnessIds = () => {
   const ids = [];
   for (const name of ['claude', 'codex']) {
     const section = harness[name] ?? {};
-    for (const alias of Object.values(section.aliases ?? {})) ids.push({ harness: name, id: alias });
+    // A null alias runs the registry's incumbent of its family (lib/model-families.mjs): it names no id to resolve.
+    for (const alias of Object.values(section.aliases ?? {})) if (typeof alias === 'string') ids.push({ harness: name, id: alias });
     for (const item of section.models ?? []) {
       const id = typeof item === 'string' ? item : item?.id;
       if (typeof id === 'string') ids.push({ harness: name, id });

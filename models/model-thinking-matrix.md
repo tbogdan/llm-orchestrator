@@ -154,16 +154,16 @@ A `~` before a USD/task value with `estimated` after it (and a `~` alone before 
 | muse-wonder | Muse Wonder | high | 36 | — | — | 100 | — | No complete current benchmark tuple; do not infer. |
 | muse-wonder | Muse Wonder | max | 40 | $7.83 | 1566 | 100 | — | First measured effort for this model; no internal effort comparison. |
 | muse-ember | Muse Ember 1.1 | max | 37 | $0.0882 | 18 | 2 | — | First measured effort for this model; no internal effort comparison. |
-| claude-opus-5-6 | Claude Opus 5.6 | low | 59 | ~$1.079 estimated | ~216 | 100 | — | Score published; $/task estimated from the v5.0.2 effort curve, not published: no delta is built from it. |
-| claude-opus-5-6 | Claude Opus 5.6 | medium | 59 | ~$2.7072 estimated | ~541 | 100 | — | Score published; $/task estimated from the v5.0.2 effort curve, not published: no delta is built from it. |
-| claude-opus-5-6 | Claude Opus 5.6 | high | 61 | ~$3.8794 estimated | ~776 | 100 | — | Score published; $/task estimated from the v5.0.2 effort curve, not published: no delta is built from it. |
-| claude-opus-5-6 | Claude Opus 5.6 | xhigh | 62 | ~$6.8857 estimated | ~1377 | 100 | — | Score published; $/task estimated from the v5.0.2 effort curve, not published: no delta is built from it. |
-| claude-opus-5-6 | Claude Opus 5.6 | max | 65 | $11.37 | 2274 | 100 | — | First measured effort for this model; no internal effort comparison. |
-| claude-sonnet-5-6 | Claude Sonnet 5.6 | low | 46 | ~$0.7421 estimated | ~148 | 50 | — | Score published; $/task estimated from the v5.0.2 effort curve, not published: no delta is built from it. |
-| claude-sonnet-5-6 | Claude Sonnet 5.6 | medium | 49 | ~$1.8619 estimated | ~372 | 50 | — | Score published; $/task estimated from the v5.0.2 effort curve, not published: no delta is built from it. |
-| claude-sonnet-5-6 | Claude Sonnet 5.6 | high | 54 | ~$2.6682 estimated | ~534 | 50 | — | Score published; $/task estimated from the v5.0.2 effort curve, not published: no delta is built from it. |
-| claude-sonnet-5-6 | Claude Sonnet 5.6 | xhigh | 57 | ~$4.7358 estimated | ~947 | 50 | — | Score published; $/task estimated from the v5.0.2 effort curve, not published: no delta is built from it. |
-| claude-sonnet-5-6 | Claude Sonnet 5.6 | max | 59 | $7.82 | 1564 | 50 | — | First measured effort for this model; no internal effort comparison. |
+| claude-opus-5-6 | Claude Opus 5.6 | low | 59 | $1.44 | 288 | 100 | — | First measured effort for this model; no internal effort comparison. |
+| claude-opus-5-6 | Claude Opus 5.6 | medium | 59 | $1.62 | 324 | 100 | +$0.18 (1.13×); no measured gain at displayed precision | No measured score gain at displayed precision; retain lower-cost prior level unless another need is evidenced. |
+| claude-opus-5-6 | Claude Opus 5.6 | high | 61 | $2.20 | 440 | 100 | +$0.58 (1.36×); +2 score | Compare only with adjacent measured effort; higher effort raises observed cost. |
+| claude-opus-5-6 | Claude Opus 5.6 | xhigh | 62 | $3.48 | 696 | 100 | +$1.28 (1.58×); +1 score | Compare only with adjacent measured effort; higher effort raises observed cost. |
+| claude-opus-5-6 | Claude Opus 5.6 | max | 65 | $11.56 | 2312 | 100 | +$8.08 (3.32×); +3 score | Compare only with adjacent measured effort; higher effort raises observed cost. |
+| claude-sonnet-5-6 | Claude Sonnet 5.6 | low | 46 | $0.56 | 112 | 50 | — | First measured effort for this model; no internal effort comparison. |
+| claude-sonnet-5-6 | Claude Sonnet 5.6 | medium | 49 | $0.74 | 148 | 50 | +$0.18 (1.32×); +3 score | Compare only with adjacent measured effort; higher effort raises observed cost. |
+| claude-sonnet-5-6 | Claude Sonnet 5.6 | high | 54 | $1.42 | 284 | 50 | +$0.68 (1.92×); +5 score | Compare only with adjacent measured effort; higher effort raises observed cost. |
+| claude-sonnet-5-6 | Claude Sonnet 5.6 | xhigh | 57 | $2.83 | 566 | 50 | +$1.41 (1.99×); +3 score | Compare only with adjacent measured effort; higher effort raises observed cost. |
+| claude-sonnet-5-6 | Claude Sonnet 5.6 | max | 59 | $7.89 | 1578 | 50 | +$5.06 (2.79×); +2 score | Compare only with adjacent measured effort; higher effort raises observed cost. |
 
 ## Raw token prices
 
@@ -205,8 +205,8 @@ A `~` before a USD/task value with `estimated` after it (and a `~` alone before 
 | Amazon Ergo | $1.000 | $3.000 | List price as shown on the Artificial Analysis model page, read 2026-12-20 (standard tier); not a live account tariff and not a provider page. |
 | Muse Wonder | $4.000 | $20.000 | List price as shown on the Artificial Analysis model page, read 2026-12-20 (standard tier); not a live account tariff and not a provider page. |
 | Muse Ember 1.1 | $0.070 | $0.350 | List price as shown on the Artificial Analysis model page, read 2026-12-20 (standard tier); not a live account tariff and not a provider page. |
-| Claude Opus 5.6 | $4.000 | $20.000 | Provider list price read 2026-12-21 (Anthropic announcement and pricing page); not a live account tariff. Only the max $/task is published; the other points are estimates. |
-| Claude Sonnet 5.6 | $2.000 | $10.000 | Provider list price read 2026-12-21 (Anthropic announcement and pricing page); not a live account tariff. Only the max $/task is published; the other points are estimates. |
+| Claude Opus 5.6 | $4.000 | $20.000 | Provider list price read 2026-12-22 (Anthropic announcement and pricing page); not a live account tariff. Every $/task point is measured (Artificial Analysis v5.1 comparison page, read 2026-12-22). |
+| Claude Sonnet 5.6 | $2.000 | $10.000 | Provider list price read 2026-12-22 (Anthropic announcement and pricing page); not a live account tariff. Every $/task point is measured (Artificial Analysis v5.1 comparison page, read 2026-12-22). |
 
 ## Availability and API identity
 
@@ -289,7 +289,7 @@ A `~` before a USD/task value with `estimated` after it (and a `~` alone before 
 - [Amazon Ergo](https://artificialanalysis.ai/models/amazon-ergo) — List price as shown on the Artificial Analysis model page, read 2026-12-20 (standard tier); not a live account tariff and not a provider page. Price source: https://artificialanalysis.ai/models/amazon-ergo
 - [Muse Wonder](https://artificialanalysis.ai/models/muse-wonder) — List price as shown on the Artificial Analysis model page, read 2026-12-20 (standard tier); not a live account tariff and not a provider page. Price source: https://artificialanalysis.ai/models/muse-wonder
 - [Muse Ember 1.1](https://artificialanalysis.ai/models/muse-ember-1-1) — List price as shown on the Artificial Analysis model page, read 2026-12-20 (standard tier); not a live account tariff and not a provider page. Price source: https://artificialanalysis.ai/models/muse-ember-1-1
-- [Claude Opus 5.6](https://www.anthropic.com/news/claude-opus-5-6) — Provider list price read 2026-12-21 (Anthropic announcement and pricing page); not a live account tariff. Only the max $/task is published; the other points are estimates. Price source: https://platform.claude.com/docs/en/about-claude/pricing
-- [Claude Sonnet 5.6](https://www.anthropic.com/news/claude-sonnet-5-6) — Provider list price read 2026-12-21 (Anthropic announcement and pricing page); not a live account tariff. Only the max $/task is published; the other points are estimates. Price source: https://platform.claude.com/docs/en/about-claude/pricing
+- [Claude Opus 5.6](https://artificialanalysis.ai/models/claude-opus-5-6) — Provider list price read 2026-12-22 (Anthropic announcement and pricing page); not a live account tariff. Every $/task point is measured (Artificial Analysis v5.1 comparison page, read 2026-12-22). Price source: https://platform.claude.com/docs/en/about-claude/pricing
+- [Claude Sonnet 5.6](https://artificialanalysis.ai/models/claude-sonnet-5-6) — Provider list price read 2026-12-22 (Anthropic announcement and pricing page); not a live account tariff. Every $/task point is measured (Artificial Analysis v5.1 comparison page, read 2026-12-22). Price source: https://platform.claude.com/docs/en/about-claude/pricing
 
 Missing score or cost values stay `—`; no values are interpolated, and the only derived values are the `~` bridge points and the `~` carried (`estimated`) USD/task values above, both labelled as such. Adjacent deltas are emitted only where both consecutive measured tuples are complete. Equal displayed scores mean no measured gain at displayed precision, not proof that the underlying scores are identical. Pareto claims, if made downstream, must stay within one model and the same benchmark settings.

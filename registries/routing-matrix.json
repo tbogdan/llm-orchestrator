@@ -7,28 +7,19 @@
   "tiers": {
     "W": {
       "name": "worker",
-      "responsibility": "Local, mechanical, repetitive, well-defined: code search, classification, extraction, small edits, boilerplate, simple tests, consistency checks, scoped transforms.",
-      "incumbents": {"claude": "claude-haiku-5-5", "codex": "gpt-6-luna"},
-      "fallbacks": {"claude": ["claude-haiku-4-5"], "codex": ["gpt-5.6-luna"]}
+      "responsibility": "Local, mechanical, repetitive, well-defined: code search, classification, extraction, small edits, boilerplate, simple tests, consistency checks, scoped transforms."
     },
     "S": {
       "name": "standard",
-      "responsibility": "Default software-engineering model: normal implementation, frontend/backend, moderate debugging, tests, reasonable multi-file refactors, codebase analysis, tool use.",
-      "incumbents": {"claude": "claude-sonnet-5-5", "codex": "gpt-6.1-terra"},
-      "fallbacks": {"claude": [], "codex": ["gpt-6-sol", "gpt-5.6-terra"]}
+      "responsibility": "Default software-engineering model: normal implementation, frontend/backend, moderate debugging, tests, reasonable multi-file refactors, codebase analysis, tool use."
     },
     "X": {
       "name": "senior",
-      "responsibility": "Hard debugging, architecture, concurrency, migrations, security, auth, payments, billing, backwards compatibility, critical code review, many invariants.",
-      "incumbents": {"claude": "claude-opus-5-5", "codex": "gpt-6.2-sol"},
-      "fallbacks": {"claude": ["claude-opus-5"], "codex": ["gpt-6.1-sol", "gpt-6-sol"]}
+      "responsibility": "Hard debugging, architecture, concurrency, migrations, security, auth, payments, billing, backwards compatibility, critical code review, many invariants."
     },
     "F": {
       "name": "frontier",
-      "responsibility": "Exceptional escalation: very ambiguous, long-horizon, cross-system, major architecture, very large codebase, planning under heavy constraints, or when X fails to produce a solid solution.",
-      "incumbents": {"claude": "claude-fable-5-2", "codex": "gpt-6.3-astra"},
-      "fallbacks": {"claude": [], "codex": ["gpt-6.2-astra", "gpt-6-astra"]},
-      "capped_exception": {"claude": "claude-fable-5-1"}
+      "responsibility": "Exceptional escalation: very ambiguous, long-horizon, cross-system, major architecture, very large codebase, planning under heavy constraints, or when X fails to produce a solid solution."
     }
   },
   "tier_order": ["W", "S", "X", "F"],
@@ -37,40 +28,40 @@
       "use": "Mechanical: copy, grep, formatting, trivial edit.",
       "claude_effort": null,
       "codex_reasoning_effort": "low",
-      "codex_note": "T0 shares the W T0-T1 seat, which defaults to `low`. Where the runtime lists `none` and not `low` for a model whose registry efforts include `none` (GPT-6 Luna), the seat runs at `none`.",
-      "haiku_budget": "thinking off"
+      "codex_note": "T0 shares the W T0-T1 seat, which defaults to `low`. Where the runtime lists `none` and not `low` for a model whose registry efforts include `none`, the seat runs at `none`.",
+      "budget_effort": "thinking off"
     },
     "T1": {
       "use": "Local, well-defined task.",
       "claude_effort": "low",
       "codex_reasoning_effort": "low",
-      "haiku_budget": "thinking off"
+      "budget_effort": "thinking off"
     },
     "T2": {
       "use": "Standard implementation, moderate reasoning.",
       "claude_effort": "medium",
       "codex_reasoning_effort": "medium",
-      "haiku_budget": "small budget"
+      "budget_effort": "small budget"
     },
     "T3": {
       "use": "Multi-file reasoning, review, debugging, serious planning.",
       "claude_effort": "high",
       "codex_reasoning_effort": "high",
-      "haiku_budget": "moderate budget"
+      "budget_effort": "moderate budget"
     },
     "T4": {
       "use": "Very hard debugging, security, money, concurrency, migrations, architecture, critical compatibility.",
       "claude_effort": "xhigh",
       "codex_reasoning_effort": "high",
-      "codex_note": "No usable effort above `high` on the Sol and Terra families: T4 is `high` plus an independent second reviewer. Astra expresses T4 as `xhigh`, and Luna expresses W T3 as `xhigh`; both are declared per model as `thinking.tier_effort` in models/top-models.json.",
-      "haiku_budget": "not available — escalate to S instead of inflating the budget"
+      "codex_note": "A model whose registry caps stop at `high` has no usable effort above it: T4 is `high` plus an independent second reviewer (`caps.t4_substitution`). A model that reaches deeper declares its own T4 or W T3 effort as `thinking.tier_effort` in models/top-models.json.",
+      "budget_effort": "not available — escalate to S instead of inflating the budget"
     },
     "T5": {
       "use": "Frontier-only; can over-think simple tasks — diminishing returns.",
       "claude_effort": "max",
       "codex_reasoning_effort": "max",
-      "codex_note": "Astra `max` only; not available on Terra or Sol.",
-      "haiku_budget": "not available — escalate to S instead of inflating the budget"
+      "codex_note": "`max` only where the model's registry efforts list it; a model capped below it is not seated here.",
+      "budget_effort": "not available — escalate to S instead of inflating the budget"
     }
   },
   "thinking_level_order": ["T0", "T1", "T2", "T3", "T4", "T5"],
@@ -81,8 +72,9 @@
   "provider_aliases": {"x.ai": "xai", "x-ai": "xai", "z-ai": "z.ai", "zai": "z.ai"},
   "money_areas": ["payments", "in-app-purchase", "store-billing", "refund", "entitlement"],
   "price_basket": {"input_weight": 1, "output_weight": 0.25, "baseline_usd": 9},
-  "review_seat": {"independence_cost_factor": 2, "over_writer_points": 3, "same_price_share": 0.01},
-  "haiku_budget_rule": "Applies to the Claude W fallback, Haiku 4.5 (the W seat, Haiku 5.5, takes `effort`). Haiku 4.5 has no `effort` parameter — only `thinking: enabled` + `budget_tokens`. T0/T1 = thinking off, T2 = small budget, T3 = moderate budget. If a task would need T4+, escalate to S instead of inflating the budget: a small model that thinks a lot does not become a frontier model.",
+  "review_seat": {"independence_cost_factor": 2, "same_model_cost_factor": 2.4, "over_writer_points": 3, "same_price_share": 0.01},
+  "successor_preference": {"max_price_share": 0.25, "reason": "A newer model of the same family and ladder that supersedes the mapped seat's model is smarter at a similar price, so it takes the seat at an equal score and at up to this share more per task."},
+  "budget_effort_rule": "Applies to a worker model whose registry `thinking.control` is `budget_tokens`: it has no `effort` parameter, only `thinking: enabled` + `budget_tokens`. T0/T1 = thinking off, T2 = small budget, T3 = moderate budget. If a task would need T4+, escalate to S instead of inflating the budget: a small model that thinks a lot does not become a frontier model.",
   "inventory_ladder": {
     "applies_when": "The active harness or provider has no hard-coded ladder in this matrix (anything other than the Claude and Codex ladders), or the caller passes a runtime inventory.",
     "order": [
@@ -103,55 +95,19 @@
       "Never treat a registry entry as evidence of exposure: without an inventory a ladder-less harness is blocked."
     ]
   },
-  "resolution": {
-    "W T0-T1": {
-      "claude": {"model": "claude-haiku-5-5", "effort": "low"},
-      "codex": {"model": "gpt-6-luna", "effort": "low"}
-    },
-    "W T2": {
-      "claude": {"model": "claude-haiku-5-5", "effort": "medium"},
-      "codex": {"model": "gpt-6-luna", "effort": "medium"}
-    },
+  "ladders": {
+    "claude": {"effort_column": "claude_effort", "provider": "anthropic", "assume_undocumented_band": false},
+    "codex": {"effort_column": "codex_reasoning_effort", "provider": "openai", "worker_context_escalation": false}
+  },
+  "generic_effort_column": "claude_effort",
+  "pairs": ["W T0-T1", "W T2", "W T3", "S T1", "S T2", "S T3", "X T2", "X T3", "X T4", "F T3", "F T4", "F T5"],
+  "pair_policy": {
     "W T3": {
-      "claude": null,
-      "claude_note": "No headroom at the Claude W tier — escalate to S.",
-      "codex": {"model": "gpt-6-luna", "effort": "xhigh", "alternate_effort": "max"}
-    },
-    "S T1": {
-      "claude": {"model": "claude-sonnet-5-5", "effort": "low"},
-      "codex": {"model": "gpt-6.1-terra", "effort": "low"}
-    },
-    "S T2": {
-      "claude": {"model": "claude-sonnet-5-5", "effort": "medium"},
-      "codex": {"model": "gpt-6.1-terra", "effort": "medium"}
-    },
-    "S T3": {
-      "claude": {"model": "claude-sonnet-5-5", "effort": "high"},
-      "codex": {"model": "gpt-6.1-terra", "effort": "high"}
-    },
-    "X T2": {
-      "claude": {"model": "claude-opus-5-5", "effort": "medium"},
-      "codex": {"model": "gpt-6.2-sol", "effort": "medium"}
-    },
-    "X T3": {
-      "claude": {"model": "claude-opus-5-5", "effort": "medium"},
-      "codex": {"model": "gpt-6.2-sol", "effort": "high"}
-    },
-    "X T4": {
-      "claude": {"model": "claude-opus-5-5", "effort": "xhigh"},
-      "codex": {"model": "gpt-6.2-sol", "effort": "high", "independent_second_reviewer": {"model": "gpt-6.2-sol", "effort": "high"}}
-    },
-    "F T3": {
-      "claude": {"model": "claude-fable-5-2", "effort": "high"},
-      "codex": {"model": "gpt-6.3-astra", "effort": "high"}
-    },
-    "F T4": {
-      "claude": {"model": "claude-fable-5-2", "effort": "xhigh"},
-      "codex": {"model": "gpt-6.3-astra", "effort": "xhigh"}
+      "no_seat": {"claude": "No headroom at the Claude W tier — escalate to S."},
+      "alternate_effort": {"codex": "max"}
     },
     "F T5": {
-      "claude": {"model": "claude-fable-5-2", "effort": "max", "note": "Essentially never. Fable 5.1 only under the ≤2% cap."},
-      "codex": {"model": "gpt-6.3-astra", "effort": "max", "note": "Essentially never."}
+      "note": {"claude": "Essentially never. A capped exception only under its share cap.", "codex": "Essentially never."}
     }
   },
   "pair_normalization": {
@@ -333,34 +289,6 @@
     "orchestrator": "S T3 default; X T3–T4 when complex; F only for frontier planning.",
     "code-simplifier": "S T2 per the agent-defaults table; the registry role's own W seat applies only to purely mechanical cleanup passes."
   },
-  "escalation_ladder": {
-    "claude": [
-      {"model": "claude-haiku-5-5", "effort": "low"},
-      {"model": "claude-sonnet-5-5", "effort": "low"},
-      {"model": "claude-sonnet-5-5", "effort": "medium"},
-      {"model": "claude-sonnet-5-5", "effort": "high"},
-      {"model": "claude-opus-5-5", "effort": "high"},
-      {"model": "claude-opus-5-5", "effort": "xhigh"},
-      {"model": "claude-fable-5-2", "effort": "high"},
-      {"model": "claude-fable-5-2", "effort": "xhigh"},
-      {"model": "claude-fable-5-2", "effort": "max"},
-      {"model": "claude-fable-5-1", "effort": "high", "requires_explicit_flag": true, "note": "≤2% cap, explicit request or documented Fable 5 F-T4 failure only."}
-    ],
-    "codex": [
-      {"model": "gpt-6-luna", "effort": "low"},
-      {"model": "gpt-6-luna", "effort": "medium"},
-      {"model": "gpt-6-luna", "effort": "xhigh"},
-      {"model": "gpt-6-luna", "effort": "max"},
-      {"model": "gpt-6.1-terra", "effort": "low"},
-      {"model": "gpt-6.1-terra", "effort": "medium"},
-      {"model": "gpt-6.1-terra", "effort": "high"},
-      {"model": "gpt-6.2-sol", "effort": "high"},
-      {"model": "gpt-6.2-sol", "effort": "high", "independent_second_reviewer": true},
-      {"model": "gpt-6.3-astra", "effort": "high"},
-      {"model": "gpt-6.3-astra", "effort": "xhigh"},
-      {"model": "gpt-6.3-astra", "effort": "max", "note": "Essentially never."}
-    ]
-  },
   "escalation_rules": [
     "Escalate incrementally — never jump from S medium to F max.",
     "Raise thinking first when the problem needs deeper reasoning; raise the model when it needs capacity, judgment, autonomy, context or consistency.",
@@ -398,26 +326,27 @@
   },
   "cost_discipline": {
     "primary_metric": "mean USD per task across the flow",
-    "healthy_band_usd_per_task": [0.74, 1.3],
-    "too_expensive_above_usd_per_task": 1.86,
-    "too_cheap_below_usd_per_task": 0.46,
+    "healthy_band_usd_per_task": [0.56, 1],
+    "too_expensive_above_usd_per_task": 1.42,
+    "too_cheap_below_usd_per_task": 0.35,
     "complex_ceiling_factor": 2,
-    "note": "Tier shares are a sanity check on classification, not the metric. Above the ceiling the router is escalating work a cheaper tier would have solved; below the floor mechanical models are probably running tasks that need judgment. The top-level band is the Claude ladder's (and the default): its MODERATE FEATURE, BUG_FIX and REFACTOR flows cost $0.86-1.02 and its SIMPLE ones $0.92-1.10 per task under Artificial Analysis v5.1 costs (v5.0.2 had them at $0.47-0.53 and $0.56-0.69; the old band is scaled by 1.86, the ratio of the two MODERATE means, $0.93 / $0.50, rounded outward to cents). A model ladder whose seats are priced on another scale has its own band in by_ladder. The ceiling is a MODERATE-flow expectation: a COMPLEX or CRITICAL flow is priced on S T3 seats at least in every deciding or writing phase (evidence collection and mechanical phases keep their own pair; X T3-T4 on a risk floor), so it is flagged too expensive only above complex_ceiling_factor times the ladder's ceiling ($1.86 x 2 = $3.72 on the default band, $0.30 x 2 = $0.60 on Codex); a COMPLEX FEATURE flow costs about $1.72 on the Claude ladder, which is the work it takes, not an escalation. SIMPLE and MODERATE keep the ceiling, and the floor (too cheap) is the same for every complexity.",
+    "calibration": {
+      "harness": "claude",
+      "basket": {"task_types": ["FEATURE", "BUG_FIX", "REFACTOR"], "complexity": "MODERATE", "score_margin": "off"},
+      "multiples": {"too_cheap": 0.5, "healthy_low": 0.8, "healthy_high": 1.4, "too_expensive": 2},
+      "rounding": "outward to cents: floors down, ceilings up",
+      "recompute": "calibratedCostBands() in lib/router.mjs; tests/cost-calibration-drift.test.mjs fails when a stored band differs from it"
+    },
+    "note": "Tier shares are a sanity check on classification, not the metric. Above the ceiling the router is escalating work a cheaper tier would have solved; below the floor mechanical models are probably running tasks that need judgment. Every band is derived, not hand-set: it is the basket mean times the multiples in `calibration`. The basket is the MODERATE flows of the task types in `calibration.basket`, priced with no area and the score margin off on the band's calibration harness (the default band: `calibration.harness`; a `by_ladder` band: its `calibration_harness`, else its ladder key), so the band follows the registry's seats, scores and prices by construction: a promoted or repriced model changes the basket mean, `calibratedCostBands()` in lib/router.mjs recomputes the band, and tests/cost-calibration-drift.test.mjs fails until the stored figures are rewritten from it (it prints them). The top-level band is the default and the Claude ladder's; a model ladder whose seats are priced on another scale has its own band in by_ladder. The ceiling is a MODERATE-flow expectation: a COMPLEX or CRITICAL flow is priced on S T3 seats at least in every deciding or writing phase (evidence collection and mechanical phases keep their own pair; X T3-T4 on a risk floor), so it is flagged too expensive only above complex_ceiling_factor times the ladder's ceiling (twice the stored ceiling on every band). SIMPLE and MODERATE keep the ceiling, and the floor (too cheap) is the same for every complexity.",
     "by_ladder": {
       "codex": {
         "healthy_band_usd_per_task": [0.11, 0.21],
         "too_expensive_above_usd_per_task": 0.3,
         "too_cheap_below_usd_per_task": 0.07,
-        "derivation": "The default band divided by 6.3, the mean ratio of the Claude to the Codex flow cost of the same MODERATE flows under Artificial Analysis v5.1 costs (FEATURE 1.0215/0.1689 = 6.0, BUG_FIX 0.9056/0.1350 = 6.7, REFACTOR 0.8641/0.1378 = 6.3), rounded outward to cents: 0.46/6.3 = 0.073 -> 0.07, 0.74/6.3 = 0.117 -> 0.11, 1.30/6.3 = 0.206 -> 0.21, 1.86/6.3 = 0.295 -> 0.30. Codex MODERATE code flows cost $0.135-0.169 and SIMPLE ones $0.138-0.170, inside the band; an all-mechanical DEPLOY or OPS flow ($0.03-0.07) is flagged too cheap on both ladders."
+        "calibration_harness": "codex",
+        "derivation": "The same rule as the default band, on this ladder's own basket: the mean of its MODERATE FEATURE, BUG_FIX and REFACTOR flows times the `calibration` multiples, rounded outward to cents. An all-mechanical DEPLOY or OPS flow is flagged too cheap on both ladders."
       }
     }
-  },
-  "caps": {
-    "fable_5_1_share_max": 0.02,
-    "terra_max_effort": "high",
-    "sol_max_effort": "high",
-    "codex_long_context_cliff_tokens": 272000,
-    "haiku_context_cap": 200000
   },
   "quota_degradation_ladder": [
     {"order": 1, "give_up": "Parallel breadth on evidence gathering — serialise the fan-out.", "why": "Costs wall-clock, not correctness."},
@@ -441,8 +370,8 @@
     "worker_shard_soft_cap_tokens": 150000,
     "long_context_cliff_tokens": 272000,
     "rules": [
-      "Context can force escalation independent of difficulty: a mechanical task over a >150K working set is not a W dispatch. Route it S T0–T1 or shard the input. The window is the seated W model's own `context_window` in models/top-models.json (Haiku 5.5: 1M; its fallback Haiku 4.5: 200K), never a constant.",
-      "The repricing threshold is the seated model's own `long_context_surcharge.threshold_input_tokens`: Haiku 5.5 reprices above a 100K-token prompt, the GPT-5.6 and GPT-6 families above 272K. A working set past it raises the long-context cost bump.",
+      "Context can force escalation independent of difficulty: a mechanical task over a >150K working set is not a W dispatch. Route it S T0–T1 or shard the input. The window is the seated W model's own `context_window` in models/top-models.json (the registry records it per model, e.g. `caps.context_cap_tokens`), never a constant.",
+      "The repricing threshold is the seated model's own `long_context_surcharge.threshold_input_tokens`: each registry model records its own band. A working set past it raises the long-context cost bump.",
       "Do not pay for context you do not ship — give subagents trimmed inputs.",
       "Input past the long-context cliff reprices the whole request; shard below it whenever the task allows and treat any dispatch above it as a tier bump in the cost ledger.",
       "Where every available model is large-context, the window floor does not apply — the constraint is pricing, not capability.",

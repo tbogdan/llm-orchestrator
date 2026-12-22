@@ -10,6 +10,12 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import { estimateFlow, frontierRoomFor, loadTopModels } from '../lib/router.mjs';
+import { variantRegistry } from './cost-registry-fixture.mjs';
+import { FRONTIER_SWAP_REGISTRY } from './dispatch-fixture.mjs';
+
+// The live registry has no swap onto tier F since Opus 5.6 undercuts every Fable 5.2 point; the flows below are priced on the
+// registry of FRONTIER_SWAP_REGISTRY, where Fable 5.2 `xhigh` is 62 @ $2.00 and replaces Opus 5.6 `xhigh` (62 @ $3.48).
+const topModels = variantRegistry(FRONTIER_SWAP_REGISTRY);
 
 const FRONTIER_MODELS = new Set(loadTopModels().models.filter((entry) => entry.tier === 'F').map((entry) => entry.key));
 /** Phases whose seat is an equal-score swap onto a tier F model (the picked model, not the mapped pair). */
@@ -26,8 +32,8 @@ const allowedSwaps = (flow) => {
   return count;
 };
 
-const FEATURE_COMPLEX_PAYMENTS = { area: 'payments', harness: 'claude' };
-const BUG_FIX_SECURITY = { role: 'llm-orchestrator:code-reviewer', area: 'security', harness: 'claude' };
+const FEATURE_COMPLEX_PAYMENTS = { area: 'payments', harness: 'claude', topModels };
+const BUG_FIX_SECURITY = { role: 'llm-orchestrator:code-reviewer', area: 'security', harness: 'claude', topModels };
 
 test('precondition: the FEATURE COMPLEX payments flow has equal-score swaps onto tier F to cap', () => {
   const flow = estimateFlow('FEATURE', 'COMPLEX', null, FEATURE_COMPLEX_PAYMENTS);

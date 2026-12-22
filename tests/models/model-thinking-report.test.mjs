@@ -86,7 +86,7 @@ test('accepts the checked-in Codex availability inventory', () => {
   // The CLI refuses inventories older than 24h, so running it on a checked-in
   // snapshot made this test fail every day after the snapshot was taken. Judge
   // the file at the moment it was observed instead of against the wall clock.
-  const inventory = JSON.parse(readFileSync(path.join(root, 'models', 'example-model-inventory.json'), 'utf8'));
+  const inventory = JSON.parse(readFileSync(path.join(root, 'tests', 'fixtures', 'example-model-inventory.json'), 'utf8'));
   const data = JSON.parse(readFileSync(path.join(root, 'models', 'model-thinking-data.json'), 'utf8'));
   const observed = new Date(Date.parse(inventory.observed_at) + 60 * 60 * 1000);
   const stdout = buildAvailableReport(data, inventory, observed);
@@ -101,7 +101,7 @@ test('accepts the checked-in Codex availability inventory', () => {
 test('the CLI refuses an availability inventory older than 24 hours', () => {
   const dir = mkdtempSync(path.join(os.tmpdir(), 'stale-inventory-'));
   try {
-    const inventory = JSON.parse(readFileSync(path.join(root, 'models', 'example-model-inventory.json'), 'utf8'));
+    const inventory = JSON.parse(readFileSync(path.join(root, 'tests', 'fixtures', 'example-model-inventory.json'), 'utf8'));
     inventory.observed_at = new Date(Date.now() - 48 * 60 * 60 * 1000).toISOString();
     const file = path.join(dir, 'inventory.json');
     writeFileSync(file, JSON.stringify(inventory));

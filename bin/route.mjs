@@ -17,7 +17,7 @@ const USAGE = `Usage: route.mjs --task <${TASK_TYPES.join('|')}> [--phase <phase
                  [--kind <default-routing kind>] [--context-tokens <n>]
                  [--harness ${HARNESSES.join('|')}] [--inventory <file.json>]
                  [--provider ${PROVIDERS.join('|')}]
-                 [--explicit-fable-5-1]
+                 [--explicit-capped <model-key>]
                  [--include-candidates] [--trust-configured] [--cheapest-thinking] [--max-score-loss <n>]
                  [--score-margin <n|off>]
                  [--step-up] [--review-streak <n>] [--profile economy|balanced|quality] [--cheap-read-only]
@@ -40,7 +40,8 @@ const USAGE = `Usage: route.mjs --task <${TASK_TYPES.join('|')}> [--phase <phase
   --profile <name>       the cost profile; risk floors and the step-up still come first
   --cheap-read-only      a read-only worker (explore, tracers, telemetry) takes the cheapest seat that clears its floor
   --json                 machine-readable output
-  --explicit-fable-5-1   allow the capped exception model in the ranking
+  --explicit-capped <model-key>
+                         allow that registry model, whose caps.requires_explicit_flag is true, in the ranking
   --include-candidates   rank the measured candidates too (never for a critical review seat)
   --trust-configured     seat models an inventory only marks "configured" (read from the harness
                          configuration, dispatch not proven); each seat carries that label
@@ -56,9 +57,11 @@ const USAGE = `Usage: route.mjs --task <${TASK_TYPES.join('|')}> [--phase <phase
                          --harness's own alias table holds; with no --harness no alias resolves; one that resolves nowhere
                          is refused); it takes the place of the --ledger's writer: a review seat takes the
                          first row, under one order (at most the mapped cost first, by price; then dearer rows within 2x
-                         by score per dollar), of another model's measured rows at or above the review bar; any tier F seat
+                         by score per dollar), of another model's measured rows at or above the review bar, or of the writer's own model at a strictly
+                         higher effort (within 2.4x the mapped cost: independence rests on a higher thinking level, status
+                         effort); any tier F seat
                          is paid frontier work and needs room under the cap (a dearer F also needs no non-F row); the reason says "review independence: none within the ceiling" exactly when the
-                         seat is the writer's model
+                         seat is the writer's model at the writer's effort or lower
   --writer-effort <e>    the effort the writer ran at: with --writer-model it gives the writer's measured score, and a review seat
                          on SIMPLE or MODERATE work outside the strict-risk areas is judged first against that + 3
                          (REVIEW_OVER_WRITER_POINTS; on a T3 pair never below the mapped seat's score); when no other model
@@ -92,7 +95,7 @@ Exit status: 0 seated; 1 a defect or a bad argument (the message, then this usag
 the input names something route will not do (a --tier lowering to a pair with no matrix row, an unknown phase); the
 message names what is accepted, and the last stderr line is error_code=<code> (no_matrix_row, unknown_phase).`;
 
-const VALUED = new Set(['--task', '--phase', '--role', '--risk', '--complexity', '--complexity-reason', '--area', '--kind', '--context-tokens', '--harness', '--provider', '--inventory', '--max-score-loss', '--profile', '--score-margin', '--review-streak', '--writer-model', '--writer-effort', '--ledger', '--frontier', '--tier', '--explore']);
+const VALUED = new Set(['--task', '--phase', '--role', '--risk', '--complexity', '--complexity-reason', '--area', '--kind', '--context-tokens', '--harness', '--provider', '--inventory', '--max-score-loss', '--profile', '--score-margin', '--review-streak', '--writer-model', '--writer-effort', '--ledger', '--frontier', '--tier', '--explore', '--explicit-capped']);
 
 export function parseArgs(input) {
   const argv = splitEquals(input);
@@ -104,7 +107,6 @@ export function parseArgs(input) {
     else if (argument === '--list') values.list = true;
     else if (argument === '--step-up') values.step_up = true;
     else if (argument === '--cheap-read-only') values.cheap_read_only = true;
-    else if (argument === '--explicit-fable-5-1') values.explicit_fable_5_1 = true;
     else if (argument === '--include-candidates') values.include_candidates = true;
     else if (argument === '--trust-configured') values.trust_configured = true;
     else if (argument === '--frontier-spent') values.frontier_spent = true;
@@ -250,14 +252,14 @@ function execute(argv) {
   const complexity = values.complexity ?? DEFAULT_COMPLEXITY;
   const provider = values.provider ?? null;
   const harness = values.harness ?? null;
-  const explicitFable51 = values.explicit_fable_5_1 === true;
+  const explicitCapped = values.explicit_capped ?? null;
   const includeCandidates = values.include_candidates === true;
   const maxScoreLoss = values.max_score_loss === undefined ? 2 : Number(values.max_score_loss);
   const scoreMargin = values.score_margin;
 
   if (values.flow) {
     const flow = estimateFlow(values.task, complexity, provider, {
-      harness, inventory, explicitFable51, includeCandidates, scoreMargin, area: values.area ?? null, risk: values.risk ?? null, writerModel: values.writer_model ?? null, writerEffort: values.writer_effort ?? null, ledger: values.ledger ?? [], frontierRoom: values.frontier_spent !== true, frontier: values.frontier ?? null,
+      harness, inventory, explicitCapped, includeCandidates, scoreMargin, area: values.area ?? null, risk: values.risk ?? null, writerModel: values.writer_model ?? null, writerEffort: values.writer_effort ?? null, ledger: values.ledger ?? [], frontierRoom: values.frontier_spent !== true, frontier: values.frontier ?? null,
       role: values.role ?? null, kind: values.kind ?? null, contextTokens: values.context_tokens === undefined ? null : Number(values.context_tokens),
       profile: values.profile ?? null, cheapReadOnly: values.cheap_read_only === true, stepUp: values.step_up === true,
       reviewStreak: values.review_streak === undefined ? 0 : Number(values.review_streak),
@@ -307,7 +309,7 @@ function execute(argv) {
   // describes nothing: no mapped row, no seat, the one fixed text (blockedSeatText).
   const decided = seatDecision({
     pair: result.pair, reviewFloor: result.review_floor ?? null, independentReview: result.independent_review,
-    rank: { provider, harness, inventory, explicitFable51, includeCandidates }, ctx: context, floorCtx: floorContext,
+    rank: { provider, harness, inventory, explicitCapped, includeCandidates }, ctx: context, floorCtx: floorContext,
     // A seat the review streak or a step-up raised takes no downward swap.
     // An explored seat takes no swap: the seat is the frontier pair's mapped seat.
     swap: { area: values.area ?? null, complexity: result.complexity, phase: result.phase, margin: scoreMargin, explored: result.explored === true, escalated: seatEscalated(result),
@@ -324,7 +326,7 @@ function execute(argv) {
   // The seat dispatch runs, read from the decision only: null when blocked.
   const seat = decided.pick ? { model: decided.pick.model, api_id: decided.pick.api_id ?? null, effort: decided.pick.effort ?? null, ...costFields(decided.pick) } : null;
   const cheapestThinking = values.cheapest_thinking
-    ? cheapestThinkingFor(result.pair, { provider, harness, inventory, explicitFable51, includeCandidates, independentReview: result.independent_review, reviewSeat: context.reviewSeat, maxScoreLoss })
+    ? cheapestThinkingFor(result.pair, { provider, harness, inventory, explicitCapped, includeCandidates, independentReview: result.independent_review, reviewSeat: context.reviewSeat, maxScoreLoss })
     : null;
 
   if (values.json) {
@@ -339,7 +341,7 @@ function execute(argv) {
       ...(equalScoreReview ? { equal_score_review: equalScoreReview } : {}),
       ranked_models: ranked,
       ranked_review_models: reviewRanked,
-      ...(inventory ? { inventory_ladder: inventoryLadder({ provider, harness, inventory, explicitFable51, includeCandidates }) } : {}),
+      ...(inventory ? { inventory_ladder: inventoryLadder({ provider, harness, inventory, explicitCapped, includeCandidates }) } : {}),
       ...(values.cheapest_thinking ? { cheapest_thinking: cheapestThinking } : {}),
     }, null, 2) };
   }

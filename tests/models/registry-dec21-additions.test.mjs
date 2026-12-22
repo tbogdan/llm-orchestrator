@@ -74,7 +74,7 @@ test('D1e: claude-opus-5-5 max $/task stays the published 12.22', () => {
 });
 
 // ---------------------------------------------------------------------------
-// 2. New candidates claude-opus-5-6 and claude-sonnet-5-6.
+// 2. claude-opus-5-6 and claude-sonnet-5-6: added as candidates on 21 Dec, promoted to incumbents on 22 Dec with every $/task measured.
 // ---------------------------------------------------------------------------
 
 const NEW_CLAUDE = {
@@ -82,22 +82,22 @@ const NEW_CLAUDE = {
     input: 4,
     output: 20,
     scores: { low: 59, medium: 59, high: 61, xhigh: 62, max: 65 },
-    maxUsd: 11.37,
+    maxUsd: 11.56,
   },
   'claude-sonnet-5-6': {
     input: 2,
     output: 10,
     scores: { low: 46, medium: 49, high: 54, xhigh: 57, max: 59 },
-    maxUsd: 7.82,
+    maxUsd: 7.89,
   },
 };
 
 for (const [key, spec] of Object.entries(NEW_CLAUDE)) {
   const base = `D2.${key === "claude-opus-5-6" ? "opus" : "sonnet"}`;
 
-  test(`${base}a: ${key} is an anthropic candidate on the claude ladder, not an incumbent`, () => {
+  test(`${base}a: ${key} is an anthropic incumbent on the claude ladder (promoted on 22 Dec)`, () => {
     const model = need(key);
-    assert.equal(model.admission, 'candidate');
+    assert.equal(model.admission, 'incumbent');
     assert.equal(model.provider, 'anthropic');
     assert.equal(model.ladder, 'claude');
   });
@@ -148,12 +148,13 @@ for (const [key, spec] of Object.entries(NEW_CLAUDE)) {
     }
   });
 
-  test(`${base}h: ${key} non-max $/task are flagged usd_estimated with a non-empty usd_method`, () => {
+  test(`${base}h: ${key} non-max $/task are published measurements (22 Dec comparison page), so none is flagged usd_estimated`, () => {
     const model = need(key);
     for (const effort of NON_MAX) {
       const point = model.measured?.[effort];
-      assert.equal(point?.usd_estimated, true, `${key} ${effort} usd_estimated`);
-      assert.ok(typeof point?.usd_method === 'string' && point.usd_method.trim() !== '', `${key} ${effort} usd_method`);
+      assert.equal(typeof point?.usd_per_task, 'number', `${key} ${effort} usd_per_task`);
+      assert.notEqual(point?.usd_estimated, true, `${key} ${effort} is measured, not estimated`);
+      assert.equal('usd_method' in point, false, `${key} ${effort} carries no estimate method`);
     }
   });
 }
@@ -242,9 +243,9 @@ for (const { key, provider } of MISSING_CANDIDATES) {
 // 5. Cost-marker invariant over the new and changed entries.
 // ---------------------------------------------------------------------------
 
-test('D9: every non-max usd_per_task of claude-opus-5-6, claude-sonnet-5-6 and gpt-6-2-sol is marked usd_estimated', () => {
+test('D9: every non-max usd_per_task of gpt-6-2-sol is marked usd_estimated (the 5.6 Claude points are measured since 22 Dec and exempt)', () => {
   const offenders = [];
-  for (const key of ['claude-opus-5-6', 'claude-sonnet-5-6', 'gpt-6-2-sol']) {
+  for (const key of ['gpt-6-2-sol']) {
     const model = need(key);
     for (const [effort, point] of Object.entries(model.measured ?? {})) {
       if (effort === 'max' || point?.usd_per_task == null) continue;

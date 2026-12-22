@@ -83,7 +83,9 @@ test('t209: classify still does not raise the phase, and the floors are untouche
 });
 
 test('t209: dispatch --dry-run seats the cheaper swap on a COMPLEX mechanical shard and a CRITICAL evidence collector', async (t) => {
-  const f = await fixture(t);
+  // The live registry has no cheaper Haiku point within 2 points of Sonnet 5.6 `medium` (49 @ $0.74), so the CLIs run from a
+  // scratch copy of the package where Haiku 5.5 `high` scores 48 @ $0.50 (tests/cost-registry-fixture.mjs).
+  const f = await fixture(t, { registry: { patch: { 'claude-haiku-5-5:high': { score: 48, usd_per_task: 0.5 } } } });
   // Each seat: the cheap-seat exemptions (cheap_seat_exemptions) keep the phase's own W T0-T1 pair for a mechanical step
   // and for the telemetry collector under api-crud; the tracer on the evidence phase has no exemption and keeps the S T2 bar.
   for (const [args, pattern] of [

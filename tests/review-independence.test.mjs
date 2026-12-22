@@ -37,7 +37,7 @@ function model({ key, provider = 'anthropic', ladder = 'claude', tier, measured 
 }
 
 const registry = (...models) => ({ schema_version: 1, models: [...models].sort((a, b) => a.key.localeCompare(b.key)) });
-const SONNET = 'claude-sonnet-5-5';
+const SONNET = 'claude-sonnet-5-6';
 const sonnet = (measured = { low: [26, 0.51], medium: [31, 0.78], high: [41, 1.64] }) => model({ key: SONNET, tier: 'S', measured });
 
 function review(topModels, overrides = {}) {
@@ -187,10 +187,10 @@ test('a declared risk above low keeps a SIMPLE writing seat where the matrix put
 
 test('route --phase --writer-model gives the review seat the same independence the flow prices', async () => {
   const { spawnSync } = await import('node:child_process');
-  const out = spawnSync(process.execPath, [new URL('../bin/route.mjs', import.meta.url).pathname, '--task', 'BUG_FIX', '--phase', 'review', '--harness', 'claude', '--writer-model', 'claude-sonnet-5-5', '--json'], { encoding: 'utf8' });
+  const out = spawnSync(process.execPath, [new URL('../bin/route.mjs', import.meta.url).pathname, '--task', 'BUG_FIX', '--phase', 'review', '--harness', 'claude', '--writer-model', 'claude-sonnet-5-6', '--json'], { encoding: 'utf8' });
   assert.equal(out.status, 0, out.stderr);
   const seat = JSON.parse(out.stdout).equal_score.swap;
-  assert.ok(seat && seat.model !== 'claude-sonnet-5-5', 'a different model takes the seat');
+  assert.ok(seat && seat.model !== 'claude-sonnet-5-6', 'a different model takes the seat');
 });
 
 // ---- t450: the writer reaches a live dispatch; t451: re_review is a review seat in the estimate ------------------------
@@ -200,12 +200,12 @@ import { reviewContext } from '../lib/router.mjs';
 
 test('dispatch takes --writer-model and the brief says the review seat is independent of it', async (t) => {
   const f = await fixture(t, { request: 'review the bug fix' });
-  const result = f.dispatch(['--task-type', 'BUG_FIX', '--phase', 'review', '--role', 'code-reviewer', '--area', 'none', '--writer-model', 'claude-sonnet-5-5'], { json: true });
+  const result = f.dispatch(['--task-type', 'BUG_FIX', '--phase', 'review', '--role', 'code-reviewer', '--area', 'none', '--writer-model', 'claude-sonnet-5-6'], { json: true });
   assert.equal(result.status, 0, result.stderr);
   const brief = JSON.parse(result.stdout);
   const why = brief.dispatch.why.join('\n');
   assert.match(why, /review independence/, why);
-  assert.notEqual(brief.dispatch.equal_score?.seat?.model, 'claude-sonnet-5-5');
+  assert.notEqual(brief.dispatch.equal_score?.seat?.model, 'claude-sonnet-5-6');
 });
 
 test('dispatch without a writer says nothing about independence (the rule needs a writer)', async (t) => {
@@ -218,13 +218,13 @@ test('dispatch without a writer says nothing about independence (the rule needs 
 test('reviewContext reads the writer off the run\'s last writing dispatch', () => {
   const entries = [
     { kind: 'dispatch', phase: 'fix', model: 'claude-haiku-5-5' },
-    { kind: 'dispatch', phase: 'review', model: 'claude-sonnet-5-5' },
-    { kind: 'dispatch', phase: 'implementation', model: 'claude-sonnet-5-5' },
+    { kind: 'dispatch', phase: 'review', model: 'claude-sonnet-5-6' },
+    { kind: 'dispatch', phase: 'implementation', model: 'claude-sonnet-5-6' },
     { kind: 'verdict' },
     { kind: 'dispatch', phase: 'regression_test', model: 'claude-haiku-5-5' },
   ];
   const writer = (ledger) => reviewContext({ reviewFloor: true, harness: 'claude', ledger }).writerKey;
-  assert.equal(writer(entries), 'claude-sonnet-5-5');
+  assert.equal(writer(entries), 'claude-sonnet-5-6');
   assert.equal(writer([]), null);
   assert.equal(writer([{ kind: 'dispatch', phase: 'fix', model: null }]), null);
 });
@@ -233,7 +233,9 @@ test('estimateFlow seats re_review as a review seat, as dispatch does for the co
   const flow = estimateFlow('FEATURE', 'MODERATE', 'anthropic');
   const writer = flow.phases.find((phase) => phase.phase === 'implementation');
   const rereview = flow.phases.find((phase) => phase.phase === 're_review');
-  assert.notEqual(rereview.model, writer.model, 're_review is independent of the writer');
+  // Independent of the writer: another model, or, when no other model fits under the S T1 ceiling (Opus 5.6 `low` at $1.44 is
+  // dearer than 2x the mapped Sonnet 5.6 `low` at $0.56), the seat says so with independence `none` instead of claiming one.
+  assert.ok(rereview.model !== writer.model || rereview.review_independence === 'none', 're_review is independent of the writer, or says it is not');
   assert.ok(rereview.review_independence, 'the phase says how independence went');
   const tiers = ['W', 'S', 'X', 'F'];
   const mapped = tiers.indexOf(rereview.pair[0]);
@@ -273,14 +275,14 @@ test('M1: a writer that resolves nowhere never produces an independence claim', 
 
 test('M1: the writer resolves from a registry key, an api id, a vendor-prefixed id and a harness alias to one key', () => {
   const resolve = (name, harness = 'claude') => resolveWriterKey(name, null, process.env, harness);
-  for (const name of ['claude-sonnet-5-5', 'anthropic/claude-sonnet-5-5', 'sonnet', 'Sonnet']) assert.equal(resolve(name), 'claude-sonnet-5-5', name);
+  for (const name of ['claude-sonnet-5-6', 'anthropic/claude-sonnet-5-6', 'sonnet', 'Sonnet']) assert.equal(resolve(name), 'claude-sonnet-5-6', name);
   assert.equal(resolve('haiku'), 'claude-haiku-5-5');
   assert.equal(resolve('not-a-model'), null);
   assert.equal(resolve(''), null);
   assert.equal(resolve(null), null);
   // The harness is always named: with none, an alias resolves nowhere; a key and an id still do.
   assert.equal(resolve('sonnet', null), null);
-  assert.equal(resolve('claude-sonnet-5-5', null), 'claude-sonnet-5-5');
+  assert.equal(resolve('claude-sonnet-5-6', null), 'claude-sonnet-5-6');
 });
 
 test('M1: route and dispatch refuse an unresolvable --writer-model with exit 1 and a message', async (t) => {
@@ -296,7 +298,7 @@ test('M1: route and dispatch refuse an unresolvable --writer-model with exit 1 a
 test('invariant: the writer, however named, is resolved the same way on every path; an unresolvable one claims nothing', () => {
   const claims = (text) => /review independence: [^;]* is not the writer/.test(text) || text.includes(NONE_LINE);
   const topModels = registry(sonnet(), other({ medium: [30, 0.6] }));
-  const names = ['claude-sonnet-5-5', 'anthropic/claude-sonnet-5-5', 'sonnet'];
+  const names = ['claude-sonnet-5-6', 'anthropic/claude-sonnet-5-6', 'sonnet'];
   const seen = new Set();
   for (const name of [...names, 'not-a-model']) {
     const decision = review(topModels, { writerModel: name, harness: 'claude' }).decision;

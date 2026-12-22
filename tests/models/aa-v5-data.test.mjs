@@ -66,6 +66,8 @@ const INCUMBENT_TIERS = {
   'claude-sonnet-5-5': { tier: 'S', eligible_tiers: ['S'] },
   'claude-opus-5': { tier: 'X', eligible_tiers: ['X'] },
   'claude-opus-5-5': { tier: 'X', eligible_tiers: ['X'] },
+  'claude-sonnet-5-6': { tier: 'S', eligible_tiers: ['S'] },
+  'claude-opus-5-6': { tier: 'X', eligible_tiers: ['X'] },
   'claude-fable-5-2': { tier: 'F', eligible_tiers: ['F'] },
   'claude-fable-5-1': { tier: 'F', eligible_tiers: ['F'] },
 };

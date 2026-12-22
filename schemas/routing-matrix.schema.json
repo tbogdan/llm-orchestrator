@@ -3,7 +3,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://raw.githubusercontent.com/tbogdan/llm-orchestrator/main/schemas/routing-matrix.schema.json",
   "title": "Cost-aware routing matrix",
-  "description": "Machine-readable encoding of policies/routing.md: tiers, thinking levels, tier × thinking resolution, default routing, task flows, risk floors, agent defaults, escalation ladders, fan-out, caps and quota degradation.",
+  "description": "Machine-readable encoding of policies/routing.md: tiers, thinking levels, tier × thinking pairs, default routing, task flows, risk floors, agent defaults, ladders, fan-out and quota degradation.",
   "type": "object",
   "required": [
     "_attribution",
@@ -12,7 +12,7 @@
     "tier_order",
     "thinking_levels",
     "thinking_level_order",
-    "resolution",
+    "pairs",
     "pair_normalization",
     "default_routing",
     "task_flows",
@@ -20,156 +20,333 @@
     "writing_phases",
     "risk_to_review_floor",
     "agent_defaults",
-    "escalation_ladder",
     "fan_out_minimum",
     "parallel_bounds",
     "target_distribution",
-    "caps",
+    "successor_preference",
     "quota_degradation_ladder",
     "never_give_up",
-    "context_rules"
+    "context_rules",
+    "ladders"
   ],
   "properties": {
-    "_attribution": { "type": "string" },
-    "schema_version": { "type": "integer", "minimum": 1 },
-    "observed_at": { "type": "string" },
-    "source_of_truth": { "type": "string" },
-    "note": { "type": "string" },
+    "_attribution": {
+      "type": "string"
+    },
+    "schema_version": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "observed_at": {
+      "type": "string"
+    },
+    "source_of_truth": {
+      "type": "string"
+    },
+    "note": {
+      "type": "string"
+    },
     "tiers": {
       "type": "object",
       "patternProperties": {
         "^[WSXF]$": {
           "type": "object",
-          "required": ["name", "responsibility", "incumbents"],
+          "required": [
+            "name",
+            "responsibility"
+          ],
           "properties": {
-            "name": { "type": "string" },
-            "responsibility": { "type": "string" },
-            "incumbents": {
-              "type": "object",
-              "required": ["claude", "codex"],
-              "description": "Seat-holder per hard-coded ladder. Another provider ladder may add its own key; a harness without one takes its seats from the inventory ladder.",
-              "properties": {
-                "claude": { "type": "string" },
-                "codex": { "type": "string" }
-              },
-              "patternProperties": { "^[a-z][a-z0-9-]*$": { "type": "string" } },
-              "additionalProperties": false
+            "name": {
+              "type": "string"
             },
-            "capped_exception": { "type": "object" },
-            "fallbacks": {
-              "type": "object",
-              "description": "Per-ladder models dispatched when the incumbent is not exposed, refuses, or is rolled back.",
-              "properties": {
-                "claude": { "type": "array", "items": { "type": "string" } },
-                "codex": { "type": "array", "items": { "type": "string" } }
-              },
-              "patternProperties": { "^[a-z][a-z0-9-]*$": { "type": "array", "items": { "type": "string" } } },
-              "additionalProperties": false
+            "responsibility": {
+              "type": "string"
             }
           },
           "additionalProperties": false
         }
       }
     },
-    "tier_order": { "type": "array", "items": { "enum": ["W", "S", "X", "F"] }, "minItems": 4 },
+    "tier_order": {
+      "type": "array",
+      "items": {
+        "enum": [
+          "W",
+          "S",
+          "X",
+          "F"
+        ]
+      },
+      "minItems": 4
+    },
     "thinking_levels": {
       "type": "object",
       "patternProperties": {
         "^T[0-5]$": {
           "type": "object",
-          "required": ["use", "claude_effort", "codex_reasoning_effort", "haiku_budget"],
+          "required": [
+            "use",
+            "claude_effort",
+            "codex_reasoning_effort",
+            "budget_effort"
+          ],
           "properties": {
-            "use": { "type": "string" },
-            "claude_effort": { "type": ["string", "null"] },
-            "codex_reasoning_effort": { "type": ["string", "null"] },
-            "codex_note": { "type": "string" },
-            "haiku_budget": { "type": "string" }
+            "use": {
+              "type": "string"
+            },
+            "claude_effort": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "codex_reasoning_effort": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "codex_note": {
+              "type": "string"
+            },
+            "budget_effort": {
+              "type": "string",
+              "description": "The thinking budget a budget-only model (registry thinking.control budget_tokens) takes at this level."
+            }
           },
           "additionalProperties": false
         }
       }
     },
-    "thinking_level_order": { "type": "array", "items": { "type": "string" }, "minItems": 6 },
-    "effort_order": { "type": "array", "items": { "type": "string" }, "minItems": 1, "uniqueItems": true, "description": "Reasoning efforts, lowest first: the order a dispatch raises or lowers an effort by." },
-    "complexities": { "type": "array", "items": { "enum": ["SIMPLE", "MODERATE", "COMPLEX", "CRITICAL"] }, "minItems": 4, "uniqueItems": true, "description": "Complexity levels, lowest first: the one list every reader of a complexity takes (lib/vocabulary.mjs)." },
-    "complexity_default": { "type": "string", "enum": ["SIMPLE", "MODERATE", "COMPLEX", "CRITICAL"], "description": "The complexity a dispatch, a route or a flow takes when none is named or inferred." },
-    "bounded_complexities": { "type": "array", "items": { "type": "string" }, "description": "Complexities that are bounded work: a downward swap, and a review seat's score bar, apply to them (never to judgment phases)." },
-    "provider_aliases": { "type": "object", "description": "Spellings gateways use for a provider, folded onto the registry's name (lower case keys).", "additionalProperties": { "type": "string" } },
-    "money_areas": { "type": "array", "items": { "type": "string" }, "description": "The risk areas (keys of risk_floors) that are money: a dispatch with one of them makes a money run." },
+    "thinking_level_order": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "minItems": 6
+    },
+    "effort_order": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "minItems": 1,
+      "uniqueItems": true,
+      "description": "Reasoning efforts, lowest first: the order a dispatch raises or lowers an effort by."
+    },
+    "complexities": {
+      "type": "array",
+      "items": {
+        "enum": [
+          "SIMPLE",
+          "MODERATE",
+          "COMPLEX",
+          "CRITICAL"
+        ]
+      },
+      "minItems": 4,
+      "uniqueItems": true,
+      "description": "Complexity levels, lowest first: the one list every reader of a complexity takes (lib/vocabulary.mjs)."
+    },
+    "complexity_default": {
+      "type": "string",
+      "enum": [
+        "SIMPLE",
+        "MODERATE",
+        "COMPLEX",
+        "CRITICAL"
+      ],
+      "description": "The complexity a dispatch, a route or a flow takes when none is named or inferred."
+    },
+    "bounded_complexities": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Complexities that are bounded work: a downward swap, and a review seat's score bar, apply to them (never to judgment phases)."
+    },
+    "provider_aliases": {
+      "type": "object",
+      "description": "Spellings gateways use for a provider, folded onto the registry's name (lower case keys).",
+      "additionalProperties": {
+        "type": "string"
+      }
+    },
+    "money_areas": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "The risk areas (keys of risk_floors) that are money: a dispatch with one of them makes a money run."
+    },
     "price_basket": {
       "type": "object",
-      "required": ["input_weight", "output_weight", "baseline_usd"],
+      "required": [
+        "input_weight",
+        "output_weight",
+        "baseline_usd"
+      ],
       "properties": {
-        "input_weight": { "type": "number", "minimum": 0 },
-        "output_weight": { "type": "number", "minimum": 0 },
-        "baseline_usd": { "type": "number", "exclusiveMinimum": 0, "description": "The basket price that is index 100 (the token-basket index)." }
+        "input_weight": {
+          "type": "number",
+          "minimum": 0
+        },
+        "output_weight": {
+          "type": "number",
+          "minimum": 0
+        },
+        "baseline_usd": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "description": "The basket price that is index 100 (the token-basket index)."
+        }
       },
       "additionalProperties": false
     },
     "review_seat": {
       "type": "object",
-      "required": ["independence_cost_factor", "over_writer_points", "same_price_share"],
+      "required": [
+        "independence_cost_factor",
+        "same_model_cost_factor",
+        "over_writer_points",
+        "same_price_share"
+      ],
       "properties": {
-        "independence_cost_factor": { "type": "number", "minimum": 1, "description": "A review seat may pay up to this many times the mapped seat's cost for a model other than the writer's." },
-        "over_writer_points": { "type": "number", "minimum": 0, "description": "A review seat on bounded work must score at least this many points above the writer's measured score." },
-        "same_price_share": { "type": "number", "minimum": 0, "maximum": 1, "description": "Two costs within this share of the mapped seat's are the same price." }
+        "independence_cost_factor": {
+          "type": "number",
+          "minimum": 1,
+          "description": "A review seat may pay up to this many times the mapped seat's cost for a model other than the writer's."
+        },
+        "same_model_cost_factor": {
+          "type": "number",
+          "minimum": 1,
+          "description": "A review seat may pay up to this many times the mapped seat's cost for the writer's own model at a strictly higher thinking level (a higher effort costs more than another model's seat at the same score)."
+        },
+        "over_writer_points": {
+          "type": "number",
+          "minimum": 0,
+          "description": "A review seat on bounded work must score at least this many points above the writer's measured score."
+        },
+        "same_price_share": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "description": "Two costs within this share of the mapped seat's are the same price."
+        }
       },
       "additionalProperties": false
     },
-    "haiku_budget_rule": { "type": "string" },
+    "successor_preference": {
+      "description": "A newer model of the same family and ladder that supersedes the mapped seat's model takes the seat at an equal score and a per-task cost up to max_price_share above it.",
+      "type": "object",
+      "required": [
+        "max_price_share",
+        "reason"
+      ],
+      "properties": {
+        "max_price_share": {
+          "type": "number",
+          "minimum": 0,
+          "description": "The share of the mapped seat's per-task cost a same-family successor may cost more."
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "additionalProperties": false
+    },
     "inventory_ladder": {
       "type": "object",
       "description": "How a seat is derived when the harness or provider has no hard-coded ladder.",
-      "required": ["applies_when", "order", "never"],
+      "required": [
+        "applies_when",
+        "order",
+        "never"
+      ],
       "properties": {
-        "applies_when": { "type": "string" },
-        "order": { "type": "array", "minItems": 1, "items": { "type": "string" } },
-        "never": { "type": "array", "minItems": 1, "items": { "type": "string" } }
+        "applies_when": {
+          "type": "string"
+        },
+        "order": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string"
+          }
+        },
+        "never": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string"
+          }
+        }
       },
       "additionalProperties": false
     },
-    "resolution": {
+    "pair_normalization": {
       "type": "object",
       "patternProperties": {
-        "^[WSXF] T[0-5](-T[0-5])?$": {
-          "type": "object",
-          "required": ["claude", "codex"],
-          "properties": {
-            "claude": { "type": ["object", "null"], "description": "The seat for this pair on one ladder; null means the ladder has no seat here and the router escalates. `critical_seat` is the model a review, independent-review or independent-review-bound dispatch gets where it differs (an unmeasured successor is never promoted into one); `alternative` is the model listed behind the seat-holder, with the reason it is not seated.", "required": ["model", "effort"], "properties": { "model": { "type": "string", "minLength": 1 }, "effort": { "type": ["string", "null"] }, "alternate_effort": { "type": "string" }, "note": { "type": "string" }, "independent_second_reviewer": { "type": "object", "required": ["model", "effort"], "properties": { "model": { "type": "string", "minLength": 1 }, "effort": { "type": ["string", "null"] } }, "additionalProperties": false }, "critical_seat": { "type": "object", "required": ["model", "effort"], "properties": { "model": { "type": "string", "minLength": 1 }, "effort": { "type": ["string", "null"] } }, "additionalProperties": false }, "alternative": { "type": "object", "required": ["model", "effort", "reason"], "properties": { "model": { "type": "string", "minLength": 1 }, "effort": { "type": ["string", "null"] }, "reason": { "type": "string", "minLength": 1 } }, "additionalProperties": false } }, "additionalProperties": false },
-            "claude_note": { "type": "string" },
-            "codex": { "type": ["object", "null"], "description": "The seat for this pair on one ladder; null means the ladder has no seat here and the router escalates. `critical_seat` is the model a review, independent-review or independent-review-bound dispatch gets where it differs (an unmeasured successor is never promoted into one); `alternative` is the model listed behind the seat-holder, with the reason it is not seated.", "required": ["model", "effort"], "properties": { "model": { "type": "string", "minLength": 1 }, "effort": { "type": ["string", "null"] }, "alternate_effort": { "type": "string" }, "note": { "type": "string" }, "independent_second_reviewer": { "type": "object", "required": ["model", "effort"], "properties": { "model": { "type": "string", "minLength": 1 }, "effort": { "type": ["string", "null"] } }, "additionalProperties": false }, "critical_seat": { "type": "object", "required": ["model", "effort"], "properties": { "model": { "type": "string", "minLength": 1 }, "effort": { "type": ["string", "null"] } }, "additionalProperties": false }, "alternative": { "type": "object", "required": ["model", "effort", "reason"], "properties": { "model": { "type": "string", "minLength": 1 }, "effort": { "type": ["string", "null"] }, "reason": { "type": "string", "minLength": 1 } }, "additionalProperties": false } }, "additionalProperties": false },
-            "codex_note": { "type": "string" }
-          },
-          "patternProperties": {
-            "^[a-z][a-z0-9-]*_note$": { "type": "string" },
-            "^[a-z][a-z0-9-]*$": { "type": ["object", "null"], "description": "The seat for this pair on one ladder; null means the ladder has no seat here and the router escalates. `critical_seat` is the model a review, independent-review or independent-review-bound dispatch gets where it differs (an unmeasured successor is never promoted into one); `alternative` is the model listed behind the seat-holder, with the reason it is not seated.", "required": ["model", "effort"], "properties": { "model": { "type": "string", "minLength": 1 }, "effort": { "type": ["string", "null"] }, "alternate_effort": { "type": "string" }, "note": { "type": "string" }, "independent_second_reviewer": { "type": "object", "required": ["model", "effort"], "properties": { "model": { "type": "string", "minLength": 1 }, "effort": { "type": ["string", "null"] } }, "additionalProperties": false }, "critical_seat": { "type": "object", "required": ["model", "effort"], "properties": { "model": { "type": "string", "minLength": 1 }, "effort": { "type": ["string", "null"] } }, "additionalProperties": false }, "alternative": { "type": "object", "required": ["model", "effort", "reason"], "properties": { "model": { "type": "string", "minLength": 1 }, "effort": { "type": ["string", "null"] }, "reason": { "type": "string", "minLength": 1 } }, "additionalProperties": false } }, "additionalProperties": false }
-          },
-          "additionalProperties": false
+        "^[WSXF] T[0-5]$": {
+          "type": "string"
         }
       }
     },
-    "pair_normalization": { "type": "object", "patternProperties": { "^[WSXF] T[0-5]$": { "type": "string" } } },
-    "default_routing": { "type": "object", "patternProperties": { "^[a-z_]+$": { "type": "string" } } },
+    "default_routing": {
+      "type": "object",
+      "patternProperties": {
+        "^[a-z_]+$": {
+          "type": "string"
+        }
+      }
+    },
     "task_flows": {
       "type": "object",
       "patternProperties": {
         "^[A-Z_]+$": {
           "type": "object",
-          "required": ["phases"],
+          "required": [
+            "phases"
+          ],
           "properties": {
             "phases": {
               "type": "array",
               "minItems": 1,
               "items": {
                 "type": "object",
-                "required": ["phase", "pair", "roles", "gate", "parallelizable"],
+                "required": [
+                  "phase",
+                  "pair",
+                  "roles",
+                  "gate",
+                  "parallelizable"
+                ],
                 "properties": {
-                  "phase": { "type": "string" },
-                  "pair": { "type": "string" },
-                  "roles": { "type": "array", "items": { "type": "string" } },
-                  "gate": { "type": ["string", "null"] },
-                  "parallelizable": { "type": "boolean" },
-                  "escalation": { "type": "string" }
+                  "phase": {
+                    "type": "string"
+                  },
+                  "pair": {
+                    "type": "string"
+                  },
+                  "roles": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "gate": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "parallelizable": {
+                    "type": "boolean"
+                  },
+                  "escalation": {
+                    "type": "string"
+                  }
                 },
                 "additionalProperties": false
               }
@@ -179,21 +356,53 @@
         }
       }
     },
-    "writing_phases": { "type": "array", "items": { "type": "string" } },
-    "read_only_phases": { "description": "Flow phases that collect evidence: complexity does not raise their pair. Their floor follows the seated roles, never this list: with no role named, one that seats a role that writes takes the area's implementation floor.", "type": "array", "items": { "type": "string" } },
-    "mechanical_phases": { "description": "Flow phases of mechanical, well-defined work: complexity does not raise their pair (the area's implementation floor still applies to whoever writes).", "type": "array", "items": { "type": "string" } },
+    "writing_phases": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "read_only_phases": {
+      "description": "Flow phases that collect evidence: complexity does not raise their pair. Their floor follows the seated roles, never this list: with no role named, one that seats a role that writes takes the area's implementation floor.",
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "mechanical_phases": {
+      "description": "Flow phases of mechanical, well-defined work: complexity does not raise their pair (the area's implementation floor still applies to whoever writes).",
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
     "cheap_seat_exemptions": {
       "description": "Cheap-seat exemptions from the risk-area floor: a seat whose task_type and phase (and role, when named) match an entry keeps the phase's own pair, and the area's floor is not applied to it. max_implementation_floor limits the exemption to areas whose implementation floor is at or below it.",
       "type": "array",
       "items": {
         "type": "object",
-        "required": ["task_type", "phase", "reason"],
+        "required": [
+          "task_type",
+          "phase",
+          "reason"
+        ],
         "properties": {
-          "task_type": { "type": "string" },
-          "phase": { "type": "string" },
-          "role": { "type": "string" },
-          "max_implementation_floor": { "type": "string" },
-          "reason": { "type": "string", "minLength": 1 }
+          "task_type": {
+            "type": "string"
+          },
+          "phase": {
+            "type": "string"
+          },
+          "role": {
+            "type": "string"
+          },
+          "max_implementation_floor": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1
+          }
         },
         "additionalProperties": false
       }
@@ -203,12 +412,27 @@
       "patternProperties": {
         "^[a-z0-9-]+$": {
           "type": "object",
-          "required": ["implementation", "review", "independent_review"],
+          "required": [
+            "implementation",
+            "review",
+            "independent_review"
+          ],
           "properties": {
-            "implementation": { "type": "string" },
-            "non_writing": { "type": "string" },
-            "review": { "type": ["string", "null"] },
-            "independent_review": { "type": "boolean" }
+            "implementation": {
+              "type": "string"
+            },
+            "non_writing": {
+              "type": "string"
+            },
+            "review": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "independent_review": {
+              "type": "boolean"
+            }
           },
           "additionalProperties": false
         }
@@ -216,165 +440,503 @@
     },
     "risk_to_review_floor": {
       "type": "object",
-      "required": ["low", "medium", "high", "critical"],
+      "required": [
+        "low",
+        "medium",
+        "high",
+        "critical"
+      ],
       "properties": {
-        "low": { "type": "string" },
-        "medium": { "type": "string" },
-        "high": { "type": "string" },
-        "critical": { "type": "string" }
+        "low": {
+          "type": "string"
+        },
+        "medium": {
+          "type": "string"
+        },
+        "high": {
+          "type": "string"
+        },
+        "critical": {
+          "type": "string"
+        }
       },
       "additionalProperties": false
     },
-    "risk_floor_rule": { "type": "string" },
-    "agent_defaults": { "type": "object", "patternProperties": { "^[a-z0-9-]+$": { "type": "string" } } },
-    "agent_default_notes": { "type": "object" },
-    "escalation_ladder": {
+    "risk_floor_rule": {
+      "type": "string"
+    },
+    "agent_defaults": {
       "type": "object",
-      "required": ["claude", "codex"],
-      "properties": {
-        "claude": { "type": "array", "minItems": 2, "items": { "type": "object", "required": ["model", "effort"] } },
-        "codex": { "type": "array", "minItems": 2, "items": { "type": "object", "required": ["model", "effort"] } }
-      },
-      "patternProperties": { "^[a-z][a-z0-9-]*$": { "type": "array", "minItems": 2, "items": { "type": "object", "required": ["model", "effort"] } } },
-      "additionalProperties": false
+      "patternProperties": {
+        "^[a-z0-9-]+$": {
+          "type": "string"
+        }
+      }
     },
-    "escalation_rules": { "type": "array", "items": { "type": "string" } },
+    "agent_default_notes": {
+      "type": "object"
+    },
+    "escalation_rules": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
     "review_streak": {
       "type": "object",
       "description": "The seat steps of consecutive review failures; the thresholds are registries/learning.json review_streak.",
-      "required": ["note", "task_types", "implementer_roles", "steps", "never_tier"],
+      "required": [
+        "note",
+        "task_types",
+        "implementer_roles",
+        "steps",
+        "never_tier"
+      ],
       "properties": {
-        "note": { "type": "string" },
-        "task_types": { "type": "array", "minItems": 1, "items": { "type": "string" } },
-        "implementer_roles": { "type": "array", "minItems": 1, "items": { "type": "string", "pattern": "^[a-z0-9-]+$" } },
+        "note": {
+          "type": "string"
+        },
+        "task_types": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string"
+          }
+        },
+        "implementer_roles": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z0-9-]+$"
+          }
+        },
         "steps": {
           "type": "object",
-          "required": ["escalate_at", "user_decides_at"],
+          "required": [
+            "escalate_at",
+            "user_decides_at"
+          ],
           "additionalProperties": {
             "type": "object",
             "properties": {
-              "implementer": { "type": "object", "required": ["tiers", "levels"], "properties": { "tiers": { "type": "integer", "minimum": 0, "maximum": 1 }, "levels": { "type": "integer", "minimum": 0, "maximum": 2 } }, "additionalProperties": false },
-              "test-engineer": { "type": "object", "required": ["tiers", "levels"], "properties": { "tiers": { "type": "integer", "minimum": 0, "maximum": 1 }, "levels": { "type": "integer", "minimum": 0, "maximum": 2 } }, "additionalProperties": false }
+              "implementer": {
+                "type": "object",
+                "required": [
+                  "tiers",
+                  "levels"
+                ],
+                "properties": {
+                  "tiers": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 1
+                  },
+                  "levels": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 2
+                  }
+                },
+                "additionalProperties": false
+              },
+              "test-engineer": {
+                "type": "object",
+                "required": [
+                  "tiers",
+                  "levels"
+                ],
+                "properties": {
+                  "tiers": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 1
+                  },
+                  "levels": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 2
+                  }
+                },
+                "additionalProperties": false
+              }
             },
             "additionalProperties": false
           }
         },
-        "never_tier": { "enum": ["F"] }
+        "never_tier": {
+          "enum": [
+            "F"
+          ]
+        }
       },
       "additionalProperties": false
     },
     "fan_out_minimum": {
       "type": "object",
-      "required": ["SIMPLE", "MODERATE", "COMPLEX", "CRITICAL"],
+      "required": [
+        "SIMPLE",
+        "MODERATE",
+        "COMPLEX",
+        "CRITICAL"
+      ],
       "properties": {
-        "SIMPLE": { "type": "integer", "minimum": 1 },
-        "MODERATE": { "type": "integer", "minimum": 1 },
-        "COMPLEX": { "type": "integer", "minimum": 1 },
-        "CRITICAL": { "type": "integer", "minimum": 1 }
+        "SIMPLE": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "MODERATE": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "COMPLEX": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "CRITICAL": {
+          "type": "integer",
+          "minimum": 1
+        }
       },
       "additionalProperties": false
     },
     "parallel_bounds": {
       "type": "object",
-      "required": ["min", "max", "max_active_shards"],
+      "required": [
+        "min",
+        "max",
+        "max_active_shards"
+      ],
       "properties": {
-        "min": { "type": "integer", "minimum": 1 },
-        "max": { "type": "integer", "minimum": 1 },
-        "max_active_shards": { "type": "integer", "minimum": 1 }
+        "min": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "max": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "max_active_shards": {
+          "type": "integer",
+          "minimum": 1
+        }
       },
       "additionalProperties": false
     },
     "target_distribution": {
       "type": "object",
-      "required": ["W", "S", "X", "F"],
+      "required": [
+        "W",
+        "S",
+        "X",
+        "F"
+      ],
       "patternProperties": {
-        "^[WSXF]$": { "type": "array", "minItems": 2, "items": { "type": "number", "minimum": 0 } }
+        "^[WSXF]$": {
+          "type": "array",
+          "minItems": 2,
+          "items": {
+            "type": "number",
+            "minimum": 0
+          }
+        }
       },
       "additionalProperties": false
     },
     "cost_discipline": {
       "type": "object",
       "properties": {
-        "healthy_band_usd_per_task": { "type": "array", "minItems": 2, "maxItems": 2, "items": { "type": "number", "minimum": 0 } },
-        "too_expensive_above_usd_per_task": { "type": "number", "minimum": 0 },
-        "too_cheap_below_usd_per_task": { "type": "number", "minimum": 0 },
-        "complex_ceiling_factor": { "type": "number", "minimum": 1, "description": "The multiplier on the too-expensive ceiling of a ladder for a COMPLEX or CRITICAL flow: the ceiling is a MODERATE-flow expectation. 1 = no scaling." }
+        "healthy_band_usd_per_task": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 2,
+          "items": {
+            "type": "number",
+            "minimum": 0
+          }
+        },
+        "too_expensive_above_usd_per_task": {
+          "type": "number",
+          "minimum": 0
+        },
+        "too_cheap_below_usd_per_task": {
+          "type": "number",
+          "minimum": 0
+        },
+        "complex_ceiling_factor": {
+          "type": "number",
+          "minimum": 1,
+          "description": "The multiplier on the too-expensive ceiling of a ladder for a COMPLEX or CRITICAL flow: the ceiling is a MODERATE-flow expectation. 1 = no scaling."
+        },
+        "calibration": {
+          "type": "object",
+          "description": "The rule every stored band is derived by: basket mean $/task times the multiples, rounded outward to cents (calibratedCostBands in lib/router.mjs; a drift test compares it with the stored bands).",
+          "required": ["harness", "basket", "multiples"],
+          "properties": {
+            "harness": {"type": "string"},
+            "basket": {
+              "type": "object",
+              "required": ["task_types", "complexity", "score_margin"],
+              "properties": {
+                "task_types": {"type": "array", "minItems": 1, "items": {"type": "string"}},
+                "complexity": {"type": "string"},
+                "score_margin": {"type": "string"}
+              }
+            },
+            "multiples": {
+              "type": "object",
+              "required": ["too_cheap", "healthy_low", "healthy_high", "too_expensive"],
+              "properties": {
+                "too_cheap": {"type": "number", "exclusiveMinimum": 0},
+                "healthy_low": {"type": "number", "exclusiveMinimum": 0},
+                "healthy_high": {"type": "number", "exclusiveMinimum": 0},
+                "too_expensive": {"type": "number", "exclusiveMinimum": 0}
+              }
+            },
+            "rounding": {"type": "string"},
+            "recompute": {"type": "string"}
+          }
+        }
       }
-    },
-    "caps": {
-      "type": "object",
-      "required": ["fable_5_1_share_max", "terra_max_effort", "sol_max_effort", "codex_long_context_cliff_tokens", "haiku_context_cap"],
-      "properties": {
-        "fable_5_1_share_max": { "type": "number", "minimum": 0, "maximum": 1 },
-        "terra_max_effort": { "type": "string" },
-        "sol_max_effort": { "type": "string" },
-        "codex_long_context_cliff_tokens": { "type": "integer", "minimum": 1 },
-        "haiku_context_cap": { "type": "integer", "minimum": 1 }
-      },
-      "additionalProperties": false
     },
     "quota_degradation_ladder": {
       "type": "array",
       "minItems": 1,
       "items": {
         "type": "object",
-        "required": ["order", "give_up", "why"],
+        "required": [
+          "order",
+          "give_up",
+          "why"
+        ],
         "properties": {
-          "order": { "type": "integer", "minimum": 1 },
-          "give_up": { "type": "string" },
-          "why": { "type": "string" }
+          "order": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "give_up": {
+            "type": "string"
+          },
+          "why": {
+            "type": "string"
+          }
         },
         "additionalProperties": false
       }
     },
-    "never_give_up": { "type": "array", "minItems": 1, "items": { "type": "string" } },
+    "never_give_up": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "string"
+      }
+    },
     "context_rules": {
       "type": "object",
-      "required": ["worker_context_cap_tokens", "worker_shard_soft_cap_tokens", "long_context_cliff_tokens", "rules"],
+      "required": [
+        "worker_context_cap_tokens",
+        "worker_shard_soft_cap_tokens",
+        "long_context_cliff_tokens",
+        "rules"
+      ],
       "properties": {
-        "worker_context_cap_tokens": { "type": "integer", "minimum": 1 },
-        "worker_shard_soft_cap_tokens": { "type": "integer", "minimum": 1 },
-        "long_context_cliff_tokens": { "type": "integer", "minimum": 1 },
-        "rules": { "type": "array", "items": { "type": "string" } }
+        "worker_context_cap_tokens": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "worker_shard_soft_cap_tokens": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "long_context_cliff_tokens": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "rules": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
       },
       "additionalProperties": false
     },
     "profiles": {
       "type": "object",
-      "required": ["names", "default", "prompt_phrases"],
+      "required": [
+        "names",
+        "default",
+        "prompt_phrases"
+      ],
       "properties": {
-        "note": { "type": "string" },
-        "names": { "type": "array", "minItems": 1, "items": { "type": "string" } },
-        "default": { "type": "string" },
-        "prompt_max_words": { "type": "integer", "minimum": 1 },
+        "note": {
+          "type": "string"
+        },
+        "names": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string"
+          }
+        },
+        "default": {
+          "type": "string"
+        },
+        "prompt_max_words": {
+          "type": "integer",
+          "minimum": 1
+        },
         "prompt_phrases": {
           "type": "object",
-          "patternProperties": { "^[a-z]+$": { "type": "array", "minItems": 1, "items": { "type": "string", "minLength": 1 } } },
+          "patternProperties": {
+            "^[a-z]+$": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          },
           "additionalProperties": false
         }
       },
       "additionalProperties": false
     },
-    "dispatch_metadata_fields": { "type": "array", "items": { "type": "string" } },
+    "dispatch_metadata_fields": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
     "review_skills": {
       "type": "object",
       "description": "Per risk area: the checklist every reviewer brief of that area carries (a package path) and the recommended review skills, by name, with their source and the preferred-tools id that installs them.",
       "patternProperties": {
         "^[a-z0-9-]+$": {
           "type": "object",
-          "required": ["checklist", "source", "tool", "recommended_skills"],
+          "required": [
+            "checklist",
+            "source",
+            "tool",
+            "recommended_skills"
+          ],
           "properties": {
-            "checklist": { "type": "string", "minLength": 1 },
-            "source": { "type": "string", "minLength": 1 },
-            "tool": { "type": "string", "minLength": 1 },
+            "checklist": {
+              "type": "string",
+              "minLength": 1
+            },
+            "source": {
+              "type": "string",
+              "minLength": 1
+            },
+            "tool": {
+              "type": "string",
+              "minLength": 1
+            },
             "recommended_skills": {
               "type": "array",
               "minItems": 1,
               "items": {
                 "type": "object",
-                "required": ["name", "use"],
-                "properties": { "name": { "type": "string", "minLength": 1 }, "use": { "type": "string", "minLength": 1 }, "optional": { "type": "boolean" } },
+                "required": [
+                  "name",
+                  "use"
+                ],
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "use": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "optional": {
+                    "type": "boolean"
+                  }
+                },
                 "additionalProperties": false
+              }
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    "ladders": {
+      "type": "object",
+      "minProperties": 1,
+      "description": "The ladders the matrix hard-codes seats for, keyed by ladder name: the thinking-level column that ladder reads its effort from and the provider it belongs to. A provider with no entry takes its models' own levels. Seats themselves are derived from models/top-models.json (lib/seats.mjs).",
+      "patternProperties": {
+        "^[a-z][a-z0-9-]*$": {
+          "type": "object",
+          "required": [
+            "effort_column",
+            "provider"
+          ],
+          "properties": {
+            "effort_column": {
+              "type": "string"
+            },
+            "provider": {
+              "type": "string"
+            },
+            "worker_context_escalation": {
+              "type": "boolean",
+              "description": "False: a worker-tier seat on this ladder is not escalated to the standard tier by a long working set (the ladder's workers carry a long window). Absent means true."
+            },
+            "assume_undocumented_band": {
+              "type": "boolean",
+              "description": "False: a model of this ladder with no documented long-context repricing band is not assumed to reprice at the matrix cliff. Absent means true."
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    "generic_effort_column": {
+      "type": "string",
+      "description": "The thinking-level column a model with no ladder entry takes its graded effort from before it is mapped onto its own levels."
+    },
+    "budget_effort_rule": {
+      "type": "string"
+    },
+    "pairs": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "pattern": "^[WSXF] T[0-5](-T[0-5])?$"
+      },
+      "description": "Every tier/thinking pair the router recognises. Which model seats a pair is derived from models/top-models.json (lib/seats.mjs); no model is named in the matrix."
+    },
+    "pair_policy": {
+      "type": "object",
+      "description": "Per pair, policy only. `no_seat` maps a ladder to the reason it has no seat at the pair (the router escalates); `alternate_effort` maps a ladder to a deeper effort the seat may run when it stalls; `note` maps a ladder to a remark.",
+      "patternProperties": {
+        "^[WSXF] T[0-5](-T[0-5])?$": {
+          "type": "object",
+          "properties": {
+            "no_seat": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string"
+              }
+            },
+            "alternate_effort": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string"
+              }
+            },
+            "note": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string"
               }
             }
           },

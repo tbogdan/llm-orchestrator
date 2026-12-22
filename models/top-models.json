@@ -25,7 +25,7 @@
       "X": {"min": 45, "max": 54},
       "F": {"min": 55, "max": null}
     },
-    "note": "Bands are calibrated on the incumbents' measured v5.1.0 range, the way the previous calibration was: W ends at the best W incumbent score (Haiku 5.5 `max`, 34; GPT-6 Luna tops out at 24); X is where the X seats sit, Opus 5.5 `medium`-`xhigh` (45-54) and GPT-6.2 Sol `medium`-`max` (48-54), so 45-54; S is what lies between (35-44); F starts above the top X seat, at 55, where GPT-6.3 Astra (54-61) and Fable 5.2 (51-62) reach from `medium` up. The bands come from measured v5.1.0 scores only. They place *candidates*, which sit on no provider ladder; Grok 4.7 and the three Gemini 4 models, previously unrated incumbents with `tier: null`, are candidates placed by these bands, as are the models added in this refresh. An incumbent's `tier` is its ladder seat and is never re-derived from a score: GPT-5.6 Terra (best 32, S seat, W band); GPT-6.1 Terra (best 47, S seat, X band); GPT-6 Sol (best 44, X seat, S band); GPT-6.1 Sol (best 55, X seat, F band); Claude Sonnet 5.5 (best 52, S seat, X band); Claude Opus 5 (best 44, X seat, S band); Claude Opus 5.5 (best 55, X seat, F band); Claude Fable 5.1 (best 50, F seat, X band). Most of those are an effort above the model's policy cap or a frozen v5.0.2 reading of a deprecated model, which is not on this scale."
+    "note": "Bands are calibrated on the incumbents' measured v5.1.0 range, the way the previous calibration was: W ends at the best W incumbent score (Haiku 5.5 `max`, 34; GPT-6 Luna tops out at 24); X is where the X seats sit, Opus 5.5 `medium`-`xhigh` (45-54) and GPT-6.2 Sol `medium`-`max` (48-54), so 45-54; S is what lies between (35-44); F starts above the top X seat, at 55, where GPT-6.3 Astra (54-61) and Fable 5.2 (51-62) reach from `medium` up. The bands come from measured v5.1.0 scores only. They place *candidates*, which sit on no provider ladder; Grok 4.7 and the three Gemini 4 models, previously unrated incumbents with `tier: null`, are candidates placed by these bands, as are the models added in this refresh. An incumbent's `tier` is its ladder seat and is never re-derived from a score: GPT-5.6 Terra (best 32, S seat, W band); GPT-6.1 Terra (best 47, S seat, X band); GPT-6 Sol (best 44, X seat, S band); GPT-6.1 Sol (best 55, X seat, F band); Claude Sonnet 5.5 (best 52, S seat, X band); Claude Opus 5 (best 44, X seat, S band); Claude Opus 5.5 (best 55, X seat, F band); Claude Opus 5.6 (best 65, X seat, F band); Claude Sonnet 5.6 (best 59, S seat, F band); Claude Fable 5.1 (best 50, F seat, X band). Most of those are an effort above the model's policy cap or a frozen v5.0.2 reading of a deprecated model, which is not on this scale."
   },
   "indices_note": "`indices.thinking_cost_index` is 100 × measured $/task ÷ $0.50, the dataset's benchmark cost baseline (`index_baselines.benchmark_cost_usd`). The baseline is a fixed reference cost, kept unchanged so an index stays a plain multiple of dollars (index 100 = $0.50 per task); no v5.1.0 point is pinned to 100 by construction. `indices.marginal_thinking` holds, for each adjacent pair of fully measured efforts, the displayed-score delta and the cost multiplier of the step — the price of one more notch of thinking. Efforts with no published cost carry a null index and open no marginal pair; nothing is interpolated.",
   "estimate_note": "`estimated` holds cross-version bridge estimates: 16 points of the four deprecated incumbents kept as frozen fallbacks (gpt-5-6-luna, gpt-5-6-terra, gpt-6-sol, claude-opus-5) that Artificial Analysis v4.3.2 scored and v5.0.2 does not (the estimates were made on the v5.0.2 import and are not re-made: v5.1 publishes nothing for a deprecated model; the other 16 points of the 32 belonged to models that left the registry, see `not_listed`), carried to v5.0.2 through bridge models that have a value in both versions at the same effort name. For a target (model x, effort e) and each bridge y: est_y = x(v4.3.2, e) / y(v4.3.2, e) × y(v5.0.2, e). The bridges are the models of x's own provider when there is at least one, otherwise all models with both values; the estimate is the median of the est_y (mean of the two middle values for an even count); the score is rounded to a whole number, $/task to four decimals (median over the bridges that carry all three cost values, null when none does). Each entry lists its `bridges` (sorted keys), `bridge_count` and the score `spread` (rounded min and max of the per-bridge estimates). Only efforts in the model's `thinking.levels` are estimated, never a point v5.0.2 measures, never a model with no v4.3.2 value. An estimate is not a measurement: `measured` is untouched, no tier or `tier_bands` edge moves because of it, and anything that reads it must say it is estimated. Reproduce with scratch tooling run after the v5.0.2 import from tests/fixtures/aa-v4.3.2-points.json, tests/fixtures/aa-v5.0.2-research.json and this registry (policies/routing.md, 'Estimated points').",
@@ -1215,7 +1215,8 @@
         "Successor to Claude Sonnet 5 on the Claude S seat: input $2 and output $10 are equal, cache read is $0.10 against $0.20 — at or below it on every component. Sonnet 5 stays routable as its fallback.",
         "`max` (52 @ $12.25) is above the `xhigh` cap and is not dispatched. Artificial Analysis labels the variants 'Default Fallback' where the page says so.",
         "The `xhigh` cap is carried from Sonnet 5 as family policy; no S pair asks for more than `high`.",
-        "Superseded claude-sonnet-5, which is no longer in the registry (see not_listed)."
+        "Superseded claude-sonnet-5, which is no longer in the registry (see not_listed).",
+        "Superseded on the Claude S seat by claude-sonnet-5-6 (same price, higher score at every effort); this model stays routable as the fallback and carries no lifecycle flag."
       ],
       "sources": [
         "https://artificialanalysis.ai/models/claude-sonnet-5-5",
@@ -1411,7 +1412,8 @@
         "Artificial Analysis v5.1.0 (read 2026-12-20; cost points from the comparison page read 2026-12-21): low 32 @ $1.16, medium 45 @ $2.91, high 48 @ $4.17, xhigh 54 @ $7.40, max 55 @ $12.22. Every $/task point is a published measurement; the four scaled estimates of the earlier reading are retired.",
         "Successor to Claude Opus 5 on the Claude X seat. Every per-token price is lower (Anthropic list: input $4 vs $5, output $20 vs $25, cache read $0.20 vs $0.50, cache write $5 vs $6.25), with the same 1M context, 128K output and tokenizer, so the router ranks it ahead of Opus 5 at the same effort; Opus 5 stays routable as its fallback.",
         "`max` (55 @ $12.22) is above the `xhigh` cap and is not dispatched. Anthropic's launch table also puts it above Opus 5 on every published benchmark. Artificial Analysis labels the variants 'Default Fallback'.",
-        "Seat stays X: an incumbent tier is never re-derived from a score, although its `max` point falls in the F band."
+        "Seat stays X: an incumbent tier is never re-derived from a score, although its `max` point falls in the F band.",
+        "Superseded on the Claude X seat by claude-opus-5-6 (same price, higher score at every effort); this model stays routable as the fallback and carries no lifecycle flag."
       ],
       "sources": [
         "https://artificialanalysis.ai/models/claude-opus-5-5",
@@ -1422,6 +1424,162 @@
       ],
       "observed_at": "2026-12-20",
       "price_as_of": "2026-12-09",
+      "price_source": "https://platform.claude.com/docs/en/about-claude/pricing"
+    },
+    {
+      "key": "claude-opus-5-6",
+      "display_name": "Claude Opus 5.6",
+      "provider": "anthropic",
+      "ladder": "claude",
+      "admission": "incumbent",
+      "tier": "X",
+      "eligible_tiers": ["X"],
+      "supersedes": "claude-opus-5-5",
+      "api_ids": {
+        "codex": null,
+        "claude": "claude-opus-5-6",
+        "opencode": null,
+        "kilo": null
+      },
+      "context_window": 1000000,
+      "max_output_tokens": 128000,
+      "thinking": {
+        "control": "effort",
+        "levels": ["low", "medium", "high", "xhigh", "max"],
+        "always_on": true,
+        "tier_effort": {"X": {"T3": "medium"}},
+        "default_for_tier": "medium",
+        "note": "Thinking is always on. The API default effort is `medium` (Anthropic docs), so X always sets effort explicitly: `medium` for T3 (its seat in registries/routing-matrix.json: 59 @ $1.62 per task), `xhigh` for T4 (62 @ $3.48)."
+      },
+      "price": {
+        "input_usd_per_mtok": 4,
+        "output_usd_per_mtok": 20,
+        "cache_read_usd_per_mtok": 0.2,
+        "cache_write_multiplier": 1.25,
+        "cache_write_multiplier_1h": 2
+      },
+      "long_context_surcharge": null,
+      "measured": {
+        "low": {"score": 59, "usd_per_task": 1.44},
+        "medium": {"score": 59, "usd_per_task": 1.62},
+        "high": {"score": 61, "usd_per_task": 2.2},
+        "xhigh": {"score": 62, "usd_per_task": 3.48},
+        "max": {"score": 65, "usd_per_task": 11.56}
+      },
+      "measurement_note": "Artificial Analysis v5.1 (read 2026-12-22): every $/task point is a published measurement. The AA launch article (2026-12-21) differs from the model page by up to 13 cents at three points: Opus low $1.42 vs $1.44, Opus xhigh $3.35 vs $3.48, Sonnet xhigh $2.80 vs $2.83; the model-page and comparison-page values are kept.",
+      "indices": {
+        "thinking_cost_index": {
+          "low": 288,
+          "medium": 324,
+          "high": 440,
+          "xhigh": 696,
+          "max": 2312
+        },
+        "marginal_thinking": {
+          "low->medium": {"delta_score": 0, "cost_multiplier": 1.13},
+          "medium->high": {"delta_score": 2, "cost_multiplier": 1.36},
+          "high->xhigh": {"delta_score": 1, "cost_multiplier": 1.58},
+          "xhigh->max": {"delta_score": 3, "cost_multiplier": 3.32}
+        }
+      },
+      "caps": {
+        "max_effort": "xhigh",
+        "share_max": null
+      },
+      "notes": [
+        "Artificial Analysis v5.1 (read 2026-12-22, comparison and model pages): low 59 @ $1.44 (30.9k output tokens), medium 59 @ $1.62 (34.4k), high 61 @ $2.20 (44.8k), xhigh 62 @ $3.48 (68.2k), max 65 @ $11.56 (199k). Every $/task point is a published measurement.",
+        "Successor to Claude Opus 5.5 on the Claude X seat: same list price ($4/$20 per MTok) and a higher score at every effort (medium 59 against 45 at $1.62 against $2.91), so the router ranks it ahead of Opus 5.5 at the same effort. Opus 5.5 stays routable as its fallback; Anthropic does not retire it before September 2027.",
+        "Default effort is medium (Anthropic docs). The Claude Code alias `opus` resolves to this model on the Anthropic API (Claude Code 2.1.354+).",
+        "`max` (65 @ $11.56) is above the `xhigh` cap and is not dispatched.",
+        "Seat stays X: an incumbent tier is never re-derived from a score, although every point falls in the F band."
+      ],
+      "sources": [
+        "https://artificialanalysis.ai/models/claude-opus-5-6",
+        "https://artificialanalysis.ai/models/comparisons/claude-opus-5-6-vs-claude-sonnet-5-6",
+        "https://www.anthropic.com/news/claude-opus-5-6",
+        "https://platform.claude.com/docs/en/about-claude/pricing",
+        "https://platform.claude.com/docs/en/about-claude/models/overview"
+      ],
+      "observed_at": "2026-12-22",
+      "price_as_of": "2026-12-22",
+      "price_source": "https://platform.claude.com/docs/en/about-claude/pricing"
+    },
+    {
+      "key": "claude-sonnet-5-6",
+      "display_name": "Claude Sonnet 5.6",
+      "provider": "anthropic",
+      "ladder": "claude",
+      "admission": "incumbent",
+      "tier": "S",
+      "eligible_tiers": ["S"],
+      "supersedes": "claude-sonnet-5-5",
+      "api_ids": {
+        "codex": null,
+        "claude": "claude-sonnet-5-6",
+        "opencode": null,
+        "kilo": null
+      },
+      "context_window": 1000000,
+      "max_output_tokens": 128000,
+      "thinking": {
+        "control": "effort",
+        "levels": ["low", "medium", "high", "xhigh", "max"],
+        "always_on": true,
+        "default_for_tier": "medium",
+        "note": "Thinking is always on. The API default effort is `medium` (Anthropic docs); S still sets effort explicitly from the thinking level (T1 `low`, T2 `medium`, T3 `high`)."
+      },
+      "price": {
+        "input_usd_per_mtok": 2,
+        "output_usd_per_mtok": 10,
+        "cache_read_usd_per_mtok": 0.2,
+        "cache_write_multiplier": 1.25,
+        "cache_write_multiplier_1h": 2
+      },
+      "long_context_surcharge": null,
+      "measured": {
+        "low": {"score": 46, "usd_per_task": 0.56},
+        "medium": {"score": 49, "usd_per_task": 0.74},
+        "high": {"score": 54, "usd_per_task": 1.42},
+        "xhigh": {"score": 57, "usd_per_task": 2.83},
+        "max": {"score": 59, "usd_per_task": 7.89}
+      },
+      "measurement_note": "Artificial Analysis v5.1 (read 2026-12-22): every $/task point is a published measurement. The AA launch article (2026-12-21) differs from the model page by up to 13 cents at three points: Opus low $1.42 vs $1.44, Opus xhigh $3.35 vs $3.48, Sonnet xhigh $2.80 vs $2.83; the model-page and comparison-page values are kept.",
+      "indices": {
+        "thinking_cost_index": {
+          "low": 112,
+          "medium": 148,
+          "high": 284,
+          "xhigh": 566,
+          "max": 1578
+        },
+        "marginal_thinking": {
+          "low->medium": {"delta_score": 3, "cost_multiplier": 1.32},
+          "medium->high": {"delta_score": 5, "cost_multiplier": 1.92},
+          "high->xhigh": {"delta_score": 3, "cost_multiplier": 1.99},
+          "xhigh->max": {"delta_score": 2, "cost_multiplier": 2.79}
+        }
+      },
+      "caps": {
+        "max_effort": "xhigh",
+        "share_max": null
+      },
+      "notes": [
+        "Artificial Analysis v5.1 (read 2026-12-22, comparison and model pages): low 46 @ $0.56 (24.6k output tokens), medium 49 @ $0.74 (32.1k), high 54 @ $1.42 (56.7k), xhigh 57 @ $2.83 (100k), max 59 @ $7.89 (221k). Every $/task point is a published measurement.",
+        "Successor to Claude Sonnet 5.5 on the Claude S seat: same list price ($2/$10 per MTok) and a higher score at every effort (low 46 against 23 at $0.56 against $0.63), so the router ranks it ahead of Sonnet 5.5 at the same effort. Sonnet 5.5 stays routable as its fallback; Anthropic does not retire it before September 2027.",
+        "Default effort is medium (Anthropic docs). The Claude Code alias `sonnet` resolves to this model on the Anthropic API (Claude Code 2.1.354+).",
+        "`max` (59 @ $7.89) is above the `xhigh` cap and is not dispatched.",
+        "The `xhigh` cap is carried from Sonnet 5.5 as family policy; no S pair asks for more than `high`.",
+        "Seat stays S: an incumbent tier is never re-derived from a score, although its `xhigh` and `max` points fall in the F band."
+      ],
+      "sources": [
+        "https://artificialanalysis.ai/models/claude-sonnet-5-6",
+        "https://artificialanalysis.ai/models/comparisons/claude-opus-5-6-vs-claude-sonnet-5-6",
+        "https://www.anthropic.com/news/claude-sonnet-5-6",
+        "https://platform.claude.com/docs/en/about-claude/pricing",
+        "https://platform.claude.com/docs/en/about-claude/models/overview"
+      ],
+      "observed_at": "2026-12-22",
+      "price_as_of": "2026-12-22",
       "price_source": "https://platform.claude.com/docs/en/about-claude/pricing"
     },
     {
@@ -2765,170 +2923,6 @@
       "source": "https://artificialanalysis.ai/models/step-5",
       "tier": "S",
       "eligible_tiers": ["S"]
-    },
-    {
-      "key": "claude-opus-5-6",
-      "display_name": "Claude Opus 5.6",
-      "provider": "anthropic",
-      "ladder": "claude",
-      "admission": "candidate",
-      "tier": "F",
-      "eligible_tiers": [
-        "F"
-      ],
-      "api_ids": {
-        "codex": null,
-        "claude": "claude-opus-5-6",
-        "opencode": null,
-        "kilo": null
-      },
-      "context_window": 1000000,
-      "max_output_tokens": 128000,
-      "thinking": {
-        "control": "effort",
-        "levels": [
-          "low",
-          "medium",
-          "high",
-          "xhigh",
-          "max"
-        ],
-        "always_on": true,
-        "default_for_tier": "medium",
-        "note": "Thinking is always on. The API default effort is medium (Anthropic docs), so a dispatch that uses this model sets effort explicitly."
-      },
-      "price": {
-        "input_usd_per_mtok": 4,
-        "output_usd_per_mtok": 20,
-        "cache_read_usd_per_mtok": 0.2,
-        "cache_write_multiplier": 1.25,
-        "cache_write_multiplier_1h": 2
-      },
-      "measured": {
-        "low": {
-          "score": 59,
-          "usd_per_task": 1.079,
-          "usd_estimated": true,
-          "usd_method": "claude-opus-5-5 measured $/task ratio to its max (0.0949 / 0.2381 / 0.3412 / 0.6056 = 1.16 / 2.91 / 4.17 / 7.40 over 12.22) × this model max; estimate, not published"
-        },
-        "medium": {
-          "score": 59,
-          "usd_per_task": 2.7072,
-          "usd_estimated": true,
-          "usd_method": "claude-opus-5-5 measured $/task ratio to its max (0.0949 / 0.2381 / 0.3412 / 0.6056 = 1.16 / 2.91 / 4.17 / 7.40 over 12.22) × this model max; estimate, not published"
-        },
-        "high": {
-          "score": 61,
-          "usd_per_task": 3.8794,
-          "usd_estimated": true,
-          "usd_method": "claude-opus-5-5 measured $/task ratio to its max (0.0949 / 0.2381 / 0.3412 / 0.6056 = 1.16 / 2.91 / 4.17 / 7.40 over 12.22) × this model max; estimate, not published"
-        },
-        "xhigh": {
-          "score": 62,
-          "usd_per_task": 6.8857,
-          "usd_estimated": true,
-          "usd_method": "claude-opus-5-5 measured $/task ratio to its max (0.0949 / 0.2381 / 0.3412 / 0.6056 = 1.16 / 2.91 / 4.17 / 7.40 over 12.22) × this model max; estimate, not published"
-        },
-        "max": {
-          "score": 65,
-          "usd_per_task": 11.37
-        }
-      },
-      "notes": [
-        "Default effort is medium per Anthropic docs. Scores at low..max are the Artificial Analysis v5.1 reading; only the max $/task is published, the other points are estimates (usd_estimated) from the claude-opus-5-5 measured ratios.",
-        "Candidate only: not routed, no incumbent change. The tier is its tier_bands placement from the best measured score.",
-        "claude-opus-5-5 is not deprecated and keeps the Claude X seat."
-      ],
-      "sources": [
-        "https://www.anthropic.com/news/claude-opus-5-6",
-        "https://artificialanalysis.ai/models/claude-opus-5-6",
-        "https://platform.claude.com/docs/en/about-claude/pricing"
-      ],
-      "observed_at": "2026-12-21",
-      "price_as_of": "2026-12-21",
-      "price_source": "https://platform.claude.com/docs/en/about-claude/pricing"
-    },
-    {
-      "key": "claude-sonnet-5-6",
-      "display_name": "Claude Sonnet 5.6",
-      "provider": "anthropic",
-      "ladder": "claude",
-      "admission": "candidate",
-      "tier": "F",
-      "eligible_tiers": [
-        "F"
-      ],
-      "api_ids": {
-        "codex": null,
-        "claude": "claude-sonnet-5-6",
-        "opencode": null,
-        "kilo": null
-      },
-      "context_window": 1000000,
-      "max_output_tokens": 128000,
-      "thinking": {
-        "control": "effort",
-        "levels": [
-          "low",
-          "medium",
-          "high",
-          "xhigh",
-          "max"
-        ],
-        "always_on": true,
-        "default_for_tier": "medium",
-        "note": "Thinking is always on. The API default effort is medium (Anthropic docs), so a dispatch that uses this model sets effort explicitly."
-      },
-      "price": {
-        "input_usd_per_mtok": 2,
-        "output_usd_per_mtok": 10,
-        "cache_read_usd_per_mtok": 0.2,
-        "cache_write_multiplier": 1.25,
-        "cache_write_multiplier_1h": 2
-      },
-      "measured": {
-        "low": {
-          "score": 46,
-          "usd_per_task": 0.7421,
-          "usd_estimated": true,
-          "usd_method": "claude-opus-5-5 measured $/task ratio to its max (0.0949 / 0.2381 / 0.3412 / 0.6056 = 1.16 / 2.91 / 4.17 / 7.40 over 12.22) × this model max; estimate, not published"
-        },
-        "medium": {
-          "score": 49,
-          "usd_per_task": 1.8619,
-          "usd_estimated": true,
-          "usd_method": "claude-opus-5-5 measured $/task ratio to its max (0.0949 / 0.2381 / 0.3412 / 0.6056 = 1.16 / 2.91 / 4.17 / 7.40 over 12.22) × this model max; estimate, not published"
-        },
-        "high": {
-          "score": 54,
-          "usd_per_task": 2.6682,
-          "usd_estimated": true,
-          "usd_method": "claude-opus-5-5 measured $/task ratio to its max (0.0949 / 0.2381 / 0.3412 / 0.6056 = 1.16 / 2.91 / 4.17 / 7.40 over 12.22) × this model max; estimate, not published"
-        },
-        "xhigh": {
-          "score": 57,
-          "usd_per_task": 4.7358,
-          "usd_estimated": true,
-          "usd_method": "claude-opus-5-5 measured $/task ratio to its max (0.0949 / 0.2381 / 0.3412 / 0.6056 = 1.16 / 2.91 / 4.17 / 7.40 over 12.22) × this model max; estimate, not published"
-        },
-        "max": {
-          "score": 59,
-          "usd_per_task": 7.82
-        }
-      },
-      "notes": [
-        "Default effort is medium per Anthropic docs. Scores at low..max are the Artificial Analysis v5.1 reading; only the max $/task is published, the other points are estimates (usd_estimated) from the claude-opus-5-5 measured ratios.",
-        "Candidate only: not routed, no incumbent change. The tier is its tier_bands placement from the best measured score.",
-        "claude-opus-5-5 is not deprecated and keeps the Claude X seat."
-      ],
-      "sources": [
-        "https://www.anthropic.com/news/claude-sonnet-5-6",
-        "https://artificialanalysis.ai/models/claude-sonnet-5-6",
-        "https://platform.claude.com/docs/en/about-claude/pricing"
-      ],
-      "observed_at": "2026-12-21",
-      "price_as_of": "2026-12-21",
-      "price_source": "https://platform.claude.com/docs/en/about-claude/pricing"
     }
   ],
   "watchlist": [

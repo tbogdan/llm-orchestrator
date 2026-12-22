@@ -16,7 +16,7 @@ const LADDER_MODEL = 'gpt-6-3-astra';
 const LADDER_API_ID = 'gpt-6.3-astra';
 const NOT_EXPOSED = 'ladder not exposed';
 
-const inventory = JSON.parse(readFileSync(new URL('models/example-model-inventory.json', root), 'utf8'));
+const inventory = JSON.parse(readFileSync(new URL('tests/fixtures/example-model-inventory.json', root), 'utf8'));
 const dir = mkdtempSync(join(tmpdir(), 'route-resolved-'));
 after(() => rmSync(dir, { recursive: true, force: true }));
 

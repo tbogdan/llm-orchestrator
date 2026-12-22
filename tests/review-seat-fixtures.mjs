@@ -65,9 +65,26 @@ export async function headRouter() {
   const source = committed
     .replace(BASELINE_BRIDGE_READER, STRUCTURAL_BRIDGE_READER)
     .replace(/from '\.\/([^']+)'/g, (_, file) => `from '${new URL(file, libUrl).href}'`)
-    .replace(/import\.meta\.url/g, JSON.stringify(libUrl));
+    .replace(/import\.meta\.url/g, JSON.stringify(libUrl))
+    // The baseline reads the seats from `matrix.resolution`, which the registry derivation (lib/seats.mjs) replaced: give it the
+    // same table, built from the current data, so only the code under test differs.
+    .replace("matrixCache = JSON.parse(readFileSync(MATRIX_URL, 'utf8'));", "matrixCache = __legacyMatrix(JSON.parse(readFileSync(MATRIX_URL, 'utf8')), JSON.parse(readFileSync(MODELS_URL, 'utf8')));");
+  const seatsUrl = new URL('seats.mjs', libUrl).href;
+  const legacy = `import { seatFor as __seatFor } from ${JSON.stringify(seatsUrl)};
+function __legacyMatrix(matrix, registry) {
+  const resolution = {};
+  for (const pair of matrix.pairs) {
+    resolution[pair] = {};
+    for (const ladder of Object.keys(matrix.ladders)) {
+      const seat = __seatFor(registry, matrix, { ladder, pair });
+      resolution[pair][ladder] = seat ? { ...seat } : null;
+    }
+  }
+  return { ...matrix, resolution };
+}
+`;
   const file = join(mkdtempSync(join(tmpdir(), 'router-head-')), 'router-head.mjs');
-  writeFileSync(file, source);
+  writeFileSync(file, `${legacy}${source}`);
   return import(pathToFileURL(file).href);
 }
 

@@ -13,8 +13,12 @@ import { fileURLToPath } from 'node:url';
 import { noteDecision } from '../lib/decisions.mjs';
 import { handleHook } from '../lib/flow-gate.mjs';
 import { requestPath } from '../lib/request-file.mjs';
+import { variantPackage } from './cost-registry-fixture.mjs';
+import { FRONTIER_SWAP_REGISTRY } from './dispatch-fixture.mjs';
 
-const CLI = fileURLToPath(new URL('../bin/llm-orchestrator.mjs', import.meta.url));
+// The CLI runs from a scratch copy of the package whose registry has a cheaper swap onto tier F (the live one has none since
+// Opus 5.6 undercuts every Fable 5.2 point): FRONTIER_SWAP_REGISTRY, tests/dispatch-fixture.mjs.
+const CLI = `${variantPackage(FRONTIER_SWAP_REGISTRY)}bin/llm-orchestrator.mjs`;
 const ROLE = (name) => `llm-orchestrator:${name}`;
 const denied = (output) => (output?.hookSpecificOutput?.permissionDecision === 'deny' ? output.hookSpecificOutput.permissionDecisionReason : null);
 const cleanEnv = () => Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith('LLM_ORCHESTRATOR_') && !name.startsWith('CLAUDE') && name !== 'XDG_STATE_HOME'));
@@ -197,8 +201,8 @@ async function workCalls(b, count = 12) {
 // start (the model changed course, or the start was refused) must stop counting once the run is over: the frontier
 // window and the dispatch count of `budget status` are what the next frontier decision reads. (A time limit for a run
 // that stays open is not pinned here: the pinned release point is `run close`.)
-// The seat that still swaps onto the frontier tier: a security review seat of code-reviewer (opus-5-5 xhigh -> fable-5-2 medium).
-// The orchestrator plan seat is opus-5-5 medium now and no longer swaps, so it cannot carry the frontier swap.
+// The seat that still swaps onto the frontier tier: a security review seat of code-reviewer (opus-5-6 xhigh -> fable-5-2 xhigh on the scratch registry).
+// The orchestrator plan seat is opus-5-6 medium now and no longer swaps, so it cannot carry the frontier swap.
 const FRONTIER_SWAP = [...BUG_REVIEW.slice(0, -1), 'security'];
 const budgetStatus = (b) => JSON.parse(b.cli(['budget', 'status', '--json']).stdout);
 

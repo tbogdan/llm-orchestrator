@@ -1,0 +1,100 @@
+{
+  "_note": "Freezes the seats of 2026-12-22 before the registry derivation: the {model, effort} the router seats for each matrix pair on the claude and codex ladders (null: no seat on that ladder). A data change that promotes a model updates this file on purpose. Regenerate with UPDATE_SEAT_FIXTURE=1 node --test tests/single-model-registry.test.mjs.",
+  "claude": {
+    "W T0-T1": {
+      "model": "claude-haiku-5-5",
+      "effort": "low"
+    },
+    "W T2": {
+      "model": "claude-haiku-5-5",
+      "effort": "medium"
+    },
+    "W T3": null,
+    "S T1": {
+      "model": "claude-sonnet-5-6",
+      "effort": "low"
+    },
+    "S T2": {
+      "model": "claude-sonnet-5-6",
+      "effort": "medium"
+    },
+    "S T3": {
+      "model": "claude-sonnet-5-6",
+      "effort": "high"
+    },
+    "X T2": {
+      "model": "claude-opus-5-6",
+      "effort": "medium"
+    },
+    "X T3": {
+      "model": "claude-opus-5-6",
+      "effort": "medium"
+    },
+    "X T4": {
+      "model": "claude-opus-5-6",
+      "effort": "xhigh"
+    },
+    "F T3": {
+      "model": "claude-fable-5-2",
+      "effort": "high"
+    },
+    "F T4": {
+      "model": "claude-fable-5-2",
+      "effort": "xhigh"
+    },
+    "F T5": {
+      "model": "claude-fable-5-2",
+      "effort": "max"
+    }
+  },
+  "codex": {
+    "W T0-T1": {
+      "model": "gpt-6-luna",
+      "effort": "low"
+    },
+    "W T2": {
+      "model": "gpt-6-luna",
+      "effort": "medium"
+    },
+    "W T3": {
+      "model": "gpt-6-luna",
+      "effort": "xhigh"
+    },
+    "S T1": {
+      "model": "gpt-6.1-terra",
+      "effort": "low"
+    },
+    "S T2": {
+      "model": "gpt-6.1-terra",
+      "effort": "medium"
+    },
+    "S T3": {
+      "model": "gpt-6.1-terra",
+      "effort": "high"
+    },
+    "X T2": {
+      "model": "gpt-6.2-sol",
+      "effort": "medium"
+    },
+    "X T3": {
+      "model": "gpt-6.2-sol",
+      "effort": "high"
+    },
+    "X T4": {
+      "model": "gpt-6.2-sol",
+      "effort": "high"
+    },
+    "F T3": {
+      "model": "gpt-6.3-astra",
+      "effort": "high"
+    },
+    "F T4": {
+      "model": "gpt-6.3-astra",
+      "effort": "xhigh"
+    },
+    "F T5": {
+      "model": "gpt-6.3-astra",
+      "effort": "max"
+    }
+  }
+}

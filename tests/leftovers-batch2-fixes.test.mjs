@@ -12,7 +12,7 @@ import assert from 'node:assert/strict';
 
 import * as gate from '../lib/flow-gate.mjs';
 import { frontierRefusalSeat } from '../lib/dispatch-contract.mjs';
-import { costBand, costSummary, loadMatrix } from '../lib/router.mjs';
+import { calibratedCostBands, costBand, costSummary, loadMatrix } from '../lib/router.mjs';
 import { dodBench, E2E_QUESTION, refusal, SKIPS } from './fixtures/dod-bench.mjs';
 
 // ------------------------------------------------------------------ C1. the programmatic reading deadline
@@ -119,7 +119,7 @@ test('C7b control: a swap on the tier the dispatch falls back to is kept', () =>
 
 // ------------------------------------------------------------------ C7e. the ladder's own cost band
 
-test('C7e: Codex has its own band, derived from the default by the Claude-to-Codex flow cost ratio; Claude keeps the default', () => {
+test('C7e: Codex has its own band, derived by the calibration rule on its own basket; Claude keeps the default', () => {
   const discipline = loadMatrix().cost_discipline;
   const codex = costBand({ harness: 'codex' });
   assert.deepEqual(codex.healthy_band_usd_per_task, discipline.by_ladder.codex.healthy_band_usd_per_task);
@@ -128,16 +128,15 @@ test('C7e: Codex has its own band, derived from the default by the Claude-to-Cod
   assert.deepEqual(costBand({ harness: 'opencode' }).healthy_band_usd_per_task, discipline.healthy_band_usd_per_task, 'no ladder: the default');
   const [low, high] = codex.healthy_band_usd_per_task;
   assert.ok(codex.too_cheap_below_usd_per_task <= low && low < high && high <= codex.too_expensive_above_usd_per_task, JSON.stringify(codex));
-  // The derivation the registry states: each bound is the default's divided by 6.3 (AA v5.1: the mean Claude-to-Codex cost ratio of the MODERATE code flows; 4.3 on v5.0.2), within a cent of rounding.
-  for (const [mine, base] of [[codex.too_cheap_below_usd_per_task, discipline.too_cheap_below_usd_per_task], [low, discipline.healthy_band_usd_per_task[0]], [high, discipline.healthy_band_usd_per_task[1]], [codex.too_expensive_above_usd_per_task, discipline.too_expensive_above_usd_per_task]]) {
-    assert.ok(Math.abs(mine - base / 6.3) <= 0.01, `${mine} is not ${base} / 6.3`);
-  }
+  // The derivation the registry states: each ladder's band is the rule's recomputation on its own basket (cost_discipline.calibration).
+  const derived = calibratedCostBands().codex;
+  assert.deepEqual([codex.too_cheap_below_usd_per_task, codex.healthy_band_usd_per_task, codex.too_expensive_above_usd_per_task], [derived.too_cheap_below_usd_per_task, derived.healthy_band_usd_per_task, derived.too_expensive_above_usd_per_task]);
 });
 
 test('C7e: the same mean reads differently per ladder: $0.12 is healthy on Codex and too cheap on Claude; $0.35 too expensive on Codex', () => {
   const verdict = (mean, harness) => costSummary({ total: mean * 6, measured: 6, dispatches: 6, harness }).warnings;
   assert.deepEqual(verdict(0.12, 'codex'), []);
-  assert.match(verdict(0.12, 'claude').join(' '), /below \$0\.46/);
+  assert.match(verdict(0.12, 'claude').join(' '), /below \$0\.35/);
   assert.match(verdict(0.35, 'codex').join(' '), /above \$0\.30/);
   assert.deepEqual(verdict(0.5, 'claude'), []);
 });

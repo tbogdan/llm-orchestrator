@@ -2,7 +2,7 @@
 // The plan surface (buildShardContracts, rerouteRemaining, buildShardRouting, flowLedger) reads each shard's review context
 // from the dispatches before it, as estimateFlow and `route --ledger` do. Invariant: plan surface == route --ledger ==
 // estimateFlow for every shard, and the line REVIEW_INDEPENDENCE_NONE appears exactly when the final seat's model equals
-// the context's writer key.
+// the context's writer key at the writer's effort or lower (the writer's model at a strictly higher effort says `effort`, or `none` when not admitted).
 import './state-preload.mjs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
@@ -31,15 +31,29 @@ function routeFor(shard, ledger, { harness = 'claude', area = null } = {}) {
 /** The main seat's lines of a routing's trace (prefixed `seat: `), apart from the review floor seat's. */
 const mainLines = (routing) => routing.selection_reason.split('; ').filter((line) => line.startsWith('seat: ')).join('; ');
 
+/** The seat is the context's writer model at the writer's effort or lower (never a higher thinking level of it). */
+function onWriterSeat(context, model, effort) {
+  if (!(context?.reviewSeat && context.writerKey) || keyOf(model) !== context.writerKey) return false;
+  const scale = [router.EFFORT_ORDER, ['disabled', 'enabled']].find((order) => order.includes(context.writerEffort) && order.includes(effort)) ?? [];
+  return !(scale.indexOf(effort) > scale.indexOf(context.writerEffort));
+}
+
 function assertNoneLine(routing) {
   const context = routing.review_context;
-  const onWriter = Boolean(context?.reviewSeat && context.writerKey) && keyOf(routing.model_effective) === context.writerKey;
-  assert.equal(mainLines(routing).includes(REVIEW_INDEPENDENCE_NONE), onWriter, `${routing.shard_id}: ${routing.selection_reason}`);
+  const onWriter = onWriterSeat(context, routing.model_effective, routing.effort_effective);
+  const higher = Boolean(context?.reviewSeat && context.writerKey) && keyOf(routing.model_effective) === context.writerKey && !onWriter;
+  const mainNone = mainLines(routing).includes(REVIEW_INDEPENDENCE_NONE);
+  if (higher) assert.equal(mainNone, routing.review_independence === 'none', `${routing.shard_id}: ${routing.selection_reason}`);
+  else assert.equal(mainNone, onWriter, `${routing.shard_id}: ${routing.selection_reason}`);
   // The review floor seat's lines say it of the floor seat alone.
   const floor = routing.review_floor_context;
-  const floorOnWriter = Boolean(floor?.writerKey) && keyOf(routing.review_model_effective) === floor.writerKey;
+  const floorOnWriter = Boolean(floor?.writerKey) && keyOf(routing.review_model_effective) === floor.writerKey && onWriterSeat({ ...floor, reviewSeat: true }, routing.review_model_effective, routing.review_effort_effective ?? null);
   const floorLines = routing.selection_reason.split('; ').filter((line) => line.startsWith('review floor seat: ')).join('; ');
-  assert.equal(floorLines.includes(REVIEW_INDEPENDENCE_NONE), floorOnWriter, `${routing.shard_id} floor: ${routing.selection_reason}`);
+  if (Boolean(floor?.writerKey) && keyOf(routing.review_model_effective) === floor.writerKey && !floorOnWriter) {
+    assert.equal(floorLines.includes(REVIEW_INDEPENDENCE_NONE), routing.review_floor_independence === 'none', `${routing.shard_id} floor: ${routing.selection_reason}`);
+  } else {
+    assert.equal(floorLines.includes(REVIEW_INDEPENDENCE_NONE), floorOnWriter, `${routing.shard_id} floor: ${routing.selection_reason}`);
+  }
 }
 
 test('counterexample: a BUG_FIX plan reviews the fix against the fix shard\'s model, in either shard order', () => {

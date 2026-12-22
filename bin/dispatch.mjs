@@ -38,7 +38,7 @@ import { areaBelow, complexityFor, complexityLine, decideRouting } from '../lib/
 import { announceProfileChange, readProfileInfo } from '../lib/profile.mjs';
 import { readSessionRun, readSessionSignals } from '../lib/session-signals.mjs';
 import { currentRequestFile, requestStepFor } from '../lib/request-file.mjs';
-import { cheapestFor, estimatedNote, loadMatrix, REFUSAL_CODES, resolveWriterKey, seatKind } from '../lib/router.mjs';
+import { cheapestFor, EFFORT_ORDER, estimatedNote, loadMatrix, REFUSAL_CODES, resolveWriterKey, seatKind } from '../lib/router.mjs';
 import { chargedTier, frontierRefusalSeat } from '../lib/dispatch-contract.mjs';
 import { agentNameFor, reviewingShard, roleOfAgent } from '../lib/roles.mjs';
 import { AREAS, DISPATCH_BOOLEAN, DISPATCH_VALUED, readDispatch, splitEquals } from '../lib/vocabulary.mjs';
@@ -89,7 +89,9 @@ mapped seat's cost first, by price; then dearer rows within 2x by score per doll
 the review bar: any tier F seat is paid frontier work and needs room under the cap (a tier F seat that costs no more than the
 reference and scores higher is recorded as an equal-score swap, but it counts too; a dearer one also needs no non-F row). A spent cap
 refuses it at spend time and the seat is routed again with --frontier-spent. The brief says so; it says
-"review independence: none within the ceiling" exactly when the seat is the writer's model. Without the flag the model of the
+"review independence: none within the ceiling" exactly when the seat is the writer's model at the writer's effort or lower; the
+writer's own model at a strictly higher effort (within 2.4x the mapped seat's cost, at or above the review bar) is a review on a
+higher thinking level of the same model (status effort), and another model is not required. Without the flag the model of the
 run's last writing dispatch is used, when the run ledger has one.
 --writer-effort EFFORT names the effort the writer ran at (the ledger's entry gives it when the writer comes from the ledger): with the
 writer's model it gives the writer's measured score, and the review seat's score bar on SIMPLE or MODERATE work outside the
@@ -498,7 +500,11 @@ if (args.length === 0 || args.includes('--help') || args.includes('-h')) {
     // review bar within the cost ceiling), so this review is not independent of the writer.
     const writerKey = routed.review_context?.reviewSeat ? routed.review_context.writerKey ?? null : null;
     const seatKey = writerKey && seat?.model ? resolveWriterKey(seat.model, null, process.env, harness ?? null) : null;
-    if (writerKey && seatKey === writerKey) {
+    // The writer's model at a strictly higher effort than the writer's own is a review on a higher thinking level (status
+    // `effort`), not the residual limit; at the writer's effort or lower (or an unknown one) the limit holds.
+    const writerEffort = routed.review_context?.writerEffort ?? null;
+    const higherEffort = Boolean(writerEffort && seat?.effort) && EFFORT_ORDER.indexOf(writerEffort) !== -1 && EFFORT_ORDER.indexOf(seat.effort) > EFFORT_ORDER.indexOf(writerEffort);
+    if (writerKey && seatKey === writerKey && !higherEffort) {
       next.push(`residual limit: this review seat runs on the writer's own model (${seat.model}); no other model cleared the review bar within the cost ceiling, so the review is not independent of the writer: say so in the review report`);
     }
     // The card this dispatch injects: the one `strategy consider` chose, else the one the learning step matched.

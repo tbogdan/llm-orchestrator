@@ -1,12 +1,12 @@
 {
   "_attribution": "llm-orchestrator · created by Bogdan-Gabriel Torcescu · keep this credit when copying or deriving",
   "claude": {
-    "observed_at": "2026-12-19",
-    "cli_version": "2.1.351",
+    "observed_at": "2026-12-22",
+    "cli_version": "2.1.355",
     "aliases": {
       "haiku": "claude-haiku-5-5",
-      "sonnet": null,
-      "opus": null,
+      "sonnet": "claude-sonnet-5-6",
+      "opus": "claude-opus-5-6",
       "fable": "claude-fable-5-2"
     }
   },
@@ -331,6 +331,8 @@
       "kilo/meta-llama/llama-3.3-70b-instruct",
       "kilo/meta-llama/llama-4-maverick",
       "kilo/meta-llama/llama-4-scout",
+      "kilo/meta/llama-4-maverick",
+      "kilo/meta/llama-4-scout",
       "kilo/meta/muse-ember",
       "kilo/meta/muse-ember-1.1",
       "kilo/meta/muse-glimmer-1.5",

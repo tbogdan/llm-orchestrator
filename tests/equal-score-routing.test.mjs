@@ -8,7 +8,7 @@
 // Contract the implementation must meet (lib/router.mjs unless noted):
 //   equalScoreSwap(mapped, options) -> null | { row, bar, margin, saved_usd, reason }
 //     mapped   an admitted rankModels() row of the mapped seat
-//     options  { pair, topModels, provider, harness, inventory, explicitFable51, includeCandidates, independentReview,
+//     options  { pair, topModels, provider, harness, inventory, explicitCapped, includeCandidates, independentReview,
 //                reviewSeat, area, complexity, phase, margin = 2, seat = 'write' | 'review' }
 //     margin   number (0 = exact ties only), or 'off' / false to disable
 //   buildShardRouting(shard, { ..., topModels, scoreMargin })   (lib/dispatch-contract.mjs)
@@ -123,7 +123,7 @@ function swap(topModels, pair, overrides = {}, mapped = null) {
     inventory: base.inventory,
     reviewSeat: base.reviewSeat === true || base.seat === 'review',
     independentReview: base.independentReview === true,
-    explicitFable51: base.explicitFable51 === true,
+    explicitCapped: base.explicitCapped ?? null,
   });
   return router.equalScoreSwap(seat, withCtx(base));
 }
@@ -401,11 +401,11 @@ test('caps.max_effort holds: a point above the cap is never taken', () => {
   assert.equal(swap(open, 'X T3').row.effort, 'max', 'control: the same point under a higher cap');
 });
 
-test('a requires_explicit_flag model is taken only with explicitFable51', () => {
+test('a requires_explicit_flag model is taken only when named by explicitCapped', () => {
   const gated = () => model({ key: 'claude-fable-5-1', tier: 'F', measured: { low: [54, 2.0] }, caps: { max_effort: 'max', share_max: 0.02, requires_explicit_flag: true } });
   const reg = registry(opus(), gated());
   assert.equal(swap(reg, 'X T3'), null);
-  assert.equal(swap(reg, 'X T3', { explicitFable51: true }).row.model, 'claude-fable-5-1');
+  assert.equal(swap(reg, 'X T3', { explicitCapped: 'claude-fable-5-1' }).row.model, 'claude-fable-5-1');
 });
 
 test('a deprecated model is skipped', () => {
@@ -414,12 +414,12 @@ test('a deprecated model is skipped', () => {
   assert.equal(swap(registry(opus(), sonnet({ xhigh: [52, 2.0] })), 'X T3').row.model, SONNET, 'control');
 });
 
-test('a model whose matrix resolution row for the pair is null on its ladder is skipped', () => {
-  // `W T3` has no Claude seat (resolution.claude is null); `W T2` has one.
+test('a model whose pair the matrix gives no seat on its ladder is skipped', () => {
+  // `W T3` has no Claude seat (pair_policy no_seat names the claude ladder); `W T2` has one.
   const luna = model({ key: 'gpt-6-luna', provider: 'openai', ladder: 'codex', tier: 'W', levels: ['none', ...EFFORTS], measured: { medium: [30, 0.05], high: [36, 0.05] } });
   const cheapClaude = haiku({ xhigh: [40, 0.01] });
   const reg = registry(luna, cheapClaude);
-  assert.equal(matrix.resolution['W T3'].claude, null);
+  assert.ok(matrix.pair_policy['W T3'].no_seat.claude);
   assert.equal(swap(reg, 'W T3', { harness: null, mappedModel: 'gpt-6-luna' }), null);
   assert.equal(swap(reg, 'W T2', { harness: null, mappedModel: 'gpt-6-luna' }).row.model, HAIKU, 'control: W T2 resolves on the Claude ladder');
 });
@@ -535,7 +535,9 @@ const route = (shard, topModels, options = {}) => buildShardRouting(shard, { har
 
 test('a swapped seat reaches model_effective, effort_effective and est_usd_per_task; model_requested stays the matrix model', () => {
   const routing = route(SHARD, R1());
-  assert.equal(routing.model_requested, OPUS);
+  // The requested seat is the matrix's: derived from the LIVE registry (lib/seats.mjs), where Opus 5.6 holds the X T3 seat; the scratch
+  // registry of this file holds Opus 5.5 only, so the ranking decides the effective seat.
+  assert.equal(routing.model_requested, 'claude-opus-5-6');
   assert.equal(routing.effort_requested, 'medium');
   assert.equal(routing.model_effective, FABLE);
   assert.equal(routing.effort_effective, 'low');

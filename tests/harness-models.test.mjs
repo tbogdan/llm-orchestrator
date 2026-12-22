@@ -108,11 +108,11 @@ test('resolution order: env override, then the local probe, then the committed m
   assert.equal((await ask({ FAKE_VERSION: '2.2.0' })).source, 'package', 'a stale probe falls back to the package map');
 });
 
-test('an alias the committed map has no model for stays unknown, not "runs nothing"', async (t) => {
+test('an alias neither the committed map nor the registry has a model for stays unknown, not "runs nothing"', async (t) => {
   const entry = claudeEntry();
-  entry.aliases.fable = null;
+  entry.aliases.zeta = null; // a family no registry model carries: nothing to derive
   const s = await sandbox(t, { claude: entry });
-  const answer = await resolveAlias('fable', { env: s.env, stateRoot: s.state });
+  const answer = await resolveAlias('zeta', { env: s.env, stateRoot: s.state });
   assert.equal(answer.model, null);
   assert.notEqual(answer.status, 'ok', 'flow-gate reads ok + no model as "use opus"');
 });
@@ -528,7 +528,8 @@ test('the committed map holds the public listings only', async () => {
   const map = JSON.parse(await readFile(join(ROOT, 'models', 'harness-models.json'), 'utf8'));
   assert.deepEqual(Object.keys(map), ['_attribution', 'claude', 'codex', 'opencode', 'kilo']);
   for (const harness of ['claude', 'codex', 'opencode', 'kilo']) assert.match(map[harness].observed_at, /^\d{4}-\d{2}-\d{2}$/);
-  for (const model of Object.values(map.claude.aliases)) assert.match(model, /^claude-/);
+  // An alias the committed table leaves null runs the registry's incumbent of its family (lib/model-families.mjs).
+  for (const model of Object.values(map.claude.aliases)) if (model !== null) assert.match(model, /^claude-/);
   for (const { id } of map.codex.models) assert.match(id, /^(gpt-|codex-|o\d)[a-z0-9.-]*$/);
   for (const harness of ['opencode', 'kilo']) for (const id of map[harness].models) assert.ok(id.startsWith(`${harness}/`), id);
 });

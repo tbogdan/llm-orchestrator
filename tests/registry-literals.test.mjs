@@ -120,9 +120,9 @@ test('the regression: a changed registry value in a package copy is the value th
   const aliasCopy = matrixEdit((text) => text.replace('"zai": "z.ai"}', '"zai": "z.ai", "acme.ai": "acme"}'));
   assert.equal(readFromCopy(aliasCopy, `const r = await import(${JSON.stringify(join(aliasCopy, 'lib/router.mjs'))}); var value = r.canonicalProvider('acme.ai');`).stdout.trim(), '"acme"');
 
-  // F: the ladder a harness is seated on is the harness table's (ladderFor and providerFilter read the same record).
-  const ladderCopy = packageCopy({}, { 'lib/harness.mjs': (text) => text.replace("provider: 'anthropic', ladder: 'claude',", "provider: 'anthropic', ladder: 'probe',") });
-  assert.equal(readFromCopy(ladderCopy, `const r = await import(${JSON.stringify(join(ladderCopy, 'lib/router.mjs'))}); var value = r.ladderFor({ harness: 'claude' });`).stdout.trim(), '"probe"');
+  // F: the provider a harness is seated on is the matrix's ladders table (ladderFor and providerFilter read the same record).
+  const ladderCopy = matrixEdit((text) => text.replace('"provider": "anthropic"', '"provider": "probe"'));
+  assert.equal(readFromCopy(ladderCopy, `const r = await import(${JSON.stringify(join(ladderCopy, 'lib/router.mjs'))}); var value = r.ladderFor({ provider: 'probe' });`).stdout.trim(), '"claude"');
 
   // F: the listed harnesses are the table's `listed` flags.
   const listCopy = packageCopy({}, { 'lib/harness.mjs': (text) => text.replace("listed: true, catalogUrl: 'https://api.kilo.ai", "listed: false, catalogUrl: 'https://api.kilo.ai") });

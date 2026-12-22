@@ -17,7 +17,7 @@ import { join } from 'node:path';
 import test from 'node:test';
 
 import { buildShardContracts } from '../lib/dispatch-contract.mjs';
-import { costFlagViolations, costLines, dispatchDry, inventoryFile, packageCopy, printedFigures, root, routeJson, routeText, runCli, variantRegistry } from './cost-registry-fixture.mjs';
+import { costFlagViolations, costLines, flowTotalFigures, dispatchDry, inventoryFile, packageCopy, printedFigures, root, routeJson, routeText, runCli, variantRegistry } from './cost-registry-fixture.mjs';
 
 // ---------------------------------------------------------------------------
 // Layer 1: source scan
@@ -225,8 +225,14 @@ for (const [name, args] of ROUTE_CASES) {
     assert.ok(carried.length > 0, 'the carried run prints no cost line');
     const unmarked = carried.flatMap((line) => printedFigures(line).filter((entry) => !entry.marked).map((entry) => `${entry.figure} in: ${line.trim().slice(0, 150)}`));
     assert.ok(unmarked.length === 0, `${unmarked.length} carried figure(s) not followed by estimated:\n${unmarked.slice(0, 10).join('\n')}`);
-    const marked = costLines(routeText(MEASURED, args)).flatMap((line) => printedFigures(line).filter((entry) => entry.marked).map((entry) => `${entry.figure} in: ${line.trim().slice(0, 150)}`));
+    // The measured twin marks no figure but a flow total, which is always marked (it rests on an assumed fan-out).
+    const measuredLines = costLines(routeText(MEASURED, args));
+    const marked = measuredLines.flatMap((line) => printedFigures(line).filter((entry) => entry.marked && !flowTotalFigures(line).includes(entry.figure.replace(/^~/, ''))).map((entry) => `${entry.figure} in: ${line.trim().slice(0, 150)}`));
     assert.deepEqual(marked, [], 'a measured figure is marked estimated');
+    for (const line of measuredLines.filter((entry) => /projected total/.test(entry))) {
+      const total = printedFigures(line).find((entry) => flowTotalFigures(line).includes(entry.figure.replace(/^~/, '')));
+      assert.ok(total?.marked && total.figure.startsWith('~'), `a flow total is always marked ~$X estimated: ${line.trim().slice(0, 150)}`);
+    }
   });
 }
 

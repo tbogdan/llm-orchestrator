@@ -8,7 +8,7 @@ import test from 'node:test';
 import { noteDecision } from '../lib/decisions.mjs';
 import { fixture } from './dispatch-fixture.mjs';
 
-const WRITER = 'claude-sonnet-5-5';
+const WRITER = 'claude-sonnet-5-6';
 
 test('t458: a review seat reads the writer from the run ledger, is a different model, and the brief names the independence', async (t) => {
   const f = await fixture(t, { request: 'review the feature' });
@@ -21,9 +21,16 @@ test('t458: a review seat reads the writer from the run ledger, is a different m
   const result = f.dispatch(['--task-type', 'FEATURE', '--phase', 'review', '--role', 'code-reviewer', '--area', 'none', '--complexity', 'MODERATE'], { json: true });
   assert.equal(result.status, 0, result.stderr);
   const brief = JSON.parse(result.stdout);
-  assert.notEqual(brief.dispatch.model, WRITER, 'the reviewer is not the writer\'s model');
-  assert.equal(brief.dispatch.independent_review, false, 'the seat is an equal-score independence pick, not a floor');
+  // The reviewer is never the writer's model at the writer's effort or lower: another model, or the writer's model at a
+  // strictly higher thinking level (status `effort`).
+  const sameModel = brief.dispatch.model === WRITER;
+  if (sameModel) assert.notEqual(brief.dispatch.effort, 'medium', 'the writer\'s model reviews only at a higher effort than the writer\'s');
   const why = brief.dispatch.why.join('\n');
-  assert.match(why, new RegExp(`review independence: ${brief.dispatch.model} medium is not the writer's model ${WRITER}`), why);
-  assert.match(why, /equal-score: claude-opus-5-5 medium .* replaces/, 'the swap is named with its cost');
+  if (sameModel) {
+    assert.match(why, new RegExp(`review independence rests on a higher thinking level of the same model: ${WRITER} ${brief.dispatch.effort} against the writer's ${WRITER} medium`), why);
+  } else {
+    assert.equal(brief.dispatch.independent_review, false, 'the seat is an equal-score independence pick, not a floor');
+    assert.match(why, new RegExp(`review independence: ${brief.dispatch.model} ${brief.dispatch.effort} is not the writer's model ${WRITER}`), why);
+    assert.match(why, /equal-score: claude-opus-5-6 low .* replaces/, 'the swap is named with its cost');
+  }
 });

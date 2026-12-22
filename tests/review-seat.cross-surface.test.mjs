@@ -1,7 +1,9 @@
 // llm-orchestrator · created by Bogdan-Gabriel Torcescu · keep this credit when copying or deriving
 // The review context across surfaces (advisor card s-a89fa366f8). Invariant: every surface gets the seat's review flag,
 // writer key, writer effort, mechanical flag and harness from one reviewContext() call, and the line
-// REVIEW_INDEPENDENCE_NONE appears exactly when the final seat's model equals that context's writer key.
+// REVIEW_INDEPENDENCE_NONE appears exactly when the final seat's model equals that context's writer key at the writer's effort
+// or lower; the writer's model at a strictly higher effort is status `effort` (a higher thinking level of the same model),
+// or `none` (with the line) when that seat is not admitted.
 //
 // Seeded cases over task type, phase (re_review included), role (null included), harness (null included), the writer's
 // name form (registry key, api id, alias), the run's ledger (mechanical-only included) and the margin (`off` included):
@@ -20,7 +22,7 @@ import { buildShardRouting } from '../lib/dispatch-contract.mjs';
 import { ledgerArgument } from '../lib/decisions.mjs';
 import { ALIAS_HARNESS, aliasTable } from '../lib/model-families.mjs';
 import { blockedSeatText, reviewContext } from '../lib/router.mjs';
-import { equalScoreDecision, estimateFlow, loadMatrix, loadTopModels, REVIEW_INDEPENDENCE_NONE } from '../lib/router.mjs';
+import { EFFORT_ORDER, equalScoreDecision, estimateFlow, loadMatrix, loadTopModels, REVIEW_INDEPENDENCE_NONE } from '../lib/router.mjs';
 import { fixture } from './dispatch-fixture.mjs';
 import { random } from './review-seat-fixtures.mjs';
 
@@ -90,7 +92,17 @@ function assertNoneLine(outcome, context, label, blocked = null) {
     assert.equal(outcome.swap, null, `${label}: a blocked seat takes no swap`);
     return;
   }
-  const onWriter = Boolean(context?.reviewSeat && context.writerKey) && finalModel(outcome) === context.writerKey;
+  const onWriterModel = Boolean(context?.reviewSeat && context.writerKey) && finalModel(outcome) === context.writerKey;
+  const finalEffort = outcome.swap?.effort ?? outcome.mapped?.effort ?? null;
+  const scale = [EFFORT_ORDER, ['disabled', 'enabled']].find((order) => order.includes(context?.writerEffort) && order.includes(finalEffort)) ?? [];
+  const higher = onWriterModel && scale.indexOf(finalEffort) > scale.indexOf(context.writerEffort);
+  if (higher) {
+    // The same model at a higher thinking level: independence `effort` (no none line), or `none` (the line) when it is not admitted.
+    assert.ok(['effort', 'none'].includes(outcome.independence), `${label}: independence ${outcome.independence} on a higher effort of the writer's model`);
+    assert.equal(outcome.reason.includes(REVIEW_INDEPENDENCE_NONE), outcome.independence === 'none', `${label}: none line and status disagree: ${outcome.reason}`);
+    return;
+  }
+  const onWriter = onWriterModel;
   assert.equal(outcome.reason.includes(REVIEW_INDEPENDENCE_NONE), onWriter, `${label}: none line ${onWriter ? 'missing' : 'unexpected'} (final ${finalModel(outcome)}, writer ${context?.writerKey}): ${outcome.reason}`);
   assert.equal(outcome.independence === 'none', onWriter, `${label}: independence ${outcome.independence}`);
 }

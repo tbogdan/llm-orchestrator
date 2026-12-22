@@ -5,21 +5,22 @@
 // cap the seat keeps the mapped seat. The kind is no free pass: it is valid only on the frontier tier and only with the
 // evidence of the swap (`--swapped-from`, `--saves`).
 //
-// Everything runs through the real CLI in a temp project (never this repository's ledger). The swap itself comes from the
-// real registry: BUG_FIX `fix` of `code-reviewer` in the `security` area maps opus xhigh (54 @ $7.36) and swaps to fable
-// medium (54 @ $4.68, the same score and cheaper). The first test fixes that precondition, so a registry change that
-// removes the swap fails there and not in a confusing place. (backend-fixer no longer swaps onto tier F: its seat is
-// opus medium, 45 @ $2.98, and no cheaper tier F point scores within 2 points of it.)
+// Everything runs through the real CLI in a temp project (never this repository's ledger). The swap itself comes from a
+// scratch copy of the package whose registry differs from the real one in one point (FRONTIER_SWAP_REGISTRY in
+// tests/dispatch-fixture.mjs): the real registry has no swap onto tier F since Opus 5.6 undercuts every Fable 5.2 point, so
+// the paid frontier path is exercised on Fable 5.2 `xhigh` at 62 @ $2.00. BUG_FIX `fix` of `code-reviewer` in the `security`
+// area maps opus xhigh (62 @ $3.48) and swaps to fable xhigh (62 @ $2.00, the same score and cheaper, saving $1.48). The first
+// test fixes that precondition, so a registry change that removes the swap fails there and not in a confusing place.
 import './state-preload.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
-import { fixture } from './dispatch-fixture.mjs';
+import { FRONTIER_SWAP_REGISTRY, fixture } from './dispatch-fixture.mjs';
 
 const FIX = ['--task-type', 'BUG_FIX', '--phase', 'fix', '--role', 'llm-orchestrator:code-reviewer', '--area', 'security'];
-const EVIDENCE = ['--swapped-from', 'claude-opus-5-5:xhigh', '--saves', '2.6875'];
+const EVIDENCE = ['--swapped-from', 'claude-opus-5-6:xhigh', '--saves', '1.48'];
 
 const cli = (f, args) => f.run('llm-orchestrator.mjs', args);
 const budget = (f, args) => cli(f, ['budget', ...args, '--project', f.project]);
@@ -40,8 +41,8 @@ function spendCap(f) {
   assert.fail('setup: the frontier cap never ran out');
 }
 
-test('precondition: the security BUG_FIX fix seat swaps opus xhigh for fable medium, which is cheaper and on tier F', async (t) => {
-  const f = await fixture(t);
+test('precondition: the security BUG_FIX fix seat swaps opus xhigh for fable xhigh, which is cheaper and on tier F', async (t) => {
+  const f = await fixture(t, { registry: FRONTIER_SWAP_REGISTRY });
   const d = dispatch(f).dispatch;
   assert.equal(d.equal_score.applied, true, 'the registry no longer swaps this seat; pick another seat for these tests');
   assert.equal(d.equal_score.seat.tier, 'F');
@@ -51,13 +52,14 @@ test('precondition: the security BUG_FIX fix seat swaps opus xhigh for fable med
 });
 
 test('with the frontier cap spent the swap is refused: the seat keeps the mapped seat and no swap line is written', async (t) => {
-  const f = await fixture(t);
+  const f = await fixture(t, { registry: FRONTIER_SWAP_REGISTRY });
   spendCap(f);
   const before = status(f);
   assert.equal(before.frontier.allowed, false, 'setup: the cap is spent');
   const out = dispatch(f, [], { dry: false });
   assert.doesNotMatch(out.dispatch.model, /fable/, 'the swap has no room under the cap: the mapped seat runs');
-  assert.notEqual(out.dispatch.equal_score?.applied, true);
+  // The next-cheapest seat within the margin is Opus 5.6 `high` on tier X: a swap, but not one onto the frontier tier.
+  assert.notEqual(out.dispatch.equal_score?.seat?.tier, 'F', 'no swap onto tier F');
   assert.notEqual(out.budget.kind, 'equal-score');
   const lines = await ledger(f);
   assert.notEqual(lines.at(-1).kind, 'equal-score', 'no swap line was written');
@@ -67,7 +69,7 @@ test('with the frontier cap spent the swap is refused: the seat keeps the mapped
 });
 
 test('swaps count against the cap like frontier work: the cap admits two and refuses the next, and the exploration headroom reads them', async (t) => {
-  const f = await fixture(t);
+  const f = await fixture(t, { registry: FRONTIER_SWAP_REGISTRY });
   const empty = status(f);
   assert.equal(empty.frontier.allowed, true);
   for (let index = 0; index < 2; index += 1) {
@@ -85,13 +87,13 @@ test('swaps count against the cap like frontier work: the cap admits two and ref
 });
 
 test('old ledger lines (kind task, tier F) keep counting against the cap', async (t) => {
-  const f = await fixture(t);
+  const f = await fixture(t, { registry: FRONTIER_SWAP_REGISTRY });
   budget(f, ['spend', '--tier', 'F', '--kind', 'task', '--task', 'old']);
   assert.equal(status(f).frontier.count, 1);
 });
 
 test('the real dispatch, its dry run and route.mjs seat the same model at each cap state', async (t) => {
-  const f = await fixture(t);
+  const f = await fixture(t, { registry: FRONTIER_SWAP_REGISTRY });
   const seats = [];
   const seat = (out) => `${out.dispatch.model} ${out.dispatch.effort}`;
   const route = () => {
@@ -117,7 +119,7 @@ test('the real dispatch, its dry run and route.mjs seat the same model at each c
 });
 
 test('open cap: the real dispatch writes the same swap line and counts it against the frontier cap', async (t) => {
-  const f = await fixture(t);
+  const f = await fixture(t, { registry: FRONTIER_SWAP_REGISTRY });
   const out = dispatch(f, [], { dry: false });
   assert.equal(out.budget.kind, 'equal-score');
   assert.equal(status(f).frontier.count, 1, 'the swap is frontier work');
@@ -125,7 +127,7 @@ test('open cap: the real dispatch writes the same swap line and counts it agains
 });
 
 test('a genuine tier F route is still counted and refused by the cap (the swap rule does not touch it)', async (t) => {
-  const f = await fixture(t);
+  const f = await fixture(t, { registry: FRONTIER_SWAP_REGISTRY });
   spendCap(f);
   const refused = budget(f, ['spend', '--tier', 'F', '--kind', 'task']);
   assert.equal(refused.status, 2);
@@ -151,7 +153,7 @@ const abuse = [
 for (const action of ['spend', 'record', 'check']) {
   for (const [what, args, message] of abuse) {
     test(`budget ${action} refuses the equal-score kind with ${what}`, async (t) => {
-      const f = await fixture(t);
+      const f = await fixture(t, { registry: FRONTIER_SWAP_REGISTRY });
       const run = budget(f, [action, ...args]);
       assert.equal(run.status, 1, `${run.stdout}${run.stderr}`);
       assert.match(run.stderr, message);
@@ -161,25 +163,25 @@ for (const action of ['spend', 'record', 'check']) {
 }
 
 test('a valid equal-score line is accepted by spend, record and check on tier F, and keeps its evidence on the line', async (t) => {
-  const f = await fixture(t);
+  const f = await fixture(t, { registry: FRONTIER_SWAP_REGISTRY });
   assert.equal(budget(f, ['check', '--tier', 'F', '--kind', 'equal-score', ...EVIDENCE]).status, 0);
   assert.equal(budget(f, ['spend', '--tier', 'F', '--kind', 'equal-score', ...EVIDENCE]).status, 0);
   assert.equal(budget(f, ['record', '--tier', 'F', '--kind', 'equal-score', ...EVIDENCE]).status, 0);
   const [first, second] = await ledger(f);
   for (const line of [first, second]) {
     assert.equal(line.kind, 'equal-score');
-    assert.deepEqual(line.swapped_from, { model: 'claude-opus-5-5', effort: 'xhigh' });
-    assert.equal(line.saves_usd, 2.6875);
+    assert.deepEqual(line.swapped_from, { model: 'claude-opus-5-6', effort: 'xhigh' });
+    assert.equal(line.saves_usd, 1.48);
   }
 });
 
 test('budget status shows the swaps and the frontier count they add to', async (t) => {
-  const f = await fixture(t);
+  const f = await fixture(t, { registry: FRONTIER_SWAP_REGISTRY });
   budget(f, ['spend', '--tier', 'F', '--kind', 'equal-score', ...EVIDENCE]);
   const text = budget(f, ['status']).stdout;
   assert.match(text, /Frontier: 1 /);
   assert.match(text, /Equal-score: 1 .*counts against the frontier cap/i);
-  assert.match(text, /\$2\.69/);
+  assert.match(text, /\$1\.48/);
 });
 
 // ------------------------------------------------------------------ a downward swap from a frontier seat

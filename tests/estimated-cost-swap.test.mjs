@@ -19,6 +19,7 @@ import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 import * as router from '../lib/router.mjs';
+import { variantPackage, variantRegistry } from './cost-registry-fixture.mjs';
 import { withCtx } from './review-seat-fixtures.mjs';
 
 const { rankModels, admittedModels } = router;
@@ -146,12 +147,12 @@ const REAL_FLOWS = [
   { name: 'BUG_FIX auth MODERATE', args: ['--task', 'BUG_FIX', '--area', 'auth', '--complexity', 'MODERATE'] },
 ];
 
-function route(args) {
-  const run = spawnSync(process.execPath, [root + 'bin/route.mjs', ...args], { encoding: 'utf8', cwd: root });
+function route(args, dir = root) {
+  const run = spawnSync(process.execPath, [dir + 'bin/route.mjs', ...args], { encoding: 'utf8', cwd: dir });
   assert.equal(run.status, 0, `bin/route.mjs exited ${run.status}: ${run.stderr}`);
   return run.stdout;
 }
-const runFlow = (args, extra = []) => JSON.parse(route([...args, '--flow', '--harness', 'claude', '--json', ...extra]));
+const runFlow = (args, extra = [], dir = root) => JSON.parse(route([...args, '--flow', '--harness', 'claude', '--json', ...extra], dir));
 
 /** The point of one (model, effort) in the real registry, or null. */
 function realPoint(topModels, modelKey, effort) {
@@ -217,28 +218,35 @@ for (const flow of REAL_FLOWS) {
   });
 }
 
+// Every Claude point of the live registry is measured since Opus 5.6 and Sonnet 5.6, so no live swap rests on an estimated point.
+// The two tests below run on a scratch copy of the package (tests/cost-registry-fixture.mjs) where Opus 5.6 `low` (59 @ $1.44,
+// the cheaper seat of the X T3 phases) carries a carried, estimated $/task.
+const ESTIMATED_SPEC = { carried: ['claude-opus-5-6:low'] };
+
 test('the single-seat route --json and text mark an estimated swap (seat, equal_score.swap, equal_score.mapped, reason)', () => {
-  const topModels = readJson('models/top-models.json');
-  const flow = runFlow(REAL_FLOWS[0].args);
+  const topModels = variantRegistry(ESTIMATED_SPEC);
+  const dir = variantPackage(ESTIMATED_SPEC);
+  const flow = runFlow(REAL_FLOWS[0].args, [], dir);
   const target = estimatedSwaps(flow, topModels)[0];
   assert.ok(target, 'the INCIDENT CRITICAL flow has no swap on an estimated point');
   const args = ['--task', 'INCIDENT', '--phase', target.phase.phase, '--complexity', 'CRITICAL', '--harness', 'claude'];
-  const json = JSON.parse(route([...args, '--json']));
+  const json = JSON.parse(route([...args, '--json'], dir));
   assert.equal(json.equal_score.outcome, 'swap');
   assert.match(json.equal_score.reason, /estimated/);
   assert.equal(json.equal_score.swap.usd_estimated === true, target.replacing);
   assert.equal(json.equal_score.mapped.usd_estimated === true, target.replaced);
   assert.equal(json.seat.usd_estimated === true, target.replacing);
-  assert.match(route(args), /equal-score: .*estimated/);
+  assert.match(route(args, dir), /equal-score: .*estimated/);
 });
 
 test('the dispatch brief (--dry-run --json) marks an estimated swap in its why lines and its seat', () => {
-  const topModels = readJson('models/top-models.json');
-  const flow = runFlow(REAL_FLOWS[0].args);
+  const topModels = variantRegistry(ESTIMATED_SPEC);
+  const dir = variantPackage(ESTIMATED_SPEC);
+  const flow = runFlow(REAL_FLOWS[0].args, [], dir);
   const target = estimatedSwaps(flow, topModels).find(({ phase }) => phase.roles.includes('orchestrator') || phase.roles.includes('backend-fixer')) ?? estimatedSwaps(flow, topModels)[0];
   assert.ok(target, 'no swap on an estimated point to dispatch');
   const role = target.phase.roles[0];
-  const run = spawnSync(process.execPath, [root + 'bin/dispatch.mjs', '--task-type', 'INCIDENT', '--phase', target.phase.phase, '--role', role, '--complexity', 'CRITICAL', '--harness', 'claude', '--dry-run', '--json'], { encoding: 'utf8', cwd: root });
+  const run = spawnSync(process.execPath, [dir + 'bin/dispatch.mjs', '--task-type', 'INCIDENT', '--phase', target.phase.phase, '--role', role, '--complexity', 'CRITICAL', '--harness', 'claude', '--dry-run', '--json'], { encoding: 'utf8', cwd: dir });
   assert.equal(run.status, 0, `dispatch exited ${run.status}: ${run.stderr}`);
   const { dispatch } = JSON.parse(run.stdout);
   const equalLine = (dispatch.why ?? []).find((line) => /^equal-score: /.test(line));
@@ -246,7 +254,7 @@ test('the dispatch brief (--dry-run --json) marks an estimated swap in its why l
   assert.match(equalLine, /estimated/, 'the brief equal-score line does not mark the estimate');
   assert.equal(dispatch.equal_score.seat.usd_estimated === true, target.replacing, 'the brief seat JSON usd_estimated');
   assert.equal(dispatch.equal_score.mapped.usd_estimated === true, target.replaced, 'the brief mapped JSON usd_estimated');
-  const text = spawnSync(process.execPath, [root + 'bin/dispatch.mjs', '--task-type', 'INCIDENT', '--phase', target.phase.phase, '--role', role, '--complexity', 'CRITICAL', '--harness', 'claude', '--dry-run'], { encoding: 'utf8', cwd: root }).stdout;
+  const text = spawnSync(process.execPath, [dir + 'bin/dispatch.mjs', '--task-type', 'INCIDENT', '--phase', target.phase.phase, '--role', role, '--complexity', 'CRITICAL', '--harness', 'claude', '--dry-run'], { encoding: 'utf8', cwd: dir }).stdout;
   assert.match(text.split('\n').find((line) => line.startsWith('why:')) ?? '', /equal-score: [^;]*estimated/, 'the brief text why line does not mark the estimate');
 });
 

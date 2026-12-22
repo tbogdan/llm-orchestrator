@@ -231,12 +231,15 @@ test('a requested model that is exposed but outranked is not reported as unavail
   const routed = buildShardRouting({ task_type: 'BUG_FIX', phase: 'fix', area: 'refund' }, { harness: 'codex', inventory, topModels });
   assert.equal(routed.pair, 'X T3');
   assert.equal(routed.model_requested, 'gpt-6.2-sol');
-  assert.equal(routed.model_effective, 'gpt-6.1-sol');
+  // GPT-6.1 Sol ranks ahead of the resolution row's model (the reason says so), and then the equal-score rule takes the
+  // newer same-family successor GPT-6.2 Sol back: it scores higher at a price within the successor_preference band.
+  assert.equal(routed.model_effective, 'gpt-6.2-sol');
   assert.equal(routed.effort_effective, 'high');
   assert.doesNotMatch(routed.selection_reason, /not available in this inventory/);
-  assert.match(routed.selection_reason, /ranks ahead of it/);
+  assert.match(routed.selection_reason, /gpt-6-1-sol high ranks ahead of it/);
+  assert.match(routed.selection_reason, /gpt-6\.2-sol high .* replaces gpt-6\.1-sol high .*a newer model of the same family succeeds gpt-6-1-sol/);
   // Real registry: the deprecated Fable 5.1 stays behind Fable 5.2 even with the explicit flag.
-  const fable = buildShardRouting({ kind: 'frontier' }, { harness: 'claude', inventory: { revision: 3, models: [exposedModel('claude-fable-5-2'), exposedModel('claude-fable-5-1')] }, explicitFable51: true });
+  const fable = buildShardRouting({ kind: 'frontier' }, { harness: 'claude', inventory: { revision: 3, models: [exposedModel('claude-fable-5-2'), exposedModel('claude-fable-5-1')] }, explicitCapped: 'claude-fable-5-1' });
   assert.equal(fable.model_effective, 'claude-fable-5-2');
   assert.doesNotMatch(fable.selection_reason, /ranks ahead of it/);
   const missing = buildShardRouting({ task_type: 'BUG_FIX', phase: 'fix', area: 'refund' }, { harness: 'codex', inventory: { revision: 4, models: [exposedModel('gpt-6-sol', { efforts: ['high'] })] } });
@@ -346,8 +349,8 @@ test('on a critical seat the requested model is the measured seat-holder, never 
   const { loadTopModels, resolveInventoryModel } = await import('../lib/router.mjs');
   const cases = [
     [{ task_type: 'BUG_FIX', phase: 'fix', area: 'refund' }, 'codex', 'gpt-6.2-sol', 'high'],
-    [{ task_type: 'FEATURE', phase: 'review' }, 'claude', 'claude-sonnet-5-5', 'high'],
-    [{ task_type: 'FEATURE', phase: 'implementation', risk: 'critical' }, 'claude', 'claude-sonnet-5-5', 'medium'],
+    [{ task_type: 'FEATURE', phase: 'review' }, 'claude', 'claude-sonnet-5-6', 'high'],
+    [{ task_type: 'FEATURE', phase: 'implementation', risk: 'critical' }, 'claude', 'claude-sonnet-5-6', 'medium'],
     [{ kind: 'frontier', risk: 'critical' }, 'claude', 'claude-fable-5-2', 'high'],
     [{ kind: 'frontier', risk: 'critical' }, 'codex', 'gpt-6.3-astra', 'high'],
     [{ kind: 'critical_risk' }, 'codex', 'gpt-6.2-sol', 'high'],
@@ -362,10 +365,12 @@ test('on a critical seat the requested model is the measured seat-holder, never 
     const point = loadTopModels().models.find((entry) => entry.key === resolveInventoryModel(model).model.key).measured[effort];
     assert.equal(typeof point?.score, 'number', `${model} \`${effort}\` must be a measured point`);
   }
-  // Off a critical seat the same successor is requested and seated.
+  // Off a critical seat the same successor is requested; the equal-score rule may seat a cheaper model that scores at least as high:
+  // Opus 5.6 `low` (59 @ $1.44) replaces Fable 5.2 `high` (58 @ $11.16).
   const plain = buildShardRouting({ kind: 'frontier' }, { harness: 'claude' });
   assert.equal(plain.model_requested, 'claude-fable-5-2');
-  assert.equal(plain.model_effective, 'claude-fable-5-2');
+  assert.equal(plain.model_effective, 'claude-opus-5-6');
+  assert.equal(plain.effort_effective, 'low');
 });
 
 test('a harness namespace that names no provider is a gateway variant: noncritical lanes only', () => {

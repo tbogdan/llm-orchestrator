@@ -171,6 +171,14 @@ export function printedFigures(line) {
   return found;
 }
 
+/** The figures of a line a measured run may mark: the flow total (`projected total ~$X estimated`), which rests on an assumed fan-out. */
+export function flowTotalFigures(line) {
+  const text = withoutNonCostFigures(line);
+  const found = [];
+  for (const match of text.matchAll(/projected total\s*(~?-?<?\$\d[\d,]*(?:\.\d+)?)/g)) found.push(match[1].replace(/^~/, ''));
+  return found;
+}
+
 /** The printed lines that carry a registry-derived `$<digit>` figure. */
 export const costLines = (lines) => lines.filter((line) => printedFigures(line).length > 0);
 
@@ -233,6 +241,11 @@ export function costFlagViolations(value,{ carried, bridged = null, path = '$' }
       if (typeof value[key] !== 'number') continue;
       const has = flagged(`${key}_estimated`) || flagged('usd_estimated');
       if (carried && !has) found.push(`${path}.${key} (a derived cost of carried points) has no ${key}_estimated: true`);
+      // A flow or plan total rests on an assumed fan-out: it is flagged on a measured run too (and must be).
+      if (key === 'est_total_usd') {
+        if (!carried && !flagged('est_total_usd_estimated')) found.push(`${path}.${key} (a flow total) has no est_total_usd_estimated: true on a measured run: the fan-out is assumed`);
+        continue;
+      }
       if (!carried && (flagged(`${key}_estimated`) || flagged('usd_estimated'))) found.push(`${path}.${key} is flagged estimated on a measured figure`);
     }
     for (const [key, child] of Object.entries(value)) found.push(...costFlagViolations(child, { carried, path: `${path}.${key}` }));

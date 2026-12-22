@@ -20,8 +20,12 @@ import { noteDecision } from '../lib/decisions.mjs';
 import { handleHook } from '../lib/flow-gate.mjs';
 import { requestPath } from '../lib/request-file.mjs';
 import { dispatchArgsRefusal } from '../lib/vocabulary.mjs';
+import { variantPackage } from './cost-registry-fixture.mjs';
+import { FRONTIER_SWAP_REGISTRY } from './dispatch-fixture.mjs';
 
-const CLI = fileURLToPath(new URL('../bin/llm-orchestrator.mjs', import.meta.url));
+// The CLI runs from a scratch copy of the package whose registry has a cheaper swap onto tier F (the live one has none since
+// Opus 5.6 undercuts every Fable 5.2 point): FRONTIER_SWAP_REGISTRY, tests/dispatch-fixture.mjs.
+const CLI = `${variantPackage(FRONTIER_SWAP_REGISTRY)}bin/llm-orchestrator.mjs`;
 const denied = (output) => (output?.hookSpecificOutput?.permissionDecision === 'deny' ? output.hookSpecificOutput.permissionDecisionReason : null);
 const cleanEnv = () => Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith('LLM_ORCHESTRATOR_') && !name.startsWith('CLAUDE') && name !== 'XDG_STATE_HOME'));
 const ROLE = (name) => `llm-orchestrator:${name}`;
@@ -128,7 +132,7 @@ test('control: a paid swap onto another family does not make a start on fable a 
 
 test('the real dispatch of a cheaper swap onto fable leaves a start on it no consult in the gate', async (t) => {
   const b = await bench(t);
-  // code-reviewer on the security area still takes the swap (opus-5-5 xhigh -> fable-5-2 medium); backend-fixer no longer does.
+  // code-reviewer on the security area still takes the swap (opus-5-6 xhigh -> fable-5-2 xhigh on the scratch registry of FRONTIER_SWAP_REGISTRY); backend-fixer does not.
   const out = b.cli(['dispatch', '--task-type', 'BUG_FIX', '--phase', 'fix', '--role', ROLE('code-reviewer'), '--area', 'security', '--harness', 'claude', '--json']);
   assert.equal(out.status, 0, out.stderr);
   const brief = JSON.parse(out.stdout);

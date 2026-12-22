@@ -35,6 +35,7 @@ import { join } from 'node:path';
 import test from 'node:test';
 
 import { inventoryFile, packageCopy as fixturePackageCopy, root, runCli, scratchProject, variantPackage as fixturePackage, variantRegistry, withoutNonCostFigures } from './cost-registry-fixture.mjs';
+import { FRONTIER_SWAP_REGISTRY } from './dispatch-fixture.mjs';
 
 export const CANARY_ENV = 'LLM_ORCHESTRATOR_TEST_COST_FLAG_OFF';
 
@@ -67,12 +68,14 @@ const BRIDGED_TWIN_SPEC = (() => {
   return { carried: 'none', patch };
 })();
 
-const CLAUDE = { harness: 'claude', inv: [], reviewArea: ['--area', 'payments'], fixArea: ['--area', 'auth'], writer: 'claude-sonnet-5-5' };
+const CLAUDE = { harness: 'claude', inv: [], reviewArea: ['--area', 'payments'], fixArea: ['--area', 'auth'], writer: 'claude-sonnet-5-6' };
 // The bridged inventory exposes W and S models only: a seat the auth or payments floor raises to X would be blocked.
 const CODEX = { harness: 'codex', inv: ['--inventory', BRIDGED_INVENTORY], reviewArea: [], fixArea: ['--area', 'none'], writer: 'gpt-5-6-luna' };
 const RUNS = [
-  { name: 'carried', spec: { carried: 'all' }, twin: false, ctx: CLAUDE },
-  { name: 'measured', spec: { carried: 'none' }, twin: true, ctx: CLAUDE },
+  // The Claude runs patch Fable 5.2 `xhigh` to 62 @ $2.00 (FRONTIER_SWAP_REGISTRY): the live registry has no swap onto tier F, so
+  // the ledger the budget row reads would hold no swap and its saving figure would never be exercised.
+  { name: 'carried', spec: { carried: 'all', ...FRONTIER_SWAP_REGISTRY }, twin: false, ctx: CLAUDE },
+  { name: 'measured', spec: { carried: 'none', ...FRONTIER_SWAP_REGISTRY }, twin: true, ctx: CLAUDE },
   { name: 'bridged', spec: BRIDGED_SPEC, twin: false, bridged: true, ctx: CODEX },
   { name: 'bridged-twin', spec: BRIDGED_TWIN_SPEC, twin: true, bridged: true, ctx: CODEX },
 ];
@@ -105,8 +108,8 @@ const ADVISOR_PACKET = (() => {
 const FIX = (ctx) => ['--task', 'BUG_FIX', '--phase', 'fix', '--role', 'backend-fixer', '--harness', ctx.harness, ...ctx.inv];
 const REVIEW = (ctx) => ['--task', 'BUG_FIX', '--phase', 'review', '--role', 'code-reviewer', ...ctx.reviewArea, '--harness', ctx.harness, ...ctx.inv];
 const DISPATCH_FIX = (ctx) => ['--task-type', 'BUG_FIX', '--phase', 'fix', '--role', 'backend-fixer', ...ctx.fixArea, '--complexity', 'MODERATE', '--harness', ctx.harness, ...ctx.inv];
-// A seat that still takes the equal-score swap (code-reviewer, security: opus-5-5 xhigh -> fable-5-2 medium). backend-fixer
-// on the same area is opus-5-5 medium and swaps nothing, so the ledger the budget row reads would hold no swap.
+// A seat that takes the equal-score swap onto tier F on the patched Claude registry (code-reviewer, security: opus-5-6 xhigh ->
+// fable-5-2 xhigh). backend-fixer on the same area swaps within tier X only, so the ledger the budget row reads would hold no F swap.
 const DISPATCH_SWAP = (ctx) => ['--task-type', 'BUG_FIX', '--phase', 'review', '--role', 'llm-orchestrator:code-reviewer', '--area', 'security', '--complexity', 'MODERATE', '--harness', ctx.harness, ...ctx.inv];
 const PLAN_FLOW = { task_type: 'BUG_FIX', complexity: 'MODERATE', harness: 'claude', shards: [
   { id: 'fix', task_type: 'BUG_FIX', phase: 'fix', role: 'backend-fixer', area: 'auth' },
@@ -244,7 +247,8 @@ function dollars(text) {
   for (const match of text.matchAll(DOLLAR)) {
     let tail = text.slice(match.index + match[0].length);
     tail = tail.slice(UNIT.exec(tail)[0].length);
-    found.push({ figure: match[0], tilde: Boolean(match[1] || match[3]), word: WORD.test(tail) });
+    // A flow total (`projected total ~$X estimated`) rests on an assumed fan-out: it is marked on a measured run too.
+    found.push({ figure: match[0], tilde: Boolean(match[1] || match[3]), word: WORD.test(tail), flowTotal: /projected total\s*$/.test(text.slice(0, match.index)) });
   }
   return found;
 }
@@ -272,6 +276,11 @@ export function textOracle(text, { twin }) {
   let header = null;
   const checkDollar = (entry, line) => {
     figures += 1;
+    if (twin && entry.flowTotal) {
+      // The one figure of a measured run that must be marked: a flow total always rests on an assumed fan-out.
+      if (!entry.tilde || !entry.word) violations.push(`a flow total of a measured run is not marked estimated: ${entry.figure} in: ${clip(line)}`);
+      return;
+    }
     if (twin) {
       if (entry.tilde || entry.word) violations.push(`a measured figure is marked: ${entry.figure} in: ${clip(line)}`);
       return;
@@ -323,7 +332,11 @@ export function jsonOracle(value, { twin }) {
     if (!node || typeof node !== 'object') return;
     for (const [key, child] of Object.entries(node)) {
       if (LIST_PRICE_KEY.test(key)) continue;
-      if (twin && /(^|_)usd_estimated$|_estimated$/.test(key)) violations.push(`${path}.${key} is present on a measured run (absent, never false)`);
+      // A flow or plan total is always flagged, a measured run included (it rests on an assumed fan-out).
+      const flowTotalFlag = ['est_total_usd_estimated', 'total_estimated'].includes(key) && typeof node.est_total_usd === 'number';
+      if (flowTotalFlag && child !== true) violations.push(`${path}.${key} must be true beside a flow total`);
+      if (twin && !flowTotalFlag && /(^|_)usd_estimated$|_estimated$/.test(key)) violations.push(`${path}.${key} is present on a measured run (absent, never false)`);
+      if (twin && key === 'est_total_usd' && typeof child === 'number' && node.est_total_usd_estimated !== true) violations.push(`${path}.${key} = ${child} is a flow total of a measured run without est_total_usd_estimated: true`);
       if (typeof child === 'number' && JSON_KEY.test(key) && !key.endsWith('_estimated')) {
         figures += 1;
         if (!twin && node.usd_estimated !== true && node[`${key}_estimated`] !== true) violations.push(`${path}.${key} = ${child} has no usd_estimated: true or ${key}_estimated: true beside it`);

@@ -113,11 +113,33 @@ test('no resolved writer: the decision is the baseline\'s (outcome, swap row, sa
 // The registry holds deprecated fallbacks since the v5.1 refresh (frozen older readings). the baseline's router has no notion of them,
 // and the current one ranks a deprecated model behind every current model (tests/deprecated-and-carried-cost.test.mjs), so this
 // comparison runs on the registry without them: the one rule that differs is covered by its own test, and nothing else may.
-const LIVE = (() => { const top = structuredClone(loadTopModels()); top.models = top.models.filter((entry) => entry.lifecycle?.status !== 'deprecated'); return top; })();
+// The same holds for the succession tolerance on the cache-read price (tests/successor-same-family.test.mjs): Sonnet 5.6 lists a
+// cache read of $0.20 against $0.10 for Sonnet 5.5 and still succeeds it on the per-task cost, a rule the baseline router lacks;
+// on this comparison's copy the cache-read price of Sonnet 5.6 is set to its predecessor's, so the baseline's strict rule holds too.
+const LIVE = (() => {
+  const top = structuredClone(loadTopModels());
+  top.models = top.models.filter((entry) => entry.lifecycle?.status !== 'deprecated');
+  top.models.find((entry) => entry.key === 'claude-sonnet-5-6').price.cache_read_usd_per_mtok = top.models.find((entry) => entry.key === 'claude-sonnet-5-5').price.cache_read_usd_per_mtok;
+  return top;
+})();
 
 // The one additive difference to the baseline: a point whose $/task is carried (`usd_estimated`) is marked on its row (and on the
 // cost_multiplier of its marginal step, `cost_multiplier_estimated`) and `~$X/task estimated` in the reason
 // (tests/estimated-cost-swap.test.mjs). The comparison reads both sides without that marker.
+// The second intended difference to the baseline (`measuredConfigs`, lib/router.mjs): a point whose $/task is carried never dominates
+// another row, where the baseline let it. A row the baseline marks `dominated` and the head does not is accepted only when no
+// measured point dominates it and a carried point does; the baseline's flag is then read as the head's.
+const dominatedBy = (row, points) => points.some((point) => point.usd < row.est_usd_per_task && point.score >= row.score);
+const pointsOf = (top, carried) => top.models.filter((entry) => !(typeof entry.measurement_note === 'string' && /fallback/i.test(entry.measurement_note)))
+  .flatMap((entry) => Object.values(entry.measured ?? {}).filter((point) => typeof point?.score === 'number' && typeof point?.usd_per_task === 'number' && (point.usd_estimated === true) === carried)
+    .map((point) => ({ score: point.score, usd: point.usd_per_task })));
+const reconcileDomination = (now, then, top) => now.map((row, at) => {
+  const other = then[at];
+  if (!other || row.dominated === other.dominated || row.dominated !== false || other.dominated !== true) return row;
+  const allowed = typeof row.est_usd_per_task === 'number' && typeof row.score === 'number' && !dominatedBy(row, pointsOf(top, false)) && dominatedBy(row, pointsOf(top, true));
+  return allowed ? { ...row, dominated: true } : row;
+});
+
 const withoutStepMark = (step) => { if (!step) return step; const { cost_multiplier_estimated, ...rest } = step; return rest; };
 const withoutCostMark = (rows) => rows.map(({ usd_estimated, ...row }) => ('marginal_thinking' in row ? { ...row, marginal_thinking: withoutStepMark(row.marginal_thinking) } : row));
 const withoutCostText = (text) => text.replace(/~(<?\$[0-9.]+\/task) estimated\b/g, '$1');
@@ -156,10 +178,12 @@ test('router level, no writer: ranking and reason are the baseline\'s outside th
             const predicate = ctx.reviewSeat && !headRankSeat;
             if (predicate) {
               inPredicate += 1;
-              assert.deepEqual(withoutCostMark(ranked), head.rankModels({ ...rank, reviewSeat: true }), `${label}: the review-seat ranking`);
+              const headSeat = head.rankModels({ ...rank, reviewSeat: true });
+              assert.deepEqual(withoutCostMark(reconcileDomination(ranked, headSeat, LIVE)), headSeat, `${label}: the review-seat ranking`);
             } else {
               assert.equal(ctx.reviewSeat, headRankSeat, label);
-              assert.deepEqual(withoutCostMark(ranked), head.rankModels({ ...rank, reviewSeat: headRankSeat }), `${label}: baseline ranking`);
+              const headBase = head.rankModels({ ...rank, reviewSeat: headRankSeat });
+              assert.deepEqual(withoutCostMark(reconcileDomination(ranked, headBase, LIVE)), headBase, `${label}: baseline ranking`);
             }
             if (ctx.reviewSeat === headSwapSeat) {
               const headRanked = head.rankModels({ ...rank, reviewSeat: headRankSeat });

@@ -15,6 +15,7 @@ import { join } from 'node:path';
 import test from 'node:test';
 
 import { buildShardContracts } from '../lib/dispatch-contract.mjs';
+import { FRONTIER_SWAP_REGISTRY } from './dispatch-fixture.mjs';
 import { costFlagViolations, dispatchDry, inventoryFile, printedFigures, root, routeJson, routeText, runInProject, scratchProject, variantRegistry } from './cost-registry-fixture.mjs';
 
 const CARRIED = { carried: 'all' };
@@ -34,13 +35,13 @@ const money = /\$\d[\d.]*/;
 //     `  Score loss 1; saving $1.05/task`.
 // ---------------------------------------------------------------------------
 
-// The explore seat (S T3: claude-sonnet-5-5 high, 38 @ $2.0001). The registry has no seat whose baseline and cheaper
+// The explore seat (S T3: claude-sonnet-5-6 high, 38 @ $2.0001). The registry has no seat whose baseline and cheaper
 // point sit within 2 points of each other (the X T3 seat admits only medium), so the split is patched in: the medium point
 // is given score 37, within 2 points of the baseline and cheaper, so it is the pick; the baseline stays the registry's 38.
 const CHEAPEST = ['--task', 'BUG_FIX', '--phase', 'fix', '--role', 'explore', '--area', 'auth', '--harness', 'claude', '--cheapest-thinking'];
-const SPLIT = { patch: { 'claude-sonnet-5-5:medium': { score: 37 } } };
-const BASELINE_ONLY = { ...SPLIT, ...only('claude-sonnet-5-5:high') };
-const PICK_ONLY = { ...SPLIT, ...only('claude-sonnet-5-5:medium') };
+const SPLIT = { patch: { 'claude-sonnet-5-6:medium': { score: 53 } } };
+const BASELINE_ONLY = { ...SPLIT, ...only('claude-sonnet-5-6:high') };
+const PICK_ONLY = { ...SPLIT, ...only('claude-sonnet-5-6:medium') };
 
 function cheapestLines(spec) {
   const lines = routeText(spec, CHEAPEST);
@@ -94,8 +95,8 @@ test('(a) cheapest-thinking --json: the pick and the baseline flag usd_estimated
 // (b) route --json equal_score.swap (bin/route.mjs:215): the swap (fable medium) replaces the mapped seat (opus xhigh)
 // ---------------------------------------------------------------------------
 
-const SWAP = 'claude-fable-5-2:medium';
-const MAPPED = 'claude-opus-5-5:xhigh';
+const SWAP = 'claude-opus-5-6:high';
+const MAPPED = 'claude-opus-5-6:xhigh';
 
 test('(b) equal_score.swap: saved_usd, derived from the swap and the mapped seat, is flagged when either is carried (route.mjs:215)', () => {
   for (const [name, spec, swapFlag, mappedFlag] of [['both carried', CARRIED, true, true], ['swap carried', only(SWAP), true, false], ['mapped carried', only(MAPPED), false, true]]) {
@@ -125,7 +126,7 @@ test('(b) the equal-score reason line: the saving carries estimated exactly when
 // ---------------------------------------------------------------------------
 
 const MIXED_FLOW = ['--task', 'INCIDENT', '--flow', '--complexity', 'MODERATE', '--area', 'auth', '--harness', 'claude'];
-const NON_HEAD = only('claude-sonnet-5-5:high');
+const NON_HEAD = only('claude-sonnet-5-6:high');
 
 const phaseOf = (flow, name) => flow.phases.find((phase) => phase.phase === name) ?? assert.fail(`no phase ${name}`);
 
@@ -133,7 +134,7 @@ test('(c) a mixed phase with a carried non-head group: the phase is flagged, its
   const flow = routeJson(NON_HEAD, MIXED_FLOW);
   const phase = phaseOf(flow, 'specialist_evidence');
   assert.equal(phase.role_groups.length, 2, 'the phase is not mixed');
-  const [head, other] = [phase.role_groups.find((group) => group.model === 'claude-opus-5-5'),phase.role_groups.find((group) => group.model === 'claude-sonnet-5-5')];
+  const [head, other] = [phase.role_groups.find((group) => group.model === 'claude-opus-5-6'),phase.role_groups.find((group) => group.model === 'claude-sonnet-5-6')];
   assert.ok(head && other, `unexpected groups: ${JSON.stringify(phase.role_groups)}`);
   assert.notEqual(head.usd_estimated, true, 'the head group is measured in this registry');
   assert.equal(other.usd_estimated, true, 'the non-head group is carried');
@@ -166,17 +167,25 @@ test('(c) the flow total and mean include the carried costs and carry the flag, 
   assert.deepEqual(marked(mean), [true], `the mean is not marked: ${line}`);
 });
 
-test('(c) the flow of a measured twin has no flag anywhere in the total and mean', () => {
+test('(c) the flow of a measured twin flags its total (an assumed fan-out) and nothing else in the total and mean', () => {
   const flow = routeJson(MEASURED, MIXED_FLOW);
-  for (const key of ['est_total_usd_estimated', 'mean_usd_per_task_estimated']) assert.equal(key in flow, false, key);
+  assert.equal(flow.est_total_usd_estimated, true, 'a flow total is always flagged: the fan-out is assumed');
+  assert.equal(flow.total_estimated, true);
+  assert.equal(typeof flow.total_estimated_reason, 'string');
+  assert.equal('mean_usd_per_task_estimated' in flow, false, 'the mean of measured costs is not flagged');
   for (const phase of flow.phases) assert.equal('usd_estimated' in phase, false, `${phase.phase}: usd_estimated is present on a measured phase (router.mjs:2011 writes false)`);
   const line = lineOf(routeText(MEASURED, MIXED_FLOW), 'Dispatches:');
-  assert.deepEqual(marked(line), [false, false], line);
+  assert.deepEqual(marked(line), [true, false], line);
 });
 
 test('(c) the cost-band warning names its mean as estimated when the mean averages a carried cost (router.mjs:2097-2098)', () => {
-  // BUG_FIX MODERATE auth on a carried registry: the mean (~$2.94) is above the $1.86 ceiling, so the warning prints the mean.
-  const lines = routeText(CARRIED, ['--task', 'BUG_FIX', '--flow', '--complexity', 'MODERATE', '--area', 'auth', '--harness', 'claude']);
+  // REFACTOR SIMPLE with no area on a carried registry whose every $/task is tripled: the mean is above the $1.42 ceiling, so the warning prints the mean.
+  // (A risk-floor flow is not used: every dispatch a floor forces is left out of the ceiling check, tests/flow-floor-warning.test.mjs.)
+  const patch = {};
+  for (const model of variantRegistry({}).models) {
+    for (const [effort, point] of Object.entries(model.measured ?? {})) if (typeof point.usd_per_task === 'number') patch[`${model.key}:${effort}`] = { usd_per_task: Math.round(point.usd_per_task * 3 * 10000) / 10000 };
+  }
+  const lines = routeText({ ...CARRIED, patch }, ['--task', 'REFACTOR', '--flow', '--complexity', 'SIMPLE', '--harness', 'claude']);
   const warning = lines.find((line) => /warning: mean ~?\$/.test(line));
   assert.ok(warning, `no mean warning in the case:\n${lines.join('\n')}`);
   assert.equal(printedFigures(warning)[0]?.marked, true, `the warned mean is not marked: ${warning}`);
@@ -201,7 +210,9 @@ test('(c) dispatch-contract flowLedger (:482): a plan whose one shard is carried
   assert.equal(plan.ledger.est_total_usd_estimated, true, 'the ledger total sums a carried shard (dispatch-contract.mjs:482)');
   assert.equal(plan.ledger.mean_usd_per_task_estimated, true, 'the ledger mean averages a carried shard');
   const clean = JSON.parse(JSON.stringify(buildShardContracts(flow, { harness: 'claude', topModels: variantRegistry(MEASURED) })));
-  assert.equal('est_total_usd_estimated' in clean.ledger, false);
+  assert.equal(clean.ledger.est_total_usd_estimated, true, 'a plan total is always flagged: it rests on an assumed fan-out');
+  assert.equal(clean.ledger.total_estimated, true);
+  assert.equal('mean_usd_per_task_estimated' in clean.ledger, false, 'the mean of measured costs is not flagged');
 });
 
 // ---------------------------------------------------------------------------
@@ -232,7 +243,7 @@ test('(d) GUARD: on a measured twin the heading keeps its wording and no legend 
 // ---------------------------------------------------------------------------
 
 function spend(spec, project, extra) {
-  const result = runInProject(spec, project, 'bin/budget.mjs', ['spend', '--tier', 'F', '--kind', 'equal-score', '--signature', 'cost-surfaces', '--swapped-from', 'claude-opus-5-5:xhigh', ...extra]);
+  const result = runInProject(spec, project, 'bin/budget.mjs', ['spend', '--tier', 'F', '--kind', 'equal-score', '--signature', 'cost-surfaces', '--swapped-from', 'claude-opus-5-6:xhigh', ...extra]);
   assert.equal(result.status, 0, `budget spend ${extra.join(' ')} exited ${result.status}: ${result.stderr}${result.stdout}`);
 }
 const status = (project, json = false) => {
@@ -266,7 +277,10 @@ test('(e) budget status: the total is flagged when any swap of the window is est
 });
 
 test('(e) a dispatch whose swap is seated on a carried point records an estimated saving that budget status labels (bin/dispatch.mjs:397-398)', () => {
-  for (const [name, spec, labelled] of [['both carried', CARRIED, true], ['only the mapped seat carried', only(MAPPED), true], ['measured twin', MEASURED, false]]) {
+  // The live registry has no swap onto tier F (the only swaps the budget records), so every variant also patches Fable 5.2 `xhigh`
+  // to 62 @ $2.00 (FRONTIER_SWAP_REGISTRY): it replaces the mapped Opus 5.6 `xhigh` and saves $1.48.
+  const swapOnF = (spec) => ({ ...spec, patch: FRONTIER_SWAP_REGISTRY.patch });
+  for (const [name, spec, labelled] of [['both carried', swapOnF(CARRIED), true], ['only the mapped seat carried', swapOnF(only(MAPPED)), true], ['measured twin', swapOnF(MEASURED), false]]) {
     const project = scratchProject();
     const dispatched = runInProject(spec, project, 'bin/dispatch.mjs', ['--task-type', 'BUG_FIX', '--phase', 'fix', '--role', 'llm-orchestrator:code-reviewer', '--area', 'security', '--complexity', 'MODERATE', '--harness', 'claude']);
     assert.equal(dispatched.status, 0, `${name}: dispatch exited ${dispatched.status}: ${dispatched.stderr}`);
@@ -279,10 +293,10 @@ test('(e) a dispatch whose swap is seated on a carried point records an estimate
 // ---------------------------------------------------------------------------
 // (f) dispatch --dry-run, the below-tier evidence line: GUARD (locks nit 4e)
 //     `evidence: $A per task (estimated) on S T2 vs $B (estimated) on W T2, the tier below: $D more`
-//     Chosen seat: haiku high (S T2 routed, swapped). Below seat: haiku medium (W T2).
+//     Chosen seat: sonnet 5.6 medium (S T2, routed, no swap). Below seat: haiku medium (W T2).
 // ---------------------------------------------------------------------------
 
-const CHOSEN = 'claude-haiku-5-5:high';
+const CHOSEN = 'claude-sonnet-5-6:medium';
 const BELOW = 'claude-haiku-5-5:medium';
 const FIX = ['--task-type', 'BUG_FIX', '--phase', 'fix', '--role', 'backend-fixer', '--complexity', 'MODERATE', '--harness', 'claude'];
 
@@ -537,7 +551,7 @@ test('(i) a mixed flow with a carried non-head group: `~` on the carried group o
 //     measured twin, and JSON flags saved_usd_estimated exactly on the carried one. GUARD (green today, router.mjs:1800).
 // ---------------------------------------------------------------------------
 
-const WRITER_REVIEW = ['--task', 'BUG_FIX', '--phase', 'review', '--role', 'code-reviewer', '--complexity', 'MODERATE', '--harness', 'claude', '--writer-model', 'claude-sonnet-5-5', '--writer-effort', 'medium'];
+const WRITER_REVIEW = ['--task', 'BUG_FIX', '--phase', 'review', '--role', 'code-reviewer', '--complexity', 'MODERATE', '--harness', 'claude', '--writer-model', 'claude-sonnet-5-6', '--writer-effort', 'medium'];
 
 test('(j) GUARD: a writer-only review swap that costs more says `costs ~$X/task estimated more` iff a seat is carried', () => {
   const carried = routeJson(CARRIED, WRITER_REVIEW).equal_score.swap;
@@ -579,7 +593,7 @@ test('(k) the flow estimate counts priced and estimated dispatches: estimated > 
 test('(k) the partial Dispatches line: `projected total ~$T estimated (partial: P of N dispatches priced, E of them estimated)`', () => {
   const flow = routeJson(PARTIAL, PARTIAL_FLOW);
   const line = lineOf(routeText(PARTIAL, PARTIAL_FLOW), 'Dispatches:');
-  const match = /projected total ~\$[\d.]+ estimated \(partial: (\d+) of (\d+) dispatches priced, (\d+) of them estimated\)/.exec(line);
+  const match = /projected total ~\$[\d.]+ estimated \(assumed fan-out\) \(partial: (\d+) of (\d+) dispatches priced, (\d+) of them estimated\)/.exec(line);
   assert.ok(match, `the partial line: ${line}`);
   assert.deepEqual(match.slice(1).map(Number), [flow.priced_dispatches, flow.dispatches, flow.estimated_dispatches]);
 });
@@ -592,7 +606,10 @@ test('(k) no flow line reads `estimated total $X estimated`; the label is `proje
       assert.match(lineOf(lines, 'Dispatches:'), /; projected total ~?\$[\d.]+/, lineOf(lines, 'Dispatches:'));
     }
   }
-  assert.doesNotMatch(lineOf(routeText(MEASURED, MIXED_FLOW), 'Dispatches:'), /estimated/, 'a measured total is not marked');
+  // A flow total is always marked (an assumed fan-out); the rest of a measured line is not.
+  const measuredLine = lineOf(routeText(MEASURED, MIXED_FLOW), 'Dispatches:');
+  assert.match(measuredLine, /projected total ~\$[\d.]+ estimated \(assumed fan-out\);/, 'a flow total is marked on a measured run');
+  assert.doesNotMatch(measuredLine.replace(/projected total ~\$[\d.]+ estimated \(assumed fan-out\)/, ''), /estimated/, 'a measured mean is not marked');
 });
 
 test('(k) the plan ledger and its flow estimate carry priced_dispatches and estimated_dispatches (dispatch-contract.mjs:523)', () => {

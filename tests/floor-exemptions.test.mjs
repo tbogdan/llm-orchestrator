@@ -69,10 +69,10 @@ test('INCIDENT evidence under payments seats the collector on the phase pair W T
   assert.ok(collector.est_usd_per_task > 0.2 && collector.est_usd_per_task < 0.3, `collector costs ${collector.est_usd_per_task} per task, expected about $0.24`);
   const tracer = groupOf('route-data-flow-tracer');
   assert.equal(tracer.pair, 'S T3', `tracer pair is ${tracer.pair}, expected the S T3 non-writing floor`);
-  assert.equal(tracer.model, 'claude-sonnet-5-5', `tracer seats ${tracer.model}, expected claude-sonnet-5-5`);
+  assert.equal(tracer.model, 'claude-sonnet-5-6', `tracer seats ${tracer.model}, expected claude-sonnet-5-6`);
   assert.equal(tracer.effort, 'high');
-  assert.ok(tracer.est_usd_per_task > 1.9 && tracer.est_usd_per_task < 2.1, `tracer costs ${tracer.est_usd_per_task} per task, expected about $2.00`);
-  assert.ok(evidence.est_usd_phase > 4.3 && evidence.est_usd_phase < 4.7, `evidence phase costs ${evidence.est_usd_phase}, expected about $4.49 (2 x $0.24 + 2 x $2.00)`);
+  assert.ok(tracer.est_usd_per_task > 1.35 && tracer.est_usd_per_task < 1.5, `tracer costs ${tracer.est_usd_per_task} per task, expected about $1.42`);
+  assert.ok(evidence.est_usd_phase > 3.2 && evidence.est_usd_phase < 3.45, `evidence phase costs ${evidence.est_usd_phase}, expected about $3.33 (2 x $0.24 + 2 x $1.42)`);
 });
 
 test('dispatch --dry-run of the INCIDENT collector under payments agrees with the flow: one haiku seat', () => {
@@ -95,13 +95,13 @@ test('guard: INCIDENT synthesis, fix, verify and review under payments keep thei
 
 test('guard: a read-only tracer at INCIDENT evidence under payments keeps the non-writing S T3 floor', () => {
   const tracer = dispatchOf(['--task-type', 'INCIDENT', '--phase', 'evidence', '--role', 'route-data-flow-tracer', '--area', 'payments', '--complexity', 'CRITICAL', '--harness', 'claude']);
-  assert.equal(tracer.model, 'claude-sonnet-5-5', `tracer seats ${tracer.model}, expected the S T3 non-writing floor`);
+  assert.equal(tracer.model, 'claude-sonnet-5-6', `tracer seats ${tracer.model}, expected the S T3 non-writing floor`);
 });
 
 test('guard: a read-only tracer at BUG_FIX reproduce under auth keeps the S T3 non-writing floor', () => {
   const reproduce = phaseOf(flowOf('BUG_FIX', 'MODERATE', 'auth'), 'reproduce');
   assert.equal(reproduce.pair, 'S T3', `reproduce under auth is ${reproduce.pair}, expected S T3`);
-  assert.equal(reproduce.model, 'claude-sonnet-5-5');
+  assert.equal(reproduce.model, 'claude-sonnet-5-6');
 });
 
 // --- 2. Mechanical step under a low-risk area -------------------------------------------------------------------------
@@ -154,5 +154,5 @@ test('guard: FEATURE COMPLEX mechanical under business-logic (S T3 floor) keeps 
 // --- Negative: payments specialist evidence stays X -----------------------------------------------------------------
 test('guard: payments specialist_evidence on the dispatch surface stays X (not the collector exemption)', () => {
   const seat = dispatchOf(['--task-type', 'INCIDENT', '--phase', 'specialist_evidence', '--role', 'backend-fixer', '--area', 'payments', '--complexity', 'CRITICAL', '--harness', 'claude']);
-  assert.equal(seat.model, 'claude-opus-5-5', `specialist_evidence seats ${seat.model}, expected the X T3 floor`);
+  assert.equal(seat.model, 'claude-opus-5-6', `specialist_evidence seats ${seat.model}, expected the X T3 floor`);
 });

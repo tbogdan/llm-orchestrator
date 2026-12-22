@@ -14,7 +14,7 @@ import { readFile, readdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import { loadLearning, recordDispatch } from '../lib/budget.mjs';
-import { fixture } from './dispatch-fixture.mjs';
+import { FRONTIER_SWAP_REGISTRY, fixture } from './dispatch-fixture.mjs';
 
 const ROLE = (name) => `llm-orchestrator:${name}`;
 
@@ -42,11 +42,13 @@ const FEATURE = (phase, role, area = 'none', extra = []) => ['--task-type', 'FEA
 
 /** The kinds, each with its own setup in a fresh project (`f`), the run type and the dispatch arguments. */
 const KINDS = [
-  { name: 'task (equal-score swap)', type: 'FEATURE', args: FEATURE('implementation', 'backend-fixer'), harnesses: ['claude'], expect: (b) => b.dispatch.equal_score?.applied === true },
+  // Under the auth floor the seat is X T3 (Opus 5.6 `medium`, 59 @ $1.62), and `low` (59 @ $1.44) is the cheaper seat at the same score.
+  { name: 'task (equal-score swap)', type: 'FEATURE', args: FEATURE('implementation', 'backend-fixer', 'auth'), harnesses: ['claude'], expect: (b) => b.dispatch.equal_score?.applied === true },
   // The same seat on Codex, where no cheaper (model, effort) is within the margin: the mapped seat.
   { name: 'task (mapped seat)', type: 'FEATURE', args: FEATURE('implementation', 'backend-fixer'), harnesses: ['codex'] },
   { name: 'review floor', type: 'FEATURE', args: FEATURE('review', 'code-reviewer', 'auth'), expect: (b) => Boolean(b.dispatch.review_floor) },
-  { name: 'paid tier F independence pick', type: 'FEATURE', args: FEATURE('review', 'code-reviewer', 'auth', ['--writer-model', 'claude-opus-5-5']), harnesses: ['claude'], expect: (b) => b.dispatch.equal_score?.seat?.frontier === 'paid' },
+  // The live registry has no swap onto tier F: the pick is seated on FRONTIER_SWAP_REGISTRY (Fable 5.2 `xhigh`, 62 @ $2.00).
+  { name: 'paid tier F independence pick', type: 'FEATURE', args: FEATURE('review', 'code-reviewer', 'auth', ['--writer-model', 'claude-opus-5-6']), harnesses: ['claude'], registry: FRONTIER_SWAP_REGISTRY, expect: (b) => b.dispatch.equal_score?.seat?.frontier === 'paid' },
   { name: 're-review', type: 'FEATURE', args: FEATURE('re_review', 'code-reviewer') },
   { name: 'fix', type: 'BUG_FIX', args: ['--task-type', 'BUG_FIX', '--phase', 'fix', '--role', ROLE('backend-fixer'), '--area', 'none', '--complexity', 'MODERATE'] },
   { name: 'advisor, cap open', type: 'FEATURE', args: FEATURE('plan', 'advisor'), expect: (b) => b.dispatch.tier === 'F' && b.budget.kind === 'advisor' },
@@ -88,7 +90,7 @@ const KINDS = [
 for (const kind of KINDS) {
   for (const harness of kind.harnesses ?? ['claude', 'codex']) {
     test(`seat grid: ${kind.name} on ${harness}: one seat on the brief, the ledger line and the decisions row`, async (t) => {
-      const f = await fixture(t, { request: 'Implement the handler and its tests.', rounds: kind.rounds ?? [] });
+      const f = await fixture(t, { request: 'Implement the handler and its tests.', rounds: kind.rounds ?? [], registry: kind.registry ?? null });
       assert.equal(f.run('llm-orchestrator.mjs', ['run', 'start', '--type', kind.type, '--shards', '3', '--project', f.project]).status, 0);
       const extra = (await kind.setup?.(f, harness)) ?? [];
       const brief = dispatchJson(f, [...kind.args, ...extra], harness);

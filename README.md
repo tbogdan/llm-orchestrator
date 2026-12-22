@@ -169,11 +169,11 @@ $/task is the Artificial Analysis benchmark cost of one benchmark task for that 
 What one routing decision looks like (excerpt of `llm-orchestrator dispatch --task-type FEATURE --phase implementation --role backend-fixer --area api-crud --tags api,validation --harness claude --dry-run`):
 
 ```text
-dispatch: S T2 — claude-haiku-5-5 (effort high), role backend-fixer, about ~$0.8798 per task (estimated, not measured)
-why: default routing (standard_implementation) → S T2; agent default for backend-fixer → S T2; FEATURE/implementation flow phase → S T2; risk floor api-crud implementation S T2 already met by S T2; review floor → S T3; equal-score: claude-haiku-5-5 high (score 26, ~$0.8798/task estimated) replaces claude-sonnet-5-5 medium (score 28, ~$0.9544/task estimated) (tier W for S): within 2 point(s) of the bar 28, saves ~$0.0746/task estimated
+dispatch: S T2 — claude-sonnet-5-6 (effort medium), role backend-fixer, about $0.74 per task
+why: default routing (standard_implementation) → S T2; agent default for backend-fixer → S T2; FEATURE/implementation flow phase → S T2; risk floor api-crud implementation S T2 already met by S T2; review floor → S T3; equal-score: kept claude-sonnet-5-6 medium (score 49, $0.74/task): no cheaper seat scores within 2 points of its score 49, and no seat at the same price scores higher
 learning: normal — no stored strategy and no trigger for the advisor; run as routed
 budget: dry run: nothing written
-next: start the subagent with model "haiku" (runs claude-haiku-5-5 by the package's model map of 2026-12-19) (Agent tool `model` parameter) and ask for high effort (the equal-score seat's effort, not the pair's T2) in its prompt; a subagent does not inherit them
+next: start the subagent with model "sonnet" (runs claude-sonnet-5-6 by the package's model map of 2026-12-19) (Agent tool `model` parameter) and ask for T2 thinking in its prompt; a subagent does not inherit them
 ```
 
 ## Watch one task go through
@@ -198,8 +198,8 @@ local sessions: dispatch calls: 403  with --area: 137
 **Dispatch.** The fixer gets a model and a thinking level before it starts:
 
 ```text
-dispatch: S T3 — claude-sonnet-5-5 (effort high), role backend-fixer, about ~$2.0001 per task (estimated, not measured)
-next: start the subagent with model "sonnet" (runs claude-sonnet-5-5 by the package's model map of 2026-12-19) (Agent tool `model` parameter) and ask for T3 thinking in its prompt; a subagent does not inherit them
+dispatch: S T3 — claude-sonnet-5-6 (effort high), role backend-fixer, about $1.42 per task
+next: start the subagent with model "sonnet" (runs claude-sonnet-5-6 by the package's model map of 2026-12-19) (Agent tool `model` parameter) and ask for T3 thinking in its prompt; a subagent does not inherit them
 ```
 
 **Red test.** Written and run before any code changed:
@@ -294,9 +294,9 @@ llm-orchestrator profile show                     # the one in effect, and where
 
 A risk floor (money, auth, migrations) and the step-up after a failed review always come first: a profile never lowers either. A cost profile never goes below a risk-area floor. A phase that seats a read-only role keeps its pair, and the profile does not move it. The dispatch brief shows the one in effect as `profile: <name> (<source>)`. `profile set` and `profile show` take `--project <dir>` to act on another directory.
 
-**Same dispatch, three budgets.** A BUG_FIX fix by the backend-fixer at MODERATE with no risk area, on the Claude ladder (`route --task BUG_FIX --phase fix --role llm-orchestrator:backend-fixer --complexity MODERATE --provider anthropic --score-margin off --profile <name>`): quality seats claude-sonnet-5-5 at high, ~$2.00 estimated per task; balanced and economy both seat it at medium, ~$0.95 estimated per task. Economy does not move a writing seat, so the two match here.
+**Same dispatch, three budgets.** A BUG_FIX fix by the backend-fixer at MODERATE with no risk area, on the Claude ladder (`route --task BUG_FIX --phase fix --role llm-orchestrator:backend-fixer --complexity MODERATE --provider anthropic --score-margin off --profile <name>`): quality seats claude-sonnet-5-6 at high, $1.42 per task; balanced and economy both seat it at medium, $0.74 per task. Economy does not move a writing seat, so the two match here.
 
-**Where economy changes the seat.** A FEATURE review by the code-reviewer at CRITICAL with no risk area: balanced seats claude-opus-5-5 at medium, ~$2.98 estimated per task; economy seats claude-sonnet-5-5 at high, ~$2.00 estimated per task (`route --task FEATURE --phase review --role llm-orchestrator:code-reviewer --complexity CRITICAL --provider anthropic --score-margin off --profile <name>`). A risk floor beats the profile: with `--area auth` under economy the seat is claude-opus-5-5 at xhigh (X T4), the independent review floor.
+**Where economy changes the seat.** A FEATURE review by the code-reviewer at CRITICAL with no risk area: balanced seats claude-opus-5-6 at medium, $1.62 per task; economy seats claude-sonnet-5-6 at high, $1.42 per task (`route --task FEATURE --phase review --role llm-orchestrator:code-reviewer --complexity CRITICAL --provider anthropic --score-margin off --profile <name>`). A risk floor beats the profile: with `--area auth` under economy the seat is claude-opus-5-6 at xhigh (X T4, $3.48 per task), the independent review floor.
 
 A risk floor beats the profile every time. $/task is the Artificial Analysis benchmark cost proxy for one task, a relative comparison between seats, not a billed figure.
 

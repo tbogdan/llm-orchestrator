@@ -136,7 +136,7 @@
               "note": { "type": "string" },
               "tier_effort": {
                 "type": "object",
-                "description": "Tier → thinking level → the effort this model runs on that seat, where it differs from the generic thinking-level mapping: a lower effort on a seat below the model's home tier, so it is score-matched instead of over-provisioned (GPT-6 Sol on S), or the deeper effort its resolution row names (Luna `xhigh` at W T3, Astra `xhigh` at F T4).",
+                "description": "Tier → thinking level → the effort this model runs on that seat, where it differs from the generic thinking-level mapping: a lower effort on a seat below the model's home tier, so it is score-matched instead of over-provisioned, or a deeper effort than the generic mapping gives that seat (a worker at W T3, a frontier model at F T4).",
                 "additionalProperties": { "type": "object", "additionalProperties": { "type": "string" } }
               },
               "unmeasured_levels": {

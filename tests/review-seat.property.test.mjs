@@ -2,7 +2,7 @@
 // The review seat as a property (strategy card s-d1137198f9). For every review decision with a resolved writer, the seat
 // is the first row of the pool admitted at the over-writer bar when that pool has a row, else the first row of the pool
 // admitted at the mapped seat's score (status `below_bar`), and the line `review independence: none within the ceiling` is
-// printed exactly when the seat's model is the writer's model (both pools empty and the mapped seat another model's:
+// printed exactly when the seat's model is the writer's model at the writer's effort or lower (both pools empty and the mapped seat another model's:
 // status `unmet`, never the none line).
 //
 // Seeded random registries (2-6 models, tiers W/S/X/F, measured and estimated efforts with a score and a cost, provider,
@@ -14,6 +14,8 @@
 //   - a row is admitted at a bar when it is measured (estimates never take a review seat), passes the provider, harness and
 //     inventory filters, is of another model than the writer's, scores at least the bar, costs at most
 //     REVIEW_INDEPENDENCE_COST_FACTOR times the mapped seat's cost, and is never of a tier below the mapped one;
+//   - the writer's own model is admitted only in a second pass, when no other model clears the bar, at a strictly higher effort
+//     than the writer's own and at most REVIEW_SAME_MODEL_COST_FACTOR times the mapped seat's cost (status `effort`, not the none line);
 //   - the order: cost band (at most the mapped cost within SAME_PRICE_SHARE first); in that band the price, a price within
 //     SAME_PRICE_SHARE of the mapped one counting as the mapped one; above it the score per dollar, best first; then
 //     another provider than the writer's; then the higher score; then the model key; then the effort;
@@ -27,7 +29,7 @@ import assert from 'node:assert/strict';
 
 import {
   rankModels, admittedModels, equalScoreDecision, estimateFlow, parsePair, loadMatrix,
-  REVIEW_INDEPENDENCE_COST_FACTOR, REVIEW_OVER_WRITER_POINTS, REVIEW_INDEPENDENCE_NONE, SAME_PRICE_SHARE,
+  REVIEW_INDEPENDENCE_COST_FACTOR, REVIEW_SAME_MODEL_COST_FACTOR, REVIEW_OVER_WRITER_POINTS, REVIEW_INDEPENDENCE_NONE, SAME_PRICE_SHARE,
 } from '../lib/router.mjs';
 import { ALIAS_HARNESS, aliasTable } from '../lib/model-families.mjs';
 import { withCtx } from './review-seat-fixtures.mjs';
@@ -140,8 +142,11 @@ function oracle(c, mapped, writerEffort = c.writerEffort) {
     || EFFORTS.indexOf(a.effort) - EFFORTS.indexOf(b.effort);
   const isF = (row) => tierOf(row) === 'F' && parsed.tier !== 'F';
   /** The seat at one bar: a free F, else the first non-F row, else (with room) the first paid F, else null. */
-  const settle = (bar) => {
-    const admitted = rows.filter((row) => row.model !== c.writerKey && row.score >= bar && row.cost <= m * REVIEW_INDEPENDENCE_COST_FACTOR
+  // The writer's own model at a strictly higher effort than the writer's (the second pass only; the effort known).
+  const higher = (row) => row.model === c.writerKey && Boolean(writerEffort) && EFFORTS.indexOf(row.effort) > EFFORTS.indexOf(writerEffort);
+  const settle = (bar, sameOk = false) => {
+    const admitted = rows.filter((row) => (row.model !== c.writerKey || (sameOk && higher(row))) && row.score >= bar
+      && row.cost <= m * (row.model === c.writerKey ? REVIEW_SAME_MODEL_COST_FACTOR : REVIEW_INDEPENDENCE_COST_FACTOR)
       && TIERS.indexOf(tierOf(row)) >= TIERS.indexOf(parsed.tier)).sort(order);
     const nonF = admitted.filter((row) => !isF(row));
     const reference = nonF[0] ?? { score: mapped.score, cost: m };
@@ -152,11 +157,14 @@ function oracle(c, mapped, writerEffort = c.writerEffort) {
     if (c.frontierRoom && paid.length > 0) return { bar, final: paid[0], frontier: 'paid', pool: paid, reference, nonF };
     return { bar, final: null, frontier: null, pool: [], reference, nonF };
   };
-  const first = settle(primary);
+  const otherFirst = settle(primary);
+  const first = otherFirst.final ? otherFirst : settle(primary, true);
   const fellBack = !first.final && primary > mapped.score;
-  const settled = fellBack ? settle(mapped.score) : first;
+  const atMapped = settle(mapped.score);
+  const settled = fellBack ? (atMapped.final ? atMapped : settle(mapped.score, true)) : first;
   let status;
   if (!settled.final) status = mapped.model === c.writerKey ? 'none' : 'unmet';
+  else if (settled.final.model === c.writerKey) status = 'effort';
   else if (fellBack) status = 'below_bar';
   else status = band(settled.final) === 0 ? 'met' : 'relaxed';
   return { ...settled, primary, status, order, firstPoolEmpty: !first.final, fellBack };
@@ -178,19 +186,22 @@ function check(c, seed) {
   }
   const expected = oracle(c, mapped);
   const writerModel = final.model === c.writerKey;
-  // P1: the none line exactly when the final seat's model is the writer's.
-  assert.equal(decision.reason.includes(REVIEW_INDEPENDENCE_NONE), writerModel, `P1 ${where}`);
+  // P1: the none line exactly when the final seat's model is the writer's and it is not a higher thinking level of it.
+  assert.equal(decision.reason.includes(REVIEW_INDEPENDENCE_NONE), expected.status === 'none', `P1 ${where}`);
+  assert.equal(writerModel, expected.status === 'none' || expected.status === 'effort', `P1 writer ${where}`);
   // The oracle's seat and status are the code's (the mapped seat when the oracle admits none at either bar).
   const want = expected.final ?? { model: mapped.model, effort: mapped.effort };
   assert.ok(same(final, want), `oracle wants ${want.model}:${want.effort}; ${where}`);
   assert.equal(decision.independence, expected.status, `status ${where}`);
   assert.equal(decision.independence_bar, expected.bar, `applied bar ${where}`);
   // P2: the writer's model is final only when no row of another model is admitted at either bar.
-  if (writerModel) assert.equal(expected.final, null, `P2 ${where}`);
+  // (the writer's own model is final in the second pass, at a higher effort: status `effort`, or the mapped seat when none).
+  if (writerModel && expected.status === 'none') assert.equal(expected.final, null, `P2 ${where}`);
+  if (writerModel && expected.status === 'effort') assert.equal(expected.final.model, c.writerKey, `P2 effort ${where}`);
   // P3: a seat other than the mapped one clears the applied bar and the ceiling, is measured and no tier down.
   if (!same(final, mapped)) {
     assert.ok(final.score >= expected.bar, `P3 bar ${expected.bar} ${where}`);
-    assert.ok(final.est_usd_per_task <= mapped.est_usd_per_task * REVIEW_INDEPENDENCE_COST_FACTOR, `P3 ceiling ${where}`);
+    assert.ok(final.est_usd_per_task <= mapped.est_usd_per_task * (writerModel ? REVIEW_SAME_MODEL_COST_FACTOR : REVIEW_INDEPENDENCE_COST_FACTOR), `P3 ceiling ${where}`);
     assert.notEqual(final.estimated, true, `P3 measured ${where}`);
     const tiers = new Map(c.topModels.models.map((entry) => [entry.key, entry.tier]));
     assert.ok(TIERS.indexOf(tiers.get(final.model)) >= TIERS.indexOf(parsePair(c.pair).tier), `P3 tier ${where}`);
@@ -222,9 +233,9 @@ function check(c, seed) {
   assert.equal(outcomes.size, 1, `P7 ${[...outcomes].join(' | ')} ${where}`);
   // P8: knowing the writer's effort never seats the writer's model where not knowing it seated another model.
   const noEffort = decide(c.topModels, c, { writerEffort: null });
-  if (noEffort.final.model !== c.writerKey) assert.notEqual(final.model, c.writerKey, `P8 ${where}`);
+  if (noEffort.final.model !== c.writerKey) assert.ok(final.model !== c.writerKey || decision.independence === 'effort', `P8 ${where}`);
   // P9: below_bar exactly when the pool at the over-writer bar is empty and the pool at the mapped seat's score is not.
-  assert.equal(decision.independence === 'below_bar', expected.firstPoolEmpty && expected.primary > mapped.score && expected.final !== null, `P9 ${where}`);
+  assert.equal(decision.independence === 'below_bar', expected.firstPoolEmpty && expected.primary > mapped.score && expected.final !== null && expected.final.model !== c.writerKey, `P9 ${where}`);
   return 1;
 }
 
@@ -270,7 +281,8 @@ test('the real registry: on every review seat of every flow the none line is sai
       for (const phase of flow.phases) {
         if (phase.review_independence) {
           assert.equal((phase.equal_score ?? '').includes(REVIEW_INDEPENDENCE_NONE), phase.review_independence === 'none', `${type} ${complexity} ${provider} ${phase.phase}: ${phase.equal_score}`);
-          assert.equal(phase.review_independence === 'none', phase.model === writer, `${type} ${complexity} ${provider} ${phase.phase}: writer ${writer}, seat ${phase.model}`);
+          // The writer's model is the seat only as `none` (the writer's effort or lower) or `effort` (a higher thinking level of it).
+          assert.equal(['none', 'effort'].includes(phase.review_independence), phase.model === writer, `${type} ${complexity} ${provider} ${phase.phase}: writer ${writer}, seat ${phase.model}`);
         }
         if (matrix.writing_phases.includes(phase.phase) || (!writer && (matrix.mechanical_phases ?? []).includes(phase.phase))) writer = phase.model;
       }

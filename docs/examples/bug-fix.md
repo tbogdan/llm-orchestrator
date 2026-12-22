@@ -41,15 +41,15 @@ The run declared 2 shards: one implementation shard (a fixer) and one review.
 The `dispatch` and `next:` lines (`--role backend-fixer --area business-logic --tags ⟨tags⟩`):
 
 ```
-dispatch: S T3 — claude-sonnet-5-5 (effort high), role backend-fixer, about ~$2.0001 per task (estimated, not measured)
-next: start the subagent with model "sonnet" (runs claude-sonnet-5-5 by the package's model map of 2026-12-19) (Agent tool `model` parameter) and ask for T3 thinking in its prompt; a subagent does not inherit them
+dispatch: S T3 — claude-sonnet-5-6 (effort high), role backend-fixer, about $1.42 per task
+next: start the subagent with model "sonnet" (runs claude-sonnet-5-6 by the package's model map of 2026-12-19) (Agent tool `model` parameter) and ask for T3 thinking in its prompt; a subagent does not inherit them
 ```
 
 For the review:
 
 ```
-dispatch: X T3 — claude-opus-5-5 (effort medium), role code-reviewer, about $2.91 per task
-next: start the subagent with model "opus" (runs claude-opus-5-5 by the package's model map of 2026-12-19) (Agent tool `model` parameter) and ask for T3 thinking in its prompt; a subagent does not inherit them
+dispatch: X T3 — claude-opus-5-6 (effort medium), role code-reviewer, about $1.62 per task
+next: start the subagent with model "opus" (runs claude-opus-5-6 by the package's model map of 2026-12-19) (Agent tool `model` parameter) and ask for T3 thinking in its prompt; a subagent does not inherit them
 ```
 
 ## Worker prompt

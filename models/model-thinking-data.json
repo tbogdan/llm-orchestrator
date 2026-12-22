@@ -1275,41 +1275,35 @@
       "api_id": "claude-opus-5-6",
       "input_usd_per_mtok": 4,
       "output_usd_per_mtok": 20,
-      "source": "https://www.anthropic.com/news/claude-opus-5-6",
+      "source": "https://artificialanalysis.ai/models/claude-opus-5-6",
       "price_source": "https://platform.claude.com/docs/en/about-claude/pricing",
-      "price_note": "Provider list price read 2026-12-21 (Anthropic announcement and pricing page); not a live account tariff. Only the max $/task is published; the other points are estimates.",
+      "price_note": "Provider list price read 2026-12-22 (Anthropic announcement and pricing page); not a live account tariff. Every $/task point is measured (Artificial Analysis v5.1 comparison page, read 2026-12-22).",
       "measurements": [
         [
           "low",
           59,
-          1.079
+          1.44
         ],
         [
           "medium",
           59,
-          2.7072
+          1.62
         ],
         [
           "high",
           61,
-          3.8794
+          2.2
         ],
         [
           "xhigh",
           62,
-          6.8857
+          3.48
         ],
         [
           "max",
           65,
-          11.37
+          11.56
         ]
-      ],
-      "cost_estimated": [
-        "low",
-        "medium",
-        "high",
-        "xhigh"
       ]
     },
     {
@@ -1319,41 +1313,35 @@
       "api_id": "claude-sonnet-5-6",
       "input_usd_per_mtok": 2,
       "output_usd_per_mtok": 10,
-      "source": "https://www.anthropic.com/news/claude-sonnet-5-6",
+      "source": "https://artificialanalysis.ai/models/claude-sonnet-5-6",
       "price_source": "https://platform.claude.com/docs/en/about-claude/pricing",
-      "price_note": "Provider list price read 2026-12-21 (Anthropic announcement and pricing page); not a live account tariff. Only the max $/task is published; the other points are estimates.",
+      "price_note": "Provider list price read 2026-12-22 (Anthropic announcement and pricing page); not a live account tariff. Every $/task point is measured (Artificial Analysis v5.1 comparison page, read 2026-12-22).",
       "measurements": [
         [
           "low",
           46,
-          0.7421
+          0.56
         ],
         [
           "medium",
           49,
-          1.8619
+          0.74
         ],
         [
           "high",
           54,
-          2.6682
+          1.42
         ],
         [
           "xhigh",
           57,
-          4.7358
+          2.83
         ],
         [
           "max",
           59,
-          7.82
+          7.89
         ]
-      ],
-      "cost_estimated": [
-        "low",
-        "medium",
-        "high",
-        "xhigh"
       ]
     }
   ],
