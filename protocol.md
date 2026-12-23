@@ -67,7 +67,7 @@ flow never lifts edit denial: under the orchestrator agent the trivial change is
   "requires_code_change": true,
   "requires_deploy": false,
   "estimated_agents": 3,
-  "required_mcps": ["mempalace", "sequentialthinking", "context7", "exa"],
+  "required_mcps": ["mempalace", "context7", "exa"],
   "required_skills": ["using-superpowers", "caveman", "search", "verification-before-completion"],
   "required_workflows": ["workflows/bug-fix.md"],
   "required_cli_tools": ["rtk"],
@@ -159,7 +159,7 @@ required by a risk floor is preserved even under quota pressure.
 
 ## Advisor, strategy cards and the frontier budget
 
-The frontier tier (F) advises at decision points and is capped at **10% of dispatches**; at most 3%
+The frontier tier (F) advises at decision points and is capped at **10% of each week's dispatches**; at most 3%
 are exploratory upgrades, inside that cap. What a frontier model decides is kept as a strategy card,
 so the routed tier handles the same class of task next time. The rules are in
 [learning](policies/learning.md); the sequence is:
@@ -190,7 +190,7 @@ counts every plain severity or rank record whatever its confidence or fp_verdict
 reported, and a cleared false positive is left out of the message as a record and explained in prose without the key words. Where the
 harness reports a subagent's final message (Claude Code, Codex), the gate reads its finding records and counts that review as
 BLOCK whatever its verdict line says, and it lifts only by the review lift rule: Except where the delta check lifts it (worst finding minor or nit), a BLOCK, read from a reviewer's message or recorded by command, lifts only when a change was recorded after it, a reviewer started after that change, and an APPROVE follows: that reviewer's, by its json block or the older last line, or `review record --verdict APPROVE` recorded after that reviewer started; an APPROVE recorded by command between a blocking reviewer's start and its end is set aside. Elsewhere
-the reviewer applies the rule. Every such finding is fixed in this run: the next implementer round fixes every finding, and a new reviewer reviews again, except after minor findings whose fix passes the delta check (policies/verification.md); no finding is put on the todo list.
+the reviewer applies the rule. Every such finding is fixed in this run: the next implementer round fixes every finding, and a new reviewer reviews again, except after minor findings whose fix passes the delta check (policies/verification.md); every finding is settled in this run: when the delta check stands in for the new review, each goes on the work list and is settled there with its check.
 Every reviewer seat ends its final message the same way (policies/verification.md, Reviewer grammar): one fenced json block with its outcome, one finding per defect (rank, place, problem, fix) and the checks it ran. Here a finding of any rank is a finding, a nit as much as a blocker, so a block with a finding, or a BLOCK line of the older line grammar, is a BLOCK that lifts only by the review lift rule above. A block that does not count leaves the outcome owed and the close held; so does a message with none that the line grammar cannot prove: A message with no record, no BLOCK line and no exact APPROVE last line, or one the reader cannot prove, leaves its outcome owed.
 
 ## Work items
@@ -202,7 +202,7 @@ Every task and every finding goes on the project's work list (`llm-orchestrator 
 - **Finish an item**: `llm-orchestrator todo done <id> --evidence "<the check that proved it>"`. An item that is not needed is dropped with a reason: `llm-orchestrator todo drop <id> --reason "<why>"`. A finding is fixed in this run: there is no hand-off to a later run or batch. One that is not a defect, or that the user answered "skip" to, is dropped. Only an action the user alone can do (a key, a publish, their own config) is handed off, to the user, `llm-orchestrator todo handoff <id> --owner user --reason "<what the user must do>"`; a task is done or dropped, never handed off (one exception: a surface deferred to the user, `impact set --verdict deferred --owner user`, is added already handed off). `todo list` shows what is open.
 - **Visibility is per project, blocking is per session.** Every session sees every item: the gate lists the open items when a request arrives, `run start` lists the handed-off ones (one with no user owner is NOT done: do it now) and any dropped finding not yet listed under NOT done, and `todo list` shows them all. An item blocks only the session whose key it carries (`todo add` writes the key from `LLM_ORCHESTRATOR_SESSION`, `CLAUDE_CODE_SESSION_ID`, `CLAUDE_SESSION_ID`, `CODEX_SESSION_ID` or `CODEX_THREAD_ID`): the gate refuses that session's `run close` while the item is open, and blocks its turn when it ends on a finished-sounding message with its own run or own work in that prompt (a question to the user or background work is not blocked; at most two blocks per prompt). This holds whatever run opened the item: a run that ends, is rotated, replaced, or closed as light or trivial settles nothing, and only `todo done`, `drop` or `handoff` does. An item with no key, or another session's, is visible only and blocks nothing. So under the flow hooks a `todo add` with no session key in its environment is refused, with the command to run instead (`LLM_ORCHESTRATOR_SESSION=<id> llm-orchestrator todo add ...`): an unkeyed item would be held by no one. On OpenCode and Kilo the Stop check is advice only; the rules above still apply.
 - **The final report** lists what is done, what was verified and how, what is NOT done (each item `run close` lists under that heading, with its reason), and what only the user can decide, under the rules of the Definition of done below.
-- **Self-review**: after a release-sized task on this package, run `llm-orchestrator report` and read the run ledger and the transcript through a read-only evidence agent; add what it finds as findings (`--source self`) and fix them.
+- **Self-review**: after a release-sized task on this package, read the run ledger, `llm-orchestrator report` and the shard reports through a read-only evidence agent; add what it finds as findings (`--source self`) and fix them.
 
 ## Definition of done
 

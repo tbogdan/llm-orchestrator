@@ -10,11 +10,10 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 
 import { denied } from './fixtures/gate-bench.mjs';
-import { FIXER, reviewed } from './fixtures/reviewed-run.mjs';
+import { FIXER, LIFTED, reviewed } from './fixtures/reviewed-run.mjs';
 import { toolNames } from '../lib/harness.mjs';
 import { DELTA_LIMIT } from '../lib/review-state.mjs';
 
-const LIFTED = /lifted by a delta check/;
 const FULL = /Independent review/;
 const MINOR = 'rank: minor\nfile:line: src/a.js:1 a name\nverdict: BLOCK';
 const long = (lines) => Array.from({ length: lines }, (_, index) => `line ${index}`).join('\n');
@@ -49,11 +48,11 @@ async function baseFor(t, before) {
 }
 
 /** A reviewed run whose file `src/a.js` holds `before` when the minor BLOCK is given; then `fix`, a passed test run, the close. */
-async function closeAfter(t, fix, before = 'zero') {
+async function closeAfter(t, fix, before = 'zero', close = (b) => b.close()) {
   const b = await baseFor(t, before);
   await fix(b, join(b.project, 'src/a.js'));
   await b.tests();
-  return b.close();
+  return close(b);
 }
 const owesFull = async (t, name, fix, before) => {
   const { refused, note } = await closeAfter(t, fix, before);
@@ -61,7 +60,7 @@ const owesFull = async (t, name, fix, before) => {
   assert.match(refused ?? '', FULL, name);
 };
 const lifts = async (t, name, fix, before) => {
-  const { refused, note } = await closeAfter(t, fix, before);
+  const { refused, note } = await closeAfter(t, fix, before, (b) => b.settle());
   assert.equal(refused, null, name);
   assert.match(note, LIFTED, name);
 };

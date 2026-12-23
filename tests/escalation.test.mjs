@@ -19,7 +19,7 @@
 //     (S T2 -> S T3). code-reviewer keeps exactly its streak-0 seat.
 //   - Review briefs (`--phase review|re_review`) at streak >= 2 carry registries/learning.json review_streak.block_criteria
 //     verbatim (REVIEW_ANY_FINDING_RULE, then "...; APPROVE only when the review found nothing;
-//     no finding goes to the todo list or to a later round"), the words "all findings in one pass", and ask for the
+//     no finding goes to a later round"), the words "all findings in one pass", and ask for the
 //     invariant in one sentence. At streak 0 none of these is printed (every review brief still says any finding is a
 //     BLOCK and asks for every finding in one pass, in its own words).
 //   - The gate refuses an implementer start at streak >= 2 with a reason that contains `review_streak` and names the way out:
@@ -56,7 +56,7 @@ const cleanEnv = () => Object.fromEntries(Object.entries(process.env).filter(([n
 const quote = (word) => (/[\s"']/.test(word) ? JSON.stringify(word) : word);
 
 const STREAK = /review_streak/;
-const BLOCK_CRITERIA = `${REVIEW_ANY_FINDING_RULE} (a violated stated invariant, data loss, security, a reproducible regression, or behaviour the change promised and does not deliver); APPROVE only when the review found nothing; no finding goes to the todo list or to a later round`;
+const BLOCK_CRITERIA = `${REVIEW_ANY_FINDING_RULE} (a violated stated invariant, data loss, security, a reproducible regression, or behaviour the change promised and does not deliver); APPROVE only when the review found nothing; no finding goes to a later round`;
 const ONE_PASS = /all findings in one pass/i;
 const QUESTION = 'Waive this check?';
 const ASKED = { questions: [{ question: QUESTION, header: 'Waive', options: [{ label: 'Yes', description: 'waive' }, { label: 'No', description: 'keep' }], multiSelect: false }] };
@@ -381,7 +381,7 @@ test('E1e: the closed run records review_streak (its largest streak) and the row
   // The only path from a BLOCK to done is a fix, then a new review: the advisor releases the streak, the implementer
   // changes the code, a reviewer started after that change runs a check, and its APPROVE is recorded after it started.
   await advise(b);
-  // The advisor's answer is distilled into a card: the close owes one for a consulted advisor.
+  // The advisor's answer is written up as a card: the close owes one for a consulted advisor.
   const card = join(b.root, 'advisor-card.md');
   await writeFile(card, '## When\n- Two consecutive reviews BLOCK on the same predicate.\n\n## Steps\n- Re-analyse the predicate in one place.\n\n## Traps\n- A plan subagent alone is not a re-analysis.\n\n## Verify\n- The next review passes.\n');
   assert.equal((await b.command(['strategy', 'add', '--task-type', 'FEATURE', '--phase', 'plan', '--tags', 'review-loop,escalation', '--title', 'Re-analyse a repeated review BLOCK before the next fix', '--file', card])).status, 0, 'strategy add');
@@ -534,4 +534,77 @@ test('E1b control: at streak 0 the review brief stays as it is (no BLOCK criteri
     assert.doesNotMatch(text, ONE_PASS, phase);
     assert.deepEqual(escalation(text), [], phase);
   }
+});
+
+// ------------------------------------------------------------------ the release and the round name the BLOCK they answer
+// Invariant: a waiver, a re-analysis and a fix round belong to the BLOCK that stood when they were given, whatever the clock
+// says: one that goes back (or was ahead) neither keeps the hold for good nor carries a release over to a later BLOCK.
+
+const HOUR = 3_600_000;
+/** Moves the last recorded verdict by `by` ms, as a clock that is wrong leaves it. */
+async function redate(b, by) {
+  const path = join(b.root, '.orchestrator-run', 'decisions.jsonl');
+  const lines = (await readFile(path, 'utf8')).trim().split('\n');
+  const at = lines.findLastIndex((line) => JSON.parse(line).kind === 'verdict');
+  const entry = JSON.parse(lines[at]);
+  lines[at] = JSON.stringify({ ...entry, at: entry.at + by });
+  await writeFile(path, `${lines.join('\n')}\n`);
+}
+const SKIP = 'llm-orchestrator tools skip review_streak --reason "the user wants one more round as is"';
+const builds = async (b, prompt = CLASS_LEVEL) => {
+  await b.dispatch(IMPLEMENT);
+  return denied(await b.start('backend-fixer', { prompt: `Read ${b.file} first.${prompt}` }));
+};
+
+test('a BLOCK dated ahead of the clock: the advisor started after it releases the streak', async (t) => {
+  const b = await blocked(t, 2);
+  await redate(b, HOUR);
+  assert.match(await builds(b) ?? '', STREAK);
+  await advise(b);
+  assert.equal(await builds(b), null);
+});
+
+test('a BLOCK dated ahead of the clock: the waiver after an answered question releases the streak, until the next BLOCK', async (t) => {
+  const b = await blocked(t, 2);
+  await redate(b, HOUR);
+  await b.answer();
+  assert.equal(denied(await b.shell(SKIP)), null);
+  assert.doesNotMatch(await builds(b) ?? '', STREAK);
+  await b.verdict('BLOCK');
+  await redate(b, -HOUR);
+  assert.match(await builds(b) ?? '', STREAK, 'the next BLOCK, dated before the waiver, ends it');
+});
+
+test('an advisor started before a BLOCK that is dated before that start releases nothing', async (t) => {
+  const b = await blocked(t, 1);
+  await advise(b);
+  await b.verdict('BLOCK');
+  await b.dispatch(REVIEW);
+  assert.equal(denied(await b.start('code-reviewer')), null);
+  await b.started('code-reviewer');
+  await b.verdict('BLOCK');
+  await redate(b, -HOUR);
+  assert.match(await builds(b) ?? '', STREAK);
+});
+
+test('the state keeps which BLOCK a re-analysis and a fix round answer, in the form of its schema', async (t) => {
+  const b = await blocked(t, 2);
+  await advise(b);
+  const path = join(b.root, '.orchestrator-run', 'sessions', 's1.json');
+  const kept = JSON.parse(await readFile(path, 'utf8')).run;
+  assert.equal(kept.advisor_started_for.length, 2);
+  assert.deepEqual(kept.replanned_for, kept.advisor_started_for);
+  assert.match(kept.implementer_for, /^\d+:BLOCK:1$/, 'round 2 fixed the first BLOCK');
+  const { $defs } = JSON.parse(await readFile(new URL('../schemas/flow-ledger.schema.json', import.meta.url), 'utf8'));
+  assert.deepEqual(validate($defs.run, kept), []);
+});
+
+test('a BLOCK dated ahead of the clock: its fix round is taken once', async (t) => {
+  const b = await blocked(t, 1);
+  await redate(b, HOUR);
+  assert.equal(await builds(b, ''), null, 'the first round after the BLOCK');
+  await b.dispatch(REVIEW);
+  assert.equal(denied(await b.start('code-reviewer')), null);
+  await b.started('code-reviewer');
+  assert.match(await builds(b, '') ?? 'the start passed', /loop_breaker/);
 });

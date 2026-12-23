@@ -3,7 +3,7 @@
 // (tests/fixtures/review-hold.golden.txt) and the tests that read it: tests/review-hold-text.test.mjs (exact match, the table's
 // properties) and tests/review-rendered-text.test.mjs (the rendered-text guard over every row).
 import { denialFor } from '../lib/flow-gate.mjs';
-import { approveLine, recordText } from '../lib/review-state.mjs';
+import { approveLine, recordText, reviewState } from '../lib/review-state.mjs';
 import { MAX_HOOK_PAYLOAD_BYTES_TEXT, REVIEW_MESSAGE_LIMIT_TEXT } from '../lib/review-tokens.mjs';
 import { OWED_REASONS } from '../lib/security-review.mjs';
 import { closeRender, reachedRows, reachedShapes, REVIEWS, standingOf } from './review-hold-scenarios.mjs';
@@ -29,9 +29,14 @@ export const STATE_CASES = [
   [[verdict('BLOCK', 10, 2), { ...verdict('APPROVE', 20), by: 'reviewer', since: null }], [['c', 15, 15], ['r', 17]]],
 ];
 export const OWED_CASE = [[reviewerDispatch], [['e', 20, 18, 'a1'], ['e', 30, 25, 'a2']]];
+/** A recorded BLOCK the gate read (`run.block_read`) that is gone from the decisions, with no reviewer's end. */
+const READ = { blockRead: { block: '10:BLOCK:1', keys: ['10:BLOCK:1'], skipped: 0 } };
+export const LOST_CASE = [[], [], READ];
+/** The same beside an older BLOCK that stands, and beside a reviewer that ended with no verdict. */
+const LOST_BESIDE = { block: [[verdict('BLOCK', 5, 2)], [], { blockRead: { ...READ.blockRead, keys: ['5:BLOCK:1', '10:BLOCK:1'] } }], ended: [OWED_CASE[0], OWED_CASE[1].slice(0, 1), READ] };
 
-/** Every reachable hold key: one per row of FINDING_STATES, then `owed`. */
-export const HOLD_STATES = [...FINDING_STATES.map(([need, why]) => `${need}.${why}`), 'owed'];
+/** Every reachable hold key: one per row of FINDING_STATES, then `owed` and `lost`. */
+export const HOLD_STATES = [...FINDING_STATES.map(([need, why]) => `${need}.${why}`), 'owed', 'lost'];
 
 export const findingHold = (need, why, approve, findings, line) => ({ why, need, approve: approve ? { kind: 'verdict', verdict: 'APPROVE' } : null, block: { findings, ...(line ? { line } : {}) }, ended: 0, owed: null });
 export const owedHold = (ended, owed) => ({ why: 'verdict', need: 'verdict', approve: null, block: null, ended, owed });
@@ -52,7 +57,8 @@ const standingWith = (shapes, shape, change = (hold) => hold) => {
  * fold and the gate reach (tests/review-hold-scenarios.mjs `reachedRows`), never written by hand: one close per reached pair
  * (review none, due, or due with a reviewer that ran no check), as the gate composes it (`closeShape`), each rendered from its
  * shape's first sequence so its data line stays the same. The rest vary one fact of a reached shape
- * (the count, the owed reason, the done definition, a work item, a replacing start), then the CLI's lines.
+ * (the count, the owed reason, the done definition, a work item, a replacing start), then the holds of a recorded BLOCK that is
+ * lost (`lost <key>`, and `delta lost`: no sequence of the walk loses one), then the CLI's lines.
  */
 export function goldenRows(cli = 'cli') {
   const rows = [];
@@ -83,6 +89,11 @@ export function goldenRows(cli = 'cli') {
     const shape = `fix.block ended=0 block=${kind} same=true`;
     rows.push([`hold.${shape} replacing`, render(standingWith(shapes, shape), 'none', { replacing: true })]);
   }
+  for (const R of ['none', 'due']) rows.push([`lost lost review=${R}`, render(reviewState(...LOST_CASE), R)]);
+  rows.push(['lost fix.block with an older BLOCK', render(reviewState(...LOST_BESIDE.block), 'none')]);
+  rows.push(['lost owed with a reviewer that ended', render(reviewState(...LOST_BESIDE.ended), 'none')]);
+  const older = reviewState(...LOST_BESIDE.block);
+  rows.push(['delta lost fix.block', render({ ...older, hold: { ...older.hold, worst: 'minor', delta: { why: 'lost', full: false } } }, 'none')]);
   for (const delivered of [true, false]) rows.push([`approveLine delivered=${delivered}`, approveLine({ delivered }, cli)]);
   for (const findings of [null, 0, 2]) rows.push([`review record BLOCK findings=${findings}`, recordText('BLOCK', findings, { security: null }, cli)]);
   rows.push(['review record BLOCK security', recordText('BLOCK', null, { security: SECURITY }, cli)]);
@@ -100,8 +111,8 @@ export function goldenRows(cli = 'cli') {
 export const goldenText = (rows) => rows.map(([id, text]) => `### ${id}\n${[['REVIEW_MESSAGE_LIMIT_TEXT', REVIEW_MESSAGE_LIMIT_TEXT], ['MAX_HOOK_PAYLOAD_BYTES_TEXT', MAX_HOOK_PAYLOAD_BYTES_TEXT]]
   .reduce((out, [name, value]) => out.split(value).join(`<${name}>`), text)}\n`).join('\n');
 
-/** The hold key each `hold.<key>` row stands for, or null for the other rows. */
-export const rowKey = (id) => (/^hold\.(\S+)/.exec(id)?.[1] ?? null);
+/** The hold key each `hold.<key>` or `lost <key>` row stands for, or null for the other rows. */
+export const rowKey = (id) => (/^(?:hold\.|lost )(\S+)/.exec(id)?.[1] ?? null);
 
 /**
  * Whether the golden file may be rewritten: only with UPDATE_REVIEW_HOLD_GOLDEN=1, and never under CI (a run there that

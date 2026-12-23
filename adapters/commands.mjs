@@ -56,12 +56,11 @@ core tool in this order (present / gap declared / explicit user refusal):
 1. \`using-superpowers\` (orchestration.bootstrap — invoke first, always)
 2. \`mempalace\` recall (memory.recall)
 3. \`mempalace\` checkpoint (memory.checkpoint)
-4. \`sequentialthinking\` MCP (reasoning.checkpoints)
-5. \`caveman\` (communication.concise)
-6. \`rtk\` preflight \`command -v rtk && rtk --version\` (shell.rtk)
-7. \`context7\` before code/fix/update/review checks (docs.current)
-8. \`exa\` for any external or current fact (research.retrieve)
-9. \`verification-before-completion\` (verification.checks)
+4. \`caveman\` (communication.concise)
+5. \`rtk\` preflight \`command -v rtk && rtk --version\` (shell.rtk)
+6. \`context7\` before code/fix/update/review checks (docs.current)
+7. \`exa\` for any external or current fact (research.retrieve)
+8. \`verification-before-completion\` (verification.checks)
 
 Domain-conditional — when the task's domain is FRONTEND, or it creates, changes, reviews or audits
 UI or visual design, also declare:
@@ -122,7 +121,7 @@ never cut — never one pair for the whole task, never a silent downgrade below 
 only; before a decision shard (plan, design, hypothesis, synthesis) and before any
 frontier-tier dispatch run \`strategy decide\` and follow it — inject the stored strategy card,
 consult the \`advisor\` once, or dispatch as routed — and pass every dispatch through
-\`budget spend\` first (frontier tier at most 10% of dispatches; exit 2 means stay on the routed
+\`budget spend\` first (frontier tier at most 10% of each week's dispatches; exit 2 means stay on the routed
 tier; see the learning policy); enforce G0–G6;
 checkpoint to memory every 6–8 tool calls or before
 compaction. If a child returns \`Streaming response failed\` with a resumable id, record
@@ -134,7 +133,8 @@ session with the matching declared profile (RO/RW); a repeated deny is terminal
 \`permission_blocked\` — only a human can approve a non-restricted session. Never bypass a
 deny, weaken access grants or skip verification. Integrate only after diff/test evidence; record
 \`used_mcps\` and verification; run the post-integration cleanup gate before claiming done.
-Sequentialthinking schema: \`revisesThought\` and \`branchFromThought\` are integers >= 1
+Optional, after an important decision: a short note (decision, options, evidence, open) as a plain
+note or with \`sequentialthinking\`; there \`revisesThought\` and \`branchFromThought\` are integers >= 1
 (use 1 as sentinel when false), never 0/null/omitted.`;
 
 export function nativeCommands(directory) {

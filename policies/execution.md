@@ -107,9 +107,9 @@ Every task and every finding goes on the project's work list (`llm-orchestrator 
 - **Two review BLOCKs with a blocker or a major in a row** are a signal that the approach, not the last fix, is wrong. Do not start
   another fixer: start an advisor or a plan subagent with every BLOCK finding, write the invariant in one
   sentence, add one property test of it, keep the predicate in one place, and run the full suite before the
-  next review. After a BLOCK, the next implementer round fixes every finding, and a new reviewer reviews again, except after minor findings whose fix passes the delta check ([verification](verification.md)); no finding goes to the todo list or to a later round. At four in a row the
+  next review. After a BLOCK, the next implementer round fixes every finding, and a new reviewer reviews again, except after minor findings whose fix passes the delta check ([verification](verification.md)); no finding goes to a later round; every finding is settled in this run: when the delta check stands in for the new review, each goes on the work list and is settled there with its check. At four in a row the
   user decides: redesign, descope or continue.
-- **Self-review**: after a release-sized task on this package, run `llm-orchestrator report` and read the run ledger and the transcript through a read-only evidence agent; add what it finds as findings (`--source self`) and fix them.
+- **Self-review**: after a release-sized task on this package, read the run ledger, `llm-orchestrator report` and the shard reports through a read-only evidence agent; add what it finds as findings (`--source self`) and fix them.
 
 ## Definition of done
 

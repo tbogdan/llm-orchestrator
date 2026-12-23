@@ -21,7 +21,7 @@ every step, and says "done" only when the tests prove it.
 - **You stop babysitting.** One line in, a reviewed and tested result out.
 - **You pay for the work, not for the biggest model.** Each part runs on the cheapest model that
   clears its risk level. The top-tier model is called only for hard decisions, and never for more
-  than 10% of the work.
+  than 10% of a week's work.
 - **It keeps what it learns.** When a top-tier model solves a hard problem, the solution
   is saved as a short checklist. Next time, an everyday model follows the checklist.
 - **It works where you already work.** Claude Code, Codex, OpenCode and Kilo, with 38 scored models from 15 providers (the counts in `models/top-models.json`). On OpenCode and Kilo there is no turn-end continuation and the headless advisor command is not verified; see What it does not do.
@@ -57,7 +57,7 @@ wider: 2 agents for a moderate task, up to 4 for a critical one.
 **Cost-effective by default.** Before every subagent starts, one command (`dispatch`) picks its
 model tier, thinking level and model: the cheapest that clears the risk level of that part. It also
 checks whether a saved checklist already covers this kind of work, and records the dispatch against
-the 10% cap for top-tier models. When a cheaper model at higher thinking scores the same, or within 2 points (`--score-margin`), as the mapped one, the cheaper seat is taken, except where the work needs judgment or the seat is a review; a cheaper seat on a top-tier model counts against the 10% cap like any other top-tier dispatch; only the advisor is outside it. A risk area raises both the builder and the reviewer: a one-line change to a
+the weekly 10% cap for top-tier models. When a cheaper model at higher thinking scores the same, or within 2 points (`--score-margin`), as the mapped one, the cheaper seat is taken, except where the work needs judgment or the seat is a review; a cheaper seat on a top-tier model counts against the 10% cap like any other top-tier dispatch; only the advisor is outside it. A risk area raises both the builder and the reviewer: a one-line change to a
 refund rule is built on the X tier and reviewed there with more thinking, by an agent that did not write it.
 
 **Top-tier models as consultants.** A frontier model (such as Fable or Astra) is asked for advice at a
@@ -104,7 +104,7 @@ agent to use them, and tells you when one is missing, with the exact install com
 |---|---|---|
 | [Superpowers](https://github.com/obra/superpowers) | Proven workflows: brainstorm before building, test first, debug by evidence, verify before "done". | Every task |
 | [MemPalace](https://github.com/MemPalace/mempalace) | Long-term memory across sessions and projects. | Every task |
-| [Sequential Thinking](https://github.com/modelcontextprotocol/servers/tree/main/src/sequentialthinking) | Short, written decision checkpoints for planning and diagnosis. | Every task that is not trivial |
+| [Sequential Thinking](https://github.com/modelcontextprotocol/servers/tree/main/src/sequentialthinking) | Keeps a short note of an important decision: what was chosen, the options, the evidence. Recommended; a plain note does as well. | An important decision |
 | [Caveman](https://github.com/JuliusBrussee/caveman) | Short, complete messages between agents. Fewer tokens, same facts. | Every task |
 | [RTK](https://github.com/rtk-ai/rtk) | Compresses shell output before the model reads it. | Every shell command |
 | [Context7](https://context7.com) | Current documentation for the exact library version you use. | Any code that uses a library |
@@ -130,7 +130,7 @@ fetch the newest code say so and are still asked about, one by one. Every separa
 Codex, OpenCode and Kilo (commands, a config entry, or exact manual steps), while the incident skills ship with this package; the per-harness table is in the [reference](docs/REFERENCE.md#installing-the-core-tools).
 A tool you do not want is skipped with one command, `llm-orchestrator tools skip <tool>`. The work
 continues and every report says what was skipped. Install routes and the rules behind each reminder
-are in the [reference](docs/REFERENCE.md#the-8-mandatory-core-tools).
+are in the [reference](docs/REFERENCE.md#the-7-mandatory-core-tools).
 
 `llm-orchestrator tools missing --harness <ide>` checks presence only. `llm-orchestrator tools check --harness <ide>`
 starts each recommended MCP server configured for that IDE, lists its tools (and opens `about:blank` in Playwright), and
@@ -303,7 +303,7 @@ A risk floor beats the profile every time. $/task is the Artificial Analysis ben
 
 ## What it does not do
 
-- It cannot see which model your IDE really ran. The 10% cap counts the dispatches the orchestrator
+- It cannot see which model your IDE really ran. The weekly 10% cap counts the dispatches the orchestrator
   reports, so it holds when the agent follows the flow.
 - The hooks see the main agent, not its subagents. A reminder is a sentence, not proof that a tool
   ran.

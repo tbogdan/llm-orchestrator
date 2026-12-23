@@ -7,7 +7,7 @@
  *
  *   1. route            the cheapest tier and thinking level that clear the risk floor,
  *                       and the model that seats them on this harness
- *   2. strategy decide  a strategy card distilled from an earlier run (inject it, stay
+ *   2. strategy decide  a strategy card written from an earlier run (inject it, stay
  *                       cheap), one advisor consult, or an upgrade that is in budget
  *   3. budget spend     the dispatch written to the ledger, under the frontier cap
  *
@@ -36,7 +36,7 @@ import { resolveProjectRoot } from '../lib/project-root.mjs';
 import { useProjectRiskAreas } from '../lib/risk-paths.mjs';
 import { areaBelow, complexityFor, complexityLine, decideRouting } from '../lib/complexity.mjs';
 import { announceProfileChange, readProfileInfo } from '../lib/profile.mjs';
-import { readSessionRun, readSessionSignals } from '../lib/session-signals.mjs';
+import { declaresRepair, readSessionRun, readSessionSignals } from '../lib/session-signals.mjs';
 import { currentRequestFile, requestStepFor } from '../lib/request-file.mjs';
 import { cheapestFor, EFFORT_ORDER, estimatedNote, loadMatrix, loadTopModels, REFUSAL_CODES, resolveWriterKey, REVIEW_BAR_RULE, REVIEW_TIER_RULE, seatKind } from '../lib/router.mjs';
 import { chargedTier, frontierRefusalSeat } from '../lib/dispatch-contract.mjs';
@@ -91,7 +91,7 @@ const USAGE = `Usage: llm-orchestrator dispatch --task-type TYPE --phase PHASE [
 Run it before every subagent dispatch. One brief comes back:
   model      the tier, the thinking level and the model to pass in the dispatch — the cheapest that clear the risk floor
   learning   inject a stored strategy card and stay on that tier, consult the advisor once, explore an upgrade, or run as routed
-  budget     the dispatch recorded in the ledger; a frontier dispatch over the ${config.budget.frontier_share_max * 100}% cap is refused and the brief
+  budget     the dispatch recorded in the ledger; a frontier dispatch over this week's ${config.budget.frontier_share_max * 100}% cap (it resets Monday 00:00 UTC) is refused and the brief
              falls back to the tier below
 --complexity may be given in any case; a level lower than the one the request reads as is not taken without --complexity-reason "<why>" (the inferred level stands).
 --area names the risk area the change touches, whose floor then applies; "none" says it touches no such area.
@@ -122,7 +122,7 @@ writer's model it gives the writer's measured score: ${REVIEW_BAR_RULE}.
 or, below the frontier tier, one costing up to 5% more that scores more than <n> points higher;
 0 means exact ties only, off never. A downward swap needs SIMPLE or MODERATE
 work outside a judgment phase; a W-tier model never replaces a higher seat in a strict-risk area; ${REVIEW_TIER_RULE}. A swap onto tier F that is cheaper than the mapped seat (or the same price at a higher score) is still paid frontier work: it is written as ledger
-kind equal-score and counts against the ${config.budget.frontier_share_max * 100}% frontier cap like any other tier F dispatch. A spent cap refuses the swap and the mapped seat stays.
+kind equal-score and counts against this week's ${config.budget.frontier_share_max * 100}% frontier cap like any other tier F dispatch. A spent cap refuses the swap and the mapped seat stays.
 Only the advisor is outside the cap.
 Real dispatch, --dry-run and route give the same seat whatever the cap says. The brief always carries an equal-score line.
 The default answer is short (the seat, one why, the budget, what to pass and do next); --explain prints the full reasoning.
@@ -238,7 +238,8 @@ if (args.length === 0 || args.includes('--help') || args.includes('-h')) {
     const startName = (role) => (typeof role === 'string' && roleOfAgent(role.toLowerCase()) === 'general' && agentNameFor('general', harness) !== 'general' ? agentNameFor('general', harness) : shown(role));
     // What the session observed of this topic (rounds, a reopened complaint, a failed review, files touched in risk
     // areas) decides the complexity, a tier step and the area floor; the model sets no flag for any of them.
-    const observed = await readSessionSignals({ project, env: process.env, stateRoot });
+    const reopenReason = typeof options.reopen === 'string' && options.reopen.trim() ? options.reopen.trim() : null;
+    const observed = await readSessionSignals({ project, env: process.env, stateRoot, reopen: declaresRepair(options.reopen, options.phase) });
     // No --complexity: the request file says how hard the task reads; an explicit one is never replaced, but a signal
     // makes a lower one void.
     // The brief the subagent gets is the router's input too: the larger of what it and the request imply stands.
@@ -288,7 +289,7 @@ if (args.length === 0 || args.includes('--help') || args.includes('-h')) {
     if (typeof options['writer-model'] === 'string') options['writer-model'] = await unaliased(options['writer-model']);
     const ledgerEntries = await Promise.all(runEntries.map(async (entry) => (entry?.kind === 'dispatch' && typeof entry.model === 'string' ? { ...entry, model: await unaliased(entry.model) } : entry)));
     const ledgerArgs = ['--ledger', ledgerArgument(ledgerEntries), ...pass(options, ['writer-model', 'writer-effort'])];
-    // The run's frontier count and window (budget status), passed as `--frontier <count>/<total>`: route reads the cap by
+    // This week's frontier count and dispatch count (budget status), passed as `--frontier <count>/<total>`: route reads the cap by
     // the rule the budget uses (frontierRoomFor). A re-route after a refusal passes `--frontier-spent`.
     const frontierStatus = budgetStatus((await readDispatches(project, config).catch(() => [])), config);
     const frontierSpent = frontierStatus.frontier.allowed === false;
@@ -309,7 +310,7 @@ if (args.length === 0 || args.includes('--help') || args.includes('-h')) {
     const routeAt = async (lowerTier) => (TIERS.indexOf(lowerTier) <= TIERS.indexOf(baseTier)
       ? JSON.parse((await call('route.mjs', [...routeArgs(stepFlag, true), '--tier', lowerTier])).stdout)
       : null);
-    const decided = JSON.parse((await call('strategy.mjs', ['decide', ...pass(options, ['task-type', 'phase', 'area', 'tags', 'complexity', 'complexity-reason', 'novel', 'verifier-failed', 'escalated', 'consults', 'task', 'project']), '--no-require', '--json'])).stdout);
+    const decided = JSON.parse((await call('strategy.mjs', ['decide', ...pass(options, ['task-type', 'phase', 'area', 'tags', 'complexity', 'complexity-reason', 'novel', 'verifier-failed', 'escalated', 'consults', 'task', 'project', 'reopen']), '--no-require', '--json'])).stdout);
     // The gate's short flow (a SIMPLE FEATURE with no risk area) has no advisor consult and no strategy card: the
     // dispatch follows it instead of asking for either.
     const short = taskType === 'FEATURE' && isShortFlow(await readSessionRun({ project, env: process.env }));
@@ -349,7 +350,7 @@ if (args.length === 0 || args.includes('--help') || args.includes('-h')) {
     let baseRouted = null;
     // An exploration not taken, for any cause (declined with --decline-upgrade, route finds no seat, or the budget
     // refuses it at spend time): one shape on every surface, the brief's learning line and its JSON (action normal, no
-    // budget kind, no capture: nothing was explored, so no strategy card is distilled from it), the decisions row (no
+    // budget kind, no capture: nothing was explored, so no strategy card is written from it), the decisions row (no
     // `exploration`), the ledger and budget lines (kind task, on the routed tier). A declined one says so in its reason and
     // its `upgrade declined` line; a refused one adds a note with the cause.
     const explorationNotTaken = (cause, runsOn, { declinedBy = false } = {}) => {
@@ -406,7 +407,6 @@ if (args.length === 0 || args.includes('--help') || args.includes('-h')) {
       ...routed.reason.filter((line) => /^(step-up|read-only role|profile) /.test(line))];
     if (underLine) automatic.push(underLine);
     if (declined) automatic.push(`upgrade declined: tier ${declined.to}, not ${declined.from} (--decline-upgrade: ${declined.reason.slice(0, 120)})`);
-    const reopenReason = typeof options.reopen === 'string' && options.reopen.trim() ? options.reopen.trim() : null;
     if (complexity.note) notes.push(complexity.note);
     if (noArea && !derivedArea) notes.push(`no risk floor applied: no --area was named. Areas: ${areas()}; name the one the change touches, or --area none`);
     // The seat this dispatch runs: route's (`routed.seat`, from lib/router.mjs seatDecision) and nothing else, for the pair
@@ -592,7 +592,7 @@ if (args.length === 0 || args.includes('--help') || args.includes('-h')) {
         'order: refused until a tdd dispatch and its test-engineer ran; name the failing test in its prompt');
     }
     if (!short && taskType === 'FEATURE' && options.phase === 'tdd') say('order: this failing test comes before the implementation; dispatch the implementer once the test was seen to fail (RED)', null);
-    if (learning.capture) say(`after the answer, distil it into a strategy card (When / Steps / Traps / Verify): ${CLI_COMMAND} strategy add …`, 'after the answer: distil it into a card with `strategy add`');
+    if (learning.capture) say(`after the answer, write it up as a strategy card (When / Steps / Traps / Verify): ${CLI_COMMAND} strategy add …`, 'after the answer: write it up as a card with `strategy add`');
     const roles = JSON.parse(readFileSync(join(here, '..', 'registries', 'agent-roles.json'), 'utf8')).roles;
     const writerRole = roles.some((role) => role.id === options.role?.split(':').pop() && role.permission_profile === 'RW');
     // A subagent that writes or reviews a code run's change reads the user's full request first.
@@ -755,7 +755,7 @@ if (args.length === 0 || args.includes('--help') || args.includes('-h')) {
       // A blocked seat (route's `blocked`) seats nothing: no cost of a registry row is shown as the seat's.
       tier, pair: `${tier} ${routed.thinking_level}`, thinking: routed.thinking_level, cost: routed.blocked ? null : chosenCost, costEstimated: chosenEstimated, belowTier, belowCost: routed.blocked ? null : belowRow?.est_usd_per_task ?? null, belowCostEstimated: costFlag(belowRow), notSeated: Boolean(routed.blocked),
       learning: exploring ? learning : { ...learning, action: learning.action === 'explore' ? 'normal' : learning.action }, stepUp: Boolean(decision.stepUp), declined: Boolean(declined), area: options.area ?? 'none',
-      areaChanged: derivedArea || Boolean(under), approved: standing.delivered,
+      areaChanged: derivedArea || Boolean(under), approved: standing.delivered && !observed.plannedShard,
       // An APPROVE recorded over a BLOCK: whether it counts is the close's to say (it reads the gate's review log), so the
       // brief claims neither that the work is delivered nor that a change is still owed.
       approveHeld: Boolean(standing.open && standing.approve), building: ['implementation', 'fix', 'mechanical_steps'].includes(options.phase), review: reviewsRun,
@@ -818,7 +818,7 @@ if (args.length === 0 || args.includes('--help') || args.includes('-h')) {
     if (options.json) process.stdout.write(`${JSON.stringify(brief)}\n`);
     else {
       const d = brief.dispatch;
-      const budgetLine = `budget: ${budget.recorded ? `recorded as ${budget.kind}; frontier ${budget.frontier?.count ?? 0} in window (${((budget.frontier?.share ?? 0) * 100).toFixed(1)}% of cap ${(budget.frontier?.share_max ?? 0) * 100}%)` : budget.reason}`;
+      const budgetLine = `budget: ${budget.recorded ? `recorded as ${budget.kind}; frontier ${budget.frontier?.count ?? 0} this week (${((budget.frontier?.share ?? 0) * 100).toFixed(1)}% of cap ${(budget.frontier?.share_max ?? 0) * 100}%)` : budget.reason}`;
       const degradedLines = [
         ...(routed.escalation?.degraded ? [`degraded: escalation — the ${roleName} seat has no higher seat below the frontier tier, so it stays ${routed.escalation.from}`] : []),
         ...(advisorDegraded ? [`degraded: advisor — ${advisorDegraded}`] : []),

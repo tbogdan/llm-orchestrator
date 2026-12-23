@@ -29,7 +29,7 @@
     { "id": "workflow.debug", "description": "Collect evidence and test hypotheses before a bug fix" },
     { "id": "workflow.review", "description": "Perform relevant review before accepting changes" },
     { "id": "verification.checks", "description": "Run and preserve relevant acceptance checks" },
-    { "id": "reasoning.checkpoints", "description": "Record concise decisions, assumptions, and evidence for nontrivial work" },
+    { "id": "reasoning.checkpoints", "description": "Keep a short record of an important decision, with its options and evidence" },
     { "id": "shell.rtk", "description": "Run supported shell commands through RTK while preserving exit status" },
     { "id": "research.retrieve", "description": "Retrieve current or external factual sources" },
     { "id": "research.provenance", "description": "Record source provenance for factual claims" },

@@ -472,5 +472,5 @@ test('G15: parallel starts of one role are each matched to an unconsumed dispatc
   assert.match(sonnetAgain, /"opus"/, 'and the refusal names the model the unused dispatch printed');
   assert.match(denied(await r.start('backend-fixer', { model: 'haiku' })) ?? '', /haiku/, 'a model no dispatch printed: refused');
   assert.equal(denied(await r.start('backend-fixer', { model: 'opus' })), null, 'the second opus dispatch pays for this one');
-  assert.match(denied(await r.start('backend-fixer', { model: 'opus' })) ?? '', /every `dispatch`/, 'every dispatch was used: refused');
+  assert.match(denied(await r.start('backend-fixer', { model: 'opus' })) ?? '', /no `dispatch` for \S+ seats a start any more/, 'every dispatch was used: refused');
 });

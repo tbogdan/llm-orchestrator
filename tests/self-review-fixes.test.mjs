@@ -256,7 +256,7 @@ const closeRefusal = async (b) => denied(await b.shell('llm-orchestrator run clo
 test('S3: a writing seat that the equal-score rule put on the frontier tier owes no strategy card at run close', async (t) => {
   const b = await writerSeatedOn(t, 'fable', 'F');
   await reviewedAfterChange(b);
-  assert.doesNotMatch(await closeRefusal(b), CARD, 'a card distils an advisor consult; a writer on the cheapest equal-score model consulted nobody');
+  assert.doesNotMatch(await closeRefusal(b), CARD, 'a card is written from an advisor consult; a writer on the cheapest equal-score model consulted nobody');
 });
 
 test('S3: an advisor consult still owes its strategy card at run close', async (t) => {

@@ -151,7 +151,7 @@ for (const harness of PLUGIN_HARNESSES) {
     const decisions = await readFile(join(r.root, '.orchestrator-run', 'decisions.jsonl'), 'utf8');
     assert.match(decisions, /"role":"general"/, 'the record keeps the role id');
     await r.shell('llm-orchestrator dispatch --task-type FEATURE --phase tdd --role general --area none');
-    assert.match(denied(await r.start('generalist', `Read ${r.file}. Build it.`)) ?? '', /given a brief/, 'the brief of the `general` dispatch holds the `generalist` start');
+    assert.match(denied(await r.start('generalist', `Read ${r.file}. Build it.`)) ?? '', /has a brief \(--brief-file\)/, 'the brief of the `general` dispatch holds the `generalist` start');
     // An APPROVE closes the run to implementers: `generalist` is one.
     const { currentRun } = await import('../lib/decisions.mjs');
     await writeFile(join(r.root, '.orchestrator-run', 'decisions.jsonl'), `${decisions}${JSON.stringify({ kind: 'verdict', verdict: 'APPROVE', run: await currentRun(r.root), at: Date.now() })}\n`);

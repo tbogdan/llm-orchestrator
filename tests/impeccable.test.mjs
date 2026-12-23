@@ -215,7 +215,7 @@ test('coherence 3c: every domain-conditional mandatory item is restated in SKILL
   const capabilities = between(read('policies/capabilities.md'), '### Mandatory by domain', '## Per task type');
   const everyTask = between(read('policies/capabilities.md'), '## Mandatory on every task', '### Mandatory by domain');
   const checklist = between(read('adapters/commands.mjs'), 'const MANDATORY_CHECKLIST', 'Questions: native');
-  const readme = between(read('docs/REFERENCE.md'), '### The 8 mandatory core tools', '### Registries');
+  const readme = between(read('docs/REFERENCE.md'), '### The 7 mandatory core tools', '### Registries');
   const firstRun = read('lib/first-run.mjs');
   for (const entry of conditional) {
     const implementation = entry.preferred_implementations[0];

@@ -115,30 +115,29 @@ test('coherence 2: drawer and flow-flag names are identical across policies, pro
 });
 
 // ---------------------------------------------------------------- class 3
-const MANDATORY_EIGHT = [
+const MANDATORY_SEVEN = [
   { id: 'orchestration.bootstrap', tool: 'using-superpowers' },
   { id: 'memory.recall', tool: 'mempalace' },
   { id: 'memory.checkpoint', tool: 'mempalace' },
-  { id: 'reasoning.checkpoints', tool: 'sequential' },
   { id: 'communication.concise', tool: 'caveman' },
   { id: 'shell.rtk', tool: 'rtk' },
   { id: 'docs.current', tool: 'context7' },
   { id: 'research.retrieve', tool: 'exa' },
 ];
 
-test('coherence 3: the 8 mandatory core tools are the same eight, in the same order, in six places', () => {
+test('coherence 3: the 7 mandatory core tools are the same seven, in the same order, in six places', () => {
   const profile = json('registries/core-profile.json').requirements
-    .filter((entry) => entry.level === 'mandatory' && typeof entry.order === 'number' && entry.order <= 8)
+    .filter((entry) => entry.level === 'mandatory' && typeof entry.order === 'number' && entry.order <= 7)
     .sort((a, b) => a.order - b.order);
-  assert.deepEqual(profile.map((entry) => entry.id), MANDATORY_EIGHT.map((entry) => entry.id), 'core-profile.json orders 1-8 drifted');
+  assert.deepEqual(profile.map((entry) => entry.id), MANDATORY_SEVEN.map((entry) => entry.id), 'core-profile.json orders 1-7 drifted');
 
   const firstRun = read('lib/first-run.mjs');
   const checked = [...firstRun.matchAll(/\{ id: '([a-z.]+)', tool: '([^']+)'/g)].map((match) => ({ id: match[1], tool: match[2] }));
-  assert.deepEqual(checked.slice(0, 8).map((entry) => entry.id), MANDATORY_EIGHT.map((entry) => entry.id), 'lib/first-run.mjs checkMandatoryTools drifted');
+  assert.deepEqual(checked.slice(0, 7).map((entry) => entry.id), MANDATORY_SEVEN.map((entry) => entry.id), 'lib/first-run.mjs checkMandatoryTools drifted');
 
   const ordered = (text, label) => {
     let cursor = -1;
-    for (const entry of MANDATORY_EIGHT) {
+    for (const entry of MANDATORY_SEVEN) {
       const next = text.indexOf(entry.tool, cursor + 1);
       assert.ok(next > cursor, `${label} does not mention ${entry.tool} after the previous mandatory tool`);
       cursor = next;
@@ -147,10 +146,10 @@ test('coherence 3: the 8 mandatory core tools are the same eight, in the same or
   ordered(read('SKILL.md').slice(read('SKILL.md').indexOf('## Mandatory core tools')), 'SKILL.md');
   ordered(read('policies/capabilities.md').slice(read('policies/capabilities.md').indexOf('## Mandatory on every task')), 'policies/capabilities.md');
   ordered(read('adapters/commands.mjs').slice(read('adapters/commands.mjs').indexOf('MANDATORY_CHECKLIST')), 'adapters/commands.mjs');
-  ordered(read('docs/REFERENCE.md').slice(read('docs/REFERENCE.md').indexOf('### The 8 mandatory core tools')), 'docs/REFERENCE.md');
+  ordered(read('docs/REFERENCE.md').slice(read('docs/REFERENCE.md').indexOf('### The 7 mandatory core tools')), 'docs/REFERENCE.md');
 
   // SKILL.md and capabilities.md name the capability ids too.
-  for (const entry of MANDATORY_EIGHT) {
+  for (const entry of MANDATORY_SEVEN) {
     assert.ok(read('SKILL.md').includes(`\`${entry.id}\``), `SKILL.md is missing the capability id ${entry.id}`);
     assert.ok(read('policies/capabilities.md').includes(`\`${entry.id}\``), `policies/capabilities.md is missing the capability id ${entry.id}`);
   }

@@ -89,8 +89,8 @@ test('security review, skills absent: the checklist path, a declared gap, and no
   assert.match(result.stdout, /tools install trailofbits-security --harness claude --yes/);
   assert.equal(linesWith(result.stdout, /semgrep is not on PATH/).length, 1, result.stdout);
   assert.equal(linesWith(result.stdout, /semgrep --config auto/).length, 0);
-  // Any confirmed severity blocks; none goes to the todo list or a later round.
-  assert.equal(linesWith(result.stdout, /BLOCK/, /HIGH, MEDIUM or LOW/, /confidence >= 8/, /TRUE POSITIVE/, /none goes to a later round or to the todo list/).length, 1, result.stdout);
+  // Any confirmed severity blocks; none goes to a later round.
+  assert.equal(linesWith(result.stdout, /BLOCK/, /HIGH, MEDIUM or LOW/, /confidence >= 8/, /TRUE POSITIVE/, /none goes to a later round\./).length, 1, result.stdout);
   assert.equal(linesWith(result.stdout, /MEDIUM[^;]*goes on the todo list|LOW blocks nothing/).length, 0, result.stdout);
 });
 

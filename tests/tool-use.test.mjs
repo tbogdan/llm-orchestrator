@@ -154,7 +154,7 @@ test('a mandatory tool still unused after its reminder holds changes back until 
   assert.ok(!play([start(), child, ...work(9)]).reminders.includes('memory.recall'), 'a subagent that used the tool used it for the run');
 });
 
-test('after a frontier answer every close is refused until it is distilled into a strategy card', () => {
+test('after a frontier answer every close is refused until it is written up as a strategy card', () => {
   const recall = tool('mcp__mempalace__mempalace_search');
   const advisor = tool('Agent', { subagent_type: 'llm-orchestrator:advisor', model: 'fable', prompt: 'decide' });
   const routed = bash('llm-orchestrator dispatch --task-type FEATURE --area none --phase plan --role advisor');

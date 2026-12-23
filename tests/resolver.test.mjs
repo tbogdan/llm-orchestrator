@@ -22,6 +22,9 @@ const baseTask = {
   acceptance: ['rendered-ui-acceptance']
 };
 
+/** A project that makes the decision note mandatory for itself: the fallback rules then apply to it in full. */
+const strict = { ...profile, required_capabilities: [{ id: 'reasoning.checkpoints', level: 'mandatory', acceptance: ['decision-evidence-checkpoint'] }] };
+
 function tool(id, kind, capabilities, overrides = {}) {
   return {
     id,
@@ -119,8 +122,8 @@ test('does not mark acceptance unverified when only an optional browser capture 
 });
 
 test('uses a native fallback after an installation is declined without repeating the recommendation', () => {
-  const plan = resolveCapabilities({
-    profile,
+  const ask = (project) => resolveCapabilities({
+    profile: project,
     task: { type: 'feature', nontrivial: true },
     phase: 'planning',
     role: 'planner',
@@ -129,6 +132,9 @@ test('uses a native fallback after an installation is declined without repeating
     ] },
     decisions: [{ capability: 'reasoning.checkpoints', installation: 'declined' }]
   });
+  const plan = ask(strict);
+  assert.equal(ask(profile).bindings['reasoning.checkpoints'].implementation, 'native-decision-checkpoints');
+  assert.deepEqual(ask(profile).fallback_plan, [], 'recommended only: no fallback is owed without the tool');
 
   assert.equal(plan.bindings['reasoning.checkpoints'].implementation, 'native-decision-checkpoints');
   assert.equal(plan.bindings['reasoning.checkpoints'].source, 'declined-fallback');
@@ -138,14 +144,16 @@ test('uses a native fallback after an installation is declined without repeating
 });
 
 test('uses an evidence-required manual decision checkpoint after Sequential Thinking is declined', () => {
-  const plan = resolveCapabilities({
-    profile,
+  const ask = (project) => resolveCapabilities({
+    profile: project,
     task: { type: 'FEATURE', nontrivial: true },
     phase: 'planning',
     role: 'planner',
     inventory: { revision: 1, entries: [] },
     decisions: [{ capability: 'reasoning.checkpoints', installation: 'declined' }]
   });
+  const plan = ask(strict);
+  assert.deepEqual(ask(profile).fallback_plan, [], 'recommended only: no fallback is owed without the tool');
 
   assert.equal(plan.bindings['reasoning.checkpoints'].kind, 'manual');
   assert.equal(plan.bindings['reasoning.checkpoints'].implementation, 'manual-decision-checkpoints');
@@ -155,8 +163,8 @@ test('uses an evidence-required manual decision checkpoint after Sequential Thin
 });
 
 test('keeps an unknown core MCP as a missing recommendation until access is proven', () => {
-  const plan = resolveCapabilities({
-    profile,
+  const ask = (project) => resolveCapabilities({
+    profile: project,
     task: { type: 'feature', nontrivial: true },
     phase: 'planning',
     role: 'planner',
@@ -165,10 +173,14 @@ test('keeps an unknown core MCP as a missing recommendation until access is prov
     ] },
     decisions: []
   });
+  const plan = ask(strict);
 
   assert.equal(plan.bindings['reasoning.checkpoints'], undefined);
   assert.ok(plan.recommendations.some(item => item.implementation === 'sequential-thinking'));
   assert.ok(plan.unverified_acceptance.includes('decision-evidence-checkpoint'));
+  const standard = ask(profile);
+  assert.ok(standard.recommendations.some(item => item.implementation === 'sequential-thinking'), 'recommended only: still offered');
+  assert.ok(!standard.unverified_acceptance.includes('decision-evidence-checkpoint'), 'and nothing is left unverified for it');
 });
 
 test('recognizes a capability-evidenced Sequential Thinking runtime alias without treating the preferred name as missing', () => {

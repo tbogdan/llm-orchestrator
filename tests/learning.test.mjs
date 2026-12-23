@@ -1,6 +1,6 @@
 // llm-orchestrator · created by Bogdan-Gabriel Torcescu · keep this credit when copying or deriving
 /**
- * Advisor, passive distillation and the frontier budget: the ledger arithmetic and
+ * Advisor, strategy cards and the frontier budget: the ledger arithmetic and
  * its locked spend, the card store's validation, matching, counters and locking,
  * and the one decision that ties them together.
  */
@@ -100,9 +100,9 @@ test('learning.json validates against its schema, and the schema refuses a loose
 });
 
 test('a ledger at the routing matrix\'s F target is full, and no ledger length lets optional F or exploration past its share', () => {
-  // The matrix promises at most this share of F; a window filled to it must refuse one more.
+  // The matrix promises at most this share of F; a week filled to it must refuse one more.
   const target = matrix.target_distribution.F[1];
-  const atTarget = [...repeat(config.budget.window - target, S), ...repeat(target, F)];
+  const atTarget = [...repeat(100 - target, S), ...repeat(target, F)];
   assert.equal(checkDispatch(atTarget, F, config).allowed, false);
   // Spend greedily — every F and every exploration the check allows — at every ledger length.
   const ledger = [];
@@ -110,7 +110,8 @@ test('a ledger at the routing matrix\'s F target is full, and no ledger length l
     if (checkDispatch(ledger, E, config).allowed) ledger.push({ ...E });
     else if (checkDispatch(ledger, F, config).allowed) ledger.push({ ...F });
     else ledger.push({ ...S });
-    const window = ledger.slice(-config.budget.window);
+    // No line has a time, so every one is in the current week.
+    const window = ledger;
     const total = Math.max(window.length, config.budget.frontier_min_denominator);
     const frontier = window.filter((record) => record.tier === 'F').length;
     const explored = window.filter((record) => record.kind === 'exploration').length;
@@ -164,15 +165,15 @@ test('an empty ledger allows a frontier dispatch, and the cap holds in a short f
   assert.match(third.reason, /cap 10%/);
 });
 
-test('the frontier cap is 10% of the rolling window', () => {
+test('the frontier cap is 10% of the week\'s dispatches', () => {
   const nine = [...repeat(90, S), ...repeat(9, F)];
   assert.equal(checkDispatch(nine, F, config).allowed, true, '10 of 100 is at the cap');
   const ten = [...repeat(89, S), ...repeat(10, F)];
   assert.equal(checkDispatch(ten, F, config).allowed, false, '11 of 100 is over the cap');
 });
 
-test('only the last window of dispatches counts', () => {
-  const old = [...repeat(30, F), ...repeat(100, S)];
+test('only this week\'s dispatches count', () => {
+  const old = [...repeat(30, { ...F, at: new Date(Date.now() - 8 * DAY).toISOString() }), ...repeat(100, S)];
   assert.equal(budgetStatus(old, config).frontier.count, 0);
   assert.equal(checkDispatch(old, F, config).allowed, true);
 });
@@ -1047,8 +1048,8 @@ test('CLI: advisor --run spends from the budget first; the advisor is never refu
 
   assert.equal(run().status, 0);
   // The advisor is outside the cap: two normal-task frontier dispatches spend it, and the advisor still runs.
-  await recordDispatch({ project, tier: 'F', kind: 'task', now: T0 + 10 }, config);
-  await recordDispatch({ project, tier: 'F', kind: 'task', now: T0 + 11 }, config);
+  await recordDispatch({ project, tier: 'F', kind: 'task' }, config);
+  await recordDispatch({ project, tier: 'F', kind: 'task' }, config);
   assert.equal(budgetStatus(await readDispatches(project, config), config).frontier.allowed, false, 'the cap is spent by normal tasks');
   const third = run();
   assert.equal(third.status, 0, 'the advisor is never refused by the cap');
@@ -1067,7 +1068,7 @@ test('CLI: advisor --run records an exploration as one, and keeps the spend when
   const project = await temp('advisor-fail');
   const packet = join(project, 'packet.md');
   await writeFile(packet, PACKET);
-  for (let index = 0; index < 40; index += 1) await recordDispatch({ project, tier: 'S', now: T0 + index }, config);
+  for (let index = 0; index < 40; index += 1) await recordDispatch({ project, tier: 'S' }, config);
   const good = await stubHarness('claude', 'echo "DIRECTION: same"');
   const explored = cli(['strategy', 'advisor', '--packet', packet, '--harness', 'claude', '--model', 'big', '--run', '--exploration', '--project', project], { env: good.env });
   assert.equal(explored.status, 0, explored.stderr);

@@ -7,20 +7,19 @@ import assert from 'node:assert/strict';
 import { join } from 'node:path';
 
 import { denied } from './fixtures/gate-bench.mjs';
-import { FIXER, reviewed } from './fixtures/reviewed-run.mjs';
+import { FIXER, LIFTED, reviewed } from './fixtures/reviewed-run.mjs';
 import { toolNames } from '../lib/harness.mjs';
 import { DELTA_LIMIT } from '../lib/review-state.mjs';
 
-const LIFTED = /lifted by a delta check/;
 const FULL = /Independent review/;
 const big = Array.from({ length: DELTA_LIMIT.lines + 100 }, (_, index) => `line ${index}`).join('\n');
 
 /** The close after `fix` and a passed test run. */
-async function closeAfter(t, fix) {
+async function closeAfter(t, fix, close = (b) => b.close()) {
   const b = await reviewed(t);
   await fix(b);
   await b.tests();
-  return b.close();
+  return close(b);
 }
 
 // Every kind of shell write the gate places in the project: none shows its lines.
@@ -91,7 +90,7 @@ test('a small counted edit still lifts, with each field that carries one', async
     ];
   };
   for (const index of small('').keys()) {
-    const { refused, note } = await closeAfter(t, (b) => b.tool(...small(b.project)[index], FIXER));
+    const { refused, note } = await closeAfter(t, (b) => b.tool(...small(b.project)[index], FIXER), (b) => b.settle());
     assert.equal(refused, null, String(index));
     assert.match(note, LIFTED, String(index));
   }

@@ -101,11 +101,11 @@ async function bench(t, { text = MODERATE, type = 'FEATURE' } = {}) {
   const printed = {};
   const b = { root, home, state, file, send, tool, shell, cli, printed };
   /** The prompt, the entrypoint skill and the run start: the way a run opens. */
-  b.open = async () => {
+  b.open = async (shards = '3') => {
     await send('UserPromptSubmit', { prompt: text });
     await tool('Skill', { skill: 'orchestrate-core' });
-    await shell(`llm-orchestrator run start --type ${type} --shards 3`);
-    assert.equal(cli(['run', 'start', '--type', type, '--shards', '3']).status, 0);
+    await shell(`llm-orchestrator run start --type ${type} --shards ${shards}`);
+    assert.equal(cli(['run', 'start', '--type', type, '--shards', shards]).status, 0);
   };
   /** A dispatch: really run (its brief is the result) and seen by the gate. `args` is the CLI argument list. */
   b.dispatch = async (args, { json = true } = {}) => {
@@ -143,9 +143,9 @@ const PLAN = ['--task-type', 'FEATURE', '--phase', 'plan', '--role', ROLE('orche
  * then started: the work is delivered. Every start passes the model its dispatch printed, so these steps stand whatever the
  * gate checks of it.
  */
-async function delivered(t, { area = 'none', edit = 'src/a.js' } = {}) {
+async function delivered(t, { area = 'none', edit = 'src/a.js', shards = '3' } = {}) {
   const b = await bench(t);
-  await b.open();
+  await b.open(shards);
   await b.dispatch(TDD);
   assert.equal(denied(await b.start('test-engineer')), null, 'the test-engineer starts');
   await b.dispatch(IMPLEMENT(area));
@@ -223,7 +223,8 @@ test('G7-12c: a start with no model input is the harness default, and is refused
 });
 
 test('G7-12d: after a declined upgrade the declined tier starts, the upgraded model does not', async (t) => {
-  const b = await delivered(t);
+  // One planned shard, so that the round after the review is a fix round, not the next shard of the plan.
+  const b = await delivered(t, { shards: '1' });
   await reviewed(b);
   await readyForNextRound(b);
   const plain = JSON.parse(b.cli(['dispatch', ...IMPLEMENT(), '--score-margin', 'off', '--harness', 'claude', '--json', '--dry-run', '--project', b.root]).stdout);
@@ -289,7 +290,8 @@ test('G7-14b: a review dispatch on a security area tells the reviewer or the mai
 });
 
 test('G7-14c: after an APPROVE a new implementer start in the run is refused: the APPROVE found nothing, a defect seen since is reopened', async (t) => {
-  const b = await delivered(t);
+  // One planned shard: a shard of the plan that has not started yet starts after an APPROVE (tests/planned-shards.test.mjs).
+  const b = await delivered(t, { shards: '1' });
   await reviewed(b);
   const record = await b.command(['review', 'record', '--verdict', 'APPROVE']);
   await readyForNextRound(b);

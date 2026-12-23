@@ -17,7 +17,7 @@ import {
 import { MAX_HOOK_PAYLOAD_BYTES_TEXT, REVIEW_ANY_RANK_RULE, REVIEW_FIX_ROUND_RULE, REVIEW_LIFT_RULE, REVIEW_MESSAGE_LIMIT_TEXT, REVIEW_SECURITY_SEVERITY_RULE } from '../lib/review-tokens.mjs';
 import { OWED_REASONS } from '../lib/security-review.mjs';
 import { ONCE_RULES, textDamage } from './rendered-text.mjs';
-import { FINDING_STATES, goldenRows, goldenText, goldenWriteAllowed, HOLD_STATES, OWED_CASE, rowKey, STATE_CASES } from './review-hold-renders.mjs';
+import { FINDING_STATES, goldenRows, goldenText, goldenWriteAllowed, HOLD_STATES, LOST_CASE, OWED_CASE, rowKey, STATE_CASES } from './review-hold-renders.mjs';
 
 const GOLDEN = fileURLToPath(new URL('./fixtures/review-hold.golden.txt', import.meta.url));
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
@@ -52,6 +52,7 @@ test('the table has one row per hold state the fold reaches, and the golden file
   assert.deepEqual(Object.keys(HOLD).sort(), [...HOLD_STATES].sort(), 'one row per reachable state, and no other');
   assert.deepEqual(STATE_CASES.map(([entries, log]) => holdKey(reviewState(entries, log).hold)), FINDING_STATES.map(([need, why]) => `${need}.${why}`));
   assert.equal(holdKey(reviewState(...OWED_CASE).hold), 'owed');
+  assert.equal(holdKey(reviewState(...LOST_CASE).hold), 'lost');
   const rendered = new Set(goldenRows().map(([id]) => rowKey(id)).filter(Boolean));
   assert.deepEqual([...rendered].sort(), [...HOLD_STATES].sort(), 'the golden file has a hold line for every row');
 });

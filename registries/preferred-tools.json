@@ -988,7 +988,8 @@
       "install": "`claude mcp add --scope user sequential-thinking -- npx -y @modelcontextprotocol/server-sequential-thinking@1.0.0`",
       "source_url": "https://github.com/modelcontextprotocol/servers/tree/main/src/sequentialthinking",
       "license": "Apache-2.0 AND MIT",
-      "importance": "Written, revisable step-by-step reasoning for plans, diagnoses and tradeoffs.",
+      "importance": "A short record of an important decision, with its options and evidence.",
+      "agent_note": "optional, for an important decision only: once it is made, one finished note (decision, options, evidence, open); a plain note in the work list serves equally well, and a missing server is no gap",
       "prerequisites": [
         "Node.js 22+"
       ],

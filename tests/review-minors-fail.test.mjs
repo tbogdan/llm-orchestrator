@@ -23,7 +23,7 @@ import { requestPath } from '../lib/request-file.mjs';
 import { addItem, doneItem, dropItem, handoffItem, REVIEW_DROP_WAIT_MS, settledReviewFinding } from '../lib/todo.mjs';
 import { blockingRecords, SECURITY_VERDICT_RULE } from '../lib/security-review.mjs';
 import { runDecisions } from '../lib/decisions.mjs';
-import { HOLD_ACTIONS, HOLD_CAUSES, reviewState } from '../lib/review-state.mjs';
+import { HOLD_ACTIONS, HOLD_CAUSES, MINOR_LIFT_RULE, reviewState } from '../lib/review-state.mjs';
 import { REVIEW_ANY_FINDING_RULE, REVIEW_FIX_ROUND_RULE } from '../lib/review-tokens.mjs';
 
 const CLI = fileURLToPath(new URL('../bin/llm-orchestrator.mjs', import.meta.url));
@@ -41,6 +41,7 @@ const MODERATE = (() => {
   return text;
 })();
 
+const WORK_LIST_RULE = 'each finding goes on the work list as a review finding and is settled there in the same run with its check, none goes to a later round';
 const TDD = ['--task-type', 'FEATURE', '--phase', 'tdd', '--role', ROLE('test-engineer'), '--area', 'none'];
 const IMPLEMENT = ['--task-type', 'FEATURE', '--phase', 'implementation', '--role', ROLE('backend-fixer'), '--area', 'none'];
 const REVIEW = ['--task-type', 'FEATURE', '--phase', 'review', '--role', ROLE('code-reviewer'), '--area', 'none'];
@@ -68,11 +69,12 @@ async function bench(t) {
   const printed = {};
   const agent = (id, role) => ({ agent_id: id, agent_type: ROLE(role) });
   const b = { root, send, tool, shell, cli, agent };
+  // One planned shard: every later implementer start is a further round (tests/planned-shards.test.mjs has the plans of several).
   b.open = async () => {
     await send('UserPromptSubmit', { prompt: MODERATE });
     await tool('Skill', { skill: 'orchestrate-core' });
-    await shell('llm-orchestrator run start --type FEATURE --shards 3');
-    assert.equal(cli(['run', 'start', '--type', 'FEATURE', '--shards', '3']).status, 0);
+    await shell('llm-orchestrator run start --type FEATURE --shards 1');
+    assert.equal(cli(['run', 'start', '--type', 'FEATURE', '--shards', '1']).status, 0);
   };
   b.dispatch = async (args) => {
     const run = cli(['dispatch', ...args, '--harness', 'claude', '--json', '--project', root]);
@@ -163,12 +165,14 @@ test('a review with any finding is BLOCK: APPROVE with findings is refused, a BL
   assert.match(held, /review_streak|loop_breaker|fix-loop/i, held);
 
   // 4. The briefs: every review brief says any defect, minor ones included, is a BLOCK, asks for all findings in one pass,
-  //    and no line sends a finding to the todo list or a later round.
+  //    and says each finding goes on the work list and is settled there in the same run, none in a later round.
   const lines = [...(brief.next ?? []), ...(brief.evidence ?? [])].map(String);
   const text = lines.join('\n');
   assert.ok(lines.some((line) => /minor/i.test(line) && /BLOCK/.test(line)), `no line says a minor finding is a BLOCK:\n${text}`);
   assert.ok(lines.some((line) => /every finding|all findings/i.test(line) && /one pass/i.test(line)), `no line asks for every finding in one pass:\n${text}`);
-  assert.doesNotMatch(text, /todo add --kind finding/, 'no review brief line sends a finding to the todo list');
+  assert.ok(MINOR_LIFT_RULE.includes(WORK_LIST_RULE));
+  assert.ok(text.includes(WORK_LIST_RULE), `no line says where a finding is settled:\n${text}`);
+  assert.doesNotMatch(text, /todo add --kind finding/, 'the brief gives the rule, with no command that leaves a finding for later');
   assert.doesNotMatch(text, /go(es)? on the todo list|everything else goes|any other finding is a todo/i);
   const learning = JSON.parse(await readFile(fileURLToPath(new URL('../registries/learning.json', import.meta.url)), 'utf8'));
   assert.match(learning.review_streak.block_criteria, /minor/);

@@ -9,7 +9,7 @@ import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 import { parseOptions } from '../bin/cli-options.mjs';
-import { checkMandatoryTools, codexHomeDir, codexMcpServerNames, codexTrustedHookKeys } from '../lib/first-run.mjs';
+import { checkMandatoryTools, checkRecommendedTools, codexHomeDir, codexMcpServerNames, codexTrustedHookKeys } from '../lib/first-run.mjs';
 import { findTool, installPlanFor, installTools, runStep } from '../lib/tool-install.mjs';
 
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -216,7 +216,7 @@ test('every Codex MCP install is detected from $CODEX_HOME/config.toml, and a pr
     const first = await checkMandatoryTools(project);
     assert.equal(present(first, 'research.retrieve'), true, 'exa');
     assert.equal(present(first, 'memory.recall'), true, 'mempalace');
-    assert.equal(present(first, 'reasoning.checkpoints'), true, 'sequential-thinking');
+    assert.equal(present(await checkRecommendedTools(project), 'reasoning.checkpoints'), true, 'sequential-thinking');
     assert.equal(present(first, 'docs.current'), false, 'context7 is not declared');
 
     await mkdir(join(project, '.codex'), { recursive: true });

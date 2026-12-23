@@ -14,7 +14,7 @@ import { fileURLToPath } from 'node:url';
 import { fixture } from './dispatch-fixture.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
-const REFUSAL = 'frontier share would reach 11% of the last 100 dispatches (cap 10%)';
+const REFUSAL = 'frontier share this week would reach 11% of 100 dispatches (cap 10%); it resets 2026-12-28 00:00 UTC';
 
 /** A copy of the package: every entry linked, `bin/` real files, with budget and route wrapped. */
 function stubPackage(base, log) {

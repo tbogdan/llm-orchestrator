@@ -9,7 +9,7 @@
  * What it prints after the record is read from the one rule (`reviewState`): delivered only when no BLOCK stands before the
  * APPROVE. The gate's review log is not readable here, so after a BLOCK the line says the close decides.
  */
-import { noteDecision, runDecisions, sessionOfEnv, VERDICTS } from '../lib/decisions.mjs';
+import { noteDecision, repairDecisions, runDecisions, sessionOfEnv, VERDICTS } from '../lib/decisions.mjs';
 import { MINOR_LIFT_RULE, recordText, reviewState } from '../lib/review-state.mjs';
 import { resolveProjectRoot } from '../lib/project-root.mjs';
 import { CLI_COMMAND } from '../lib/harness.mjs';
@@ -40,6 +40,8 @@ ${REVIEW_LIFT_RULE} With no json block, only an exact last line
 \`verdict: APPROVE\`, outside any open code fence, in a message with no key word in any form and no encoding-capable character on any other line, is an APPROVE like this one;
 \`verdict: APPROVE with changes\` is no verdict. ${REVIEW_OWED_RULE} (policies/verification.md, Reviewer grammar). A BLOCK
 recorded here and the reviewer's own BLOCK are one BLOCK, with the larger finding count.
+A decisions file closed to its owner is opened again with its entries; a directory or a link there is moved aside, never
+written through, and a new file is started.
 Exit 0: recorded. Exit 1: bad arguments, or no run is open. Exit 2: --worst with an unknown value or with an APPROVE.`;
 
 const refusedWorst = (message) => Object.assign(new Error(message), { exitCode: 2 });
@@ -77,6 +79,8 @@ if (args.length === 0 || args.includes('--help') || args.includes('-h')) {
   try {
     const options = parse(args);
     const project = await resolveProjectRoot(options.project ?? process.env.CLAUDE_PROJECT_DIR ?? process.cwd());
+    const aside = await repairDecisions(project);
+    if (aside) process.stderr.write(`.orchestrator-run/decisions.jsonl was not a file this command can write: it was moved to .orchestrator-run/${aside}, and a new file was started.\n`);
     const recorded = await noteDecision(project, { kind: 'verdict', verdict: options.verdict, ...(options.findings === null ? {} : { findings: options.findings }), ...(options.worst === null ? {} : { worst: options.worst }) });
     if (!recorded) throw new Error(`no run is open here (${CLI_COMMAND} run start): nothing was recorded`);
     // What stands now, by the rule every reader shares; no review log here (the gate's), so an APPROVE after a BLOCK is undecided.

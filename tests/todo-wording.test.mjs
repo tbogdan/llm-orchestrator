@@ -22,12 +22,12 @@ test('the deviate line after an APPROVE says the APPROVE found nothing and a def
   assert.doesNotMatch(deviate, /nits go to the next run|todo list/);
 });
 
-test('policies/dispatch.md makes any finding, nits included, a BLOCK fixed in this run, never sent to the next run or the todo list', () => {
+test('policies/dispatch.md makes any finding, nits included, a BLOCK fixed in this run, never sent to the next run or a later round', () => {
   const policy = readFileSync(fileURLToPath(new URL('../policies/dispatch.md', import.meta.url)), 'utf8');
   assert.doesNotMatch(policy, OLD_WORDING);
   assert.doesNotMatch(policy, /nits after an APPROVE go on the todo list|minor findings \(nits\) go on the todo list/i);
   assert.match(policy, /\*\*Review findings\.\*\*[^\n]*a minor one or a nit included, is a BLOCK/);
-  assert.match(policy, /No finding goes to the todo list or to a later round/);
+  assert.match(policy, /No finding goes to a later round; every finding is settled in this run: when the delta check stands in for the new review, each goes on the work list/);
   assert.match(policy.slice(policy.indexOf('**The reviewer')), /APPROVE means the review found nothing/);
 });
 

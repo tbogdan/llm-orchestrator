@@ -162,7 +162,7 @@ for (const [why, breakIt] of [
     const all = r.log.join('\n');
     assert.equal(all.match(/short flow of this FEATURE run ended/g)?.length, 1, `said once: ${all}`);
     assert.match(all, /MemPalace is mandatory here/, 'the memory reminder comes back');
-    assert.match(told, /Sequential Thinking is mandatory here/, 'and the sequential-thinking one');
+    assert.doesNotMatch(all + told, /Sequential Thinking is mandatory|Decision note \(/, 'a decision note is never asked of a SIMPLE run');
     assert.match(denied(await r.shell('npm test')) ?? '', /MemPalace is mandatory here/, 'and holds changes back');
     const state = await r.state();
     assert.equal(state.run.was_short, true);

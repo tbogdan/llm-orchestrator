@@ -91,8 +91,8 @@ seat, so the orchestrator dispatches the re-review of a security finding on it.
 - BLOCK when a finding of any severity is reported (HIGH, MEDIUM or LOW). Only a TRUE POSITIVE with confidence >= 8 is
   reported as a record; the flow gate counts every severity or rank record as a finding, and counts a review with one as
   BLOCK whatever its verdict line says, where the harness gives it the final message.
-- Every such finding is fixed in the same run: the next implementer round fixes every finding, and a new reviewer reviews again, except after minor findings whose fix passes the delta check; none goes on
-  the todo list or to a later round. APPROVE only when no such finding is left.
+- Every such finding is fixed in the same run: the next implementer round fixes every finding, and a new reviewer reviews again, except after minor findings whose fix passes the delta check; none goes to a
+  later round, and with the delta check each goes on the work list and is settled there with its check. APPROVE only when no such finding is left.
 - A finding below confidence 8 is not reported as a record (see above); a FALSE POSITIVE is no finding.
 
 ---

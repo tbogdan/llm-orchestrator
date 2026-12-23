@@ -195,14 +195,14 @@ process.exit(real.status ?? 1);
 
 /**
  * What a dispatch whose exploration was not taken says, on every surface: a normal base-tier task, with no exploratory
- * upgrade and no strategy card to distil. `declined`: the cause is --decline-upgrade (its reason says "declined", and
+ * upgrade and no strategy card to write. `declined`: the cause is --decline-upgrade (its reason says "declined", and
  * no "not taken" note is printed); else a refusal (route, or the budget at spend time) with its note.
  */
 async function assertNotExplored(s, text, json, label, { declined = false, harness = 'claude' } = {}) {
   const said = declined ? 'declined' : 'not taken';
   assert.match(text, /^dispatch: S T2 — \S+ \(effort \w+\)/m, `${label}: the base seat:\n${text}`);
   assert.match(text, new RegExp(`^learning: normal — the exploration was ${said}: `, 'm'), `${label}: the learning line:\n${text}`);
-  assert.doesNotMatch(text, /one exploratory upgrade|start the subagent with model "fable"|distil it into a strategy card|^evidence: explore now:/m, `${label}:\n${text}`);
+  assert.doesNotMatch(text, /one exploratory upgrade|start the subagent with model "fable"|write it up as a strategy card|^evidence: explore now:/m, `${label}:\n${text}`);
   assert.match(text, /^budget: recorded as task;/m, `${label}: the budget line:\n${text}`);
   if (declined) assert.doesNotMatch(text, /^note: exploration not taken: /m, `${label}: no refusal note:\n${text}`);
   else assert.match(text, /^note: exploration not taken: /m, `${label}: the note:\n${text}`);

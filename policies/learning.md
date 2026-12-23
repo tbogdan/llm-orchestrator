@@ -9,10 +9,10 @@ Three rules hold everywhere in this file:
 
 1. **The frontier tier advises; it does not do the work.** F is consulted at a decision point and the
    routed tier executes.
-2. **Distillation is passive.** One frontier run, its answer becomes a strategy card, then the
+2. **Strategy cards are written once, from real work.** One frontier run, its answer becomes a strategy card, then the
    normal model. No replay of the same task, no with-and-without comparison run.
-3. **The cap is counted, not estimated.** At most 10% of dispatches run on F; at most 3% are
-   exploratory upgrades, inside that 10%. The count is the orchestrator's own declaration; see
+3. **The cap is counted, not estimated.** At most 10% of a week's dispatches run on F; at most 3% are
+   exploratory upgrades, inside that 10%. The count starts again every Monday 00:00 UTC. It is the orchestrator's own declaration; see
    [What is enforced and what is not](#what-is-enforced-and-what-is-not).
 
 ## Machine-readable form
@@ -88,8 +88,10 @@ unchanged. The decision never changes the tier of the worker and never touches a
 
 ## Frontier budget
 
-- **Unit and window.** The unit is one dispatch. The window is the last 100 dispatches recorded for
-  the project. "Frontier" means tier F on any provider. The main session's own model is not a
+- **Unit and window.** The unit is one dispatch. The window is the current calendar week, from Monday
+  00:00 UTC: the dispatches recorded for the project since then, however many. A ledger line whose time is missing,
+  unreadable or in the future counts in the current week. "Frontier" means tier F on any provider, one shared count
+  for all of them. The main session's own model is not a
   dispatch and is not counted.
 - **`dispatch` spends.** For every dispatch it runs `budget spend --tier <W|S|X|F> --kind <task|advisor|exploration|review-floor|equal-score>` with the signature `strategy decide` printed and the task's id; do not run it again. It checks the
   cap and writes the ledger line as one locked step, so shards dispatched in parallel cannot each
@@ -100,7 +102,7 @@ unchanged. The decision never changes the tier of the worker and never touches a
   only to repair a missed `spend`; it is not the normal path.
 - **`budget check` only reads.** It answers whether one more dispatch would fit, and reserves
   nothing. Two parallel checks can both say yes; only `spend` decides.
-- **The cap.** A frontier dispatch is refused when it would pass 10% of the window. A short window
+- **The cap.** A frontier dispatch is refused when it would pass 10% of the week's dispatches. A week with few dispatches
   is measured against at least 20 dispatches, so the first frontier call is allowed and a
   five-dispatch flow cannot spend a fifth of its work on F.
 - **A risk-floor dispatch always runs.** A frontier dispatch that a risk-floor row requires is
@@ -110,12 +112,12 @@ unchanged. The decision never changes the tier of the worker and never touches a
   It is counted and never refused; it uses up room that optional frontier work would have had.
   Never give up a risk-floor dispatch to stay under the cap. Because it is never refused, a
   project with many such dispatches can stand above 10% on F; optional frontier work is then
-  refused until the window is back under the cap.
+  refused until the share is back under the cap, or the next week starts.
 - **A cheaper equal-score swap onto F is paid frontier work.** When the equal-score rule
   ([routing](routing.md)) seats a frontier model that is strictly cheaper than the seat the pair maps
   (or the same price, within 1%, with a strictly higher score), and the pair is routed below F, `dispatch` writes the line as `--kind equal-score`. It counts in
   the frontier count the cap and the exploration headroom read, and it is written only with room
-  under the cap (a swap with no room keeps the mapped seat); it is one of the window's dispatches, and `budget status` lists it apart (`equal_score`:
+  under the cap (a swap with no room keeps the mapped seat); it is one of the week's dispatches, and `budget status` lists it apart (`equal_score`:
   count, share, saved USD). The kind is valid only on tier F and only with its evidence,
   `--swapped-from <model:effort>` (the seat it replaced) and `--saves <usd>` (a positive saving per
   task; a same-price swap gives `--saves 0` with `--score-gain <points>`, a positive gain over the
@@ -350,7 +352,8 @@ different direction? It takes the cheapest seat that scores clearly above the ro
   class. A ledger line without a task id counts as one earlier task.
 - **`dispatch` spends it** (kind `exploration`); only an upgrade run without `dispatch` needs
   `budget spend --tier <X or F> --kind exploration`. The share, headroom and gap rules
-  apply on whichever tier the upgrade runs, and it counts inside the 10%.
+  apply on whichever tier the upgrade runs, and it counts inside the 10%. The share and headroom are the current
+  week's; the gap is counted across the week start.
 - **One run.** The explored model receives the task with the existing card or the usual approach and
   states `same direction` or `different direction`, with the cue that leads to the different one. Do
   not run the task a second time to compare.
@@ -370,7 +373,7 @@ different direction? It takes the cheapest seat that scores clearly above the ro
   orchestrator declares. **An orchestrator that never calls the CLI is not capped**, and one that
   dispatches on F after an exit 2 is not stopped. `budget record` writes a dispatch that is over
   the cap, with a warning, because that dispatch already happened. Risk-floor dispatches are never
-  refused, so they can take the F share above 10%. Do not present the ledger's
+  refused, so they can take the week's F share above 10%. Do not present the ledger's
   shares as measured usage.
 - **Not verified:** that a `--kind review-floor` dispatch was in fact the review the floor requires,
   that the tags describe the task, or that a card's steps are right. The next task's gates find a

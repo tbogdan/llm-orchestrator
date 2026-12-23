@@ -24,8 +24,8 @@ const USAGE = `Usage: llm-orchestrator budget spend ${TIER} ${KIND} ${SWAP} [--s
        llm-orchestrator budget check ${TIER} ${KIND} ${SWAP} [--project ROOT]
        llm-orchestrator budget status [--project ROOT] [--json]
 
-Frontier (tier ${config.budget.frontier_tier}) dispatches are capped at ${config.budget.frontier_share_max * 100}% of the last ${config.budget.window} dispatches;
-exploratory upgrades at ${config.budget.exploration_share_max * 100}%, inside that cap.
+Frontier (tier ${config.budget.frontier_tier}) dispatches are capped at ${config.budget.frontier_share_max * 100}% of this week's dispatches;
+exploratory upgrades at ${config.budget.exploration_share_max * 100}%, inside that cap. The count resets every week, Monday 00:00 UTC.
 "spend" checks the cap and writes the ledger line in one locked step, before the dispatch: exit 0 when it may run,
 exit 2 with the reason — and nothing written — when it may not. "record" writes down a dispatch that already
 happened, whatever the cap says, and warns when it was over. "check" only reads: exit 0 or 2.
@@ -72,13 +72,16 @@ function parse(args) {
 /** A share as a percentage at two decimals (not a cost). */
 const percentOf = (share) => Number((share * 100).toFixed(2));
 
+/** A week boundary, always at 00:00 UTC, as text. */
+const day = (iso) => `${iso.slice(0, 10)} 00:00 UTC`;
+
 function formatStatus(status) {
   const saved = { usd: status.equal_score.saved_usd, usd_estimated: status.equal_score.saved_usd_estimated === true };
   const lines = [
-    `Dispatches in window: ${status.dispatches} (window ${status.window})`,
+    `Dispatches this week: ${status.dispatches} (since ${day(status.window_start)}, resets ${day(status.resets_at)})`,
     `Tiers: ${TIERS.map((tier) => `${tier} ${status.tiers[tier]}`).join(' · ')}`,
     `Frontier: ${status.frontier.count} (${(status.frontier.share * 100).toFixed(1)}% of cap ${status.frontier.share_max * 100}%) — ${status.frontier.allowed ? 'one more is allowed' : `refused: ${status.frontier.reason}`}`,
-    `Equal-score: ${status.equal_score.count} equal-score ${status.equal_score.count === 1 ? 'swap' : 'swaps'} onto tier ${status.frontier.tier}, saved ${renderCost(saved, { unit: '', digits: 2, tilde: true })} (dispatches of the window; each one counts against the frontier cap; ${status.equal_score.same_price ?? 0} same-price ${(status.equal_score.same_price ?? 0) === 1 ? 'swap counts' : 'swaps count'} as nothing saved, though each may cost up to ${percentOf(status.equal_score.same_price_share ?? SAME_PRICE_SHARE)}% more)`,
+    `Equal-score: ${status.equal_score.count} equal-score ${status.equal_score.count === 1 ? 'swap' : 'swaps'} onto tier ${status.frontier.tier}, saved ${renderCost(saved, { unit: '', digits: 2, tilde: true })} (this week's dispatches; each one counts against the frontier cap; ${status.equal_score.same_price ?? 0} same-price ${(status.equal_score.same_price ?? 0) === 1 ? 'swap counts' : 'swaps count'} as nothing saved, though each may cost up to ${percentOf(status.equal_score.same_price_share ?? SAME_PRICE_SHARE)}% more)`,
     `Exploration: ${status.exploration.count} (cap ${status.exploration.share_max * 100}%) — ${status.exploration.allowed ? 'one upgrade is allowed' : `not now: ${status.exploration.reason}`}`,
   ];
   return lines.join('\n');

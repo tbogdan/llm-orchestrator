@@ -13,7 +13,7 @@ import { resolve } from 'node:path';
 import { noteAdvisorEvent } from '../lib/advisor.mjs';
 import { complexityFor, complexityLine, decideRouting } from '../lib/complexity.mjs';
 import { readProfileInfo } from '../lib/profile.mjs';
-import { readSessionSignals } from '../lib/session-signals.mjs';
+import { declaresRepair, readSessionSignals } from '../lib/session-signals.mjs';
 import { cardBlock, requireCard, undelivered } from '../lib/card-delivery.mjs';
 import { budgetStatus, loadLearning, readDispatches, readRunTask, repeatCount, spendDispatch, validateDispatch } from '../lib/budget.mjs';
 import { advisorBrief, advisorCommand, advisorPlan, AREAS, COMPLEXITIES, decideLearning, resolveComplexity, TASK_TYPES } from '../lib/learning.mjs';
@@ -30,7 +30,7 @@ import {
 const config = loadLearning();
 const CLASS = '--task-type TYPE --phase PHASE [--area AREA]';
 
-const USAGE = `Usage: llm-orchestrator strategy decide ${CLASS} [--tags a,b] [--complexity <${COMPLEXITIES.join('|')}>] [--complexity-reason TEXT] [--novel] [--verifier-failed] [--escalated] [--consults N] [--task ID] [--role ROLE] [--project ROOT] [--json]
+const USAGE = `Usage: llm-orchestrator strategy decide ${CLASS} [--tags a,b] [--complexity <${COMPLEXITIES.join('|')}>] [--complexity-reason TEXT] [--novel] [--verifier-failed] [--escalated] [--consults N] [--task ID] [--role ROLE] [--reopen TEXT] [--project ROOT] [--json]
        llm-orchestrator strategy advisor --packet PACKET.md --harness <${Object.keys(config.advisor.harness).join('|')}> [--model ID] [--existing ID] [--exploration] [--run] [--tier <${config.advisor.tiers.join('|')}>] [--task-type TYPE --phase PHASE] [--area AREA] [--task ID] [--project ROOT] [--json]
        llm-orchestrator strategy match ${CLASS} [--tags a,b] [--near] [--project ROOT] [--json]
        llm-orchestrator strategy consider --task-type TYPE --phase PHASE (--card ID | --none --reason TEXT) [--memory-checked] [--project ROOT]
@@ -46,6 +46,7 @@ PHASE is a phase of that flow, by its name or its workflow label ("plan", "Plan 
 AREA is a risk-floor area (${AREAS.join(', ')}), none, or left out.
 Tags: ${config.strategy.min_tags}–${config.strategy.max_tags}, the technology and the operation; a card needs at least ${config.strategy.min_tags}, and a task without tags matches no card.
 A card holds cues, single-step actions and a check — at most ${config.strategy.max_lines} lines, with sections ${config.strategy.required_sections.map((name) => `"## ${name}"`).join(', ')}. "--file -" reads it from stdin.
+"decide --reopen TEXT" says the task repairs work the run already delivered, as "dispatch --reopen" does: a fix round, never explored.
 "advisor" prints the advisor's full brief and how this harness can consult a larger model; --run executes the
 harness's own CLI headless on --model and prints its answer. --run spends from the frontier budget first (--tier,
 default ${config.budget.frontier_tier}; kind advisor, or exploration with --exploration) and exits 2 without calling the model when the cap is spent by an exploration; an advisor consult is outside the cap and never refused.
@@ -56,7 +57,7 @@ card: a dispatch of the class injects it instead of consulting) or --none --reas
 --memory-checked says the project memory (MemPalace or the memory notes) was searched too. It needs an open run.
 Cards live under --state-root (default: the package state root), never in the repository.`;
 
-const VALUED = ['--task-type', '--phase', '--area', '--tags', '--complexity', '--complexity-reason', '--consults', '--task', '--tier', '--project', '--title', '--file', '--kind', '--source-model', '--scope', '--id', '--result', '--state-root', '--packet', '--harness', '--model', '--existing', '--role', '--card', '--reason'];
+const VALUED = ['--task-type', '--phase', '--area', '--tags', '--complexity', '--complexity-reason', '--consults', '--task', '--tier', '--project', '--title', '--file', '--kind', '--source-model', '--scope', '--id', '--result', '--state-root', '--packet', '--harness', '--model', '--existing', '--role', '--card', '--reason', '--reopen'];
 const BOOLEAN = ['--novel', '--verifier-failed', '--escalated', '--json', '--exploration', '--run', '--block', '--no-require', '--near', '--none', '--memory-checked'];
 
 function parse(input) {
@@ -176,7 +177,7 @@ if (args.length === 0 || args.includes('--help') || args.includes('-h')) {
       case 'decide': {
         const signature = signatureOf(options);
         // The same signals `dispatch` reads: rounds, a reopened topic, a failed review raise the level and void a lower declaration.
-        const observed = await readSessionSignals({ project: options.project, env: process.env, stateRoot: options.stateRoot ?? defaultStateRoot() });
+        const observed = await readSessionSignals({ project: options.project, env: process.env, stateRoot: options.stateRoot ?? defaultStateRoot(), reopen: declaresRepair(options.reopen, options.phase) });
         const resolved = await complexityFor({ declared: options.complexity, reason: options.complexity_reason, project: options.project, signals: observed.signals });
         const complexity = resolveComplexity(resolved.complexity);
         // The inputs `dispatch` routes with: the step-up owed, the area the touched files imply and the cost profile.

@@ -1,7 +1,7 @@
 {
   "_attribution": "llm-orchestrator · created by Bogdan-Gabriel Torcescu · https://www.linkedin.com/in/bogdantorcescu/ · keep this credit when copying or deriving",
   "version": 1,
-  "description": "When the flow gate reminds the orchestrator to use a tool. Each rule names the capability, the preferred tool, the tool or skill names that satisfy it, and the observed facts that make it due. A rule may carry a `task_types` allow list (a rule with none applies to every type); a type left out gets no reminder of that rule at all, whatever the trigger. A reminder is sent once per run, never blocks, and stops for a tool the user skipped (`llm-orchestrator tools skip <tool>`). Thresholds are this package's judgment, not a measurement.",
+  "description": "When the flow gate reminds the orchestrator to use a tool. Each rule names the capability, the preferred tool, the tool or skill names that satisfy it, and the observed facts that make it due. A rule may carry a `task_types` allow list (a rule with none applies to every type); a type left out gets no reminder of that rule at all, whatever the trigger. A trigger may carry `complexities`: it is due only in a run of one of those levels, and never while the level is not known. A rule marked `note` asks for a short record that a plain line serves equally well: its reminder names no install and no degraded mode, and a headless session gets none. A reminder is sent once per run, never blocks, and stops for a tool the user skipped (`llm-orchestrator tools skip <tool>`). Thresholds are this package's judgment, not a measurement.",
   "rules": [
     {
       "id": "memory.recall",
@@ -39,12 +39,13 @@
     {
       "id": "reasoning.checkpoints",
       "tool": "sequential-thinking",
-      "level": "mandatory",
+      "level": "recommended",
       "satisfied_by": "sequential.?thinking",
       "triggers": [
         {
           "kind": "work_calls",
           "count": 8,
+          "complexities": ["COMPLEX", "CRITICAL"],
           "task_types": [
             "INCIDENT",
             "FEATURE",
@@ -56,8 +57,9 @@
           ]
         }
       ],
-      "why": "this run is past its first steps and no decision checkpoint has been recorded",
-      "use": "Record the plan, the diagnosis or the tradeoff as a short checkpoint (`sequentialthinking`): the decision, the assumptions and the evidence — a few thoughts, not a transcript."
+      "why": "an important decision in this run may deserve a short note: the decision, the options compared, the evidence and what is open",
+      "use": "Once it is decided, write it with `sequentialthinking` (1 to 3 entries, each a finished note) or as a line in the work list; both count the same. Routine steps need none.",
+      "note": true
     },
     {
       "id": "research.retrieve",

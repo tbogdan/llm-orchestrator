@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 
-import { checkMandatoryTools, detectHarnesses, stripJsonComments } from '../lib/first-run.mjs';
+import { checkMandatoryTools, checkRecommendedTools, detectHarnesses, stripJsonComments } from '../lib/first-run.mjs';
 import { findTool, installPlanFor, installTools, installableTools } from '../lib/tool-install.mjs';
 
 /** Run `body` with HOME (and XDG_CONFIG_HOME when given) pointing at a fresh directory. */
@@ -120,7 +120,7 @@ test('detection: Kilo global ~/.config/kilo/kilo.jsonc, project .kilo/kilo.jsonc
     await writeFile(join(project, '.kilo', 'kilo.jsonc'), '{ "mcp": { "context7": { "type": "remote", "url": "https://mcp.context7.com/mcp" } } } // trailing\n');
     await writeFile(join(project, 'opencode.json'), JSON.stringify({ mcp: { mempalace: { type: 'local', command: ['mempalace-mcp'] } } }));
     const tools = await checkMandatoryTools(project);
-    assert.equal(present(tools, 'reasoning.checkpoints'), true);
+    assert.equal(present(await checkRecommendedTools(project), 'reasoning.checkpoints'), true);
     assert.equal(present(tools, 'docs.current'), true);
     assert.equal(present(tools, 'memory.recall'), true);
     assert.equal(present(tools, 'research.retrieve'), false);

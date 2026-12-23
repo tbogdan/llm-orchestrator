@@ -24,7 +24,7 @@ prints one brief:
    (`lib/router.mjs` `reviewContext`). An alias name of the harness's alias table (a `--writer-model`, or a ledger
    entry's model) is resolved first through the session's resolver (`resolveAlias`); when the review seat still runs on
    the writer's model, a `next:` line states the residual limit;
-2. **strategy decide** — inject a strategy card distilled from an earlier run and stay on that
+2. **strategy decide** — inject a strategy card written from an earlier run and stay on that
    tier, consult the advisor once, explore an upgrade that is in budget, or run as routed;
 3. **budget spend** — the dispatch recorded under the frontier cap; a refused frontier dispatch
    falls back one tier and the brief says so. A cheaper equal-score swap onto F is recorded as kind
@@ -48,7 +48,7 @@ for a subagent only with `--area <area|none>`, and an invalid value never pays.
 **Enforcement tasks (area `security` or `auth`).** The decision phase freezes an acceptance matrix (must refuse, must allow, known gaps), and the `tdd` brief has the tests written from it, one test per row.
 **Reviewer charter** (a review or re-review on area `security` or `auth`, or any review after a failed one): check the regressions and every matrix row; a new heuristic bypass is a finding too, and a security escape is a blocker.
 **A re-review on `security` or `auth`** (`--phase re_review`) checks the fixes of a round the first review already read in full, so it is routed one tier below the first review (X T4 becomes X T3), never below the area's implementation floor, and the reviewer stays independent. The brief's `why` lines say so. Other areas, payments included, keep their review floor.
-**Review findings.** Every review brief says: APPROVE only when the review found nothing; any real defect, a minor one or a nit included, is a BLOCK (`review record --verdict BLOCK --findings N`; an APPROVE with findings is refused). The reviewer reports every finding in one pass; the next implementer round fixes every finding, and a new reviewer reviews again, except after minor findings whose fix passes the delta check (with no `--reopen` and no fix-loop breaker on that first round after the BLOCK); the delta check is stated in [verification](verification.md). No finding goes to the todo list or to a later round, and no "skip or fix?" question is needed to fix one. An item that is no defect (a documented known gap, an action only the user can do, a false positive) is not counted as a finding.
+**Review findings.** Every review brief says: APPROVE only when the review found nothing; any real defect, a minor one or a nit included, is a BLOCK (`review record --verdict BLOCK --findings N`; an APPROVE with findings is refused). The reviewer reports every finding in one pass; the next implementer round fixes every finding, and a new reviewer reviews again, except after minor findings whose fix passes the delta check (with no `--reopen` and no fix-loop breaker on that first round after the BLOCK); the delta check is stated in [verification](verification.md). No finding goes to a later round; every finding is settled in this run: when the delta check stands in for the new review, each goes on the work list and is settled there with its check. No "skip or fix?" question is needed to fix one. An item that is no defect (a documented known gap, an action only the user can do, a false positive) is not counted as a finding.
 **A `SendMessage` that resumes an implementer** after a review or a user complaint is a fix round, held like a restart (fix-loop breaker, decision phase, advisor, `systematic-debugging`) and counted. A resume with no review or complaint since the implementer last started is mid-work: it is no fix round and is not counted. A `SendMessage` resumes a subagent by its id or by the name it was started with. One sent to a reviewer is no review by itself: a reviewer resumed after the last change counts once it executes a check that writes nothing into the project. Codex's `send_input` (by the spawned agent's `id`) counts exactly as a `SendMessage`. A resume by a type several implementers of the run share names none of them and counts no round, except while a fix round is owed: then it is that round, held and counted, with a note. A fix round over delivered work never takes an exploratory upgrade.
 **A confirmation is not a task.** A request file holding only a confirmation ("yes, continue"), or a confirmation with a short reference to what it confirms ("yes, continue with group 6", "ok, go ahead with the plan"), is no evidence of complexity (MODERATE default), and the brief asks for the agreed scope in the subagent's brief. A confirmation that adds work ("yes, and also add X to Y") is an instruction and is read as one.
 **An OPS run** (`run start --type OPS --pre "<state before>" --rollback "<how to undo>"`) is the type for ssh, server and deploy work. It is opened with the state it starts from (`--pre`) and the way back (`--rollback`), changes no project source file and no risk-area file (that is a reviewed FEATURE or BUG_FIX run), and closes only after a check command ran after the last change.
@@ -123,7 +123,7 @@ starts it at 0. At 2 the next fix round is not one more of the same kind:
 - Seats: an implementer goes one tier up (an X seat takes one thinking level more instead; never tier F), the
   `test-engineer` takes one thinking level more on its tier, and the reviewer keeps its seat. With no higher
   seat the brief says `degraded: escalation`.
-- Review briefs: every review brief states the BLOCK criteria from round 1 (any real defect, a minor one or a nit included, is a BLOCK). From a streak of 2 they carry registries/learning.json `review_streak.block_criteria` ("any real defect, a minor one or a nit included, is a BLOCK ...; APPROVE only when the review found nothing; no finding goes to the todo list or to a later round"), ask for all findings in one pass and for the invariant in one sentence.
+- Review briefs: every review brief states the BLOCK criteria from round 1 (any real defect, a minor one or a nit included, is a BLOCK). From a streak of 2 they carry registries/learning.json `review_streak.block_criteria` ("any real defect, a minor one or a nit included, is a BLOCK ...; APPROVE only when the review found nothing; no finding goes to a later round"), ask for all findings in one pass and for the invariant in one sentence.
 - At 4 in a row the refusal says to ask the user through the question tool: redesign, descope or continue.
 
 No deadlock: the advisor path (`dispatch --role advisor`, `strategy consider`, the start) and the plan path
@@ -153,12 +153,19 @@ dispatch, with a reason, never by starting another model:
 - `--reopen "<reason>"` lets an implementer start after the run's reviewer recorded an APPROVE (below); recorded.
 
 **Enforced (Claude Code):** a subagent start is matched to a `dispatch` of its role that no start used yet and that
-printed the family of its Agent `model`, and uses it up: the latest unused one, or an earlier unused one whose route
-(its tier) is not weaker than the latest unused one's. With none, the start is refused, so parallel starts of one role
-routed apart each need their own dispatch, and a stronger-routed dispatch starts before an earlier weaker one (the
-refusal names its model). A call with no `model` runs the agent definition's model, else the main thread's (from SessionStart); when
-neither is known, only the alias that dispatch printed is held. A role-less dispatch, or a run the CLI did not open (`run start`),
-sets no expectation.
+printed the family of its Agent `model`, and uses it up: the latest open one (unused, and not superseded: below), or an
+earlier open one whose route (its tier) is not weaker than the latest open one's. With none, the start is refused, so parallel starts of one role
+routed apart each need their own dispatch. A start whose prompt carries the brief of an unused dispatch (its marker, or
+its first line) takes that one first, in any order: of several the strongest route, then the latest that printed this
+call's model, then the latest. A later `--decline-upgrade` dispatch of the same brief answers the stronger one while that
+one, or a newer one of the brief, is open. A weaker one is taken only when
+every later, stronger one has another brief and no BLOCK and no `--reopen` lies between them. A start that
+carries no brief takes an earlier dispatch only when its route is not weaker than the latest open one's. A refusal names the one next step. A
+superseded dispatch seats no start: once a later dispatch of its role and brief has a higher tier, used or not, the
+earlier one is out, unless a `--decline-upgrade` dispatch of that brief came after the stronger one. Run `dispatch`
+again for a new start. A call with no `model` runs the agent definition's model, else the main thread's (from SessionStart); when
+neither is known, only a dispatch that printed the lowest Claude alias (`haiku` today) is held. A role-less
+dispatch, or a run the CLI did not open (`run start`), sets no expectation.
 
 **The brief is the router's input.** `dispatch --brief-file <path>` reads the brief the subagent will get: the
 complexity is the larger of what the request and the brief imply, and the `complexity` line names the brief when it
@@ -366,8 +373,7 @@ command -v rtk && rtk --version
 ```
 
 Required startup MCPs prove access through their non-mutating initialization calls: a memory
-task/session lookup, one sequentialthinking thought, and a documentation library resolution when
-docs apply. A required domain MCP must use its narrowest read-only status/list operation before any
+task/session lookup, and a documentation library resolution when docs apply. A required domain MCP must use its narrowest read-only status/list operation before any
 provider write.
 
 If any required tool is denied:
@@ -390,8 +396,8 @@ If any required tool is denied:
 **Effective permission precedence**: permissions are evaluated after project, global and session
 layers. A `source:session` deny wins over a project or global allow and cannot be repaired by
 configuration — the only automatic recovery is one fresh delegated session. Never broaden static
-permissions to hide that fact. Session-level bash denial is independent from the sequentialthinking
-MCP permission.
+permissions to hide that fact. Session-level bash denial is independent from an MCP server's
+permission.
 
 ## Subagent streaming recovery
 
@@ -417,13 +423,45 @@ Never retry after a completed child handoff, and never duplicate a child that ma
 This applies only to runtime-declared resumable streaming failures — not cancellation, permission
 denial or ordinary task errors.
 
-## Sequentialthinking MCP call contract
+## A start stopped by a safeguard
+
+The harness can report that the provider declined a request. This is not a stream failure and not a
+permission denial, so do not send the same prompt again and do not resume that child. What follows
+depends on the category the harness reports:
+
+- **`reasoning_extraction`.** The request asked for written-out reasoning, or looked as if it did.
+  Remove that part, and do not use `sequentialthinking` again in that session: write a plain note
+  instead. Then start one fresh child with a summary of the finished work.
+- **Any other category (`cyber` among them), or none reported.** Stop that shard. Never reword the
+  request to get past it. Tell the user what was declined, and let them decide.
+
+## Decision notes
+
+A decision note is a short record of an important decision, so that a later session or a reviewer can
+check it. It is recommended, and never a condition for a start, a hold or a close.
+
+**When.** A choice between real options that is costly to reverse, a diagnosis with competing causes, or
+a plan in a risk area. Routine steps need none.
+
+**What.** Four parts, at most about 120 words, written after the decision is made:
+
+- **Decision**: what was chosen;
+- **Options**: what it was compared with, and why each lost;
+- **Evidence**: `file:line`, a command and its result, a source;
+- **Open**: what is not settled yet.
+
+**Where.** A plain note (a work list item, a strategy card, a shard report) or the `sequentialthinking`
+MCP tool. Both count the same. Load the tool only when you will use it, and do not tell subagents to
+use it.
+
+**One rule for every prompt and brief.** Never ask a model or a subagent for its reasoning, its thoughts
+or its transcript. Ask for the result, the evidence and a summary of the actions taken.
 
 `sequentialthinking` is an **MCP tool, not a skill**. Call it with the complete schema:
 
 ```json
 {
-  "thought": "...",
+  "thought": "Decision: keep the session table and add an index. Options: a new table (needs a backfill), a cache (stale reads after logout). Evidence: src/session/store.ts:88 scans the table; EXPLAIN shows 410 ms before and 3 ms with the index. Open: the index build time on the production copy.",
   "nextThoughtNeeded": false,
   "thoughtNumber": 1,
   "totalThoughts": 1,
@@ -435,7 +473,7 @@ denial or ordinary task errors.
 }
 ```
 
-Schema constraints: `revisesThought` and `branchFromThought` are integers **≥ 1** even when
+Schema constraints: `revisesThought` and `branchFromThought` are integers >= 1 even when
 revision/branch is false. Use `1` as the sentinel. Never send `0`, `null`, or omit them. On Kilo and
 OpenCode the permission key is `sequentialthinking_sequentialthinking`; on other harnesses use the
 runtime's discovered tool identifier and never hard-code one from another host.

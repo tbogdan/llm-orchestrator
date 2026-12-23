@@ -148,7 +148,7 @@ architectural judgment. For hard coding alone, try X first. Start at its default
 effort; `T4` only for the hardest case, `T5` essentially never. Provider-flexible F work goes to the cheapest frontier
 seat unless the flow is single-provider, long-context repricing is a risk, or retention terms forbid it.
 
-- **Frontier cap**: F is at most 10% of dispatches in a rolling window, exploration at most 3%
+- **Frontier cap**: F is at most 10% of a calendar week's dispatches (from Monday 00:00 UTC), exploration at most 3%
   (`budget.frontier_share_max`, `budget.exploration_share_max`). Equal-score swaps onto F count; the advisor is exempt.
   `dispatch` checks and records it; a dispatch made outside the CLI is not counted but is still bound. A risk-floor
   dispatch is never refused.

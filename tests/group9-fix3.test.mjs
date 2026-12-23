@@ -279,14 +279,14 @@ async function dispatched(t, families) {
   return r;
 }
 
-test('K6: a stale weaker dispatch does not seat a start while a stronger-routed one waits; the stronger starts first', async (t) => {
+test('K6: an earlier dispatch weaker than the latest open one does not seat a start; the stronger starts first', async (t) => {
   const r = await dispatched(t, [['sonnet', 'S', 'none'], ['opus', 'X', 'security']]);
   const refused = denied(await r.start('backend-fixer', { model: 'sonnet' }));
   assert.match(refused ?? '', /"opus"/, 'refused, naming the dispatch to start first');
   assert.match(refused, /first/);
   assert.equal(denied(await r.start('backend-fixer', { model: 'opus' })), null, 'the latest dispatch pays for this start');
   assert.equal(denied(await r.start('backend-fixer', { model: 'sonnet' })), null, 'then the sonnet one is the latest unused');
-  assert.match(denied(await r.start('backend-fixer', { model: 'sonnet' })) ?? '', /every `dispatch`/);
+  assert.match(denied(await r.start('backend-fixer', { model: 'sonnet' })) ?? '', /no `dispatch` for \S+ seats a start any more/);
 });
 
 test('K6: the G15 order still works: opus, opus, sonnet dispatched, an opus start then a sonnet start', async (t) => {
@@ -294,7 +294,7 @@ test('K6: the G15 order still works: opus, opus, sonnet dispatched, an opus star
   assert.equal(denied(await r.start('backend-fixer', { model: 'opus' })), null, 'an earlier opus is not weaker than the latest sonnet');
   assert.equal(denied(await r.start('backend-fixer', { model: 'sonnet' })), null);
   assert.equal(denied(await r.start('backend-fixer', { model: 'opus' })), null);
-  assert.match(denied(await r.start('backend-fixer', { model: 'opus' })) ?? '', /every `dispatch`/);
+  assert.match(denied(await r.start('backend-fixer', { model: 'opus' })) ?? '', /no `dispatch` for \S+ seats a start any more/);
 });
 
 // ------------------------------------------------------------------ K7 / K8

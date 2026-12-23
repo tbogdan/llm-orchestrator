@@ -2,10 +2,10 @@
   "_attribution": "llm-orchestrator · created by Bogdan-Gabriel Torcescu · https://www.linkedin.com/in/bogdantorcescu/ · keep this credit when copying or deriving",
   "schema_version": 1,
   "source_of_truth": "policies/learning.md",
-  "note": "Advisor consultation, passive strategy distillation and the frontier budget. Thresholds are starting defaults, not measured optima; a project may tighten them, never loosen the frontier cap. Phase names are normalised (lowercase, parentheses dropped, every run of other characters becomes \"_\") before they are looked up here.",
+  "note": "Advisor consultation, strategy cards and the frontier budget. Thresholds are starting defaults, not measured optima; a project may tighten them, never loosen the frontier cap. Phase names are normalised (lowercase, parentheses dropped, every run of other characters becomes \"_\") before they are looked up here.",
   "budget": {
     "ledger_file": "dispatches.jsonl",
-    "window": 100,
+    "window": "week",
     "frontier_tier": "F",
     "frontier_share_max": 0.1,
     "frontier_min_denominator": 20,
@@ -235,6 +235,6 @@
     "user_decides_at": 4,
     "advisor_at": [2, 4, 6],
     "delta_limit": { "files": 3, "lines": 80 },
-    "block_criteria": "any real defect, a minor one or a nit included, is a BLOCK (a violated stated invariant, data loss, security, a reproducible regression, or behaviour the change promised and does not deliver); APPROVE only when the review found nothing; no finding goes to the todo list or to a later round"
+    "block_criteria": "any real defect, a minor one or a nit included, is a BLOCK (a violated stated invariant, data loss, security, a reproducible regression, or behaviour the change promised and does not deliver); APPROVE only when the review found nothing; no finding goes to a later round"
   }
 }

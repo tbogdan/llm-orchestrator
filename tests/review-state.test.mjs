@@ -108,6 +108,9 @@ test('reviewState: the fix round is the first implementer after the open BLOCK w
   assert.equal(reviewState([B(10)], []).round, true);
   assert.equal(reviewState([B(10)], [], { implementerAt: 5 }).round, true, 'an implementer before the BLOCK is the one it reviewed');
   assert.equal(reviewState([B(10)], [], { implementerAt: 15 }).round, false, 'an implementer after the BLOCK took the round');
+  assert.equal(reviewState([B(10)], [], { implementerAt: 5, implementerFor: '10:BLOCK:1' }).round, false, 'started on that BLOCK, whatever its clock said');
+  assert.equal(reviewState([B(10)], [], { implementerAt: 15, implementerFor: null }).round, true, 'started with no BLOCK open');
+  assert.equal(reviewState([B(10), B(12)], [], { implementerAt: 15, implementerFor: '10:BLOCK:1' }).round, true, 'started on an earlier BLOCK');
   assert.equal(reviewState([B(10), A(20)], [], { implementerAt: 5 }).round, true, 'an APPROVE that does not count leaves the round (N3)');
   assert.equal(reviewState([B(10), A(40)], [c(20), r(30)], { implementerAt: 5 }).round, false, 'a settled BLOCK owes no round');
 });

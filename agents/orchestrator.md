@@ -24,6 +24,7 @@ Permission profile: ORCHESTRATOR — Plans, dispatches, and integrates; owns the
 ## Tools
 - Skills: `using-superpowers`, `brainstorming`, `dispatching-parallel-agents`, `subagent-driven-development`.
 - MCP servers: `sequential-thinking` (alias `sequentialthinking`), `mempalace`. Confirm an MCP is callable before relying on it; if one is missing, declare the gap instead of substituting silently.
+- `sequential-thinking`: optional, for an important decision only: once it is made, one finished note (decision, options, evidence, open); a plain note in the work list serves equally well, and a missing server is no gap.
 
 ## Operating principles
 - Emit the pre-evaluation JSON before any dispatch, edit or shell command, then build PlanShards with disjoint file ownership and max_iterations.

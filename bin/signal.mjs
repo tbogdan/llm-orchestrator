@@ -50,7 +50,7 @@ if (args.includes('--help') || args.includes('-h')) {
     const { root } = await projectEngagement(start);
     const session = sessionIdOf(process.env);
     const done = await applyPromptKind(root, { session, kind, topic: values['--topic'] ?? null, reason: values['--reason'] ?? null, env: process.env, home: homedir() });
-    process.stdout.write(`${JSON.stringify({ signal: kind, session: done.session, topic: done.topic, ...(done.note ? { note: done.note } : {}), ...(done.rotated ? { rotated: `the ${done.rotated} run was closed as rotated: open a new run for the new task with \`${CLI_COMMAND} run start --type <TYPE> --shards <n>\`` } : {}), ...(done.ignored ? { ignored: 'no fix round on this topic yet, nothing to reopen' } : {}) })}\n`);
+    process.stdout.write(`${JSON.stringify({ signal: kind, session: done.session, topic: done.topic, ...(done.note ? { note: done.note } : {}), ...(done.rotated ? { rotated: `the ${done.rotated} run was closed as rotated: open a new run for the new task with \`${CLI_COMMAND} run start --type <TYPE> --shards <n>\`` } : {}), ...(done.kept ? { kept: `the ${done.kept} run stays open: it still owes a review, or the fix of what a review found, and \`${CLI_COMMAND} run close\` says what is missing` } : {}), ...(done.ignored ? { ignored: 'no fix round on this topic yet, nothing to reopen' } : {}) })}\n`);
   } catch (error) {
     process.stderr.write(`${error.message}\n`);
     process.exitCode = 1;

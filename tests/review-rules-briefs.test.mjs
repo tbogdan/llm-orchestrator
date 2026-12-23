@@ -6,8 +6,10 @@ import './state-preload.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
+import { MINOR_LIFT_RULE } from '../lib/review-state.mjs';
 import { fixture, linesWith } from './dispatch-fixture.mjs';
 
+const WORK_LIST_RULE = 'each finding goes on the work list as a review finding and is settled there in the same run with its check, none goes to a later round';
 const REVIEW = ['--task-type', 'FEATURE', '--phase', 'review', '--role', 'llm-orchestrator:code-reviewer'];
 const TDD = ['--task-type', 'FEATURE', '--phase', 'tdd', '--role', 'llm-orchestrator:test-engineer'];
 const FIRST = 'fix the checkout total rounding in the cart';
@@ -64,11 +66,12 @@ test('D1: the acceptance matrix line is absent for area none', async (t) => {
 });
 
 // ------------------------------------------------------------------ E
-test('E1: a review dispatch says that a minor finding is a BLOCK fixed in the next round, never put on the todo list', async (t) => {
+test('E1: a review dispatch says that a minor finding is a BLOCK, goes on the work list and is settled there in the same run', async (t) => {
   const f = await fixture(t);
   const run = f.dispatch([...REVIEW, '--area', 'none']);
   assert.equal(run.status, 0, run.stderr);
   const lines = linesWith(run.stdout, /APPROVE/, /minor/i, /BLOCK/);
   assert.equal(lines.length >= 1, true, `no line says a minor finding is a BLOCK:\n${run.stdout}`);
-  assert.equal(linesWith(run.stdout, /todo add --kind finding/).length, 0, `a line sends a finding to the todo list:\n${run.stdout}`);
+  assert.ok(lines[0].includes(WORK_LIST_RULE) && MINOR_LIFT_RULE.includes(WORK_LIST_RULE), lines[0]);
+  assert.equal(linesWith(run.stdout, /todo add --kind finding/).length, 0, `the rule stands in words, with no command that leaves a finding for later:\n${run.stdout}`);
 });

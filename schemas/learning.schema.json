@@ -2,8 +2,8 @@
   "_attribution": "llm-orchestrator · created by Bogdan-Gabriel Torcescu · https://www.linkedin.com/in/bogdantorcescu/ · keep this credit when copying or deriving",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://raw.githubusercontent.com/tbogdan/llm-orchestrator/main/schemas/learning.schema.json",
-  "title": "Advisor, strategy distillation and frontier budget (registries/learning.json)",
-  "description": "Caps for frontier-tier dispatches, when the advisor is consulted, and the shape and lifecycle of distilled strategy cards.",
+  "title": "Advisor, strategy cards and frontier budget (registries/learning.json)",
+  "description": "Caps for frontier-tier dispatches, when the advisor is consulted, and the shape and lifecycle of strategy cards.",
   "type": "object",
   "required": ["_attribution", "schema_version", "source_of_truth", "budget", "advisor", "strategy"],
   "properties": {
@@ -16,7 +16,7 @@
       "required": ["ledger_file", "window", "frontier_tier", "frontier_share_max", "frontier_min_denominator", "exploration_share_max", "exploration_min_denominator", "exploration_headroom_below", "exploration_min_gap", "kinds", "always_allowed_kinds", "risk_floor_source"],
       "properties": {
         "ledger_file": { "type": "string", "pattern": "^[a-z0-9._-]+$" },
-        "window": { "type": "integer", "minimum": 10 },
+        "window": { "enum": ["week"] },
         "frontier_tier": { "enum": ["F"] },
         "frontier_share_max": { "type": "number", "minimum": 0, "maximum": 0.1 },
         "frontier_min_denominator": { "type": "integer", "minimum": 1 },

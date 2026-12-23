@@ -68,10 +68,10 @@ const USAGE = `Usage: route.mjs --task <${TASK_TYPES.join('|')}> [--phase <phase
                          the last one in a writing phase, else the last one in a mechanical phase (its review bar is then
                          the mapped seat's score); the same rule every surface reads (lib/router.mjs reviewContext). --json
                          prints the seat's review context as review_context
-  --frontier-spent       the 10% frontier cap is spent: a review seat's independence pick never takes a tier F seat
+  --frontier-spent       this week's 10% frontier cap (resets Monday 00:00 UTC) is spent: a review seat's independence pick never takes a tier F seat
                          (an equal-score swap onto tier F counts against the cap too, so the mapped seat stays);
                          --json says which in equal_score.frontier (free, paid or null)
-  --frontier <c>/<t>     the run's frontier count and window size (budget status): a review seat's independence pick
+  --frontier <c>/<t>     this week's frontier count and dispatch count (budget status): a review seat's independence pick
                          takes a PAID tier F step-up only when one more frontier dispatch fits the cap (the rule
                          lib/router.mjs frontierRoomFor shares with the budget); with --flow each paid pick counts
   --tier <W|S|X|F>       lower the routed seat to this tier (dispatch, after the frontier budget refused the routed
@@ -156,7 +156,7 @@ export function parseArgs(input) {
   if (values.writer_model !== undefined) values.writer_model = assertWriter({ writerModel: values.writer_model, harness: values.harness ?? null });
   if (values.frontier !== undefined) {
     const match = /^(\d+)\/(\d+)$/.exec(values.frontier);
-    if (!match) throw new Error('--frontier must be <count>/<total>, two non-negative integers (the budget status frontier count and window size)');
+    if (!match) throw new Error('--frontier must be <count>/<total>, two non-negative integers (this week\'s frontier count and dispatch count, from budget status)');
     values.frontier = { count: Number(match[1]), total: Number(match[2]) };
   }
   if (values.tier !== undefined && !['W', 'S', 'X', 'F'].includes(values.tier)) throw new Error(`Unknown tier: ${values.tier}. Tiers: W, S, X, F`);

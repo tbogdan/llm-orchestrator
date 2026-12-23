@@ -56,10 +56,9 @@
     },
     {
       "id": "reasoning.checkpoints",
-      "level": "mandatory",
-      "order": 4,
+      "level": "optional",
       "scope": "phase",
-      "reason": "Nontrivial planning, diagnosis, and tradeoffs need concise recorded evidence checkpoints.",
+      "reason": "An important decision is easier to check later from a short record of it, with its options and evidence.",
       "applies_when": {
         "nontrivial": true
       },
@@ -69,16 +68,16 @@
       "preferred_implementations": [
         "sequential-thinking"
       ],
-      "allowed_alternatives": [],
-      "gap_declared_first": true,
-      "degraded_mode_after_refusal": true,
+      "allowed_alternatives": [
+        "native-decision-checkpoints"
+      ],
       "manual_fallback": true,
       "manual_implementation": "manual-decision-checkpoints"
     },
     {
       "id": "communication.concise",
       "level": "mandatory",
-      "order": 5,
+      "order": 4,
       "scope": "core",
       "reason": "The portable core communicates concise, complete contracts.",
       "applies_when": {
@@ -95,7 +94,7 @@
     {
       "id": "shell.rtk",
       "level": "mandatory",
-      "order": 6,
+      "order": 5,
       "scope": "phase",
       "reason": "Shell phases use the configured output reduction wrapper without changing command semantics.",
       "applies_when": {
@@ -114,7 +113,7 @@
     {
       "id": "docs.current",
       "level": "mandatory",
-      "order": 7,
+      "order": 6,
       "scope": "phase",
       "reason": "Any code, fix, update, or correctness/completeness review needs current versioned documentation, even for familiar libraries.",
       "applies_when": {
@@ -140,7 +139,7 @@
     {
       "id": "research.retrieve",
       "level": "mandatory",
-      "order": 8,
+      "order": 7,
       "scope": "core",
       "reason": "External/current facts, library or vendor behavior not in local docs, research-type tasks, and any claim about versions/prices/APIs need retrieved current sources, not recalled ones.",
       "applies_when": {

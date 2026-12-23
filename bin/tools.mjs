@@ -4,7 +4,8 @@
 /**
  * `llm-orchestrator tools status|skip|unskip` — the tools the flow gate reminds about,
  * and the ones the user declined. A skipped tool gets no reminder; the work goes on
- * in declared degraded mode (`degraded: <tool>` in the plan and the final report).
+ * in declared degraded mode (`degraded: <tool>` in the plan and the final report), except for the optional
+ * decision-note tool, which leaves no gap.
  */
 import { checkMcpServers, formatMcpCheck } from '../lib/mcp-check.mjs';
 import { resolveProjectRoot } from '../lib/project-root.mjs';
@@ -12,7 +13,7 @@ import { CLI_COMMAND, DEFAULT_HARNESS } from '../lib/harness.mjs';
 import { defaultStateRoot } from '../lib/strategy-store.mjs';
 import { INSTALL_HARNESSES, installTools, missingTools, toolNotices, unpinnedLines } from '../lib/tool-install.mjs';
 import { acceptanceLine, consentFor, readGateAcceptance } from '../lib/auto-install.mjs';
-import { addSkip, GATE_CHECKS, projectTools, readSkips, removeSkip, SKIP_ENV, skippableIds, toolUseRules } from '../lib/tool-use.mjs';
+import { addSkip, GATE_CHECKS, isNoteTool, projectTools, readSkips, removeSkip, SKIP_ENV, skippableIds, toolUseRules } from '../lib/tool-use.mjs';
 
 const USAGE = `Usage: llm-orchestrator tools status [--project ROOT] [--json]
        llm-orchestrator tools missing [--harness <claude|codex|opencode|kilo>] [--project ROOT] [--json]
@@ -46,7 +47,7 @@ URL or headers.
 The flow gate reminds once per run when a mandatory or recommended tool should have been used by now
 (registries/tool-use.json); a mandatory one still unused holds back changes. "skip" records that the user does not want a tool: no more
 reminders for it, in this project or — with --global — in every project. The work then carries a
-"degraded: <tool>" line. Only skip a tool the user declined; a tool that is merely missing is a gap to declare.
+"degraded: <tool>" line (not for sequential-thinking: it is optional). Only skip a tool the user declined; a tool that is merely missing is a gap to declare.
 Also honoured: a line "orchestrate-core: skip <tool>[, <tool>]" in AGENTS.md or CLAUDE.md, and ${SKIP_ENV}=<tool>[,<tool>]
 (except "impact" and "e2e": for those the line is ignored and only ${SKIP_ENV} in the environment the harness starts with
 counts, read once when a run starts; a later change to it is ignored).
@@ -210,7 +211,7 @@ if (args.length === 0 || args.includes('--help') || args.includes('-h')) {
       // A gate check's waiver is the open run's: the gate records it there (after the user answered a question in the
       // run), and the stored entry does not waive a later run. Only the output says so; nothing else changes.
       const check = GATE_CHECKS.includes(entry.tool);
-      process.stdout.write(`${JSON.stringify({ skipped: entry.tool, scope: check ? 'run' : entry.scope, ...(check ? { stored: entry.scope } : {}), reason: entry.reason, path: entry.path, declare: `degraded: ${entry.tool}`,
+      process.stdout.write(`${JSON.stringify({ skipped: entry.tool, scope: check ? 'run' : entry.scope, ...(check ? { stored: entry.scope } : {}), reason: entry.reason, path: entry.path, ...(isNoteTool(entry.tool) ? {} : { declare: `degraded: ${entry.tool}` }),
         ...(check ? { note: waiverNote(entry.tool, entry.scope) } : {}) })}\n`);
     } else {
       const result = await removeSkip({ project, tool: options.tool, global: options.global, stateRoot });

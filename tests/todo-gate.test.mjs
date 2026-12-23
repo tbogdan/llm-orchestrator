@@ -22,7 +22,7 @@ import { fileURLToPath } from 'node:url';
 
 import * as gate from '../lib/flow-gate.mjs';
 import { handleHook, MAX_STOP_CONTINUES } from '../lib/flow-gate.mjs';
-import { HOLD_RULES } from '../lib/review-state.mjs';
+import { HOLD_RULES, MINOR_LIFT_RULE } from '../lib/review-state.mjs';
 import { REVIEW_FIX_ROUND_RULE } from '../lib/review-tokens.mjs';
 import { skippableIds } from '../lib/tool-use.mjs';
 import { fixture, linesWith } from './dispatch-fixture.mjs';
@@ -37,6 +37,7 @@ const SKIPS = skippableIds().join(',');
 const FIRST = 'investigate why the nightly export of the invoices is slow on large accounts';
 /** A real second request: more than a confirmation, about something else. */
 const NEW_REQUEST = 'please also add a CSV download button to the invoices page for the finance team';
+const WORK_LIST_RULE = 'each finding goes on the work list as a review finding and is settled there in the same run with its check, none goes to a later round';
 const FINISHED = 'Done. All 300 tests pass.';
 const OFFER = 'Two defects remain: the cache never expires and the retry loop has no cap. Want me to fix them now?';
 const CONTINUES = "Fixed the parser. Next, I'll update the README.";
@@ -534,10 +535,12 @@ test('dispatch --phase review: the next-lines say any finding, minor ones and ni
   assert.match(lines[0], /action only the user can do/i);
 });
 
-test('dispatch --phase review: no line sends a finding to the todo list, the next run or follow-ups', async (t) => {
+test('dispatch --phase review: each finding goes on the work list and is settled in the same run, never sent to the next run or follow-ups', async (t) => {
   const f = await fixture(t);
   const run = f.dispatch(['--task-type', 'FEATURE', '--phase', 'review', '--role', 'llm-orchestrator:code-reviewer', '--area', 'none']);
   assert.equal(run.status, 0, run.stderr);
+  assert.ok(MINOR_LIFT_RULE.includes(WORK_LIST_RULE));
+  assert.equal(linesWith(run.stdout, /BLOCK/).filter((line) => line.includes(WORK_LIST_RULE)).length >= 1, true, run.stdout);
   assert.equal(linesWith(run.stdout, /todo add --kind finding/).length, 0, run.stdout);
   assert.equal(linesWith(run.stdout, /go to the next run/i).length, 0, run.stdout);
   assert.equal(linesWith(run.stdout, /as follow-ups/i).length, 0, run.stdout);

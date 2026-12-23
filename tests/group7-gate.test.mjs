@@ -195,6 +195,7 @@ test('G7-5: Codex send_input to a reviewer child is a SendMessage: the resumed-r
     assert.equal(denied(output), null, `${tool} is allowed`);
     assert.match(said(output), /resum/i, `${tool}: the reviewer is resumed`);
     assert.match(said(output), /not count/i, `${tool}: it is no review`);
+    assert.doesNotMatch(said(output), /SendMessage|Agent tool|Agent call/, `${tool}: no tool that Codex has not`);
   }
 });
 

@@ -50,10 +50,11 @@ Skipping the core does not make the work merely worse — it makes it invalid.
    for a long, multi-interface one); in a COMPLEX code run dispatch the decision phase before the first subagent that writes. In a FEATURE, BUG_FIX or REFACTOR run, a subagent that writes
    or reviews the change gets the user's request itself: the path `dispatch` prints (the gate keeps it in
    `.orchestrator-run/request-<session>.md`; a MemPalace drawer id works too) goes in its prompt, with the exact strings
-   quoted verbatim and the requirements listed item by item. `dispatch` checks the cap and writes the ledger line in one step; a frontier dispatch over the cap falls back one tier. The frontier tier is capped at 10% of the dispatches the orchestrator declares
+   quoted verbatim and the requirements listed item by item. `dispatch` checks the cap and writes the ledger line in one step; a frontier dispatch over the cap falls back one tier. The frontier tier is capped at 10% of the dispatches the orchestrator declares each week (from Monday 00:00 UTC)
    this way. See [learning](policies/learning.md).
 7. **Enforce the gates** — G0…G6. A gate is passed, failed, unverified or `not_applicable` with a
-   recorded reason. No phase starts before its predecessor gate resolves.
+   recorded reason. No phase starts before its predecessor gate resolves. When the provider declines a
+   request, follow [a start stopped by a safeguard](policies/dispatch.md#a-start-stopped-by-a-safeguard).
 8. **Verify** — [verification](policies/verification.md). Evidence before assertions, always. Once
    G4 and G5 resolve, record `... strategy outcome` for a card that was used, store the advisor's
    card with `... strategy add` when a frontier model was consulted and the task passed, and record
@@ -78,8 +79,8 @@ and a typed run is open.
 These are **Mandatory** in the sense defined in [capabilities](policies/capabilities.md): skipping
 one makes the work invalid. Order matters for the first item.
 
-The eight are `registries/core-profile.json` orders 1–8, in that order, under those capability ids.
-The same eight, in the same order, appear in [capabilities](policies/capabilities.md), the `task`
+The seven are `registries/core-profile.json` orders 1–7, in that order, under those capability ids.
+The same seven, in the same order, appear in [capabilities](policies/capabilities.md), the `task`
 command checklist and the README; `lib/first-run.mjs` checks exactly these for presence.
 
 | # | Capability | Item | When | Contract |
@@ -87,11 +88,10 @@ command checklist and the README; `lib/first-run.mjs` checks exactly these for p
 | 1 | `orchestration.bootstrap` | `using-superpowers` | **First, always** — before any other skill, tool, question or response | permanent |
 | 2 | `memory.recall` | `mempalace` | Session start search, before planning | [state](policies/state.md) |
 | 3 | `memory.checkpoint` | `mempalace` | During-work drawers; session end; after any non-obvious finding | [state](policies/state.md) |
-| 4 | `reasoning.checkpoints` | `sequentialthinking` MCP | Every non-trivial reasoning, diagnosis, planning or tradeoff | call contract in [dispatch](policies/dispatch.md) |
-| 5 | `communication.concise` | `caveman` | Compact agent communication and handoffs | never compress security warnings or ambiguous execution order |
-| 6 | `shell.rtk` | `rtk` | Shell preflight `command -v rtk && rtk --version`; prefix project shell commands with `rtk` | [dispatch](policies/dispatch.md) |
-| 7 | `docs.current` | `context7` | Before writing code, fixing code, changing an update, reviewing completeness or checking correctness | resolve library ID first, then query docs; record unavailable docs in the task drawer |
-| 8 | `research.retrieve` | `exa` (external research) | Whenever a claim depends on external or current facts: library/vendor behavior not covered by local docs or `context7`, versions, prices, API changes, incident symptoms seen in the wild. **Always for a `RESEARCH` task** | pair with the `search` skill; every claim carries its source and the date observed |
+| 4 | `communication.concise` | `caveman` | Compact agent communication and handoffs | never compress security warnings or ambiguous execution order |
+| 5 | `shell.rtk` | `rtk` | Shell preflight `command -v rtk && rtk --version`; prefix project shell commands with `rtk` | [dispatch](policies/dispatch.md) |
+| 6 | `docs.current` | `context7` | Before writing code, fixing code, changing an update, reviewing completeness or checking correctness | resolve library ID first, then query docs; record unavailable docs in the task drawer |
+| 7 | `research.retrieve` | `exa` (external research) | Whenever a claim depends on external or current facts: library/vendor behavior not covered by local docs or `context7`, versions, prices, API changes, incident symptoms seen in the wild. **Always for a `RESEARCH` task** | pair with the `search` skill; every claim carries its source and the date observed |
 
 Four more gates are equally mandatory, at their own trigger rather than on every turn:
 
@@ -111,18 +111,22 @@ changes, reviews or audits UI or visual design; `D2` on every task that locates 
 | D1 | `ui.design_system` | `impeccable` (`/impeccable <command> <target>`) | Any `FRONTEND`-domain task, or any task that creates, changes, reviews or audits UI or visual design | `/impeccable shape` (or `critique`) before building — `init` first when `PRODUCT.md` is missing; `audit` + `polish` before G5; per-phase commands in `workflows/<type>.md`. `ui-ux-pro-max`, `frontend-design`, `design-system`, `ui-styling` and `web-design-guidelines` are complements — they never substitute for it silently |
 | D2 | `code.semantic_edit` | `serena` MCP (symbol tools over a language server) | Any task that locates or changes code: feature, bug fix, refactor, investigation, review, incident | `initial_instructions` once, then `get_symbols_overview`, `find_symbol`, `find_referencing_symbols`; `rename_symbol` / `replace_symbol_body` for a change that crosses files. Plain reads and searches stay right for small files, configuration and prose, and never substitute for it silently on code. Subagents call `initial_instructions` themselves |
 
-One capability is recommended by design rather than mandatory — its trigger is not a judgment call,
-and its absence never blocks a task:
+Plus every row of the project's `## Orchestration bindings (project)` section marked mandatory.
+
+### Recommended, never blocking
+
+Two capabilities are recommended by design. A missing or unused one never holds or blocks a task:
 
 | Capability | Item | When | Contract |
 |---|---|---|---|
 | `content.copywriting` | `copywriting` (new or rewritten text), `copy-editing` (existing text) | Any task that writes, rewrites, edits, reviews or localises text people will read outside a UI surface: marketing and product copy, emails, store listings, social posts, release notes, docs prose | [capabilities](policies/capabilities.md): diagnose before writing, no invented proof, keep the language and voice of the text, a point edit stays a point edit. Persuasive text adds `marketing-psychology` at G0/G2 (angle, framing) and G5 (honesty check); it advises, never writes. UI strings stay with `D1` |
+| `reasoning.checkpoints` | `sequentialthinking` MCP, or a plain note (work list, strategy card, shard report): both count the same | After an important decision: a choice that is costly to reverse, a diagnosis with competing causes, a plan in a risk area. Not for routine steps | Decision notes in [dispatch](policies/dispatch.md#decision-notes): the decision, the options compared, the evidence, what is open |
 
-Plus every row of the project's `## Orchestration bindings (project)` section marked mandatory.
+### One command before every dispatch
 
 **Before every dispatch — one command.** `llm-orchestrator dispatch --task-type <TYPE> --phase
 <phase> --role <role> --area <area|none> --tags <a,b>` answers in one brief: the tier, thinking level and model (the
-cheapest that clear the risk floor), whether a strategy card distilled from an earlier run exists
+cheapest that clear the risk floor), whether a strategy card written from an earlier run exists
 (inject it, stay on the cheap tier), whether one advisor consult or an upgrade is useful and in
 budget, and it records the dispatch under the frontier cap (an equal-score swap onto tier F counts against the cap; only the advisor is outside it). Pass that model and thinking level in
 the dispatch itself. Risk floors apply only with `--area`: in
@@ -241,7 +245,7 @@ Every task and every finding goes on the project's work list (`llm-orchestrator 
 - **Finish an item**: `llm-orchestrator todo done <id> --evidence "<the check that proved it>"`. An item that is not needed is dropped with a reason: `llm-orchestrator todo drop <id> --reason "<why>"`. A finding is fixed in this run: there is no hand-off to a later run or batch. One that is not a defect, or that the user answered "skip" to, is dropped. Only an action the user alone can do (a key, a publish, their own config) is handed off, to the user, `llm-orchestrator todo handoff <id> --owner user --reason "<what the user must do>"`; a task is done or dropped, never handed off (one exception: a surface deferred to the user, `impact set --verdict deferred --owner user`, is added already handed off). `todo list` shows what is open.
 - **Visibility is per project, blocking is per session.** Every session sees every item: the gate lists the open items when a request arrives, `run start` lists the handed-off ones (one with no user owner is NOT done: do it now) and any dropped finding not yet listed under NOT done, and `todo list` shows them all. An item blocks only the session whose key it carries (`todo add` writes the key from `LLM_ORCHESTRATOR_SESSION`, `CLAUDE_CODE_SESSION_ID`, `CLAUDE_SESSION_ID`, `CODEX_SESSION_ID` or `CODEX_THREAD_ID`): the gate refuses that session's `run close` while the item is open, and blocks its turn when it ends on a finished-sounding message with its own run or own work in that prompt (a question to the user or background work is not blocked; at most two blocks per prompt). This holds whatever run opened the item: a run that ends, is rotated, replaced, or closed as light or trivial settles nothing, and only `todo done`, `drop` or `handoff` does. An item with no key, or another session's, is visible only and blocks nothing. So under the flow hooks a `todo add` with no session key in its environment is refused, with the command to run instead (`LLM_ORCHESTRATOR_SESSION=<id> llm-orchestrator todo add ...`): an unkeyed item would be held by no one. On OpenCode and Kilo the Stop check is advice only; the rules above still apply.
 - **The final report** lists what is done, what was verified and how, what is NOT done (each item `run close` lists under that heading, with its reason), and what only the user can decide, under the rules of the Definition of done below.
-- **Self-review**: after a release-sized task on this package, run `llm-orchestrator report` and read the run ledger and the transcript through a read-only evidence agent; add what it finds as findings (`--source self`) and fix them.
+- **Self-review**: after a release-sized task on this package, read the run ledger, `llm-orchestrator report` and the shard reports through a read-only evidence agent; add what it finds as findings (`--source self`) and fix them.
 
 ## Definition of done
 

@@ -20,7 +20,7 @@ degraded at once and the work goes on ([questions](questions.md)). `tools missin
 
 The one exception is a [light run](../SKILL.md#light-run).
 
-The first eight rows are `registries/core-profile.json` orders 1–8, in that order — the same eight,
+The first seven rows are `registries/core-profile.json` orders 1–7, in that order — the same seven,
 in the same order, as the table in [SKILL.md](../SKILL.md), the `task` command checklist and the
 README.
 
@@ -29,11 +29,10 @@ README.
 | 1 | `orchestration.bootstrap` | `using-superpowers` | First, always — before any other skill, tool, question or response |
 | 2 | `memory.recall` | `mempalace` recall | Session start, before planning |
 | 3 | `memory.checkpoint` | `mempalace` checkpoint | Session end, and after any non-obvious finding |
-| 4 | `reasoning.checkpoints` | `sequentialthinking` MCP | Every non-trivial reasoning, diagnosis, planning or tradeoff |
-| 5 | `communication.concise` | `caveman` | Agent communication and handoffs (never compress security warnings or ambiguous execution order) |
-| 6 | `shell.rtk` | RTK preflight `command -v rtk && rtk --version`, then `rtk`-prefixed shell | Before any shell work in a delegated session |
-| 7 | `docs.current` | `context7` | Before writing code, fixing code, changing an update, reviewing completeness or checking correctness |
-| 8 | `research.retrieve` | `exa` (external research) + the `search` skill | Whenever a claim depends on external or current facts: library/vendor behavior not covered by local docs or `context7`, versions, prices, API changes, incident symptoms seen in the wild. Always for a `RESEARCH` task |
+| 4 | `communication.concise` | `caveman` | Agent communication and handoffs (never compress security warnings or ambiguous execution order) |
+| 5 | `shell.rtk` | RTK preflight `command -v rtk && rtk --version`, then `rtk`-prefixed shell | Before any shell work in a delegated session |
+| 6 | `docs.current` | `context7` | Before writing code, fixing code, changing an update, reviewing completeness or checking correctness |
+| 7 | `research.retrieve` | `exa` (external research) + the `search` skill | Whenever a claim depends on external or current facts: library/vendor behavior not covered by local docs or `context7`, versions, prices, API changes, incident symptoms seen in the wild. Always for a `RESEARCH` task |
 | — | `verification.checks` | `verification-before-completion` | Before any completion claim |
 | — | `skill.check` | Skill check before responding | Before any action, including clarifying questions |
 | — | `tool.discovery` | Tool discovery (`tool_search_tool_regex` or the harness equivalent) before assuming a tool is absent | Before saying "I don't have access to" |
@@ -81,7 +80,7 @@ holds the rules; thresholds are this package's judgment, not a measurement.
 |---|---|---|---|
 | `memory.recall` | `mempalace` | mandatory | 3 work calls with no memory search (once per session) |
 | `workflow.systematic_debugging` | `systematic-debugging` / incident commands | mandatory | 2 work calls on `BUG_FIX` or `INCIDENT` |
-| `reasoning.checkpoints` | `sequentialthinking` | mandatory | 8 work calls with no checkpoint (not on `DEPLOY` / `CONFIG`) |
+| `reasoning.checkpoints` | `sequentialthinking`, or a plain note | recommended | 8 work calls with no decision note, on a `COMPLEX` or `CRITICAL` run only (not on `DEPLOY` / `CONFIG`); once per run, never a hold or a close check |
 | `research.retrieve` | `exa` | mandatory | a plain web search or fetch; 2 work calls on `RESEARCH` |
 | `docs.current` | `context7` | mandatory | a dependency manifest is edited, or a package is added |
 | `ui.design_system` | `impeccable` | mandatory | interface code is edited |
@@ -121,13 +120,22 @@ hold stop:
 - a line `orchestrate-core: skip <tool>[, <tool>]` in `AGENTS.md` or `CLAUDE.md`;
 - `LLM_ORCHESTRATOR_SKIP_TOOLS=<tool>[,<tool>]` in the environment.
 
-A skipped tool is carried as `degraded: <tool>` in the plan and the final report. The orchestrator
+A skipped tool is carried as `degraded: <tool>` in the plan and the final report (not `sequential-thinking`:
+a plain note does the same). The orchestrator
 never skips a tool on its own judgment.
 
 The gate's own `review` and `delegation` checks are stricter in a typed `FEATURE`, `BUG_FIX` or
 `REFACTOR` run: stored skips, instruction lines and `LLM_ORCHESTRATOR_SKIP_TOOLS` do not waive them.
 Only `tools skip` run after the user answered a question in that run, or
 `LLM_ORCHESTRATOR_NO_ENFORCE=1` set by the user, does.
+
+### Recommended by design: decision notes
+
+`reasoning.checkpoints` is **Optional**: a short note of an important decision, written once the decision
+is made. `sequentialthinking` holds it, and a plain note (a work list item, a strategy card, a shard
+report) counts the same. A missing or unused tool blocks nothing, is no gap to declare and is not carried
+as `degraded:`. When to write one, and what goes in: Decision notes in
+[dispatch](dispatch.md#decision-notes).
 
 ### Recommended by design: text written for people
 
@@ -184,7 +192,7 @@ Rules that hold whichever skill is bound:
 
 | Use case | Mandatory MCP / tools | Mandatory skills |
 |---|---|---|
-| Any task | `mempalace`, `sequentialthinking` | `using-superpowers`, `caveman`, `verification-before-completion` |
+| Any task | `mempalace` | `using-superpowers`, `caveman`, `verification-before-completion` |
 | Any claim resting on external or current facts (versions, prices, vendor/API changes, symptoms seen in the wild, anything local docs and `context7` do not cover) | `exa` | `search` |
 | Code / API / library change or correctness review | `context7` | `code-review`; `test-driven-development` for feature/bugfix |
 | Mobile debug/test, hybrid shell, native in-app purchase | `mobile-mcp`, `xcodebuildmcp` | native debugger skill (`ios-debugger-agent` / `android-performance`); browser automation for the webview |
@@ -203,7 +211,7 @@ Rules that hold whichever skill is bound:
 
 | Job | Required skills |
 |---|---|
-| Any agent / session | `using-superpowers`, `caveman`, `mempalace`, `verification-before-completion`; `sequentialthinking` MCP |
+| Any agent / session | `using-superpowers`, `caveman`, `mempalace`, `verification-before-completion` |
 | Feature or bug fix | `test-driven-development`, `systematic-debugging`, `requesting-code-review` before merge |
 | Investigation | `systematic-debugging`, compact scouts, adversarial-skeptic / review agent for the challenge; `search` (with `exa`) when any part of the explanation rests on external facts |
 | Research / external or current facts | `search` with the `exa` MCP — mandatory, not a fallback for a failed recall |
@@ -241,7 +249,7 @@ Rules that hold whichever skill is bound:
   discovered package scripts. Never store credentials in inventory, briefs, fixtures or reports.
 - Deduplicate aliases and refresh on workspace/session/account/config change or on a rejection.
 - Applicability matters: no ceremonial MCP calls during copy/grep work. Sequential Thinking receives
-  concise decision and hypothesis checkpoints, not a private reasoning transcript.
+  finished decision notes only ([dispatch](dispatch.md#decision-notes)).
 
 ## Notes that keep this from being ignored
 

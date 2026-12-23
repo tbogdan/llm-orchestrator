@@ -180,6 +180,13 @@ test('decideRouting: only a failed review or a complaint steps the tier up, by o
   for (const profile of ['economy', 'balanced', 'quality']) assert.equal(decide({ profile, signals: { ...some, review_failed: true } }).stepUp, 1, `${profile} still steps up`);
 });
 
+test('decideRouting: the reason of a step-up names what is owed, not a complaint nobody made', () => {
+  const owed = (signals) => decide({ signals: { rounds: 1, reopened: false, review_failed: false, failures: 0, stepped_for: 0, pending_fix: true, ...signals } }).why.join(' ');
+  assert.match(owed({}), /: a review of this topic came before it$/);
+  assert.match(owed({ review_failed: true }), /: a review failed$/);
+  assert.match(owed({ reopened: true }), /: the user reopened this topic$/);
+});
+
 test('decideRouting: touched risk files give the area when none was named, and never replace one that was', () => {
   assert.equal(decide({ riskFiles: ['src/auth/session.ts'] }).area, 'auth');
   assert.equal(decide({ area: undefined, riskFiles: ['src/payments/charge.ts'] }).area, 'payments');
