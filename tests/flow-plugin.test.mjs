@@ -101,7 +101,7 @@ for (const harness of ['opencode', 'kilo']) {
   test(`${harness}: the rendered plugin imports nothing but node built-ins`, async () => {
     const source = opencodePluginFile('/opt/runtime', harness);
     const imports = [...source.matchAll(/^import .* from "([^"]+)";$/gm)].map((match) => match[1]);
-    assert.deepEqual(imports, ['node:child_process']);
+    assert.deepEqual(imports, ['node:child_process', 'node:os', 'node:path']);
     assert.doesNotMatch(source, /@opencode\/plugin|@opencode-ai\/plugin|@kilocode\/plugin/);
   });
 
@@ -294,7 +294,7 @@ for (const harness of ['opencode', 'kilo']) {
   });
 
   // G7-8: a DEPLOY run's push waits for a test run that passed; the bash tool reports its exit code in `metadata.exit`.
-  test(`${harness}: G7-8 — a shell call that ran tests is sent after it ran, passed or failed by its exit code; other shell calls are not`, async () => {
+  test(`${harness}: G7-8 — a shell call is sent after it ran, passed or failed by its exit code; one with no exit code is not`, async () => {
     const results = async (calls) => (await calls()).map(({ payload }) => payload).filter((payload) => /^PostToolUse/.test(payload.hook_event_name))
       .map(({ hook_event_name, tool_use_id, tool_response, error }) => [hook_event_name, tool_use_id, tool_response ?? error]);
     const v1 = await load(harness);
@@ -303,7 +303,8 @@ for (const harness of ['opencode', 'kilo']) {
     await plugin['tool.execute.after']({ tool: 'bash', sessionID: 's1', callID: 'c1', args: { command: 'npm test' } }, { output: 'x', metadata: { exit: 1 } });
     await plugin['tool.execute.after']({ tool: 'bash', sessionID: 's1', callID: 'c2', args: { command: 'npm test' } }, { output: 'x', metadata: { exit: 0 } });
     await plugin['tool.execute.after']({ tool: 'bash', sessionID: 's1', callID: 'c3', args: { command: 'npm test' } }, { output: 'x', metadata: {} });
-    assert.deepEqual(await results(v1.calls), [['PostToolUseFailure', 'c1', 'Exit code 1'], ['PostToolUse', 'c2', { exit_code: 0 }]], 'V1: no exit code reported, nothing sent');
+    // Which of them matter is the gate's to judge (`gate` returns early for the rest), so `ls` is sent too.
+    assert.deepEqual(await results(v1.calls), [['PostToolUse', 'c0', { exit_code: 0 }], ['PostToolUseFailure', 'c1', 'Exit code 1'], ['PostToolUse', 'c2', { exit_code: 0 }]], 'V1: no exit code reported, nothing sent');
 
     const v2 = await load(harness);
     const { ctx, hooks } = fakeContext(v2.project);
@@ -316,7 +317,7 @@ for (const harness of ['opencode', 'kilo']) {
     await hooks['tool.execute.after']({ tool: 'bash', sessionID: 's1', id: 'd5', input: { command: 'npm test' }, status: 'completed', result: { content: 'ok', output: { output: 'ok', exitCode: 0 } } });
     await hooks['tool.execute.after']({ tool: 'bash', sessionID: 's1', id: 'd6', input: { command: 'npm test' }, status: 'completed', result: { content: 'ok', output: { output: 'ok', exitCode: null } } });
     cleanup();
-    assert.deepEqual(await results(v2.calls), [['PostToolUseFailure', 'd1', 'Exit code 1'], ['PostToolUse', 'd2', { exit_code: 0 }],
+    assert.deepEqual(await results(v2.calls), [['PostToolUseFailure', 'd1', 'Exit code 1'], ['PostToolUse', 'd2', { exit_code: 0 }], ['PostToolUse', 'd3', { exit_code: 0 }],
       ['PostToolUseFailure', 'd4', 'Exit code 2'], ['PostToolUse', 'd5', { exit_code: 0 }]], 'V2');
   });
 }

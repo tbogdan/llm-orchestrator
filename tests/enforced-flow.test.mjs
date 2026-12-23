@@ -30,7 +30,7 @@ const ASKED = {
   question: [plainInput, { answers: [['Yes']] }],
 };
 // A home that is not the temp project and not a temp directory: writes there are outside the project.
-const HOME = '/home/u';
+const HOME = '/nonexistent-home';
 const SCRATCHPAD = '/private/tmp/claude-501/x/scratchpad';
 
 const REVIEWED = { FEATURE: 'implementation', BUG_FIX: 'fix', REFACTOR: 'mechanical_steps' };
@@ -1000,9 +1000,9 @@ test('side door: the main thread cannot create .orchestrator-off in a code run, 
   }
 });
 
-test('unchanged: outside a code run .orchestrator-off is not refused', async (t) => {
+test('outside a code run .orchestrator-off is refused as well: only the user switches the gate off', async (t) => {
   const s = await session(t, { open: 'CONFIG' });
-  allowed(await s.bash('touch .orchestrator-off'), 'touch');
+  refused(await s.bash('touch .orchestrator-off'), 'touch', /by hand/);
 });
 
 // ------------------------------------------------------------------ independent review, 2 December
@@ -1277,6 +1277,9 @@ test('dispatch reminder: no --inline is suggested for a code run on Claude Code 
   }
 });
 
+/** CPU time of this process since `since`, in ms: a loaded machine does not grow it as it grows wall time. */
+const cpuMs = (since) => { const used = process.cpuUsage(since); return (used.user + used.system) / 1000; };
+
 test('parsing a very long command stays within the hook timeout', async (t) => {
   const long = (unit, tail = '') => unit.repeat(Math.ceil(200000 / unit.length)) + tail;
   const commands = {
@@ -1301,17 +1304,17 @@ test('parsing a very long command stays within the hook timeout', async (t) => {
     'tests closed by one far bracket': `${'[[ ;'.repeat(49990)}$(a) ]]`,
     'unclosed substitutions in tests': `${'[[ $(a) ;'.repeat(20000)} ]]`,
   };
-  // The best of up to three readings, each in a fresh session: one slowed by another process of a loaded full suite does
-  // not decide, while a reading that is slow every time (the cost this guards against) still fails.
+  // CPU time of the parse, not wall time: another process of a loaded full suite does not grow it. The best of up to three
+  // readings, each in a fresh session; a reading that is slow every time (the cost this guards against) still fails.
   for (const [name, command] of Object.entries(commands)) {
     const readings = [];
     for (let run = 0; run < 3 && !(Math.min(...readings) < 2500); run += 1) {
       const s = await session(t);
-      const started = performance.now();
+      const started = process.cpuUsage();
       await s.bash(command);
-      readings.push(Math.round(performance.now() - started));
+      readings.push(Math.round(cpuMs(started)));
     }
-    assert.ok(Math.min(...readings) < 2500, `${name}: ${readings.join(', ')} ms`);
+    assert.ok(Math.min(...readings) < 2500, `${name}: ${readings.join(', ')} ms of CPU`);
   }
 });
 
@@ -1448,10 +1451,11 @@ test('delegation: a redirect through a variable or $PWD is placed', async (t) =>
 });
 
 test('splitting a long line of test brackets is linear, whatever its length', () => {
-  const started = Date.now();
+  const started = process.cpuUsage();
   shellCommands(`${'[[ ;'.repeat(50000)}$(a) ]]`, { redirects: true });
   shellCommands(`${'[[ ;'.repeat(100000)} ]]`, { redirects: true });
-  assert.ok(Date.now() - started < 1000, `${Date.now() - started}ms`);
+  const ms = cpuMs(started);
+  assert.ok(ms < 1000, `${ms.toFixed(0)} ms of CPU`);
 });
 
 // ------------------------------------------------------------------ Codex: its built-in agent types

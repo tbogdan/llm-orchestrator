@@ -68,7 +68,7 @@ test('G1 t483: the residual-limit line names the writer by the id its seat runs 
   const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith('LLM_ORCHESTRATOR_') && !name.startsWith('CLAUDE')));
   const result = spawnSync(process.execPath, [fileURLToPath(new URL('../bin/dispatch.mjs', import.meta.url)), '--task-type', 'FEATURE', '--phase', 'review',
     '--role', 'code-reviewer', '--area', 'none', '--complexity', 'CRITICAL', '--harness', 'codex', '--writer-model', 'gpt-6-2-sol', '--writer-effort', 'xhigh',
-    '--dry-run', '--project', dir], { encoding: 'utf8', cwd: dir, env: { ...env, LLM_ORCHESTRATOR_STATE: join(dir, 'state') } });
+    '--dry-run', '--explain', '--project', dir], { encoding: 'utf8', cwd: dir, env: { ...env, LLM_ORCHESTRATOR_STATE: join(dir, 'state') } });
   assert.equal(result.status, 0, result.stderr);
   assert.match(result.stdout, /residual limit: this review seat runs on the writer's own model \(gpt-6\.2-sol\)/);
   assert.doesNotMatch(result.stdout, /\(gpt-6-2-sol\)/);

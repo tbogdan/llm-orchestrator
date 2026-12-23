@@ -22,10 +22,9 @@ every step, and says "done" only when the tests prove it.
 - **You pay for the work, not for the biggest model.** Each part runs on the cheapest model that
   clears its risk level. The top-tier model is called only for hard decisions, and never for more
   than 10% of the work.
-- **It gets cheaper the more you use it.** When a top-tier model solves a hard problem, the solution
+- **It keeps what it learns.** When a top-tier model solves a hard problem, the solution
   is saved as a short checklist. Next time, an everyday model follows the checklist.
-- **It works where you already work.** Claude Code, Codex, OpenCode and Kilo, with models from 11
-  providers.
+- **It works where you already work.** Claude Code, Codex, OpenCode and Kilo, with 38 scored models from 15 providers (the counts in `models/top-models.json`). On OpenCode and Kilo there is no turn-end continuation and the headless advisor command is not verified; see What it does not do.
 
 ## License
 
@@ -58,7 +57,7 @@ wider: 2 agents for a moderate task, up to 4 for a critical one.
 **Cost-effective by default.** Before every subagent starts, one command (`dispatch`) picks its
 model tier, thinking level and model: the cheapest that clears the risk level of that part. It also
 checks whether a saved checklist already covers this kind of work, and records the dispatch against
-the 10% cap for top-tier models. When a cheaper model at higher thinking scores the same, or within 2 points (`--score-margin`), as the mapped one, the cheaper seat is taken, except where the work needs judgment or the seat is a review; a cheaper seat on a top-tier model is recorded apart and does not use the 10% cap. A risk area raises both the builder and the reviewer: a one-line change to a
+the 10% cap for top-tier models. When a cheaper model at higher thinking scores the same, or within 2 points (`--score-margin`), as the mapped one, the cheaper seat is taken, except where the work needs judgment or the seat is a review; a cheaper seat on a top-tier model counts against the 10% cap like any other top-tier dispatch; only the advisor is outside it. A risk area raises both the builder and the reviewer: a one-line change to a
 refund rule is built on the X tier and reviewed there with more thinking, by an agent that did not write it.
 
 **Top-tier models as consultants.** A frontier model (such as Fable or Astra) is asked for advice at a
@@ -94,7 +93,7 @@ instead of a generic one.
 does not want it adds an empty `.orchestrator-off` file.
 
 **Safe to try.** Every install is a dry run until you add `--apply`. Uninstall removes only the files
-it wrote.
+it wrote. `install --repair` restores package files that were edited, keeping a `.bak` of each.
 
 ## The tools it brings in
 
@@ -166,14 +165,16 @@ same holds when a question tool fails or gets no answer. Review and delegation s
 
 $/task is the Artificial Analysis benchmark cost of one benchmark task for that model and effort: a relative comparison between models, not the billed cost of a dispatch. A risk-area floor (for example auth or payments) can raise the price of a flow far more than the model choice does.
 
-What one routing decision looks like (excerpt of `llm-orchestrator dispatch --task-type FEATURE --phase implementation --role backend-fixer --area api-crud --tags api,validation --harness claude --dry-run`):
+What one routing decision looks like (`llm-orchestrator dispatch --task-type FEATURE --phase implementation --role backend-fixer --area api-crud --tags api,validation --harness claude --dry-run`; `--explain` prints the full reasoning):
 
 ```text
 dispatch: S T2 — claude-sonnet-5-6 (effort medium), role backend-fixer, about $0.74 per task
-why: default routing (standard_implementation) → S T2; agent default for backend-fixer → S T2; FEATURE/implementation flow phase → S T2; risk floor api-crud implementation S T2 already met by S T2; review floor → S T3; equal-score: kept claude-sonnet-5-6 medium (score 49, $0.74/task): no cheaper seat scores within 2 points of its score 49, and no seat at the same price scores higher
-learning: normal — no stored strategy and no trigger for the advisor; run as routed
+complexity MODERATE (default: no request file)
+why: risk floor api-crud implementation S T2 already met by S T2
 budget: dry run: nothing written
-next: start the subagent with model "sonnet" (runs claude-sonnet-5-6 by the package's model map of 2026-12-19) (Agent tool `model` parameter) and ask for T2 thinking in its prompt; a subagent does not inherit them
+next: order: refused until a tdd dispatch and its test-engineer ran; name the failing test in its prompt
+next: start the subagent with model "sonnet" and effort "medium" (Agent tool `model` and `effort` parameters)
+next: in the subagent's brief: read by symbol or line range, cap test output, search project memory for the area before reading code, and put independent reads and searches in one message or one shell line
 ```
 
 ## Watch one task go through
@@ -195,11 +196,11 @@ local sessions: dispatch calls: 403  with --area: 137
 {"run":"start","type":"BUG_FIX","trivial":false,"shards":2,"reason":null,"inline":null}
 ```
 
-**Dispatch.** The fixer gets a model and a thinking level before it starts:
+**Dispatch.** The fixer gets a model and an effort before it starts:
 
 ```text
 dispatch: S T3 — claude-sonnet-5-6 (effort high), role backend-fixer, about $1.42 per task
-next: start the subagent with model "sonnet" (runs claude-sonnet-5-6 by the package's model map of 2026-12-19) (Agent tool `model` parameter) and ask for T3 thinking in its prompt; a subagent does not inherit them
+next: start the subagent with model "sonnet" and effort "high" (Agent tool `model` and `effort` parameters)
 ```
 
 **Red test.** Written and run before any code changed:
@@ -217,7 +218,7 @@ not ok 1 - risk area: in a FEATURE run a dispatch without --area pays for no sub
 **Verdict: approve with changes.** I found no deadlock.
 ```
 
-Under the current rule this review is a BLOCK with two findings (`review record --verdict BLOCK --findings 2`): the next implementer round fixes every finding, and a new reviewer reviews again until a review finds nothing; `run close` is refused until then.
+Under the current rule this review is a BLOCK with two findings (`review record --verdict BLOCK --findings 2`): the next implementer round fixes every finding, and a new reviewer reviews again, except after minor findings whose fix passes the delta check; `run close` is refused until the BLOCK lifts.
 
 **Close.**
 

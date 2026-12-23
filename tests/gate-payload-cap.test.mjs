@@ -256,7 +256,7 @@ test('overLimitPayload: only a SubagentStop with an agent id stands for an end p
   assert.equal(overLimitPayload({ hook_event_name: 'SubagentStop', agent_type: 'llm-orchestrator:code-reviewer' }), null, 'no agent id: fails open');
   assert.equal(overLimitPayload({}), null);
   // The transcript path is carried when it was read, so the shard keeps its usage; absent when it was not.
-  const path = '/home/u/.claude/projects/p/agent-a1.jsonl';
+  const path = '/nonexistent-home/.claude/projects/p/agent-a1.jsonl';
   assert.equal(overLimitPayload({ ...found, agent_transcript_path: path }).agent_transcript_path, path, 'the transcript path is carried');
   assert.equal('agent_transcript_path' in overLimitPayload(found), false, 'no path read: none carried');
   assert.equal(overLimitPayload({ hook_event_name: 'SubagentStop', agent_transcript_path: path }), null, 'a path with no agent id: fails open');
@@ -590,23 +590,26 @@ test('hookSniffer: hostile bytes never throw, never hang and never hold more tha
   for (const [name, text] of WORST) {
     const input = Buffer.from(text, 'latin1');
     const chunks = randomChunks(input, random, 4096);
-    const began = process.hrtime.bigint();
+    const began = process.cpuUsage();
     hostile(name, [input]);
     hostile(`${name}, in chunks`, chunks);
-    const ms = Number(process.hrtime.bigint() - began) / 1e6;
-    assert.ok(ms < 1000, `${name}: ${ms.toFixed(1)} ms`);
+    const ms = cpuMs(began);
+    assert.ok(ms < 1000, `${name}: ${ms.toFixed(1)} ms of CPU`);
   }
   assert.ok(hostile('a huge key', [Buffer.from(`{"${'k'.repeat(KB200)}`)]).held() <= SNIFF_KEY_RAW_MAX, 'a key past the raw bound is dropped');
   assert.ok(hostile('an unterminated value', [Buffer.from(`{"agent_id":"${'a'.repeat(KB200)}`)]).held() <= SNIFF_VALUE_MAX, 'a value past the bound is dropped');
 });
 
-/** The least of `runs` timings, in milliseconds, of `work`. */
+/** CPU time of this process since `since`, in ms: a loaded machine does not grow it as it grows wall time. */
+const cpuMs = (since) => { const used = process.cpuUsage(since); return (used.user + used.system) / 1000; };
+
+/** The least of `runs` timings, in milliseconds of CPU, of `work`. */
 function fastest(work, runs = 3) {
   let best = Infinity;
   for (let run = 0; run < runs; run += 1) {
-    const began = process.hrtime.bigint();
+    const began = process.cpuUsage();
     work();
-    best = Math.min(best, Number(process.hrtime.bigint() - began) / 1e6);
+    best = Math.min(best, cpuMs(began));
   }
   return best;
 }

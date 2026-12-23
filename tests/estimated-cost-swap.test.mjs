@@ -195,7 +195,9 @@ for (const flow of REAL_FLOWS) {
         assert.equal(phase.review_context?.reviewSeat, true, `${phase.phase}: a review-independence pick outside a review seat`);
         continue;
       }
-      assert.ok(phase.est_usd_per_task <= phase.swapped_from.est_usd_per_task + 1e-9, `${phase.phase}: the equal-score swap to ${phase.model} ${phase.effort} costs ${phase.est_usd_per_task}, above the replaced ${phase.swapped_from.est_usd_per_task}`);
+      // A gain above the noise band (the default score margin) may cost up to the named price share more.
+      const share = phase.score - phase.swapped_from.score > 2 ? router.loadMatrix().review_seat.clear_gain_price_share : 0;
+      assert.ok(phase.est_usd_per_task <= phase.swapped_from.est_usd_per_task * (1 + share) + 1e-9, `${phase.phase}: the equal-score swap to ${phase.model} ${phase.effort} costs ${phase.est_usd_per_task}, above the replaced ${phase.swapped_from.est_usd_per_task}`);
     }
   });
 
@@ -254,7 +256,7 @@ test('the dispatch brief (--dry-run --json) marks an estimated swap in its why l
   assert.match(equalLine, /estimated/, 'the brief equal-score line does not mark the estimate');
   assert.equal(dispatch.equal_score.seat.usd_estimated === true, target.replacing, 'the brief seat JSON usd_estimated');
   assert.equal(dispatch.equal_score.mapped.usd_estimated === true, target.replaced, 'the brief mapped JSON usd_estimated');
-  const text = spawnSync(process.execPath, [dir + 'bin/dispatch.mjs', '--task-type', 'INCIDENT', '--phase', target.phase.phase, '--role', role, '--complexity', 'CRITICAL', '--harness', 'claude', '--dry-run'], { encoding: 'utf8', cwd: dir }).stdout;
+  const text = spawnSync(process.execPath, [dir + 'bin/dispatch.mjs', '--task-type', 'INCIDENT', '--phase', target.phase.phase, '--role', role, '--complexity', 'CRITICAL', '--harness', 'claude', '--dry-run', '--explain'], { encoding: 'utf8', cwd: dir }).stdout;
   assert.match(text.split('\n').find((line) => line.startsWith('why:')) ?? '', /equal-score: [^;]*estimated/, 'the brief text why line does not mark the estimate');
 });
 

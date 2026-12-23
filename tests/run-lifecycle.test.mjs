@@ -24,7 +24,7 @@ const LEDGER_SCHEMA = JSON.parse(await readFile(fileURLToPath(new URL('../schema
 const T0 = Date.parse('2026-12-03T10:00:00Z');
 const HOUR = 3600 * 1000;
 const CLI = 'node "/rt/bin/llm-orchestrator.mjs"';
-const HOME = '/home/u';
+const HOME = '/nonexistent-home';
 const TOOL_SKIPS = skippableIds().filter((id) => id !== 'review' && id !== 'delegation').join(',');
 const FIRST = 'fix the checkout total rounding in the cart';
 const OTHER = 'rewrite the invoice renderer for the billing emails';

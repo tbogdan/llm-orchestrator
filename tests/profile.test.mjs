@@ -62,7 +62,7 @@ async function fixture(t, { profile = null, globalProfile = null, signals = {} }
 }
 
 function dispatch(f, args, { json = true } = {}) {
-  const run = spawnSync(process.execPath, [BIN, '--task-type', 'BUG_FIX', ...args, '--dry-run', ...(json ? ['--json'] : []), '--harness', 'claude', '--project', f.project],
+  const run = spawnSync(process.execPath, [BIN, '--task-type', 'BUG_FIX', ...args, '--dry-run', ...(json ? ['--json'] : ['--explain']), '--harness', 'claude', '--project', f.project],
     { encoding: 'utf8', env: { ...cleanEnv(), HOME: f.home, LLM_ORCHESTRATOR_STATE: f.state, LLM_ORCHESTRATOR_SESSION: 's1' } });
   assert.equal(run.status, 0, `dispatch exited ${run.status}: ${run.stderr}`);
   return json ? JSON.parse(run.stdout) : run.stdout;
@@ -118,7 +118,7 @@ test('a prompt phrase adds a note and changes nothing; `profile set` changes it 
   const f = await fixture(t, {});
   const send = (prompt) => handleHook({
     payload: { hook_event_name: 'UserPromptSubmit', session_id: 's1', cwd: f.project, prompt },
-    project: f.project, env: { LLM_ORCHESTRATOR_STATE: f.state }, home: '/home/u', cli: CLI, now: NOW,
+    project: f.project, env: { LLM_ORCHESTRATOR_STATE: f.state }, home: '/nonexistent-home', cli: CLI, now: NOW,
   });
   const profilePath = join(f.project, '.orchestrator-run', 'profile.json');
   const plain = await send('fix the checkout total rounding in the cart');

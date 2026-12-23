@@ -77,5 +77,7 @@ test('the retired phrase "W-tier model never takes a review seat" is gone; the r
   for (const file of ['policies/routing.md', 'bin/route.mjs', 'bin/dispatch.mjs', 'docs/REFERENCE.md', 'SKILL.md', 'protocol.md']) {
     assert.doesNotMatch(read(file).replace(/\s+/g, ' '), /W-tier model never takes (a review seat|it)/, file);
   }
-  for (const file of ['policies/routing.md', 'bin/route.mjs', 'bin/dispatch.mjs']) assert.match(read(file).replace(/\s+/g, ' '), /a review seat never moves a tier down/, file);
+  // The two CLI helps share the sentence as one constant of the router.
+  for (const file of ['policies/routing.md', 'lib/router.mjs']) assert.match(read(file).replace(/\s+/g, ' '), /a review seat never moves a tier down/, file);
+  for (const file of ['bin/route.mjs', 'bin/dispatch.mjs']) assert.match(read(file), /\$\{REVIEW_TIER_RULE\}/, file);
 });

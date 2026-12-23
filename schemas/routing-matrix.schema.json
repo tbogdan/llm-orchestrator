@@ -24,6 +24,7 @@
     "parallel_bounds",
     "target_distribution",
     "successor_preference",
+    "simple_lowering",
     "quota_degradation_ladder",
     "never_give_up",
     "context_rules",
@@ -209,7 +210,8 @@
         "independence_cost_factor",
         "same_model_cost_factor",
         "over_writer_points",
-        "same_price_share"
+        "same_price_share",
+        "clear_gain_price_share"
       ],
       "properties": {
         "independence_cost_factor": {
@@ -232,6 +234,32 @@
           "minimum": 0,
           "maximum": 1,
           "description": "Two costs within this share of the mapped seat's are the same price."
+        },
+        "clear_gain_price_share": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "description": "Below the frontier tier, a seat scoring more than the equal-score margin above the mapped one may cost up to this share more."
+        }
+      },
+      "additionalProperties": false
+    },
+    "simple_lowering": {
+      "description": "The bound on taking a SIMPLE writing seat one thinking level down.",
+      "type": "object",
+      "required": [
+        "max_score_drop",
+        "reason"
+      ],
+      "properties": {
+        "max_score_drop": {
+          "type": "number",
+          "minimum": 0,
+          "description": "The largest score loss, in points, between the seat the pair runs and the seat one level down; a larger one keeps the pair."
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 1
         }
       },
       "additionalProperties": false

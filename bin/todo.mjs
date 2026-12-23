@@ -31,7 +31,8 @@ listed under NOT done at run close and again at the next run start, and can late
 A dropped finding is listed under NOT done once: at the close of the run that dropped it, else at the next run start or close.
 A task is never handed off, with one exception: a surface deferred to the user
 (impact set --verdict deferred --owner user) is added already handed off to the user. The default source is user for a task and self for a finding.
-An item carries the key of the session that added it (from LLM_ORCHESTRATOR_SESSION, CLAUDE_CODE_SESSION_ID or CLAUDE_SESSION_ID):
+An item carries the key of the session that added it (from LLM_ORCHESTRATOR_SESSION, CLAUDE_CODE_SESSION_ID, CLAUDE_SESSION_ID,
+CODEX_SESSION_ID or CODEX_THREAD_ID):
 it holds that session's turn end and its run close until it is settled. Every session sees every item; an item with no key
 is visible only and holds no session. done, drop, handoff and assess refuse an item another session added unless --other-session is
 given; an item with no key, and a command run with no session key, need no flag. --impact is asked only while this session's own items are open. Under the flow hooks an add with no key is refused with the prefixed command to rerun
@@ -122,8 +123,8 @@ if (args.length === 0 || args[0] === '--help' || args[0] === '-h') {
     const start = options.project ?? process.env.CLAUDE_PROJECT_DIR ?? process.cwd();
     // A project that opted out of the orchestrator gets no ledger from any write (add, done, drop, handoff, assess): nothing
     // is written, no .orchestrator-run/ is created, and that is no error.
-    const { projectEngagement } = options.action !== 'list' ? await import('../lib/flow-gate.mjs') : {};
-    if (projectEngagement && (await projectEngagement(start)).state === 'opted_out') {
+    const { cliEngagement } = options.action !== 'list' ? await import('../lib/flow-gate.mjs') : {};
+    if (cliEngagement && (await cliEngagement(start)).state === 'opted_out') {
       const verb = { add: 'added', done: 'done', drop: 'dropped', handoff: 'handed off', assess: 'assessed' }[options.action];
       process.stdout.write(`not ${verb}: this project opted out of the orchestrator (.orchestrator-off, LLM_ORCHESTRATOR_OFF or an "orchestrate-core: off" line), so it keeps no work items\n`);
     } else process.stdout.write(`${await run(options, await resolveProjectRoot(start))}\n`);

@@ -8,9 +8,12 @@
 //      the mechanical phase keeps the floor.
 // Everything else keeps its floor: specialist_evidence, synthesis, fix, verify, review, and any other read-only role.
 import './state-preload.mjs';
-import test from 'node:test';
+import test, { after } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { estimateFlow, loadMatrix } from '../lib/router.mjs';
@@ -28,8 +31,11 @@ const phaseOf = (flow, name) => {
   assert.ok(found, `the ${flow.task_type} flow has no ${name} phase`);
   return found;
 };
+// A project of its own: this repository's run state (a review streak) must not move the seat.
+const PROJECT = mkdtempSync(join(tmpdir(), 'floor-exemptions-'));
+after(() => rmSync(PROJECT, { recursive: true, force: true }));
 const dispatchOf = (args) => {
-  const out = execFileSync(process.execPath, ['bin/dispatch.mjs', ...args, '--score-margin', 'off', '--dry-run', '--json'], { cwd: ROOT, encoding: 'utf8' });
+  const out = execFileSync(process.execPath, ['bin/dispatch.mjs', ...args, '--score-margin', 'off', '--dry-run', '--json', '--project', PROJECT], { cwd: ROOT, encoding: 'utf8' });
   return JSON.parse(out).dispatch;
 };
 // `S T2`-style pair → comparable rank (tier first, then thinking level). `W T0-T1` is the W T0 rank.

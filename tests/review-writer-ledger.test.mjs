@@ -12,7 +12,7 @@ const WRITER = 'claude-sonnet-5-6';
 
 test('t458: a review seat reads the writer from the run ledger, is a different model, and the brief names the independence', async (t) => {
   const f = await fixture(t, { request: 'review the feature' });
-  const started = f.run('llm-orchestrator.mjs', ['run', 'start', '--type', 'FEATURE', '--shards', '1', '--project', f.project]);
+  const started = f.run('llm-orchestrator.mjs', ['run', 'start', '--type', 'FEATURE', '--shards', '1']);
   assert.equal(started.status, 0, started.stderr + started.stdout);
   // The writer's dispatch, as the real dispatch records it in the open run (no real dispatch runs here).
   assert.equal(await noteDecision(f.project, { kind: 'dispatch', phase: 'implementation', task_type: 'FEATURE', model: WRITER, effort: 'medium', tier: 'S' },

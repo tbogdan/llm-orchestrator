@@ -168,9 +168,11 @@ test('B3: a release spelled with quotes or a backslash inside the word is still 
   // Padding past the analysis limit does not hide a release: HEAD read such a line to the script limit, and so does this.
   const pad = 'x'.repeat(21000);
   for (const command of [`git push origin main # ${pad}`, `git push origin main; echo '${pad}'`, `npm publish && true # ${pad}`, `echo '${pad}'; git push origin main`]) {
-    const started = Date.now();
+    // CPU time, not wall time: a loaded machine does not grow it.
+    const started = process.cpuUsage();
     assert.match(denied(await r.shell(command)) ?? '', /test/i, `a ${command.length}-character release waits for a passed test run`);
-    assert.ok(Date.now() - started < 3000, 'and is decided inside the 3 s hook timeout');
+    const used = process.cpuUsage(started);
+    assert.ok((used.user + used.system) / 1000 < 3000, 'and is decided inside the 3 s hook timeout, by its CPU time');
   }
   assert.equal(denied(await r.shell(`echo '${pad}'`)), null, 'a long line that releases nothing is not held for a test run');
 });

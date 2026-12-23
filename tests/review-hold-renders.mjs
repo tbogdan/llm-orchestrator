@@ -38,7 +38,8 @@ export const owedHold = (ended, owed) => ({ why: 'verdict', need: 'verdict', app
 const SECURITY = { security: true, records: 1, where: 'src/a.js:10', line: 'x' };
 const RANK = { security: false, records: 2, ranks: ['minor', 'nit'], where: 'a.js:1', line: 'y' };
 const ITEMS = [{ id: 't1', title: 'item 1', status: 'open', session: 's1' }];
-const OWED_OF = (reason) => (reason === null ? null : { reason, n: 3, line: 'L', ...(reason === 'encoded' ? { class: 'bidi' } : {}) });
+const OWED_CLASS = { encoded: 'bidi', block: 'not_last' };
+const OWED_OF = (reason) => (reason === null ? null : (reason === 'block' ? { reason, class: OWED_CLASS.block } : { reason, n: 3, line: 'L', ...(OWED_CLASS[reason] ? { class: OWED_CLASS[reason] } : {}) }));
 
 /** The standing a reached shape's first sequence folds to, with `hold` changed by `change` (a fact the data line carries). */
 const standingWith = (shapes, shape, change = (hold) => hold) => {

@@ -39,7 +39,7 @@ dispatch: S T2 — claude-sonnet-5-6 (effort medium), role backend-fixer, about 
 why: default routing (standard_implementation) → S T2; agent default for backend-fixer → S T2; FEATURE/implementation flow phase → S T2; risk floor api-crud implementation S T2 already met by S T2; review floor → S T3; equal-score: off (--score-margin off); claude-sonnet-5-6 medium (score 49, $0.74/task) is kept
 learning: normal — no stored strategy and no trigger for the advisor; run as routed (this class of task was seen 9 times before)
 budget: recorded as task; frontier 1 in window (2.6% of cap 10%)
-next: start the subagent with model "sonnet" (runs claude-sonnet-5-6 by the package's model map of 2026-12-19) (Agent tool `model` parameter) and ask for T2 thinking in its prompt; a subagent does not inherit them
+next: start the subagent with model "sonnet" and effort "medium" (runs claude-sonnet-5-6 by the package's model map of 2026-12-22) (Agent tool `model` and `effort` parameters)
 ```
 
 Review:
@@ -49,17 +49,17 @@ dispatch: S T3 — claude-sonnet-5-6 (effort high), role code-reviewer, about $1
 why: default routing (standard_implementation) → S T2; agent default for code-reviewer → S T2; FEATURE/review flow phase → S T3; review floor → S T3; ⟨rest of line omitted⟩
 learning: normal — no stored strategy and no trigger for the advisor; run as routed (this class of task was seen 5 times before)
 budget: recorded as task; frontier 1 in window (2.5% of cap 10%)
-next: start the subagent with model "sonnet" (Agent tool `model` parameter) and ask for T3 thinking in its prompt; a subagent does not inherit them
+next: start the subagent with model "sonnet" and effort "high" (runs claude-sonnet-5-6 by the package's model map of 2026-12-22) (Agent tool `model` and `effort` parameters)
 ```
 
 Re-review:
 
 ```
-dispatch: S T1 — claude-sonnet-5-6 (effort low), role code-reviewer, about $0.56 per task
-why: default routing (standard_implementation) → S T2; agent default for code-reviewer → S T2; FEATURE/re_review flow phase → S T1; equal-score: off (--score-margin off); claude-sonnet-5-6 low (score 46, $0.56/task) is kept
+dispatch: S T3 — claude-sonnet-5-6 (effort high), role code-reviewer, about $1.42 per task
+why: default routing (standard_implementation) → S T2; agent default for code-reviewer → S T2; FEATURE/re_review flow phase → S T1; review seat: review floor S T3 raises S T1 → S T3; review floor → S T3; equal-score: off (--score-margin off); claude-sonnet-5-6 high (score 54, $1.42/task) is kept
 learning: normal — no stored strategy and no trigger for the advisor; run as routed (this class of task was seen 2 times before)
 budget: recorded as task; frontier 1 in window (2.4% of cap 10%)
-next: start the subagent with model "sonnet" (runs claude-sonnet-5-6 by the package's model map of 2026-12-19) (Agent tool `model` parameter) and ask for T1 thinking in its prompt; a subagent does not inherit them
+next: start the subagent with model "sonnet" and effort "high" (runs claude-sonnet-5-6 by the package's model map of 2026-12-22) (Agent tool `model` and `effort` parameters)
 ```
 
 ## Worker prompt

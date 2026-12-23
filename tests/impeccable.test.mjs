@@ -28,7 +28,7 @@ const fixture = (name) => fileURLToPath(new URL(`../fixtures/discovery/${name}/`
 const execFileAsync = promisify(execFile);
 // Impeccable 4.5.2 SKILL.md command table, minus `craft` (a deprecated alias for ordinary new work).
 const IMPECCABLE_COMMANDS = new Set(['shape', 'init', 'document', 'extract', 'critique', 'audit', 'polish', 'bolder', 'quieter', 'distill', 'harden', 'onboard', 'animate', 'colorize', 'typeset', 'layout', 'delight', 'overdrive', 'clarify', 'adapt', 'optimize', 'live', 'generate']);
-const INSTALL = '`npx -y impeccable@4.13.16 install` (shell, project root); or in Claude Code: `/plugin marketplace add pbakaus/impeccable#skill-v4.13.19` then `/plugin install impeccable@impeccable`';
+const INSTALL = '`npx -y impeccable@4.13.16 install` (shell, project root); or in Claude Code: `/plugin marketplace add pbakaus/impeccable#6df22262fda8ad18dafced5b4f5ab5c77c5250e3` (Claude Code 2.1.324 or later) then `/plugin install impeccable@impeccable`';
 const COMPLEMENTS = ['ui-ux-pro-max', 'frontend-design', 'design-system', 'ui-styling', 'web-design-guidelines'];
 const requirement = () => json('registries/core-profile.json').requirements.find((entry) => entry.id === 'ui.design_system');
 const tool = () => json('registries/preferred-tools.json').tools.find((entry) => entry.id === 'impeccable');
@@ -190,7 +190,7 @@ test('resolver: exclusivity is opt-in; requirements without it keep their existi
 });
 
 // ---------------------------------------------------------------- roles
-test('frontend roles carry impeccable, and the reviewer runs it on UI diffs', () => {
+test('frontend roles carry impeccable, and the reviewer checks a UI diff against the findings the dispatcher passes', () => {
   const roles = json('registries/agent-roles.json').roles;
   for (const id of ['frontend-fixer', 'frontend-specialist']) {
     const role = roles.find((item) => item.id === id);
@@ -200,7 +200,7 @@ test('frontend roles carry impeccable, and the reviewer runs it on UI diffs', ()
   }
   const reviewer = roles.find((item) => item.id === 'code-reviewer');
   const line = reviewer.charter.principles.find((item) => item.includes('/impeccable critique'));
-  assert.ok(line && line.includes('/impeccable audit'), 'code-reviewer must run critique + audit on UI diffs');
+  assert.ok(line && line.includes('/impeccable audit') && line.includes('the dispatcher runs'), 'code-reviewer has no Skill tool: it takes the critique + audit findings from its brief');
   for (const id of ['frontend-fixer', 'frontend-specialist', 'code-reviewer']) {
     assert.match(read(`agents/${id}.md`), /impeccable/, `agents/${id}.md is stale; regenerate it`);
   }

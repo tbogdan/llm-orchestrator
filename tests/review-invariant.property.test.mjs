@@ -377,7 +377,8 @@ test('property: labelled templates read as their labels say, and no key line lea
     const got = readVerdict(text);
     counts[got] += 1;
     assert.equal(got, want.verdict, JSON.stringify(text));
-    if (want.reason) assert.equal(owedReason(text)?.reason, want.reason, JSON.stringify(text));
+    // A message that holds the quoted key of the json block and no valid block is owed for that block (`block`), before any key word.
+    if (want.reason) assert.equal(owedReason(text)?.reason, lines.some((line) => /"verdict"[ \t]{0,5}:/.test(line.text)) ? 'block' : want.reason, JSON.stringify(text));
   }
   assert.ok(counts.BLOCK > 5000 && counts.null > 50000 && counts.APPROVE > 2000, JSON.stringify(counts));
 });

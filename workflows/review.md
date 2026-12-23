@@ -13,7 +13,7 @@
   to go, and on money, security, concurrency, migrations and client compatibility it never goes.
 - A review happens **after integration**, read-only. Self-review is not review and must never be
   described as independent.
-- A finding is fixed in this run: any real defect, a minor one or a nit included, is a BLOCK; after it, the next implementer round fixes every finding, and a new reviewer reviews again until a review finds nothing.
+- A finding is fixed in this run: any real defect, a minor one or a nit included, is a BLOCK; after it, the next implementer round fixes every finding, and a new reviewer reviews again, except after minor findings whose fix passes the delta check ([verification](../policies/verification.md)).
 - The reviewer's final message ends with one record per finding and the last line that policies/verification.md (Reviewer
   grammar) states: the flow gate reads these lines and counts what the grammar names as a BLOCK, whatever is recorded by
   command.
@@ -21,7 +21,8 @@
   confirmation question; a "skip" answer is recorded as a drop.
 - **`impeccable` when the diff or target is UI or visual design** (`ui.design_system`): **Analyze** —
   `/impeccable critique` (UX review) + `/impeccable audit` (accessibility, performance, responsive,
-  anti-pattern detectors); their findings join the ranked list. A guidelines skill
+  anti-pattern detectors). The main thread runs them (the reviewer has no Skill tool) and puts their findings
+  in the reviewer's brief; the reviewer checks the changed surface against them. A guidelines skill
   complements them, never replaces them.
 
 ## Optional (trigger)
@@ -70,5 +71,5 @@ recommended once, and only after explicit refusal carried as a `degraded:` line.
 Before a decision shard of this flow (plan, design, hypothesis, synthesis) and before any
 frontier-tier dispatch, run `strategy decide` and follow its answer: inject the stored strategy card,
 consult the `advisor` once, spend an exploratory upgrade, or dispatch as routed. Pass every
-dispatch through `budget spend` first; after G4 and G5, record the card's outcome and keep the advisor's card.
+dispatch through `dispatch` first, which records the spend; after G4 and G5, record the card's outcome and keep the advisor's card.
 See [learning](../policies/learning.md).

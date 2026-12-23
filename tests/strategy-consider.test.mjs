@@ -128,7 +128,8 @@ test('E3a control: exact strategy match is unchanged: nothing matches the FEATUR
 /** `cards` with an open FEATURE run (a decision row needs one). */
 async function opened(t) {
   const f = await cards(t);
-  assert.equal(f.cli(['run', 'start', '--type', 'FEATURE', '--shards', '2']).status, 0, 'setup: run start');
+  const started = spawnSync(process.execPath, [CLI, 'run', 'start', '--type', 'FEATURE', '--shards', '2'], { encoding: 'utf8', cwd: f.project, env: { ...cleanEnv(), HOME: f.base, LLM_ORCHESTRATOR_STATE: f.state, LLM_ORCHESTRATOR_SESSION: 's1' } });
+  assert.equal(started.status, 0, 'setup: run start');
   return f;
 }
 const considerRows = (rows) => rows.filter((row) => row.kind === 'consider');
@@ -207,7 +208,7 @@ async function session(t, { optOut = false } = {}) {
   await send('UserPromptSubmit', { prompt: MODERATE });
   await tool('Skill', { skill: 'orchestrate-core' });
   await shell('llm-orchestrator run start --type FEATURE --shards 3');
-  if (!optOut) assert.equal(cli(['run', 'start', '--type', 'FEATURE', '--shards', '3', '--project', root]).status, 0);
+  if (!optOut) assert.equal(cli(['run', 'start', '--type', 'FEATURE', '--shards', '3']).status, 0);
   return s;
 }
 

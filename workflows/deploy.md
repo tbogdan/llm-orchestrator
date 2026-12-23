@@ -67,5 +67,5 @@ declared first, recommended once, and only after explicit refusal carried as a `
 Before a decision shard of this flow (plan, design, hypothesis, synthesis) and before any
 frontier-tier dispatch, run `strategy decide` and follow its answer: inject the stored strategy card,
 consult the `advisor` once, spend an exploratory upgrade, or dispatch as routed. Pass every
-dispatch through `budget spend` first; after G4 and G5, record the card's outcome and keep the advisor's card.
+dispatch through `dispatch` first, which records the spend; after G4 and G5, record the card's outcome and keep the advisor's card.
 See [learning](../policies/learning.md).

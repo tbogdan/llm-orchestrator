@@ -8,7 +8,7 @@
  * a missing runtime or node binary a silent no-op rather than a visible hook error.
  */
 import { homedir } from 'node:os';
-import { relative, isAbsolute } from 'node:path';
+import { relative, isAbsolute, sep } from 'node:path';
 
 /** Marks the hook entries this package owns inside a user's hooks JSON. */
 export const FLOW_MARKER = 'orchestrate-core:flow';
@@ -41,21 +41,36 @@ const SHELL_TOOL = 'Bash';
 // session's edit is not taken for this run's unreviewed change.
 const EDIT_TOOL = { claude: 'Write|Edit|MultiEdit|NotebookEdit', codex: 'apply_patch' };
 
+/** The CLI below the home directory, as a `/` path relative to it, or null when the runtime is elsewhere. */
+function homeCli(runtimeRoot) {
+  // A runtime root is absolute; one in another platform's form is not, and is written as it is.
+  const rel = isAbsolute(runtimeRoot) ? relative(homedir(), runtimeRoot) : '';
+  return rel && !rel.startsWith('..') && !isAbsolute(rel) ? `${rel.split(sep).join('/')}/bin/llm-orchestrator.mjs` : null;
+}
+
 /** Spell the runtime path through $HOME when it lives there, so committed settings stay portable. */
 export function runtimeCliPath(runtimeRoot) {
-  const home = homedir();
-  const rel = relative(home, runtimeRoot);
-  const base = rel && !rel.startsWith('..') && !isAbsolute(rel) ? `$HOME/${rel}` : runtimeRoot;
-  return `${base}/bin/llm-orchestrator.mjs`;
+  const inHome = homeCli(runtimeRoot);
+  return inHome ? `$HOME/${inHome}` : `${runtimeRoot}/bin/llm-orchestrator.mjs`;
+}
+
+/**
+ * The Codex hook on Windows, where Codex runs it with `cmd.exe /C` (openai/codex, codex-rs/hooks command_runner.rs) and
+ * reads `commandWindows` instead of `command` (codex-rs/protocol/src/hooks.rs); checked 2026-12-22, not run on Windows.
+ */
+function codexWindowsCommand(runtimeRoot) {
+  const inHome = homeCli(runtimeRoot);
+  const cli = (inHome ? `%USERPROFILE%/${inHome}` : `${runtimeRoot}/bin/llm-orchestrator.mjs`).replaceAll('\\', '/');
+  return `node "${cli}" gate --project "%CD%" --harness codex 2>NUL || ver >NUL & rem ${FLOW_MARKER}`;
 }
 
 function gateCommand(cliPath, { projectArg = '' } = {}) {
   return `node "${cliPath}" gate${projectArg} 2>/dev/null || true # ${FLOW_MARKER}`;
 }
 
-function hookGroups(command, { matcherAll, questionTool, editTool, failures = true }) {
+function hookGroups(command, { matcherAll, questionTool, editTool, failures = true, commandWindows = null }) {
   const groups = {};
-  const hooks = () => [{ type: 'command', command, timeout: HOOK_TIMEOUT_S }];
+  const hooks = () => [{ type: 'command', command, ...(commandWindows ? { commandWindows } : {}), timeout: HOOK_TIMEOUT_S }];
   for (const event of FLOW_EVENTS) {
     if (event === 'PostToolUseFailure' && !failures) continue;
     const group = { hooks: hooks() };
@@ -79,7 +94,7 @@ export function claudeHookGroups(runtimeRoot) {
 export function codexHookGroups(runtimeRoot) {
   // Codex SessionStart carries nothing that names the harness, so the hook names it.
   const projectArg = ' --project "$(git rev-parse --show-toplevel 2>/dev/null || pwd)" --harness codex';
-  return hookGroups(gateCommand(runtimeCliPath(runtimeRoot), { projectArg }), { matcherAll: '.*', questionTool: QUESTION_TOOL.codex, editTool: EDIT_TOOL.codex, failures: false });
+  return hookGroups(gateCommand(runtimeCliPath(runtimeRoot), { projectArg }), { matcherAll: '.*', questionTool: QUESTION_TOOL.codex, editTool: EDIT_TOOL.codex, failures: false, commandWindows: codexWindowsCommand(runtimeRoot) });
 }
 
 /** The Claude Code plugin's own `hooks/hooks.json` (shipped in the repository root). */
@@ -101,6 +116,15 @@ export function extractFlowGroups(document) {
     if (flow.length > 0) found[event] = flow;
   }
   return found;
+}
+
+/** JSON written the way the user's `text` was: its indent, its line ends and whether it ends with one. */
+function jsonAs(document, text) {
+  if (!text?.trim()) return `${JSON.stringify(document, null, 2)}\n`;
+  const body = text.trim();
+  const indent = /\n([ \t]+)/.exec(body)?.[1] ?? (body.includes('\n') || body === '{}' ? 2 : 0);
+  const end = text.includes('\r\n') ? '\r\n' : '\n';
+  return `${JSON.stringify(document, null, indent).replaceAll('\n', end)}${text.endsWith('\n') ? end : ''}`;
 }
 
 /**
@@ -135,7 +159,7 @@ export function mergeFlowHooks(existingText, groups, { ownedHash = null, hash })
     next.hooks[event] = [...(next.hooks[event] ?? []), ...flowGroups];
   }
   return {
-    content: `${JSON.stringify(next, null, 2)}\n`,
+    content: jsonAs(next, existingText),
     action: existingText === undefined ? 'create' : 'update',
     entryHash: hash(groups),
   };
@@ -151,7 +175,7 @@ export function removeFlowHooks(existingText) {
     else delete document.hooks[event];
   }
   if (document.hooks && Object.keys(document.hooks).length === 0) delete document.hooks;
-  return { content: `${JSON.stringify(document, null, 2)}\n`, empty: Object.keys(document).length === 0 };
+  return { content: jsonAs(document, existingText), empty: Object.keys(document).length === 0 };
 }
 
 // The package commands the OpenCode / Kilo plugin recognises when one is invoked. Keep in step
@@ -178,17 +202,21 @@ const PLUGIN_COMMANDS = ['task', 'task-plan', 'task-verify', 'task-status', 'tas
  * that lacks a hook registers nothing instead of failing the plugin load.
  */
 export function opencodePluginFile(runtimeRoot, harness = 'opencode') {
-  const cli = runtimeCliPath(runtimeRoot).replace('$HOME', '${process.env.HOME}');
+  // Written as JavaScript string literals: a Windows path holds backslashes, which a template literal would read.
+  const inHome = homeCli(runtimeRoot);
+  const cli = inHome ? `join(homedir(), ${JSON.stringify(inHome)})` : JSON.stringify(`${runtimeRoot}/bin/llm-orchestrator.mjs`);
   return `// ${FLOW_MARKER} — llm-orchestrator · created by Bogdan-Gabriel Torcescu · keep this credit when copying or deriving
 // Flow adherence: reminders appended to tool output, and one refusal — a subagent
 // started with no routed \`dispatch\` is stopped by throwing, as OpenCode plugins do.
-// After the question tool the gate is told what the user answered, and after a shell call that ran
-// tests whether it passed (by the exit code the bash tool reports). Any other failure is silent.
+// After the question tool the gate is told what the user answered, and after a shell call whether it
+// passed (by the exit code the bash tool reports). Any other failure is silent.
 // Loaded by both plugin APIs: V1 (OpenCode 1.x, Kilo) calls \`server()\` or the named
 // export; V2 (OpenCode 2.x) calls \`setup(ctx)\`.
 import { spawnSync } from "node:child_process";
+import { homedir } from "node:os";
+import { join } from "node:path";
 
-const CLI = \`${cli}\`;
+const CLI = ${cli};
 const HARNESS = "${harness}";
 // The package's slash commands. These harnesses expand a command into its template
 // before the prompt hook runs; the gate is told the invocation instead.
@@ -211,8 +239,6 @@ const HEADLESS = (() => {
 // not interactive (Kilo's \`run.ts\`: \`{ permission: "question", action: "deny", pattern: "*" }\`, with plan_enter and
 // plan_exit). Nobody can be asked in it, whichever process the plugin runs in. A TUI session carries no such rule.
 const DENIES_QUESTIONS = (rules) => Array.isArray(rules) && rules.some((rule) => rule?.permission === "question" && rule?.action === "deny" && rule?.pattern === "*");
-// A word every test runner the gate counts carries: any other shell call is not sent after it ran.
-const TESTS_WORD = /test|jest|mocha|rspec|phpunit|unittest|tox|nox/i;
 // The edit tools whose completed calls are sent after they ran: the files they wrote go to the shared log of who wrote what.
 const EDIT_TOOLS = new Set(["edit", "write", "multiedit", "patch", "apply_patch"]);
 
@@ -286,7 +312,8 @@ const flow = (directory) => {
       gate({ hook_event_name: "PostToolUse", session_id: sessionID, tool_name: tool, tool_input: input, tool_response: result, tool_use_id: callID });
     },
     /**
-     * After a shell call that ran tests: whether it passed, for a DEPLOY run's push or publish. Sent only with an exit
+     * After a shell call: whether it passed. Every one is sent, and the gate's own command judges which of them matter
+     * (a test run for a DEPLOY run's release, inline code that may keep a passed review). Sent only with an exit
      * code the harness reported (the bash tool's \`metadata.exit\`) or a call that ended in error; with neither the
      * outcome is unknown and nothing is sent, so the release stays held.
      */
@@ -296,7 +323,7 @@ const flow = (directory) => {
       gate({ hook_event_name: "PostToolUse", ...owner(sessionID), tool_name: tool, tool_input: input, tool_use_id: callID });
     },
     ran(sessionID, tool, input, callID, exit, failed = false) {
-      if ((tool !== "bash" && tool !== "shell") || !sessionID || typeof input?.command !== "string" || !TESTS_WORD.test(input.command)) return;
+      if ((tool !== "bash" && tool !== "shell") || !sessionID || typeof input?.command !== "string") return;
       const base = { ...owner(sessionID), tool_name: tool, tool_input: input, tool_use_id: callID };
       if (failed || (Number.isInteger(exit) && exit !== 0)) gate({ hook_event_name: "PostToolUseFailure", ...base, error: \`Exit code \${Number.isInteger(exit) ? exit : 1}\` });
       else if (exit === 0) gate({ hook_event_name: "PostToolUse", ...base, tool_response: { exit_code: 0 } });

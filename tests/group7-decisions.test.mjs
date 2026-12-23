@@ -109,7 +109,7 @@ async function bench(t, { text = MODERATE, type = 'FEATURE' } = {}) {
   };
   /** A dispatch: really run (its brief is the result) and seen by the gate. `args` is the CLI argument list. */
   b.dispatch = async (args, { json = true } = {}) => {
-    const run = cli(['dispatch', ...args, '--harness', 'claude', ...(json ? ['--json'] : []), '--project', root]);
+    const run = cli(['dispatch', ...args, '--harness', 'claude', '--explain', ...(json ? ['--json'] : []), '--project', root]);
     await shell(`llm-orchestrator dispatch ${args.map(quote).join(' ')}`);
     const brief = json && run.status === 0 ? JSON.parse(run.stdout) : null;
     const role = args[args.indexOf('--role') + 1];
@@ -179,7 +179,8 @@ test('G7-12a: dispatch --decline-upgrade routes to the tier below the step-up, r
   const routed = JSON.parse(f.run('llm-orchestrator.mjs', [...args, '--dry-run', '--json']).stdout);
   assert.equal(routed.dispatch.routed_pair, 'X T3', 'baseline: the round after a failed review steps up to X T3');
 
-  const declined = f.run('llm-orchestrator.mjs', [...args, '--decline-upgrade', reason, '--json']);
+  // --score-margin off: the decline is what is tested, not the equal-score swap that follows on the lower tier.
+  const declined = f.run('llm-orchestrator.mjs', [...args, '--decline-upgrade', reason, '--score-margin', 'off', '--json']);
   assert.equal(declined.status, 0, `dispatch --decline-upgrade exited ${declined.status}: ${declined.stderr}`);
   const brief = JSON.parse(declined.stdout);
   assert.equal(brief.dispatch.tier, 'S', 'the tier below the upgrade');

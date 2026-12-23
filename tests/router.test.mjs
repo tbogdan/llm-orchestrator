@@ -1295,15 +1295,15 @@ test('dispatch keeps a frontier review floor past the cap, as kind review-floor'
   const project = mkdtempSync(join(tmpdir(), 'review-floor-'));
   try {
     const dispatch = () => {
-      const run = spawnSync(process.execPath, [root + 'bin/dispatch.mjs', '--task-type', 'FEATURE', '--phase', 'review', '--role', 'code-reviewer', '--area', 'major-architecture', '--harness', 'claude', '--project', project, '--json'], { cwd: project, encoding: 'utf8', env: { ...process.env, HOME: project } });
+      const run = spawnSync(process.execPath, [root + 'bin/dispatch.mjs', '--task-type', 'FEATURE', '--phase', 'review', '--role', 'code-reviewer', '--area', 'major-architecture', '--harness', 'codex', '--project', project, '--json'], { cwd: project, encoding: 'utf8', env: { ...process.env, HOME: project } });
       assert.equal(run.status, 0, run.stderr);
       return JSON.parse(run.stdout);
     };
-    // The 10% cap holds two frontier dispatches in a window of twenty; the third is past it.
+    // On Codex the frontier model is the strongest seat, so the floor stays on it. The 10% cap holds two frontier dispatches in a window of twenty; the third is past it.
     dispatch();
     dispatch();
     const brief = dispatch();
-    assert.deepEqual([brief.dispatch.tier, brief.dispatch.agent_model, brief.budget.kind], ['F', 'fable', 'review-floor']);
+    assert.deepEqual([brief.dispatch.tier, loadTopModels().models.find((entry) => Object.values(entry.api_ids ?? {}).concat(entry.key).includes(brief.dispatch.model))?.tier, brief.budget.kind], ['F', 'F', 'review-floor']);
   } finally {
     rmSync(project, { recursive: true, force: true });
   }

@@ -91,7 +91,7 @@ for (const kind of KINDS) {
   for (const harness of kind.harnesses ?? ['claude', 'codex']) {
     test(`seat grid: ${kind.name} on ${harness}: one seat on the brief, the ledger line and the decisions row`, async (t) => {
       const f = await fixture(t, { request: 'Implement the handler and its tests.', rounds: kind.rounds ?? [], registry: kind.registry ?? null });
-      assert.equal(f.run('llm-orchestrator.mjs', ['run', 'start', '--type', kind.type, '--shards', '3', '--project', f.project]).status, 0);
+      assert.equal(f.run('llm-orchestrator.mjs', ['run', 'start', '--type', kind.type, '--shards', '3']).status, 0);
       const extra = (await kind.setup?.(f, harness)) ?? [];
       const brief = dispatchJson(f, [...kind.args, ...extra], harness);
       const d = brief.dispatch;
@@ -116,7 +116,8 @@ for (const kind of KINDS) {
       assert.equal(row.exploration === true, line.kind === 'exploration', `exploration on both or neither: ${JSON.stringify(row)} / ${JSON.stringify(line)}`);
       if (kind.explores) {
         assert.equal(line.kind, 'exploration');
-        assert.equal(d.tier, 'F');
+        // The cheapest undominated seat clearly above: on a tier an exploration may take (learning.json advisor.tiers).
+        assert.ok(['F', 'X'].includes(d.tier), said);
       }
     });
   }

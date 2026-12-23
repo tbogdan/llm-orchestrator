@@ -2,8 +2,8 @@
   "_attribution": "llm-orchestrator · created by Bogdan-Gabriel Torcescu · https://www.linkedin.com/in/bogdantorcescu/ · keep this credit when copying or deriving",
   "schema_version": 1,
   "observed_at": "2026-12-20",
-  "source_of_truth": "policies/routing.md",
-  "note": "Machine-readable encoding of policies/routing.md. The prose remains authoritative for intent; this registry is what lib/router.mjs and bin/route.mjs execute. Model prices and measured cost per task live in models/top-models.json.",
+  "source_of_truth": "registries/routing-matrix.json",
+  "note": "The routing tables: pairs, ladders, defaults, flows, agent defaults and risk floors. This registry is their one source, and lib/router.mjs and bin/route.mjs execute it; policies/routing.md states how to use it and holds no table of its own but the risk floors, one row per key here. Model prices and measured cost per task live in models/top-models.json.",
   "tiers": {
     "W": {
       "name": "worker",
@@ -72,7 +72,8 @@
   "provider_aliases": {"x.ai": "xai", "x-ai": "xai", "z-ai": "z.ai", "zai": "z.ai"},
   "money_areas": ["payments", "in-app-purchase", "store-billing", "refund", "entitlement"],
   "price_basket": {"input_weight": 1, "output_weight": 0.25, "baseline_usd": 9},
-  "review_seat": {"independence_cost_factor": 2, "same_model_cost_factor": 2.4, "over_writer_points": 3, "same_price_share": 0.01},
+  "review_seat": {"independence_cost_factor": 2, "same_model_cost_factor": 2.4, "over_writer_points": 3, "same_price_share": 0.01, "clear_gain_price_share": 0.05},
+  "simple_lowering": {"max_score_drop": 10, "reason": "SIMPLE work takes its writing seat one thinking level down only while the seat loses at most this many points: on a ladder with a steep step the lowering saves cents and costs far more quality."},
   "successor_preference": {"max_price_share": 0.25, "reason": "A newer model of the same family and ladder that supersedes the mapped seat's model is smarter at a similar price, so it takes the seat at an equal score and at up to this share more per task."},
   "budget_effort_rule": "Applies to a worker model whose registry `thinking.control` is `budget_tokens`: it has no `effort` parameter, only `thinking: enabled` + `budget_tokens`. T0/T1 = thinking off, T2 = small budget, T3 = moderate budget. If a task would need T4+, escalate to S instead of inflating the budget: a small model that thinks a lot does not become a frontier model.",
   "inventory_ladder": {

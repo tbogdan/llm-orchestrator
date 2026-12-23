@@ -41,7 +41,7 @@ test('GUARD: a blocked seat still exits 2 and a seated one 0 (the new code takes
 });
 
 // The dispatch whose tier below is refused: FEATURE review in auth seats X T4; the tier below, S T4, has no matrix row.
-const REVIEW_DISPATCH = ['--task-type', 'FEATURE', '--phase', 'review', '--role', 'code-reviewer', '--area', 'auth', '--complexity', 'MODERATE', '--harness', 'claude', '--dry-run'];
+const REVIEW_DISPATCH = ['--task-type', 'FEATURE', '--phase', 'review', '--role', 'code-reviewer', '--area', 'auth', '--complexity', 'MODERATE', '--harness', 'claude', '--dry-run', '--explain'];
 const evidenceLine = (stdout) => stdout.split('\n').find((line) => line.startsWith('evidence:') && / vs /.test(line));
 
 test('GUARD: dispatch on an X T4 seat prices the tier below from the ranking when route refuses S T4', () => {

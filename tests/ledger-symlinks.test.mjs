@@ -89,7 +89,7 @@ test('the prompts file and the history that are symlinks are not written through
   const { project, ledger, plant, untouched } = await setup(t);
   const env = { LLM_ORCHESTRATOR_STATE: join(ledger, '..', '..', 'state') };
   const send = (hook_event_name, extra = {}) => handleHook({
-    payload: { hook_event_name, session_id: 's1', cwd: project, ...extra }, project, env, home: '/home/u', cli: 'llm-orchestrator', now: Date.now(),
+    payload: { hook_event_name, session_id: 's1', cwd: project, ...extra }, project, env, home: '/nonexistent-home', cli: 'llm-orchestrator', now: Date.now(),
   });
   await plant(join(ledger, 'history.jsonl'));
   // Whatever name the prompts file takes, a link at any `prompts-*.json` is covered by planting at the real one.
@@ -120,7 +120,7 @@ test('a ledger directory that is itself a symlink is not followed: nothing lands
   await quiet(() => openRunTask(project));
   const env = { LLM_ORCHESTRATOR_STATE: join(base, 'state') };
   const send = (hook_event_name, extra = {}) => handleHook({
-    payload: { hook_event_name, session_id: 's1', cwd: project, ...extra }, project, env, home: '/home/u', cli: 'llm-orchestrator', now: Date.now(),
+    payload: { hook_event_name, session_id: 's1', cwd: project, ...extra }, project, env, home: '/nonexistent-home', cli: 'llm-orchestrator', now: Date.now(),
   });
   // The hook keeps going and does nothing (it may say, once, that the gate is inactive; see the next test).
   await assert.doesNotReject(send('UserPromptSubmit', { prompt: 'fix the checkout total rounding in the cart' }));
@@ -136,7 +136,7 @@ test('a ledger directory that is a symlink is announced once per event: the gate
   await mkdir(away);
   await symlink('../away', ledger);
   const send = (hook_event_name, extra = {}) => handleHook({
-    payload: { hook_event_name, session_id: 's1', cwd: project, ...extra }, project, env: { LLM_ORCHESTRATOR_STATE: join(base, 'state') }, home: '/home/u', cli: 'llm-orchestrator', now: Date.now(),
+    payload: { hook_event_name, session_id: 's1', cwd: project, ...extra }, project, env: { LLM_ORCHESTRATOR_STATE: join(base, 'state') }, home: '/nonexistent-home', cli: 'llm-orchestrator', now: Date.now(),
   });
   // The hook must not crash on any event; the notice rides on the session start or the prompt, the events whose text the model reads.
   const started = await send('SessionStart', { source: 'startup' });
@@ -159,7 +159,7 @@ test('a sessions directory that is a symlink out of the project is refused: no s
   await mkdir(outside);
   await symlink(outside, join(ledger, 'sessions'));
   const send = (hook_event_name, extra = {}) => handleHook({
-    payload: { hook_event_name, session_id: 's1', cwd: project, ...extra }, project, env: { LLM_ORCHESTRATOR_STATE: join(base, 'state') }, home: '/home/u', cli: 'llm-orchestrator', now: Date.now(),
+    payload: { hook_event_name, session_id: 's1', cwd: project, ...extra }, project, env: { LLM_ORCHESTRATOR_STATE: join(base, 'state') }, home: '/nonexistent-home', cli: 'llm-orchestrator', now: Date.now(),
   });
   // Every event that would write the session's state returns (the gate stays out of the way) and leaves the target empty.
   // Checked after each event: the end of a session removes its own file, which would hide a write.

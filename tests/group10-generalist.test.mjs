@@ -142,7 +142,7 @@ for (const harness of PLUGIN_HARNESSES) {
   test(`R3: ${harness} — a \`generalist\` start is matched to the \`dispatch --role general\` record (brief) and closed by an APPROVE`, async (t) => {
     const r = await rig(t, { harness });
     await r.open('FEATURE', 1, 'SIMPLE');
-    assert.equal(r.cli(['run', 'start', '--type', 'FEATURE', '--shards', '1', '--project', r.root]).status, 0);
+    assert.equal(r.cli(['run', 'start', '--type', 'FEATURE', '--shards', '1']).status, 0);
     const brief = join(r.root, 'brief.md');
     await writeFile(brief, 'BRIEF-FIRST-LINE build the slug helper\nmore\n');
     const routed = r.cli(['dispatch', '--task-type', 'FEATURE', '--phase', 'tdd', '--role', 'general', '--area', 'none', '--harness', harness, '--project', r.root, '--brief-file', brief]);

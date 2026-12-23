@@ -251,6 +251,14 @@
         "verdict": "CODE",
         "reason": "shell-grammar"
       },
+      "PATCH_DELETE": {
+        "verdict": "CODE",
+        "reason": "shell-grammar"
+      },
+      "PATCH_WHOLE": {
+        "verdict": "CODE",
+        "reason": "shell-grammar"
+      },
       "SEMANTIC_EDIT": {
         "verdict": "CODE",
         "reason": "shell-grammar"
@@ -1100,6 +1108,14 @@
         "verdict": "STRUCTURAL",
         "reason": "the documented opt-out marker line `orchestrate-core: off`: a protocol token"
       },
+      "changedLines": {
+        "verdict": "STRUCTURAL",
+        "reason": "the patch header `*** Begin Patch` and the `+` and `-` line marks of a patch, counted: patch grammar, no word of a language"
+      },
+      "holdsOptOutLine": {
+        "verdict": "STRUCTURAL",
+        "reason": "code fences taken out before OPT_OUT_LINE is matched: Markdown structure, no word of a language"
+      },
       "DEPENDENCY_PATH": {
         "verdict": "CODE",
         "reason": "vendored dependency directory grammar"
@@ -1151,7 +1167,7 @@
       "measureRequest": {
         "verdict": "DECLINED",
         "spec": "S3",
-        "reason": "learning.json measures (English edge-case, interface and log phrases) score the request for a run with no declared complexity, except a FEATURE (MODERATE, S3). Follow-up: retire the word measures once dispatch declares every complexity (`--complexity`)"
+        "reason": "learning.json measures are counts read the same in any language (size, code declaration syntax, code fences, list markers, file names); no word of the request is matched. A run with no declared complexity is scored by them, a FEATURE by its declared level (S3)"
       },
       "vagueFile": {
         "verdict": "CODE",

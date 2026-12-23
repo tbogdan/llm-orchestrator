@@ -15,8 +15,8 @@ const config = (text) => text.split('\n').map((line) => line.replace(/(^|\s)#.*$
 test('a test workflow exists and runs the suite and the attribution check', () => {
   assert.ok(files.includes('test.yml'), 'test.yml is missing');
   const text = config(read('test.yml'));
-  // The suite runs as npm test with its output kept in a file: the pipe to tee is the only thing that may follow it.
-  assert.match(text, /^\s*run:\s*npm test 2>&1 \| tee \S+\s*$/m);
+  // The suite runs as npm run test:full (every case) with its output kept in a file: the pipe to tee is the only thing that may follow it.
+  assert.match(text, /^\s*run:\s*npm run test:full 2>&1 \| tee \S+\s*$/m);
   assert.match(text, /^\s*-\s*run:\s*npm run attribution:check\s*$/m);
   for (const os of ['ubuntu-latest', 'macos-latest']) assert.match(text, new RegExp(`\\b${os}\\b`));
   assert.match(text, /^\s*timeout-minutes:\s*\d+\s*$/m);
@@ -51,21 +51,21 @@ test('the test job installs what the package needs before it runs the suite, wit
   const dependencies = ['dependencies', 'devDependencies', 'optionalDependencies'].reduce((count, key) => count + Object.keys(pkg[key] ?? {}).length, 0);
   const runs = runLines(read('test.yml'));
   const install = runs.findIndex((line) => /^npm (install|i|ci)\b/.test(line));
-  const suite = runs.findIndex((line) => /^npm test\b/.test(line));
+  const suite = runs.findIndex((line) => /^npm run test:full\b/.test(line));
   assert.equal(runs.includes('npm ci'), false, 'npm ci needs a lockfile, and the repo has none');
-  assert.notEqual(suite, -1, `no step runs npm test (run steps: ${runs.join(' | ')})`);
+  assert.notEqual(suite, -1, `no step runs npm run test:full (run steps: ${runs.join(' | ')})`);
   if (dependencies === 0) {
     assert.equal(install, -1, `the package has no dependencies, so no install step: ${runs[install]}`);
   } else {
     assert.equal(runs[install], 'npm install --no-audit --no-fund', 'with dependencies the job runs npm install');
-    assert.ok(install < suite, 'npm install must run before npm test');
+    assert.ok(install < suite, 'npm install must run before the suite');
   }
 });
 
 test('the test job fails when the TAP summary reports a failure: a step checks that the # fail line is 0', () => {
   // The raw text, not config(): the summary line is a string the shell matches, and config() would strip its #.
   const text = read('test.yml');
-  assert.match(text, /#\s*fail\s+0/, 'no step checks the TAP summary line "# fail 0" (npm test can exit 0 with failures)');
+  assert.match(text, /#\s*fail\s+0/, 'no step checks the TAP summary line "# fail 0" (the suite can exit 0 with failures)');
 });
 
 test('the test workflow runs on push and on pull_request', () => {

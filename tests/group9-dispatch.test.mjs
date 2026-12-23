@@ -43,7 +43,7 @@ async function bench(t, { agents = null, plugin = null, configDir = false } = {}
   if (configDir) env.CLAUDE_CONFIG_DIR = userDir;
   else delete env.CLAUDE_CONFIG_DIR;
   const run = (args, harness = 'claude') => {
-    const result = spawnSync(process.execPath, [DISPATCH, ...args, '--harness', harness, '--dry-run', '--project', root], { encoding: 'utf8', env });
+    const result = spawnSync(process.execPath, [DISPATCH, ...args, '--harness', harness, '--dry-run', '--explain', '--project', root], { encoding: 'utf8', env });
     assert.equal(result.status, 0, result.stderr);
     return result.stdout;
   };

@@ -62,7 +62,7 @@ const FAILED_REVIEW = ['implementation', 'review', 'implementation'];
 const COMPLAINT = ['implementation', 'complaint'];
 
 function dispatch(f, args, { json = true } = {}) {
-  const run = spawnSync(process.execPath, [BIN, '--task-type', 'BUG_FIX', ...args, '--dry-run', ...(json ? ['--json'] : []), '--harness', 'claude', '--project', f.project],
+  const run = spawnSync(process.execPath, [BIN, '--task-type', 'BUG_FIX', ...args, '--dry-run', '--explain', ...(json ? ['--json'] : []), '--harness', 'claude', '--project', f.project],
     { encoding: 'utf8', env: { ...cleanEnv(), HOME: f.home, LLM_ORCHESTRATOR_STATE: f.state, LLM_ORCHESTRATOR_SESSION: 's1' } });
   assert.equal(run.status, 0, `dispatch exited ${run.status}: ${run.stderr}`);
   return json ? JSON.parse(run.stdout) : run.stdout;
@@ -133,7 +133,8 @@ test('signals of another topic, and a first round alone, leave the inferred leve
   for (const f of [elsewhere, first]) {
     const brief = dispatch(f, FIX);
     assert.notEqual(brief.dispatch.complexity.level, 'COMPLEX');
-    assert.equal(tierOf(brief), 'S T2');
+    // The inferred SIMPLE reading keeps its own tier: one step under S T2, in dispatch as in route.
+    assert.equal(tierOf(brief), 'S T1');
   }
 });
 

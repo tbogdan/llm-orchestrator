@@ -1,6 +1,6 @@
 // The review seat's score bar is the writer's effective score plus REVIEW_OVER_WRITER_POINTS (3), not the mapped review seat's
-// score, on SIMPLE and MODERATE work outside the strict-risk areas. At COMPLEX/CRITICAL, in a strict-risk area, or with the
-// writer's score unknown, the mapped seat's score stays the minimum.
+// score, on SIMPLE and MODERATE work with no T4/T5 pair (in a strict-risk area never below the mapped seat's score). At
+// COMPLEX/CRITICAL, on a T4/T5 pair, or with the writer's score unknown, the mapped seat's score stays the minimum.
 import './state-preload.mjs';
 import assert from 'node:assert/strict';
 import test from 'node:test';

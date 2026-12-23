@@ -307,7 +307,8 @@ test('global codex: one managed span in ~/.codex/AGENTS.md and flow hooks merged
   assert.deepEqual((await applyInstallation(globalOptions(fx, ['codex']))).changes, [], 'a second global install is a no-op');
 
   const dry = await planUninstall(globalOptions(fx, ['codex']));
-  assert.deepEqual(dry.changes.map(({ path, action }) => `${action} ${path}`).sort(), ['remove-hooks .codex/hooks.json', 'remove-span .codex/AGENTS.md']);
+  assert.deepEqual(dry.changes.filter(({ scope }) => !['skills', 'user'].includes(scope)).map(({ path, action }) => `${action} ${path}`).sort(), ['remove-hooks .codex/hooks.json', 'remove-span .codex/AGENTS.md']);
+  assert.ok(dry.changes.some(({ scope, path }) => scope === 'skills' && path === 'SKILL.md'), 'the last install takes the runtime with it');
   await uninstallInstallation(globalOptions(fx, ['codex']));
   assert.equal(await text(agents), userAgents);
   assert.equal(await text(hooksPath), userHooks);
@@ -443,13 +444,13 @@ test('global: a second install with a longer harness list extends the same manif
 
   // Only one harness named: the other one stays installed.
   const partial = await uninstallInstallation(defaulted(fx, ['codex']));
-  assert.deepEqual(partial.changes.map(({ path }) => path).sort(), ['.codex/AGENTS.md', '.codex/hooks.json']);
+  assert.deepEqual(partial.changes.filter(({ scope }) => scope !== 'user').map(({ path }) => path).sort(), ['.codex/AGENTS.md', '.codex/hooks.json']);
   assert.ok(await flowCount(join(fx.home, '.claude', 'settings.json')) > 0, 'claude was not named');
   assert.deepEqual((await readJson(first.manifestPath)).harnesses, ['claude']);
 
   await applyInstallation(defaulted(fx, ['codex']));
   const dry = await planUninstall(defaulted(fx, ['claude', 'codex']));
-  assert.equal(dry.changes.length, 4, 'a different harness list finds the same manifest');
+  assert.equal(dry.changes.filter(({ scope }) => !['skills', 'user'].includes(scope)).length, 4, 'a different harness list finds the same manifest');
   // No harness filter at all removes everything.
   await uninstallInstallation({ ...defaulted(fx, ['codex']), harnesses: null });
   for (const path of ['.claude/CLAUDE.md', '.claude/settings.json', '.codex/AGENTS.md', '.codex/hooks.json']) await assert.rejects(text(join(fx.home, path)), path);

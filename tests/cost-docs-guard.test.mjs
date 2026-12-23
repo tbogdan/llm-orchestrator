@@ -1,10 +1,6 @@
 // llm-orchestrator · created by Bogdan-Gabriel Torcescu · keep this credit when copying or deriving
-// The docs side of the cost invariant: a figure the docs quote as a dispatch brief prints is marked as the brief marks it,
-// and the routing policy names the seat the router actually picks.
+// The docs side of the cost invariant: a figure the docs quote as a dispatch brief prints is marked as the brief marks it.
 //
-//   M3   policies/routing.md, the `--cheapest-thinking` item: on S T3 WITH candidates the pick is Muse Ember 1.1 `max`
-//        (37 @ $0.0882, tests/router.test.mjs:397-400); GPT-6.1 Terra `high` is the pick only WITHOUT candidates. Today
-//        the item says "GPT-6.1 Terra `high`, with or without candidates" (policies/routing.md ~747).
 //   Docs a `dispatch:` sample line (README.md, docs/**, SKILL.md, protocol.md) quoting `about ~?$X per task` for a seat
 //        whose registry point is carried (`usd_estimated`) or bridged ends with `(estimated, not measured)`, as dispatch
 //        prints it; its model is a registry key or a registry api id.
@@ -22,24 +18,6 @@ import test from 'node:test';
 import { printedFigures, root, runCli } from './cost-registry-fixture.mjs';
 
 const read = (path) => readFileSync(join(root, path), 'utf8');
-
-// ---------------------------------------------------------------------------
-// M3
-// ---------------------------------------------------------------------------
-
-test('M3: policies/routing.md names Muse Ember `max` 37 @ $0.0882 for S T3 with candidates, and Terra only beside "without candidates"', () => {
-  const item = read('policies/routing.md').split(/\n\s*\n/).flatMap((paragraph) => paragraph.split(/\n(?=\d+\. )/)).find((entry) => /^\s*8\. `--cheapest-thinking`/.test(entry)) ?? assert.fail('the --cheapest-thinking item moved');
-  const s3 = item.slice(item.indexOf('`S T3`'));
-  assert.ok(item.includes('`S T3`'), 'the item no longer names S T3');
-  assert.doesNotMatch(item, /with or without candidates/, 'the item still says one pick "with or without candidates"');
-  const clauses = s3.split(/;\s|\.\s|\.$/).map((clause) => clause.replace(/\s+/g, ' ').trim()).filter(Boolean);
-  const ember = clauses.find((clause) => clause.includes('Muse Ember')) ?? assert.fail(`no Muse Ember for S T3 in: ${s3.replace(/\s+/g, ' ')}`);
-  assert.match(ember, /0\.0882/, `the Muse Ember clause has no $0.0882: ${ember}`);
-  assert.match(ember, /with candidates|--include-candidates|includeCandidates/, `the Muse Ember clause does not say it is the with-candidates pick: ${ember}`);
-  const terra = clauses.filter((clause) => /Terra/.test(clause));
-  assert.ok(terra.length > 0, 'the item no longer names the Terra pick');
-  for (const clause of terra) assert.match(clause, /without candidates/, `Terra is named outside the without-candidates case: ${clause}`);
-});
 
 // ---------------------------------------------------------------------------
 // Docs `dispatch:` samples

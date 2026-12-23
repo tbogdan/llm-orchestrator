@@ -23,7 +23,7 @@ const CLI_FILE = fileURLToPath(new URL('../bin/llm-orchestrator.mjs', import.met
 const LEDGER_SCHEMA = JSON.parse(await readFile(fileURLToPath(new URL('../schemas/flow-ledger.schema.json', import.meta.url)), 'utf8'));
 const T0 = Date.parse('2026-12-03T10:00:00Z');
 const CLI = 'node "/rt/bin/llm-orchestrator.mjs"';
-const HOME = '/home/u';
+const HOME = '/nonexistent-home';
 const TOOL_SKIPS = skippableIds().filter((id) => id !== 'review' && id !== 'delegation').join(',');
 const FIRST = 'fix the checkout total rounding in the cart';
 const WORDS = ['checkout', 'rounding', 'cart'];

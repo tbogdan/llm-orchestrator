@@ -221,7 +221,7 @@ for (const [name, hold] of HOLDS) {
 const PROJECT = '/work/p';
 const read = (command) => normalizePayload(
   { hook_event_name: 'PreToolUse', session_id: 's1', tool_use_id: 'u1', tool_name: 'Bash', tool_input: { command }, cwd: PROJECT },
-  { root: PROJECT, home: '/home/u', env: {} },
+  { root: PROJECT, home: '/nonexistent-home', env: {} },
 );
 
 const KEEPS_REVIEW = {

@@ -59,9 +59,9 @@ try {
     const bindings = options.global ? undefined : await agentsMdHasBindings(options.project)
       ? {present: true}
       : {present: false, section: BINDINGS_HEADING, next: `${cliInvocation()} init --project ${options.project} --apply`};
-    const {OPT_OUT_FILE, OPT_OUT_ENV} = await import('../lib/flow-gate.mjs');
+    const {OPT_OUT_FILE, OPT_OUT_ENV, OPT_OUT_RULE} = await import('../lib/flow-gate.mjs');
     const engagement = options.global
-      ? {scope: 'global', applies_to: 'every project opened with these harnesses', opt_out: [`a ${OPT_OUT_FILE} file in the project root`, 'a line "orchestrate-core: off" in the project\'s AGENTS.md or CLAUDE.md', `${OPT_OUT_ENV}=1 in the environment`]}
+      ? {scope: 'global', applies_to: 'every project opened with these harnesses', opt_out: [`a ${OPT_OUT_FILE} file in the project root`, 'a line "orchestrate-core: off" in the project\'s AGENTS.md or CLAUDE.md', `${OPT_OUT_ENV}=1 in the environment`], opt_out_note: OPT_OUT_RULE}
       : undefined;
     const flowHooksOn = result.manifest?.flow_hooks !== false;
     const flowHooks = {enabled: flowHooksOn};

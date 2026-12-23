@@ -12,11 +12,11 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import * as TOKENS from '../lib/review-tokens.mjs';
-import { HOOK_ENVELOPE_BYTES, JSON_BYTES_PER_UNIT, MAX_HOOK_PAYLOAD_BYTES, MAX_HOOK_PAYLOAD_BYTES_TEXT, REVIEW_APPROVE_WORD_RULE, REVIEW_BLOCK_FORM_RULE, REVIEW_LAST_LINE_RULE, REVIEW_LENGTH_RULE, REVIEW_MESSAGE_LIMIT, REVIEW_MESSAGE_LIMIT_TEXT, REVIEW_OWED_RULE, REVIEW_PLAIN_RECORD_RULE, REVIEW_RULES } from '../lib/review-tokens.mjs';
+import { VERDICT_BLOCK_BRIEF, HOOK_ENVELOPE_BYTES, JSON_BYTES_PER_UNIT, MAX_HOOK_PAYLOAD_BYTES, MAX_HOOK_PAYLOAD_BYTES_TEXT, REVIEW_APPROVE_WORD_RULE, REVIEW_BLOCK_FORM_RULE, REVIEW_LAST_LINE_RULE, REVIEW_LENGTH_RULE, REVIEW_MESSAGE_LIMIT, REVIEW_MESSAGE_LIMIT_TEXT, REVIEW_OWED_RULE, REVIEW_PLAIN_RECORD_RULE, REVIEW_RULES } from '../lib/review-tokens.mjs';
 import { owedReason, readVerdict, REVIEW_RECORD_RULE, SECURITY_VERDICT_RULE } from '../lib/security-review.mjs';
 import { denialFor } from '../lib/flow-gate.mjs';
 import { securityBlockSentence } from '../lib/decisions.mjs';
-import { owedText } from '../lib/review-state.mjs';
+import { MINOR_LIFT_RULE, owedText } from '../lib/review-state.mjs';
 import { goldenRows } from './review-hold-renders.mjs';
 import { BIDI_CONTROLS, TAG_BLOCK_RANGE, uPlus } from './review-oracle.mjs';
 
@@ -53,23 +53,23 @@ const surfaceText = (name) => (SURFACES[name] ? SURFACES[name]() : read(name.rep
 const RULE_TEXTS = ['REVIEW_RECORD_RULE', 'SECURITY_VERDICT_RULE'];
 const BRIEFS = ['agents/code-reviewer.md', 'registry code-reviewer done_when'];
 const SKEPTIC = ['agents/adversarial-skeptic.md', 'registry adversarial-skeptic done_when'];
-const READERS = [...RULE_TEXTS, 'review --help', ...BRIEFS, 'policies/verification.md', 'policies/security-review-checklist.md', 'docs/REFERENCE.md'];
+const READERS = [...RULE_TEXTS, 'review --help', ...BRIEFS, ...SKEPTIC, 'policies/verification.md', 'policies/security-review-checklist.md', 'docs/REFERENCE.md'];
 const WORK_ITEMS = ['protocol.md', 'SKILL.md', 'policies/execution.md'];
 // Where each rule of REVIEW_RULES must stand verbatim. Every rule has a row: a new one cannot skip the guard.
 const REQUIRED_COPIES = {
   REVIEW_LIFT_RULE: [...RULE_TEXTS, 'review --help', ...BRIEFS, 'policies/verification.md', ...WORK_ITEMS, 'docs/REFERENCE.md'],
-  REVIEW_BLOCK_FORM_RULE: ['REVIEW_RECORD_RULE', ...BRIEFS, 'policies/verification.md', 'review --help'],
-  REVIEW_APPROVE_WORD_RULE: ['policies/verification.md'],
+  // The briefs teach the json block (VERDICT_BLOCK_BRIEF, BLOCK_BRIEF_COPIES below); the line grammar's clauses stand in the
+  // reference (Reviewer line grammar) and the review help.
+  REVIEW_BLOCK_FORM_RULE: ['review --help', 'docs/REFERENCE.md'],
+  REVIEW_APPROVE_WORD_RULE: ['docs/REFERENCE.md'],
   REVIEW_LENGTH_RULE: READERS,
   REVIEW_READ_RULE: READERS,
-  REVIEW_ENCODING_RULE: [...RULE_TEXTS, ...BRIEFS, ...SKEPTIC, 'policies/security-review-checklist.md', 'policies/verification.md'],
-  REVIEW_KEY_FORMS_RULE: [...RULE_TEXTS, ...BRIEFS, ...SKEPTIC, 'policies/security-review-checklist.md', 'policies/verification.md'],
-  REVIEW_PROSE_RULE: ['REVIEW_RECORD_RULE', ...BRIEFS, ...SKEPTIC, 'policies/security-review-checklist.md', 'policies/verification.md'],
-  REVIEW_LAST_LINE_RULE: ['REVIEW_RECORD_RULE', ...BRIEFS, ...SKEPTIC, 'policies/security-review-checklist.md', 'policies/verification.md'],
-  REVIEW_RECORD_FORM_RULE: ['REVIEW_RECORD_RULE', ...BRIEFS, ...SKEPTIC],
-  // The agent briefs name a plain record line by its parts only (the key, a colon, the rank word), to keep them short.
-  REVIEW_PLAIN_RECORD_RULE: ['REVIEW_RECORD_RULE', 'policies/verification.md', 'policies/security-review-checklist.md'],
-  REVIEW_OWED_RULE: ['REVIEW_RECORD_RULE', 'review --help', 'policies/verification.md', 'protocol.md'],
+  REVIEW_ENCODING_RULE: ['docs/REFERENCE.md'],
+  REVIEW_KEY_FORMS_RULE: ['docs/REFERENCE.md'],
+  REVIEW_PROSE_RULE: ['docs/REFERENCE.md'],
+  REVIEW_LAST_LINE_RULE: ['docs/REFERENCE.md'],
+  REVIEW_PLAIN_RECORD_RULE: ['docs/REFERENCE.md'],
+  REVIEW_OWED_RULE: ['review --help', 'policies/verification.md', 'protocol.md'],
   REVIEW_ANY_FINDING_RULE: [...BRIEFS, ...WORK_ITEMS, 'policies/dispatch.md', 'review --help', 'registries/learning.json', 'docs/REFERENCE.md',
     'policies/verification.md', 'workflows/review.md', 'policies/questions.md', 'README.md', 'docs/examples/bug-fix.md',
     'src:bin/dispatch.mjs', 'src:lib/flow-gate.mjs'],
@@ -232,7 +232,7 @@ const UNRELATED = [
   ['lib/flow-gate.mjs', 'an APPROVE that stands, no BLOCK left open'], // the reopen rule (`reviewState`)
   ['docs/REFERENCE.md', 'APPROVE that stands (no BLOCK left open before it)'], // the reopen rule
   ['docs/REFERENCE.md', 'verdict: APPROVE or BLOCK` and a fenced'], // examples of no exact APPROVE line, pointing to the Verdict reader
-  ['policies/verification.md', '`verdict: APPROVE or BLOCK` and a `verdict: APPROVE` inside a fence give no verdict'], // the same examples in the grammar's home
+  ['docs/REFERENCE.md', '`verdict: APPROVE or BLOCK` and a `verdict: APPROVE` inside a fence give no verdict'], // the same examples, in the line grammar's section
   ['docs/REFERENCE.md', 'a BLOCK or APPROVE written in prose with no verdict key and colon before it on its line'], // the known gap, naming the rule
   ['tests/review-minors-fail.test.mjs', "the BLOCK's findings were never fixed, so it is still held"], // the lift rule's outcome in a case
   ['docs/REFERENCE.md', 'reads as BLOCK, by REVIEW_BLOCK_FORM_RULE (lib/review-tokens.mjs, quoted in policies/verification.md), wherever the line stands, which also sets aside an APPROVE recorded by command'], // a line read as BLOCK, and the APPROVE recorded by command that it sets aside
@@ -246,7 +246,8 @@ function withoutUnrelated(text, file) {
   return out;
 }
 // The owned rules, quoted verbatim, are no restatement: each is cut out before the scan (REVIEW_LIFT_RULE says "is set aside").
-const OWNED_RULES = Object.values(REVIEW_RULES);
+// The json block's brief is owned too (lib/review-tokens.mjs), as written and as a JSON string holds it.
+const OWNED_RULES = [...Object.values(REVIEW_RULES), VERDICT_BLOCK_BRIEF, JSON.stringify(VERDICT_BLOCK_BRIEF).slice(1, -1)];
 const withoutOwnedRules = (text) => OWNED_RULES.reduce((out, rule) => out.split(rule).join(' '), flat(text));
 // docs/REFERENCE.md tabulates the reader (the Verdict reader table): the table is read out, the rest of the file is scanned.
 const TABLE_HEAD = /^\s*\|\s*Message\s*\|\s*Reads as\s*\|\s*$/;
@@ -286,7 +287,18 @@ async function shippedTexts() {
     } else if (TEXT_EXT.test(entry)) files.push(entry);
     else assert.match(entry, PACKED_NON_TEXT, `the packed entry ${entry} is text the scan reads, or LICENSE or NOTICE`);
   }
-  return [...new Set(files)];
+  // A folder git ignores is local: it does not ship, so the scan does not depend on it.
+  const ignored = new Set(gitIgnored(files));
+  return [...new Set(files)].filter((file) => !ignored.has(file));
+}
+
+/** The paths git ignores among these; none outside a repository (`check-ignore` exits 1 for none, 128 for no repository). */
+function gitIgnored(files) {
+  try {
+    return execFileSync('git', ['check-ignore', '--stdin', '-z'], { cwd: ROOT, input: files.join('\0'), encoding: 'utf8', stdio: ['pipe', 'pipe', 'ignore'] }).split('\0').filter(Boolean);
+  } catch {
+    return [];
+  }
 }
 
 test('no other file paraphrases the reader contract', async () => {
@@ -633,7 +645,6 @@ const RULE_STEMS = {
   REVIEW_KEY_FORMS_RULE: 'no stem: a closed list of forms, retold only by repeating its items, which the partial-copy scan catches',
   REVIEW_PROSE_RULE: 'no stem: its words (finding, level, outcome) are the plain words every text uses',
   REVIEW_LAST_LINE_RULE: 'no stem: the paraphrase scan above guards the last line',
-  REVIEW_RECORD_FORM_RULE: 'no stem: the record vocabulary (rank, blocker, major, minor, nit) is named everywhere a record is shown',
   REVIEW_PLAIN_RECORD_RULE: 'no stem: the paraphrase scan above guards the filler and the colon',
   REVIEW_OWED_RULE: 'no stem: the paraphrase scan above guards the owed outcome',
   REVIEW_SECURITY_SEVERITY_RULE: ['a finding of any severity', 'any severity (blocks?|is a BLOCK)', '(MEDIUM|LOW)( or (MEDIUM|LOW))? (blocks?|is a BLOCK)\\b',
@@ -675,7 +686,16 @@ const OLD_RETELLINGS = [
 const STEM_OK = [
   ['bin/review.mjs', 'with a rank or severity word (blocker, major, minor, nit, HIGH, MEDIUM, LOW) counts as BLOCK',
     'the plain record line form: names the rank vocabulary the reader accepts, not the any-finding rule'],
-  ['protocol.md', 'one record per finding (a rank key with blocker, major, minor or nit', 'the record form (vocabulary only)'],
+  ['lib/review-state.mjs', 'A BLOCK whose worst finding is minor or nit needs no new review', 'the delta check (MINOR_LIFT_RULE): what lifts such a BLOCK, not what blocks'],
+  ['lib/review-state.mjs', 'The last review BLOCK (worst finding minor or nit) was lifted', 'the delta check (DELTA_LIFTED): what the close says it did'],
+  ['registries/learning.json', 'a BLOCK of minor findings or nits is not counted', 'what the review streak counts, not what blocks'],
+  ['policies/verification.md', "The rank is the one the reviewer's records give, or `review record --verdict BLOCK --findings N --worst", 'where the rank is read from (the flag names the vocabulary)'],
+  ['lib/security-review.mjs', 'each finding in the json block that ends the message', 'the json block: the word names the fenced block, not an outcome'],
+  ['registries/agent-roles.json', 'RANK is blocker, major, minor or nit in double quotes', 'VERDICT_BLOCK_BRIEF: the vocabulary of the json block'],
+  ['agents/code-reviewer.md', 'RANK is blocker, major, minor or nit in double quotes', 'VERDICT_BLOCK_BRIEF: the vocabulary of the json block'],
+  ['agents/adversarial-skeptic.md', 'RANK is blocker, major, minor or nit in double quotes', 'VERDICT_BLOCK_BRIEF: the vocabulary of the json block'],
+  ['policies/verification.md', 'RANK is blocker, major, minor or nit in double quotes', 'VERDICT_BLOCK_BRIEF: the vocabulary of the json block'],
+  ['policies/security-review-checklist.md', 'in the json block that ends the message', 'the json block: the word names the fenced block, not an outcome'],
   ['lib/security-review.mjs', 'one per finding, of any rank, in a JSON-like object', 'parser comment: counts finding records, states no verdict rule'],
   ['lib/security-review.mjs', 'A list of choices joined by', 'comment on template detection: names the severity vocabulary as examples, states no verdict rule'],
 ];
@@ -732,13 +752,15 @@ const OUT_WORD = /\b(BLOCKs?|APPROVEs?)\b|(?<![.$])\b(blocks?|blocked|blocking|f
 /** Sentence ends: after `.`, `!` or `;`, also after a closing bracket or quote and the comma of a list (`.",`), so a JSON
  * string list is not one sentence; `?` ends one only before a capital, so `a?.b` and the ternary `a ? b : c` never split. */
 const SENT = /(?<=(?<!\?)[.!;][)"'`]*,?)\s+|(?<=\?[)"']*)\s+(?=[A-Z])/;
+/** The rules that say how a BLOCK settles name ranks and outcomes themselves: a verbatim copy is cut out, the words around it are read. */
+const SETTLE_RULES = [REVIEW_RULES.REVIEW_LIFT_RULE, REVIEW_RULES.REVIEW_FIX_ROUND_RULE, MINOR_LIFT_RULE];
 /** The sentences of `file` as the backstop reads them: in code a ternary branch on its own line is its own sentence, and in
  * markdown a table row ends one. */
 function backstopSentences(text, file) {
   let t = withoutCommentMarkers(text);
   if (file.endsWith('.mjs')) t = t.replace(/\n[ \t]*[?:][ \t]+(?=`)/g, ' ; ');
   if (file.endsWith('.md')) t = t.replace(/\|[ \t]*\n(?=[ \t]*\|)/g, '|;\n');
-  return flat(t).split(SENT);
+  return SETTLE_RULES.reduce((out, rule) => out.replaceAll(rule, '(quoted rule)'), flat(t)).split(SENT);
 }
 const BACKSTOP_QUOTES = [REVIEW_RULES.REVIEW_ANY_FINDING_RULE, REVIEW_RULES.REVIEW_ANY_RANK_RULE, REVIEW_RULES.REVIEW_SECURITY_SEVERITY_RULE];
 const backstopQuoted = (s) => BACKSTOP_QUOTES.some((q) => s.includes(q)) || /\$\{REVIEW_(ANY_(FINDING|RANK)|SECURITY_SEVERITY)_RULE\}/.test(s);
@@ -787,7 +809,7 @@ test('the stem scan and the backstop catch every R42 retelling and every hand mu
       ['a nit included', 'nits are included']],
     REVIEW_ANY_RANK_RULE: [['a nit as much as a blocker', 'a nit as well as a blocker']],
     REVIEW_FIX_ROUND_RULE: [['the next implementer round fixes every finding', 'the next round fixes every finding'],
-      ['a new reviewer reviews again until a review finds nothing', 'a new reviewer, started after the fix, finds nothing']],
+      ['a new reviewer reviews again, except', 'a new reviewer, started after the fix, finds nothing, except']],
     REVIEW_SECURITY_SEVERITY_RULE: [['BLOCK when a finding of any severity is reported', 'a confirmed MEDIUM or LOW blocks too'],
       ['BLOCK when', 'the review blocks when']],
   };
@@ -1241,10 +1263,11 @@ test('REVIEW_BLOCK_FORM_RULE is its clauses, each pinned to the reader', () => {
 });
 
 test('the plain record form is stated as the reader reads it', async () => {
-  assert.ok(flat(await read('policies', 'verification.md')).includes(`A plain record line (${REVIEW_PLAIN_RECORD_RULE})`));
-  assert.ok(REVIEW_RECORD_RULE.includes(`${REVIEW_OWED_RULE} and the close held.`), 'the record rule states when a verdict is owed as the reader reads it');
+  // The line grammar's home is the reference; the stored brief teaches the json block and says when it is owed.
+  assert.ok(flat(await read('docs', 'REFERENCE.md')).includes(`A plain record line (${REVIEW_PLAIN_RECORD_RULE})`));
+  assert.ok(REVIEW_RECORD_RULE.includes(VERDICT_BLOCK_BRIEF));
+  assert.ok(REVIEW_RECORD_RULE.includes('A block that does not count leaves your outcome owed and the close held.'));
   assert.doesNotMatch(REVIEW_RECORD_RULE, /names no block/);
-  assert.ok(REVIEW_RECORD_RULE.includes(`A plain record line (${REVIEW_PLAIN_RECORD_RULE})`));
   // The plain record rule is pinned clause by clause by the reads below: six characters on either side of the colon at most.
   assert.ok(REVIEW_PLAIN_RECORD_RULE.includes('at most six spaces, tabs, quotes or markup characters, an ASCII colon, at most six characters, each one of those or an opening parenthesis or bracket'));
   for (const text of ['rank: nit', 'RANK: Nit', '_rank: nit', 'Rank : MAJOR', 'rank:nit', 'rank\t: nit', 'rank: (nit', 'rank: [(nit',

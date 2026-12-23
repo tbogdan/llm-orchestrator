@@ -11,7 +11,7 @@
     }
   },
   "codex": {
-    "observed_at": "2026-12-22",
+    "observed_at": "2026-12-23",
     "cli_version": "0.162.1",
     "models": [
       {
@@ -101,7 +101,7 @@
     ]
   },
   "opencode": {
-    "observed_at": "2026-12-22",
+    "observed_at": "2026-12-23",
     "cli_version": "2.0.10",
     "models": [
       "opencode/amazon-ergo-1.0",
@@ -202,7 +202,7 @@
     ]
   },
   "kilo": {
-    "observed_at": "2026-12-22",
+    "observed_at": "2026-12-23",
     "cli_version": "7.8.40",
     "models": [
       "kilo/aion-labs/aion-2.0",
@@ -378,7 +378,6 @@
       "kilo/moonshotai/kimi-k3:tee",
       "kilo/motif-technologies/motif-3",
       "kilo/nex-agi/nex-ic",
-      "kilo/nvidia/nemotron-3-nano-30b-a3b",
       "kilo/nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free",
       "kilo/nvidia/nemotron-3-super-120b-a12b",
       "kilo/nvidia/nemotron-3-ultra-550b-a55b",
@@ -476,6 +475,7 @@
       "kilo/openrouter/pareto-code",
       "kilo/paperinstruments/ultramarine-1-flash",
       "kilo/particle-ai/particle-1",
+      "kilo/particle-ai/particle-1:free",
       "kilo/particle/particle-1",
       "kilo/perceptron/perceptron-mk1.5",
       "kilo/prime-intellect/intellect-4",
@@ -543,7 +543,6 @@
       "kilo/sakana/fugu-ultra-v2",
       "kilo/sakana/sakana-namazu",
       "kilo/scaledown/toolcall",
-      "kilo/scaledown/toolcall-fast:free",
       "kilo/scaledown/toolcall:free",
       "kilo/stealth/glyph-cluster",
       "kilo/stepfun/step-3.7-flash",

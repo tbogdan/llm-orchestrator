@@ -181,7 +181,7 @@ test('a review with any finding is BLOCK: APPROVE with findings is refused, a BL
   }
   assert.equal(blockingRecords('severity: LOW\nconfidence: 9\nfp_verdict: FALSE POSITIVE').length, 1);
   assert.equal(blockingRecords('severity: MEDIUM\nconfidence: 7\nfp_verdict: TRUE POSITIVE').length, 1);
-  assert.match(SECURITY_VERDICT_RULE, /a FALSE POSITIVE, a finding below confidence 8 and a fixed one go in prose with no keys/);
+  assert.match(SECURITY_VERDICT_RULE, /a FALSE POSITIVE, a finding below confidence 8 and a fixed one go in plain prose/);
 });
 
 test('the first fix round after a BLOCK owes the debugging skill and nothing else: no reopen, no plan dispatch, no class-level brief; loading the skill releases it', async (t) => {

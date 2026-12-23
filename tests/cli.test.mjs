@@ -232,7 +232,11 @@ test('install --global twice with different harness lists extends one manifest; 
   const removed = call(['uninstall', '--global', '--home', home, '--apply']);
   assert.equal(removed.status, 0, removed.stderr);
   // Claude: span + hooks; Codex: span + hooks + its 11 prompts (a global install writes them since 1.7.8).
-  assert.equal(JSON.parse(removed.stdout).changes.length, 15);
+  const changes = JSON.parse(removed.stdout).changes;
+  assert.equal(changes.filter(({ scope }) => !['skills', 'user'].includes(scope)).length, 15);
+  // No install uses the runtime any more, so it goes too and nothing is reported as left.
+  assert.ok(changes.some(({ scope, path }) => scope === 'skills' && path === 'SKILL.md'));
+  assert.deepEqual(JSON.parse(removed.stdout).retained_shared_runtime, []);
   for (const path of ['.claude/settings.json', '.claude/CLAUDE.md', '.codex/hooks.json', '.codex/AGENTS.md', '.codex/prompts/orchestrate.md', '.codex/prompts/task.md']) await assert.rejects(readFile(join(home, path), 'utf8'), path);
 });
 

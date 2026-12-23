@@ -31,7 +31,7 @@ const LEDGER_SCHEMA = JSON.parse(await readFile(fileURLToPath(new URL('../schema
 const SIGNALS = JSON.parse(await readFile(fileURLToPath(new URL('../registries/signals.json', import.meta.url)), 'utf8'));
 const T0 = Date.parse('2026-12-03T10:00:00Z');
 const CLI = 'node "/rt/bin/llm-orchestrator.mjs"';
-const HOME = '/home/u';
+const HOME = '/nonexistent-home';
 // Every reminder is skipped except the two checks an OPS run must not be held by: review and delegation.
 const TOOL_SKIPS = skippableIds().filter((id) => id !== 'review' && id !== 'delegation').join(',');
 const REQUEST = 'restart nginx on the staging server and check the health endpoint answers';

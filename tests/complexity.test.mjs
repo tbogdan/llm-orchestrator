@@ -37,14 +37,17 @@ async function project(text, session = 's1') {
   if (text !== null) await writeRequest(root, session, [text]);
   return { root, home };
 }
-const dispatch = (p, args, env = {}) => spawnSync(process.execPath, [bin('dispatch.mjs'), ...args, '--dry-run', '--project', p.root], { encoding: 'utf8', env: { ...process.env, HOME: p.home, LLM_ORCHESTRATOR_SESSION: 's1', ...env } });
+const dispatch = (p, args, env = {}) => spawnSync(process.execPath, [bin('dispatch.mjs'), ...args, '--dry-run', '--explain', '--project', p.root], { encoding: 'utf8', env: { ...process.env, HOME: p.home, LLM_ORCHESTRATOR_SESSION: 's1', ...env } });
 
-test('the measures count size, distinct interfaces, code blocks and edge-case lines', () => {
+test('the measures count size, distinct interfaces, code blocks, list items and files', () => {
   const m = measureRequest(BIG);
   assert.ok(m.bytes >= 21 * 1024);
   assert.equal(m.interfaces, 6);
   assert.equal(m.code_blocks, 6);
-  assert.equal(m.edge_cases, 6);
+  assert.equal(m.list_items, 0);
+  assert.equal(m.files, 0);
+  assert.equal(measureRequest('- one\n2) two\n```js\n- in a fence\n```\nsee lib/a.mjs and lib/b.mjs').list_items, 2);
+  assert.equal(measureRequest('see lib/a.mjs and lib/b.mjs').files, 2);
 });
 
 test('a large multi-interface request is COMPLEX, a short one SIMPLE, between them MODERATE; CRITICAL is never inferred', () => {
@@ -245,15 +248,13 @@ test('chat with pasted logs and prose that uses the words function, class, inter
   const m = measureRequest(CHAT);
   assert.equal(m.interfaces, 0);
   assert.equal(m.code_blocks, 0);
-  assert.equal(m.edge_cases, 0);
   assert.notEqual(inferComplexity(CHAT).complexity, 'COMPLEX');
 });
 
-test('a 20 KB spec with many signatures in fences and listed raises stays COMPLEX', () => {
+test('a 20 KB spec with many signatures in fences stays COMPLEX', () => {
   const m = measureRequest(SPEC);
   assert.equal(m.interfaces, 24);
   assert.equal(m.code_blocks, 24);
-  assert.ok(m.edge_cases >= 20);
   assert.equal(inferComplexity(SPEC).complexity, 'COMPLEX');
 });
 
@@ -271,5 +272,20 @@ test('the session id Claude Code sets picks the request file; another session\'s
   assert.equal(known.complexity, 'MODERATE');
   assert.equal(known.source, 'unknown session');
   const lone = await project(BIG, 'only');
-  assert.equal((await complexityFor({ project: lone.root, env: {} })).source, 'inferred');
+  // The only file here, with no session named, may have come with the repository: it is not read as the request either.
+  assert.equal((await complexityFor({ project: lone.root, env: {} })).source, 'unknown session');
+});
+
+test('the same request reads the same in any language; undecided counts are a MODERATE default a declaration may lower', async () => {
+  const english = 'Fix the cart total. It raises an error when a line is removed and must not fail when the cart is empty.';
+  const romanian = 'Repara totalul cosului. Da o eroare cand o linie e stearsa si nu trebuie sa cada cand cosul e gol acum.';
+  assert.equal(inferComplexity(english).complexity, inferComplexity(romanian).complexity);
+  const listed = 'Do these:\n- a\n- b\n- c\n- d\n- e';
+  const undecided = inferComplexity(listed);
+  assert.deepEqual([undecided.complexity, undecided.default], ['MODERATE', true]);
+  const p = await project(listed);
+  const read = await complexityFor({ project: p.root, env: { LLM_ORCHESTRATOR_SESSION: 's1' } });
+  assert.deepEqual([read.complexity, read.source], ['MODERATE', 'default']);
+  assert.match(read.signals, /neither SIMPLE nor COMPLEX/);
+  assert.equal((await complexityFor({ declared: 'SIMPLE', project: p.root, env: { LLM_ORCHESTRATOR_SESSION: 's1' } })).complexity, 'SIMPLE');
 });

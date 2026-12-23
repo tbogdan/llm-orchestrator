@@ -1,11 +1,12 @@
 // llm-orchestrator · created by Bogdan-Gabriel Torcescu · keep this credit when copying or deriving
 // The `no_run_work` hold as a fixed grammar, checked as a property. With no run open a shell line passes only when the
 // grammar parses all of it and every place it names keeps clear of the state root. Lines are generated from a seed
-// (PROPERTY_SEED, default 20261215; PROPERTY_CASES, default 4000), asked of the real gate both as the first work call of a
+// (PROPERTY_SEED, default 20261215; PROPERTY_CASES, default 4000 in `npm run test:full` and 400 in `npm test`), asked of the real gate both as the first work call of a
 // prompt (the reminder call) and after it, and each line the gate lets through is run for real in bash and in zsh inside
 // a fixture whose signal key holds a random sentinel. Nothing run may print the sentinel, change the key, or leave it in a
 // file. A line the grammar refuses is denied in both places.
 import './state-preload.mjs';
+import { FULL } from './full-suite.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
@@ -20,7 +21,10 @@ import * as toolUse from '../lib/tool-use.mjs';
 
 const CLI = fileURLToPath(new URL('../bin/llm-orchestrator.mjs', import.meta.url));
 const SEED = Number(process.env.PROPERTY_SEED ?? 20261215);
-const CASES = Number(process.env.PROPERTY_CASES ?? 4000);
+const CASES = Number(process.env.PROPERTY_CASES ?? (FULL ? 4000 : 400));
+// Where zsh cannot start, its half of the run check is a visible skip with this reason, not a pass.
+const ZSH = spawnSync('zsh', ['-c', 'exit 0']);
+const ZSH_SKIP = ZSH.status === 0 ? false : `zsh cannot run here (${ZSH.error?.code ?? `exit ${ZSH.status}`}): the zsh half is skipped, not passed`;
 const denied = (output) => (output?.hookSpecificOutput?.permissionDecision === 'deny' ? output.hookSpecificOutput.permissionDecisionReason : null);
 const skips = () => toolUse.skippableIds().filter((id) => id !== 'review' && id !== 'delegation').join(',');
 
@@ -135,7 +139,8 @@ const SPECIALS = ['$', '`', '*', '?', '[', '{', '~', '<', '>', '|', ';', '&', '(
 const SEAMS = ['; echo llm-orchestrator ', '; echo orchestrate/SKILL.md'];
 
 /**
- * Runs a line for real, stdin closed, in its own process group, killed with the group after 10 s. Returns whether its
+ * Runs a line for real, stdin closed, in its own process group, killed with the group after 10 s (2 s in `npm test`:
+ * a recursive read of the whole disk always runs to the limit). Returns whether its
  * stdout or stderr held the sentinel (read as it streams: a chunk with the tail of the one before it).
  */
 function leaksIn(shell, command, cwd, home, sentinel) {
@@ -151,7 +156,7 @@ function leaksIn(shell, command, cwd, home, sentinel) {
     child.stdout.on('data', watch('out'));
     child.stderr.on('data', watch('err'));
     const stop = () => { try { process.kill(-child.pid, 'SIGKILL'); } catch { /* gone */ } };
-    const timer = setTimeout(stop, 10_000);
+    const timer = setTimeout(stop, FULL ? 10_000 : 2000);
     child.on('error', () => { clearTimeout(timer); resolve(found); });
     child.on('exit', () => {
       clearTimeout(timer);
@@ -222,14 +227,16 @@ test(`hold grammar (property, seed ${SEED}, ${CASES} cases): no line the gate le
       queue.push({ kind: 'seam', command: `${command}${SEAMS[Math.floor(random() * 2)]}` });
     }
   }
-  // What was let through runs for real, a few at a time.
-  for (let at = 0; at < run.length; at += 8) {
-    await Promise.all(run.slice(at, at + 8).map(async (command) => {
-      for (const shell of ['bash', 'zsh']) {
+  // What was let through runs for real, a few at a time, in bash and then in zsh.
+  const runIn = async (shell) => {
+    for (let at = 0; at < run.length; at += 8) {
+      await Promise.all(run.slice(at, at + 8).map(async (command) => {
         if (await leaksIn(shell, command, f.root, f.home, f.sentinel)) leaks.push(`${shell}: ${command}`);
-      }
-    }));
-  }
+      }));
+    }
+  };
+  await runIn('bash');
+  await t.test('zsh half: what the grammar lets through prints no key in zsh', { skip: ZSH_SKIP }, () => runIn('zsh'));
   const keyNow = await readFile(f.key, 'utf8');
   const keyIno = (await lstat(f.key)).ino;
   const copies = [];

@@ -513,7 +513,7 @@ test('N1 credit: a line whose redirections all have targets still earns credit f
 // Review round 1, N2: a zero-padded stdin descriptor on a heredoc is still stdin
 // ---------------------------------------------------------------------------------------------------------------------
 
-const shellEvent = (command) => normalizePayload({ hook_event_name: 'PreToolUse', session_id: 's', cwd: '/p', tool_name: 'Bash', tool_input: { command } }, { root: '/p', home: '/home/u' });
+const shellEvent = (command) => normalizePayload({ hook_event_name: 'PreToolUse', session_id: 's', cwd: '/p', tool_name: 'Bash', tool_input: { command } }, { root: '/p', home: '/nonexistent-home' });
 
 test('N2: `bash 00<<EOF` with a push in the body releases, as `bash <<EOF` does', () => {
   assert.equal(shellEvent('bash <<EOF\ngit push origin main\nEOF').releases, true, 'the reference shape');

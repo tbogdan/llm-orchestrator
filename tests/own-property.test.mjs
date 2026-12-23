@@ -21,6 +21,7 @@
 // SEQUENCES is a constant sized so the file stays well under 60 s on a laptop; OWN_PROPERTY_SEQUENCES overrides it, OWN_PROPERTY_SEED
 // replays one seed with its step log.
 import './state-preload.mjs';
+import { FULL } from './full-suite.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdir, mkdtemp, readFile, realpath, rm } from 'node:fs/promises';
@@ -35,7 +36,7 @@ import { sessionFileName } from '../lib/session-signals.mjs';
 import { addItem, doneItem, dropItem, handoffItem } from '../lib/todo.mjs';
 import { skippableIds } from '../lib/tool-use.mjs';
 
-const SEQUENCES = Number(process.env.OWN_PROPERTY_SEQUENCES) || 1000;
+const SEQUENCES = Number(process.env.OWN_PROPERTY_SEQUENCES) || (FULL ? 1000 : 150);
 const ONLY_SEED = process.env.OWN_PROPERTY_SEED ? Number(process.env.OWN_PROPERTY_SEED) : null;
 /** Steps per sequence, drawn in this range. */
 const MIN_STEPS = 12;

@@ -14,7 +14,7 @@ import { skippableIds } from '../lib/tool-use.mjs';
 import { dodBench, refusal } from './fixtures/dod-bench.mjs';
 
 const CLI = 'node "/rt/bin/llm-orchestrator.mjs"';
-const HOME = '/home/u';
+const HOME = '/nonexistent-home';
 // A scratch directory outside every project of these tests; nothing is written there (the gate is only asked).
 const SCRATCH_DIRECTORY = join(tmpdir(), 'state-protection-scratch');
 const SCRATCH = join(SCRATCH_DIRECTORY, 'notes.md');

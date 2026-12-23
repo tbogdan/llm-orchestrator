@@ -228,7 +228,7 @@ test('a blocked dispatch (kilo, no inventory) describes no seat: no kept model, 
   const { tmpdir } = await import('node:os');
   const project = mkdtempSync(join(tmpdir(), 'dispatch-not-seated-'));
   const output = execFileSync(process.execPath, [new URL('../bin/dispatch.mjs', import.meta.url).pathname,
-    '--task-type', 'FEATURE', '--phase', 'implementation', '--harness', 'kilo', '--dry-run', '--project', project],
+    '--task-type', 'FEATURE', '--phase', 'implementation', '--harness', 'kilo', '--dry-run', '--explain', '--project', project],
   { encoding: 'utf8', env: { ...process.env, LLM_ORCHESTRATOR_NO_ENFORCE: '1' } });
   assert.match(output, /registry, not seated/);
   assert.doesNotMatch(output, /kept gpt-|\$\d+(\.\d+)? per task on/);

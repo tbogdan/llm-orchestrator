@@ -8,16 +8,16 @@
 // Seeded random registries (2-6 models, tiers W/S/X/F, measured and estimated efforts with a score and a cost, provider,
 // harness and inventory filters, escalation) are decided by the code (`equalScoreDecision`) and judged by an oracle
 // written here from the rules alone:
-//   - the over-writer bar: the writer's measured score + REVIEW_OVER_WRITER_POINTS on SIMPLE/MODERATE work outside the
-//     strict-risk areas, with no T4/T5 pair and no independent-review rule, never below the mapped seat's score on a T3
-//     pair; elsewhere (or with the writer's score unknown) the bar is the mapped seat's score;
+//   - the over-writer bar: the writer's measured score + REVIEW_OVER_WRITER_POINTS on SIMPLE/MODERATE work with no
+//     T4/T5 pair, never below the mapped seat's score on a T3 pair or in a strict-risk area; elsewhere (or with the
+//     writer's score unknown) the bar is the mapped seat's score;
 //   - a row is admitted at a bar when it is measured (estimates never take a review seat), passes the provider, harness and
 //     inventory filters, is of another model than the writer's, scores at least the bar, costs at most
 //     REVIEW_INDEPENDENCE_COST_FACTOR times the mapped seat's cost, and is never of a tier below the mapped one;
 //   - the writer's own model is admitted only in a second pass, when no other model clears the bar, at a strictly higher effort
 //     than the writer's own and at most REVIEW_SAME_MODEL_COST_FACTOR times the mapped seat's cost (status `effort`, not the none line);
 //   - the order: cost band (at most the mapped cost within SAME_PRICE_SHARE first); in that band the price, a price within
-//     SAME_PRICE_SHARE of the mapped one counting as the mapped one; above it the score per dollar, best first; then
+//     SAME_PRICE_SHARE of the mapped one counting as the mapped one; above it the price again (the cheapest); a clearly higher score (above the margin) at up to clear_gain_price_share more than the first seat replaces it; then
 //     another provider than the writer's; then the higher score; then the model key; then the effort;
 //   - tier F (mapped below F): every F row, a free one included, needs room under the frontier cap (an equal-score swap onto
 //     F counts against it); with room, a free F (cost at most the reference's within SAME_PRICE_SHARE, strictly higher score
@@ -35,6 +35,10 @@ import { ALIAS_HARNESS, aliasTable } from '../lib/model-families.mjs';
 import { withCtx } from './review-seat-fixtures.mjs';
 import { random, model, registry, EFFORTS, TIERS } from './review-seat-fixtures.mjs';
 
+const ALL_PAIRS = loadMatrix().pairs;
+const CLEAR_GAIN_SHARE = loadMatrix().review_seat.clear_gain_price_share;
+// The default equal-score margin, as the decision itself reports it.
+const MARGIN = equalScoreDecision(null, {}).margin;
 const PAIRS = ['W T2', 'S T1', 'S T2', 'S T3', 'X T2', 'X T3', 'X T4', 'F T3'];
 const COMPLEXITIES = ['SIMPLE', 'MODERATE', 'COMPLEX'];
 // The alias ids the committed table names: the writer named by alias resolves through them.
@@ -113,10 +117,12 @@ function oracle(c, mapped, writerEffort = c.writerEffort) {
   const tierOf = (row) => byKey.get(row.model).tier;
   const writer = byKey.get(c.writerKey);
   const writerScore = writerEffort ? writer.measured[writerEffort]?.score ?? null : null;
-  const overWriterApplies = typeof writerScore === 'number' && ['SIMPLE', 'MODERATE'].includes(c.complexity) && !c.area
+  const overWriterApplies = typeof writerScore === 'number' && ['SIMPLE', 'MODERATE'].includes(c.complexity)
     && !['T4', 'T5'].includes(parsed.level);
+  // A floor never lowers the bar: on a T3 pair and in a strict-risk area it is never below the mapped seat's score.
+  const held = parsed.level === 'T3' || Boolean(c.area && loadMatrix().risk_floors[c.area]?.independent_review === true);
   let primary = mapped.score;
-  if (overWriterApplies) primary = parsed.level === 'T3' ? Math.max(writerScore + REVIEW_OVER_WRITER_POINTS, mapped.score) : writerScore + REVIEW_OVER_WRITER_POINTS;
+  if (overWriterApplies) primary = held ? Math.max(writerScore + REVIEW_OVER_WRITER_POINTS, mapped.score) : writerScore + REVIEW_OVER_WRITER_POINTS;
   const m = mapped.est_usd_per_task;
   const wanted = c.provider ?? HARNESS_PROVIDER[c.harness] ?? null;
   const listed = new Map((c.inventory?.models ?? []).map((entry) => [entry.id, entry]));
@@ -137,7 +143,7 @@ function oracle(c, mapped, writerEffort = c.writerEffort) {
   const price = (row) => (Math.abs(row.cost - m) <= m * SAME_PRICE_SHARE ? m : row.cost);
   const apart = (row) => (row.provider !== writer.provider ? 0 : 1);
   const order = (a, b) => band(a) - band(b)
-    || (band(a) === 0 ? price(a) - price(b) : b.score / b.cost - a.score / a.cost)
+    || price(a) - price(b)
     || apart(a) - apart(b) || b.score - a.score || (a.model < b.model ? -1 : a.model > b.model ? 1 : 0)
     || EFFORTS.indexOf(a.effort) - EFFORTS.indexOf(b.effort);
   const isF = (row) => tierOf(row) === 'F' && parsed.tier !== 'F';
@@ -151,10 +157,19 @@ function oracle(c, mapped, writerEffort = c.writerEffort) {
     const nonF = admitted.filter((row) => !isF(row));
     const reference = nonF[0] ?? { score: mapped.score, cost: m };
     const free = !c.frontierRoom ? [] : admitted.filter((row) => isF(row) && row.cost - reference.cost <= reference.cost * SAME_PRICE_SHARE && row.score > reference.score);
+    // A row that another row of its own pool beats on cost without scoring lower is never seated.
+    const byKey = new Map(c.topModels.models.map((entry) => [entry.key, entry]));
+    const replaces = (successor, other) => { for (let at = byKey.get(successor); at?.supersedes; at = byKey.get(at.supersedes)) if (at.supersedes === other) return true; return false; };
+    const kept = (rows) => rows.filter((row) => !rows.some((other) => other.estimated !== true && other.cost < row.cost && other.score >= row.score && !replaces(row.model, other.model)));
     const paid = admitted.filter((row) => isF(row));
-    if (free.length > 0) return { bar, final: free[0], frontier: 'free', pool: free, reference, nonF };
-    if (nonF.length > 0) return { bar, final: nonF[0], frontier: null, pool: nonF, reference, nonF };
-    if (c.frontierRoom && paid.length > 0) return { bar, final: paid[0], frontier: 'paid', pool: paid, reference, nonF };
+    if (kept(free).length > 0) return { bar, final: kept(free)[0], frontier: 'free', pool: kept(free), reference, nonF };
+    if (kept(nonF).length > 0) {
+      // The cheapest seat is not kept for cents: a clearly higher score at up to the clear-gain share more takes its place.
+      const [cheapest] = kept(nonF);
+      const gains = kept(nonF).filter((row) => row.score - cheapest.score > MARGIN && row.cost <= cheapest.cost * (1 + CLEAR_GAIN_SHARE)).sort((a, b) => b.score - a.score || order(a, b));
+      return { bar, final: gains[0] ?? cheapest, cheapest, clearGain: gains.length > 0, frontier: null, pool: kept(nonF), reference, nonF };
+    }
+    if (c.frontierRoom && kept(paid).length > 0) return { bar, final: kept(paid)[0], frontier: 'paid', pool: kept(paid), reference, nonF };
     return { bar, final: null, frontier: null, pool: [], reference, nonF };
   };
   const otherFirst = settle(primary);
@@ -167,7 +182,30 @@ function oracle(c, mapped, writerEffort = c.writerEffort) {
   else if (settled.final.model === c.writerKey) status = 'effort';
   else if (fellBack) status = 'below_bar';
   else status = band(settled.final) === 0 ? 'met' : 'relaxed';
-  return { ...settled, primary, status, order, firstPoolEmpty: !first.final, fellBack };
+  const result = { ...settled, primary, status, order, firstPoolEmpty: !first.final, fellBack, gaveWay: false };
+  return parsed.tier === 'F' ? floorStep(result) : result;
+
+  /**
+   * A review seat mapped to tier F is a review floor, which buys strength: a seat another row beats on cost without scoring
+   * lower gives way to the best-scoring of those rows, on a lower tier too (never W), and the seat never scores below the
+   * seat of the pair right under it. The writer's model and the cost ceiling stay barred.
+   */
+  function floorStep(before) {
+    const sameOk = !before.final || before.final.model === c.writerKey;
+    const allowed = rows.filter((row) => (row.model !== c.writerKey || (sameOk && higher(row))) && tierOf(row) !== 'W'
+      && row.cost <= m * (row.model === c.writerKey ? REVIEW_SAME_MODEL_COST_FACTOR : REVIEW_INDEPENDENCE_COST_FACTOR));
+    let seat = before.final ?? { model: mapped.model, effort: mapped.effort, score: mapped.score, cost: m };
+    const stronger = allowed.filter((row) => row.cost < seat.cost && row.score >= seat.score).sort((a, b) => b.score - a.score || a.cost - b.cost || order(a, b))[0];
+    seat = stronger ?? seat;
+    const under = { ...c, pair: ALL_PAIRS[ALL_PAIRS.indexOf(c.pair) - 1] };
+    const underMapped = decide(c.topModels, under)?.mapped;
+    const underSeat = underMapped ? oracle(under, underMapped, writerEffort).final ?? underMapped : null;
+    const raised = underSeat && underSeat.score > seat.score ? allowed.find((row) => same(row, underSeat)) : null;
+    if (!stronger && !raised) return before;
+    const final = raised ?? stronger;
+    const reached = final.model === c.writerKey ? 'effort' : fellBack ? 'below_bar' : band(final) === 0 ? 'met' : 'relaxed';
+    return { ...before, final, status: reached, gaveWay: true };
+  }
 }
 
 const same = (a, b) => a && b && a.model === b.model && a.effort === b.effort;
@@ -204,10 +242,15 @@ function check(c, seed) {
     assert.ok(final.est_usd_per_task <= mapped.est_usd_per_task * (writerModel ? REVIEW_SAME_MODEL_COST_FACTOR : REVIEW_INDEPENDENCE_COST_FACTOR), `P3 ceiling ${where}`);
     assert.notEqual(final.estimated, true, `P3 measured ${where}`);
     const tiers = new Map(c.topModels.models.map((entry) => [entry.key, entry.tier]));
-    assert.ok(TIERS.indexOf(tiers.get(final.model)) >= TIERS.indexOf(parsePair(c.pair).tier), `P3 tier ${where}`);
+    if (expected.gaveWay) assert.ok(final.score >= mapped.score && tiers.get(final.model) !== 'W', `P3 a seat that gave way is as strong ${where}`);
+    else assert.ok(TIERS.indexOf(tiers.get(final.model)) >= TIERS.indexOf(parsePair(c.pair).tier), `P3 tier ${where}`);
   }
   // P4: no row of the settled pool precedes the final one in the order.
-  if (expected.final) assert.ok(!expected.pool.some((row) => !same(row, final) && expected.order(row, expected.final) < 0), `P4 ${where}`);
+  // A clear gain is the one seat that may follow others: then the pool's first row is the cheapest it was measured against.
+  if (expected.final && !expected.gaveWay && expected.clearGain) {
+    assert.ok(!expected.pool.some((row) => expected.order(row, expected.cheapest) < 0), `P4 cheapest ${where}`);
+    assert.ok(expected.final.score - expected.cheapest.score > MARGIN && expected.final.cost <= expected.cheapest.cost * (1 + CLEAR_GAIN_SHARE), `P4 clear gain ${where}`);
+  } else if (expected.final && !expected.gaveWay) assert.ok(!expected.pool.some((row) => !same(row, final) && expected.order(row, expected.final) < 0), `P4 ${where}`);
   // P5: a paid F needs room and no admitted non-F row; a free F is at most the reference's cost (1%) and scores higher.
   assert.equal(decision.frontier ?? null, expected.frontier, `P5 frontier kind ${where}`);
   if (decision.frontier === 'paid') {

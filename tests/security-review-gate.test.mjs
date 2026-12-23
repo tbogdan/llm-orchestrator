@@ -13,6 +13,8 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 
+import { SECURITY_VERDICT_RULE } from '../lib/security-review.mjs';
+import { BLOCK_FINDING_KEYS } from '../lib/review-tokens.mjs';
 import { bin, fixture, linesWith } from './dispatch-fixture.mjs';
 import { validate } from './schema-validator.mjs';
 
@@ -51,7 +53,7 @@ test('the Trail of Bits skills are an installable recommended tool, referenced b
   assert.equal(tool.license, 'CC-BY-SA-4.0');
   assert.equal(tool.source_url, 'https://github.com/trailofbits/skills');
   assert.ok(tool.aliases.includes('differential-review') && tool.aliases.includes('fp-check'));
-  assert.deepEqual(tool.install_steps.claude, [{ command: 'claude plugin marketplace add trailofbits/skills', unpinned: tool.install_steps.claude[0].unpinned }, 'claude plugin install differential-review@trailofbits -y', 'claude plugin install fp-check@trailofbits -y']);
+  assert.deepEqual(tool.install_steps.claude, [{ command: 'claude plugin marketplace add trailofbits/skills#c8b882174a4a67ef0ff56ea9eb1f02fd62e764e5', min_claude_version: '2.1.324', note: 'a marketplace pinned to a commit needs Claude Code 2.1.324 or later' }, 'claude plugin install differential-review@trailofbits -y', 'claude plugin install fp-check@trailofbits -y']);
   assert.deepEqual(tool.install_steps.codex, ['codex plugin marketplace add trailofbits/skills --ref c8b882174a4a67ef0ff56ea9eb1f02fd62e764e5', 'codex plugin add differential-review@trailofbits', 'codex plugin add fp-check@trailofbits']);
   // OpenCode and Kilo: the skills CLI, which reads the repo's marketplace manifest (t157).
   assert.deepEqual(tool.install_steps.opencode, ['npx -y skills@1.11.0 add trailofbits/skills#c8b882174a4a67ef0ff56ea9eb1f02fd62e764e5 -s differential-review fp-check -g -a opencode -y']);
@@ -66,7 +68,10 @@ test('the checklist carries the categories, exclusions, severity, confidence, th
   for (const word of ['HIGH', 'MEDIUM', 'LOW']) assert.match(text, new RegExp(`\\b${word}\\b`));
   assert.match(text, /confidence 1-10/i);
   assert.match(text, /confidence >= 8/);
-  assert.match(text, /\{severity, confidence, file:line, scenario, fp_verdict\}/);
+  // The output is the json block every seat ends with: the checklist names each field of a finding as the reader reads it.
+  for (const key of BLOCK_FINDING_KEYS) assert.ok(text.includes(`\`${key}\``), `the checklist names the finding field ${key}`);
+  assert.ok(BLOCK_FINDING_KEYS.every((key) => SECURITY_VERDICT_RULE.includes(`"${key}":`)), 'the seat brief shows the same fields');
+  assert.doesNotMatch(text, /fp_verdict\}/, 'the older record form is no longer the output');
   assert.match(text, /MIT License/);
   assert.match(text, /Copyright \(c\) 2025 Anthropic/);
   assert.match(text, /anthropics\/claude-code-security-review/);

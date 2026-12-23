@@ -163,7 +163,7 @@ async function breakerSession(t, { type = 'BUG_FIX', phase = 'fix', role = 'back
   const env = { LLM_ORCHESTRATOR_SKIP_TOOLS: TOOL_SKIPS, LLM_ORCHESTRATOR_STATE: join(base, 'state') };
   let now = T0;
   let agents = 0;
-  const send = (hook_event_name, extra = {}) => handleHook({ payload: { hook_event_name, session_id: 's1', cwd: project, ...extra }, project, env, home: '/home/u', cli: CLI, now: (now += 1000) });
+  const send = (hook_event_name, extra = {}) => handleHook({ payload: { hook_event_name, session_id: 's1', cwd: project, ...extra }, project, env, home: '/nonexistent-home', cli: CLI, now: (now += 1000) });
   const pre = (tool_name, tool_input, extra = {}) => send('PreToolUse', { tool_name, tool_input, ...extra });
   const bash = (command, extra) => pre('Bash', { command }, extra);
   const brief = `fix it. The user's request is in ${requestPath(project, 's1')}`;

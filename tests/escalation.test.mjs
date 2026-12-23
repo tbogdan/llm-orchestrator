@@ -44,6 +44,7 @@ import { handleHook } from '../lib/flow-gate.mjs';
 import { requestPath } from '../lib/request-file.mjs';
 import { REVIEW_ANY_FINDING_RULE } from '../lib/review-tokens.mjs';
 import { skippableIds } from '../lib/tool-use.mjs';
+import { fullTest } from './full-suite.mjs';
 import { fixture, linesWith } from './dispatch-fixture.mjs';
 import { validate } from './schema-validator.mjs';
 
@@ -230,7 +231,7 @@ test('E1c control: at one BLOCK the next implementer starts (streak 1 is no esca
 // Invariant (1.12.31): at the advisor levels (streak 2, 4, 6) a plan subagent alone does not release the streak; an advisor
 // that started after the last BLOCK does. A user waiver releases it at every level (below).
 for (const level of [2, 4, 6]) {
-  test(`E1c: at streak ${level} a plan subagent that started after the last BLOCK does not release it; an advisor does`, async (t) => {
+  (level === 2 ? test : fullTest)(`E1c: at streak ${level} a plan subagent that started after the last BLOCK does not release it; an advisor does`, async (t) => {
     const b = await blocked(t, level);
     assert.match(denied(await nextRound(b)) ?? '', STREAK, `baseline: held at streak ${level}`);
     await b.dispatch(PLAN, { dry: true });
@@ -247,7 +248,7 @@ for (const level of [2, 4, 6]) {
   });
 }
 
-test('E1c control: at streak 3 (not an advisor level) a plan subagent that started after the last BLOCK releases it', async (t) => {
+fullTest('E1c control: at streak 3 (not an advisor level) a plan subagent that started after the last BLOCK releases it', async (t) => {
   const b = await blocked(t, 3);
   assert.match(denied(await nextRound(b)) ?? '', STREAK, 'baseline: held at streak 3');
   await b.dispatch(PLAN, { dry: true });
@@ -257,7 +258,7 @@ test('E1c control: at streak 3 (not an advisor level) a plan subagent that start
   assert.equal(denied(await b.start('backend-fixer', { prompt: `Read ${b.file} first.${CLASS_LEVEL}` })), null, 'the implementer after the plan subagent');
 });
 
-test('E1c: at streak 6 the user waiver releases the hold, after an answered question', async (t) => {
+fullTest('E1c: at streak 6 the user waiver releases the hold, after an answered question', async (t) => {
   const b = await blocked(t, 6);
   assert.match(denied(await nextRound(b)) ?? '', STREAK, 'baseline: held at streak 6');
   await b.answer();
@@ -268,7 +269,7 @@ test('E1c: at streak 6 the user waiver releases the hold, after an answered ques
   assert.equal(denied(await b.start('backend-fixer', { prompt: `Read ${b.file} first.${CLASS_LEVEL}` })), null, 'the implementer after the waiver');
 });
 
-test('E1c: an advisor subagent that started after the last BLOCK releases it', async (t) => {
+fullTest('E1c: an advisor subagent that started after the last BLOCK releases it', async (t) => {
   const b = await blocked(t, 2);
   assert.match(denied(await nextRound(b)) ?? '', STREAK, 'baseline: held at streak 2');
   await b.dispatch(ADVISOR);
@@ -326,7 +327,7 @@ test('E1c control: a test-engineer start at streak 2 is not held by the review s
   assert.doesNotMatch(reason ?? '', STREAK, `a test-engineer is not refused for the streak: ${reason}`);
 });
 
-test('E1c control: an APPROVE that counts after two BLOCKs resets the streak, so a --reopen implementer is not held by it; one that does not count keeps it', async (t) => {
+fullTest('E1c control: an APPROVE that counts after two BLOCKs resets the streak, so a --reopen implementer is not held by it; one that does not count keeps it', async (t) => {
   // Counted: the advisor releases the round, the fix is made, a new reviewer starts after it, then the APPROVE.
   const b = await blocked(t, 2);
   await advise(b);
@@ -410,7 +411,7 @@ test('E1e: the closed run records review_streak (its largest streak) and the row
 async function verdicts(t, list, { type = 'FEATURE' } = {}) {
   const f = await fixture(t);
   const cli = (args) => f.run('llm-orchestrator.mjs', [...args, '--project', f.project]);
-  assert.equal(cli(['run', 'start', '--type', type, '--shards', '2']).status, 0, 'setup: run start');
+  assert.equal(f.run('llm-orchestrator.mjs', ['run', 'start', '--type', type, '--shards', '2']).status, 0, 'setup: run start');
   for (const verdict of list) assert.equal(cli(['review', 'record', '--verdict', verdict]).status, 0, `setup: ${verdict}`);
   f.cli = cli;
   f.brief = (args) => {
@@ -464,8 +465,8 @@ test('E1a control: only an APPROVE that counts resets the streak; without the re
 
 test('E1a control: a new run starts at streak 0', async (t) => {
   const f = await verdicts(t, ['BLOCK', 'BLOCK']);
-  assert.equal(f.cli(['run', 'close']).status, 0, 'setup: the run closes');
-  assert.equal(f.cli(['run', 'start', '--type', 'FEATURE', '--shards', '2']).status, 0, 'setup: a new run');
+  assert.equal(f.run('llm-orchestrator.mjs', ['run', 'close']).status, 0, 'setup: the run closes');
+  assert.equal(f.run('llm-orchestrator.mjs', ['run', 'start', '--type', 'FEATURE', '--shards', '2']).status, 0, 'setup: a new run');
   assert.equal(seat(f.brief(IMPLEMENT)), 'S T2');
   assert.deepEqual(escalation(f.text(IMPLEMENT)), []);
 });

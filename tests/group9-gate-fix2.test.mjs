@@ -95,7 +95,7 @@ async function deploy(t) {
 }
 const held = async (r, command) => /test/i.test(denied(await r.shell(command)) ?? '');
 
-const event = (command, { root = '/p', cwd = root } = {}) => normalizePayload({ hook_event_name: 'PreToolUse', session_id: 's', cwd, tool_name: 'Bash', tool_input: { command } }, { root, home: '/home/u' });
+const event = (command, { root = '/p', cwd = root } = {}) => normalizePayload({ hook_event_name: 'PreToolUse', session_id: 's', cwd, tool_name: 'Bash', tool_input: { command } }, { root, home: '/nonexistent-home' });
 
 /** CPU time of this process since `since`, in ms: a busy machine does not stretch it the way it stretches wall time. */
 const cpuMs = (since) => { const used = process.cpuUsage(since); return (used.user + used.system) / 1000; };

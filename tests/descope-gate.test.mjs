@@ -16,7 +16,7 @@ import { validate } from './schema-validator.mjs';
 
 const ROOT = fileURLToPath(new URL('../', import.meta.url));
 const CLI = 'node "/rt/bin/llm-orchestrator.mjs"';
-const HOME = '/home/u';
+const HOME = '/nonexistent-home';
 
 const decision = (answer) => answer?.hookSpecificOutput?.permissionDecision ?? null;
 const reasonOf = (answer) => answer?.hookSpecificOutput?.permissionDecisionReason ?? '';

@@ -17,10 +17,15 @@ export function defaultStateRoot(home = null) {
     : resolve(homedir(), '.local', 'state', 'portable-orchestrator');
 }
 
+const installs = (command) => /(^|[\s/])install(\.mjs)?$/.test(command);
+
 export function usage(command) {
   // A project install writes the role agents unless `--no-agents` (bin/install.mjs reads it); `--with-agents` is still accepted.
-  const agents = /(^|[\s/])install(\.mjs)?$/.test(command) ? '[--with-agents | --no-agents]' : '[--with-agents]';
-  return `Usage: ${command} (--project ROOT | --global) --harness codex[,claude,opencode,kilo] [--home DIR] [--package-root SOURCE] [--state-root DIR] [--skills-root DIR] ${agents} [--advisor-model PROVIDER/MODEL] [--codex-prompts-root DIR] [--link-claude] [--no-flow-hooks | --flow-hooks] [--apply]`;
+  const agents = installs(command) ? '[--with-agents | --no-agents]' : '[--with-agents]';
+  const repair = installs(command) ? ' [--repair]' : '';
+  // An uninstall with no --harness removes what the install records list.
+  const harness = installs(command) ? '--harness codex[,claude,opencode,kilo]' : '[--harness codex[,claude,opencode,kilo]]';
+  return `Usage: ${command} (--project ROOT | --global) ${harness} [--home DIR] [--package-root SOURCE] [--state-root DIR] [--skills-root DIR] ${agents} [--advisor-model PROVIDER/MODEL] [--codex-prompts-root DIR] [--link-claude] [--no-flow-hooks | --flow-hooks]${repair} [--apply]`;
 }
 
 const VALUED_OPTIONS = ['--project', '--harness', '--package-root', '--state-root', '--skills-root', '--codex-prompts-root', '--advisor-model'];
@@ -46,6 +51,7 @@ export function parseOptions(argv, command) {
     else if (argument === '--link-claude') values.link_claude = true;
     else if (argument === '--no-flow-hooks') values.flow_hooks = false;
     else if (argument === '--flow-hooks') values.flow_hooks = true;
+    else if (argument === '--repair' && installs(command)) values.repair = true;
     else if (argument === '--global') values.global = true;
     else if (argument === '--help' || argument === '-h') values.help = true;
     else if (INSTALL_VALUED_OPTIONS.includes(argument)) {
@@ -76,7 +82,7 @@ export function parseOptions(argv, command) {
     global: values.global === true,
     home,
     harnesses,
-    // `uninstall --global` without --harness removes every harness the manifest records.
+    // `uninstall` without --harness removes every harness the install records list.
     harnessExplicit: Boolean(values.harness),
     // User-scope locations follow CODEX_HOME / XDG_CONFIG_HOME / CLAUDE_CONFIG_DIR; an overridden home is
     // self-contained and ignores them, like the state root above.
@@ -94,6 +100,8 @@ export function parseOptions(argv, command) {
     // Codex reads custom prompts from $CODEX_HOME/prompts; the variable counts when it is absolute and inside the
     // home directory (the rule `install --global` uses for every other Codex file), else ~/.codex.
     codexPromptsRoot: values.codex_prompts_root ?? (harnesses.includes('codex') && !contained ? resolve(codexHomeDir(values.home ? {} : process.env, home, {insideHome: true}), 'prompts') : undefined),
+    // `install --repair` restores edited package files, keeping a .bak of each.
+    repair: values.repair === true,
     apply: values.apply === true,
   };
 }

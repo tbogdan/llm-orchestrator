@@ -20,7 +20,7 @@ import { skippableIds } from '../lib/tool-use.mjs';
 const CLI_FILE = fileURLToPath(new URL('../bin/llm-orchestrator.mjs', import.meta.url));
 const T0 = Date.parse('2026-12-03T10:00:00Z');
 const CLI = 'node "/rt/bin/llm-orchestrator.mjs"';
-const HOME = '/home/u';
+const HOME = '/nonexistent-home';
 // Every reminder is skipped except the checks under test: the debugging skill, review, delegation and the two new ones.
 const ENFORCED = new Set(['review', 'delegation', 'surface', 'loop_breaker', 'workflow.systematic_debugging', 'systematic-debugging']);
 const TOOL_SKIPS = skippableIds().filter((id) => !ENFORCED.has(id)).join(',');

@@ -142,26 +142,27 @@
         "enabled": { "type": "boolean" },
         "measures": {
           "type": "object",
-          "required": ["interface_pattern", "code_fence", "non_code_fence_tags", "log_line_pattern", "edge_case_pattern"],
-          "properties": { "interface_pattern": { "type": "string" }, "code_fence": { "type": "string" }, "non_code_fence_tags": { "type": "array", "items": { "type": "string" } }, "log_line_pattern": { "type": "string" }, "edge_case_pattern": { "type": "string" } },
+          "required": ["interface_pattern", "code_fence", "non_code_fence_tags", "list_item_pattern"],
+          "properties": { "interface_pattern": { "type": "string" }, "code_fence": { "type": "string" }, "non_code_fence_tags": { "type": "array", "items": { "type": "string" } }, "list_item_pattern": { "type": "string" } },
           "additionalProperties": false
         },
         "simple": {
           "type": "object",
-          "required": ["max_bytes", "max_interfaces", "max_code_blocks", "max_edge_cases"],
-          "properties": { "max_bytes": { "type": "integer", "minimum": 0 }, "max_interfaces": { "type": "integer", "minimum": 0 }, "max_code_blocks": { "type": "integer", "minimum": 0 }, "max_edge_cases": { "type": "integer", "minimum": 0 } },
+          "required": ["max_bytes", "max_interfaces", "max_code_blocks", "max_list_items", "max_files"],
+          "properties": { "max_bytes": { "type": "integer", "minimum": 0 }, "max_interfaces": { "type": "integer", "minimum": 0 }, "max_code_blocks": { "type": "integer", "minimum": 0 }, "max_list_items": { "type": "integer", "minimum": 0 }, "max_files": { "type": "integer", "minimum": 0 } },
           "additionalProperties": false
         },
         "complex": {
           "type": "object",
-          "required": ["min_signals", "needs_one_of", "bytes", "interfaces", "code_blocks", "edge_cases"],
+          "required": ["min_signals", "needs_one_of", "bytes", "interfaces", "code_blocks", "list_items", "files"],
           "properties": {
-            "min_signals": { "type": "integer", "minimum": 1, "maximum": 4 },
-            "needs_one_of": { "type": "array", "items": { "enum": ["bytes", "interfaces", "code_blocks", "edge_cases"] } },
+            "min_signals": { "type": "integer", "minimum": 1, "maximum": 5 },
+            "needs_one_of": { "type": "array", "items": { "enum": ["bytes", "interfaces", "code_blocks", "list_items", "files"] } },
             "bytes": { "type": "integer", "minimum": 1 },
             "interfaces": { "type": "integer", "minimum": 1 },
             "code_blocks": { "type": "integer", "minimum": 1 },
-            "edge_cases": { "type": "integer", "minimum": 1 }
+            "list_items": { "type": "integer", "minimum": 1 },
+            "files": { "type": "integer", "minimum": 1 }
           },
           "additionalProperties": false
         },
@@ -179,13 +180,14 @@
     },
     "review_streak": {
       "type": "object",
-      "description": "Consecutive review failures: from `escalate_at` BLOCKs in a row the next implementer waits for a re-analysis and the seats step up (registries/routing-matrix.json review_streak); at `user_decides_at` the user decides.",
-      "required": ["rationale", "escalate_at", "user_decides_at", "advisor_at", "block_criteria"],
+      "description": "Consecutive review BLOCKs whose worst finding is a blocker or a major: from `escalate_at` BLOCKs in a row the next implementer waits for a re-analysis and the seats step up (registries/routing-matrix.json review_streak); at `user_decides_at` the user decides.",
+      "required": ["rationale", "escalate_at", "user_decides_at", "advisor_at", "delta_limit", "block_criteria"],
       "properties": {
         "rationale": { "type": "string", "minLength": 1 },
         "escalate_at": { "type": "integer", "minimum": 2 },
         "user_decides_at": { "type": "integer", "minimum": 3 },
         "advisor_at": { "type": "array", "items": { "type": "integer", "minimum": 2 }, "uniqueItems": true, "description": "The streak levels at which only an advisor that started after the last BLOCK releases the hold (a plan subagent alone does not)." },
+        "delta_limit": { "type": "object", "additionalProperties": false, "required": ["files", "lines"], "description": "The most a fix of minor findings may change (files, changed lines) and still close with no new review.", "properties": { "files": { "type": "integer", "minimum": 1 }, "lines": { "type": "integer", "minimum": 1 } } },
         "block_criteria": { "type": "string", "minLength": 1 }
       },
       "additionalProperties": false

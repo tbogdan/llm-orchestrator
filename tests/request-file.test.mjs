@@ -127,7 +127,7 @@ test('an unrouted start learns about the request in the same refusal', async () 
 test('dispatch names the request file for writing and reviewing roles only', async () => {
   const b = await bench();
   await b.open();
-  const run = (role, phase) => spawnSync(process.execPath, [bin('dispatch.mjs'), '--task-type', 'BUG_FIX', '--phase', phase, '--area', 'none', '--role', role, '--dry-run', '--project', b.project], { encoding: 'utf8', env: { ...process.env, HOME: b.home, LLM_ORCHESTRATOR_SESSION: 's1' } });
+  const run = (role, phase) => spawnSync(process.execPath, [bin('dispatch.mjs'), '--task-type', 'BUG_FIX', '--phase', phase, '--area', 'none', '--role', role, '--dry-run', '--explain', '--project', b.project], { encoding: 'utf8', env: { ...process.env, HOME: b.home, LLM_ORCHESTRATOR_SESSION: 's1' } });
   const writer = run('llm-orchestrator:backend-fixer', 'fix');
   assert.equal(writer.status, 0, writer.stderr);
   assert.match(writer.stdout, new RegExp(`next: .*${b.file.replaceAll('.', '\\.')}.*read it first`));
@@ -156,11 +156,11 @@ test('each session has its own request file, and a start must carry its own', as
   const reason = denied(await b.agent(`Read ${FILE(b.project, 's1')} first.`, 'llm-orchestrator:backend-fixer', {}, { session_id: 's2' }));
   assert.ok(reason?.includes(FILE(b.project, 's2')), reason);
   assert.equal(denied(await b.agent(`Read ${FILE(b.project, 's2')} first.`, 'llm-orchestrator:backend-fixer', {}, { session_id: 's2' })), null);
-  // dispatch cannot see the session: the exact file when the environment names it, else the newest with a note.
+  // dispatch cannot see the session: the exact file when the environment names it, else none: another session's is never named.
   await utimes(FILE(b.project, 's1'), new Date(Date.now() - 60000), new Date(Date.now() - 60000));
-  const run = (env) => spawnSync(process.execPath, [bin('dispatch.mjs'), '--task-type', 'BUG_FIX', '--phase', 'fix', '--area', 'none', '--role', 'llm-orchestrator:backend-fixer', '--dry-run', '--project', b.project], { encoding: 'utf8', env: { ...process.env, HOME: b.home, LLM_ORCHESTRATOR_SESSION: '', CLAUDE_CODE_SESSION_ID: '', CLAUDE_SESSION_ID: '', ...env } });
-  const newest = run({});
-  assert.ok(newest.stdout.includes(FILE(b.project, 's2')) && /newest of 2/.test(newest.stdout), newest.stdout);
+  const run = (env) => spawnSync(process.execPath, [bin('dispatch.mjs'), '--task-type', 'BUG_FIX', '--phase', 'fix', '--area', 'none', '--role', 'llm-orchestrator:backend-fixer', '--dry-run', '--explain', '--project', b.project], { encoding: 'utf8', env: { ...process.env, HOME: b.home, LLM_ORCHESTRATOR_SESSION: '', CLAUDE_CODE_SESSION_ID: '', CLAUDE_SESSION_ID: '', ...env } });
+  const unnamed = run({});
+  assert.ok(!/request-[0-9a-f]{12}/.test(unnamed.stdout) && /no request file of this session/.test(unnamed.stdout), unnamed.stdout);
   assert.ok(run({ CLAUDE_SESSION_ID: 's1' }).stdout.includes(FILE(b.project, 's1')));
   assert.ok(run({ CLAUDE_CODE_SESSION_ID: 's1' }).stdout.includes(FILE(b.project, 's1')));
 });
@@ -173,7 +173,7 @@ test('only a drawer id of the full shape counts, and the texts show no sample id
   assert.doesNotMatch(denied(await b.agent('x')), /drawer_/);
   const registry = await readFile(new URL('../registries/agent-roles.json', import.meta.url), 'utf8');
   assert.doesNotMatch(registry, /drawer_/);
-  const step = spawnSync(process.execPath, [bin('dispatch.mjs'), '--task-type', 'BUG_FIX', '--phase', 'fix', '--area', 'none', '--role', 'llm-orchestrator:backend-fixer', '--dry-run', '--project', b.project], { encoding: 'utf8', env: { ...process.env, HOME: b.home, LLM_ORCHESTRATOR_SESSION: 's1' } }).stdout;
+  const step = spawnSync(process.execPath, [bin('dispatch.mjs'), '--task-type', 'BUG_FIX', '--phase', 'fix', '--area', 'none', '--role', 'llm-orchestrator:backend-fixer', '--dry-run', '--explain', '--project', b.project], { encoding: 'utf8', env: { ...process.env, HOME: b.home, LLM_ORCHESTRATOR_SESSION: 's1' } }).stdout;
   assert.match(step, /no credentials/);
   assert.doesNotMatch(step, /drawer_/);
 });

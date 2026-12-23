@@ -18,6 +18,7 @@ import { cardBlock, requireCard, undelivered } from '../lib/card-delivery.mjs';
 import { budgetStatus, loadLearning, readDispatches, readRunTask, repeatCount, spendDispatch, validateDispatch } from '../lib/budget.mjs';
 import { advisorBrief, advisorCommand, advisorPlan, AREAS, COMPLEXITIES, decideLearning, resolveComplexity, TASK_TYPES } from '../lib/learning.mjs';
 import { resolveProjectRoot } from '../lib/project-root.mjs';
+import { childEnv } from '../lib/flow-gate.mjs';
 import { CLI_COMMAND } from '../lib/harness.mjs';
 import { readDispatch, splitEquals } from '../lib/vocabulary.mjs';
 import { noteDecision } from '../lib/decisions.mjs';
@@ -250,7 +251,7 @@ if (args.length === 0 || args.includes('--help') || args.includes('-h')) {
           if (!verified) process.stderr.write(`note: the ${options.harness} headless command was not verified against that CLI; check its flags if it fails\n`);
           // The consult is one question to a larger model, not a task: the flow hooks stay out of
           // the child session, so it is neither told to open a run nor written to the ledger.
-          const result = spawnSync(command, commandArgs, { input: input ?? '', encoding: 'utf8', timeout: config.advisor.cli_timeout_seconds * 1000, maxBuffer: 16 * 1024 * 1024, env: { ...process.env, LLM_ORCHESTRATOR_OFF: '1' } });
+          const result = spawnSync(command, commandArgs, { input: input ?? '', encoding: 'utf8', timeout: config.advisor.cli_timeout_seconds * 1000, maxBuffer: 16 * 1024 * 1024, env: childEnv() });
           if (result.error) throw await failedConsult(`could not run ${command}: ${result.error.message}; ${recorded}`);
           if (result.status !== 0) throw await failedConsult(`${command} exited ${result.status}: ${(result.stderr || '').trim().slice(0, 400)}; ${recorded}`);
           // The gate asks for a card only after an answer: a failed or empty call leaves no consult record.

@@ -13,7 +13,7 @@ import { fileURLToPath } from 'node:url';
 
 import { handleHook, parseRoutingCalls } from '../lib/flow-gate.mjs';
 import { requestPath } from '../lib/request-file.mjs';
-import { usageWithSubagents } from '../lib/usage.mjs';
+import { priceTokens, usageWithSubagents } from '../lib/usage.mjs';
 import { skippableIds } from '../lib/tool-use.mjs';
 
 const CLI_FILE = fileURLToPath(new URL('../bin/llm-orchestrator.mjs', import.meta.url));
@@ -39,7 +39,7 @@ async function fixture(t) {
   let agents = 0;
   const cli = (args, env = {}) => spawnSync(process.execPath, [CLI_FILE, ...args, '--project', project], { encoding: 'utf8', env: { ...cleanEnv(), LLM_ORCHESTRATOR_STATE: state, ...env }, cwd: project });
   const open = (id) => {
-    const send = (hook_event_name, extra = {}) => handleHook({ payload: { hook_event_name, session_id: id, cwd: project, ...extra }, project, env: hookEnv, home: '/home/u', cli: CLI, now: (now += 1000) });
+    const send = (hook_event_name, extra = {}) => handleHook({ payload: { hook_event_name, session_id: id, cwd: project, ...extra }, project, env: hookEnv, home: '/nonexistent-home', cli: CLI, now: (now += 1000) });
     const pre = (tool_name, tool_input, extra = {}) => send('PreToolUse', { tool_name, tool_input, ...extra });
     const bash = (command, extra) => pre('Bash', { command }, extra);
     const s = {
@@ -85,6 +85,8 @@ async function delivered(t) {
   const s = await f.worked('s1');
   await s.review();
   assert.equal(decision(await s.close()), null);
+  // The turn ends, as every harness reports it: what comes next is another request.
+  await s.send('Stop');
   return { f, s };
 }
 
@@ -177,6 +179,11 @@ test('the loop bonus is capped at 10 for the whole command, not per loop or per 
 });
 
 // ------------------------------------------------------------------ M5: tokens of subagents, on the row of the closed run
+/** The counts with the list price the record carries for a model the registry prices. */
+/** A model's token counts without the request statistics (tests/usage-cache-write.test.mjs holds those). */
+const bare = ({ requests, single_tool_requests, first_request_context, ...counts }) => counts;
+const bareAll = (tokens) => Object.fromEntries(Object.entries(tokens).map(([model, counts]) => [model, bare(counts)]));
+const priced = (model, counts) => ({ ...counts, usd_list_price: Number(priceTokens(model, counts).toFixed(6)) });
 const line = (id, model, input, output, cache, at = '2026-12-03T10:05:00Z') => ({
   type: 'assistant', uuid: `u-${id}`, timestamp: at, message: { id, role: 'assistant', model, usage: { input_tokens: input, output_tokens: output, cache_read_input_tokens: cache } },
 });
@@ -196,9 +203,9 @@ test('usageWithSubagents reads the subagent transcripts beside the main one, wit
   t.after(() => rm(base, { recursive: true, force: true }));
   const path = await transcriptWithSubagents(base);
   const got = await usageWithSubagents(path, { since: Date.parse('2026-12-03T10:00:00Z') });
-  assert.deepEqual(got.subagents, { 'claude-sonnet-5-5': { input: 50, output: 5, cache_read: 500 } });
-  assert.deepEqual(got.tokens['claude-opus-4-7'], { input: 100, output: 10, cache_read: 1000 });
-  assert.deepEqual(got.tokens['claude-sonnet-5-5'], { input: 50, output: 5, cache_read: 500 }, 'tokens are main plus subagents');
+  assert.deepEqual(bareAll(got.subagents), { 'claude-sonnet-5-5': priced('claude-sonnet-5-5', { input: 50, output: 5, cache_read: 500 }) });
+  assert.deepEqual(bare(got.tokens['claude-opus-4-7']), { input: 100, output: 10, cache_read: 1000 });
+  assert.deepEqual(bare(got.tokens['claude-sonnet-5-5']), priced('claude-sonnet-5-5', { input: 50, output: 5, cache_read: 500 }), 'tokens are main plus subagents');
   assert.equal(await usageWithSubagents(join(base, 'missing.jsonl')), null);
 });
 
@@ -211,8 +218,8 @@ test('run close puts tokens and tokens_subagents on the row of the run it closes
   const rows = await f.history();
   const row = rows.at(-1);
   assert.ok(row.task_id, 'the row of the typed run');
-  assert.deepEqual(row.tokens['claude-sonnet-5-5'], { input: 50, output: 5, cache_read: 500 });
-  assert.deepEqual(row.tokens_subagents, { 'claude-sonnet-5-5': { input: 50, output: 5, cache_read: 500 } });
+  assert.deepEqual(bare(row.tokens['claude-sonnet-5-5']), priced('claude-sonnet-5-5', { input: 50, output: 5, cache_read: 500 }));
+  assert.deepEqual(bareAll(row.tokens_subagents), { 'claude-sonnet-5-5': priced('claude-sonnet-5-5', { input: 50, output: 5, cache_read: 500 }) });
 });
 
 // ------------------------------------------------------------------ M6: keyed hashes, no prompt text at rest, a report without hashes

@@ -125,7 +125,7 @@ async function cliProject() {
   await mkdir(join(root, '.git'));
   await mkdir(join(root, '.orchestrator-run'));
   await writeRequest(root, 's1', [BIG]);
-  const run = (name, args, env = {}) => spawnSync(process.execPath, [bin(name), ...args, '--project', root], { encoding: 'utf8', env: { ...process.env, HOME: home, LLM_ORCHESTRATOR_SESSION: 's1', ...env } });
+  const run = (name, args, env = {}) => spawnSync(process.execPath, [bin(name), ...args, ...(name === 'dispatch.mjs' ? ['--explain'] : []), '--project', root], { encoding: 'utf8', env: { ...process.env, HOME: home, LLM_ORCHESTRATOR_SESSION: 's1', ...env } });
   return { root, home, run };
 }
 const kinds = async (root) => (await readAdvisorEvents(root)).map((entry) => entry.kind);

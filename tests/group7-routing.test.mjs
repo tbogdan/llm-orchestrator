@@ -22,12 +22,12 @@ import { fixture, linesWith } from './dispatch-fixture.mjs';
 const REVIEW = ['--task-type', 'FEATURE', '--phase', 'review', '--role', 'llm-orchestrator:code-reviewer'];
 const RE_REVIEW = ['--task-type', 'FEATURE', '--phase', 're_review', '--role', 'llm-orchestrator:code-reviewer'];
 const WRITER = ['--task-type', 'FEATURE', '--phase', 'implementation', '--role', 'llm-orchestrator:backend-fixer'];
-const CHARTER = [/regression/i, /known-gap/i];
+const CHARTER = [/regression/i, /bypass/i];
 const FIRST = 'fix the checkout total rounding in the cart';
 const brief = (run) => JSON.parse(run.stdout);
 
 // ------------------------------------------------------------------ R7-1
-test('R7-1: a review dispatch on area auth prints the reviewer charter (block on regressions, new heuristic gaps are known-gap candidates), as it does on security', async (t) => {
+test('R7-1: a review dispatch on area auth prints the reviewer charter (regressions and the acceptance matrix; a new heuristic bypass is a finding), as it does on security', async (t) => {
   const f = await fixture(t);
   for (const phase of ['review', 're_review']) {
     for (const area of ['security', 'auth']) {
@@ -45,7 +45,7 @@ test('R7-1: the charter stays absent on a first review in a non-enforcement area
   for (const area of ['none', 'business-logic', 'payments']) {
     const run = f.dispatch([...REVIEW, '--area', area]);
     assert.equal(run.status, 0, run.stderr);
-    assert.equal(linesWith(run.stdout, /known-gap/i).length, 0, `area ${area}:\n${run.stdout}`);
+    assert.equal(linesWith(run.stdout, /reviewer charter/i).length, 0, `area ${area}:\n${run.stdout}`);
   }
 });
 

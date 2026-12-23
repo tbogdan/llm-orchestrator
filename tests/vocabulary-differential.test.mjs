@@ -4,6 +4,7 @@
 // tests/fixtures/vocabulary-v1.12.21.json (tests/vocabulary-matrix.mjs --freeze), so no git is needed. It fails on any
 // call v1.12.21 accepted that is now refused, and on any writer or reviewer priced lower than in v1.12.21.
 import './state-preload.mjs';
+import { FULL } from './full-suite.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -53,11 +54,21 @@ const exemptTo = (task, phase, role, area, cell) => {
 };
 const nonWriting = new Set(Object.keys(floors).filter((area) => floors[area].non_writing));
 
+/** `npm test` asks every fifth frozen answer, `npm run test:full` each one. */
+let turn = 0;
+const part = (table) => Object.fromEntries(Object.entries(table).filter(() => FULL || turn++ % 5 === 0));
+const asked = {
+  ...frozen,
+  route: Object.fromEntries(Object.entries(frozen.route).map(([task, byPhase]) => [task, Object.fromEntries(Object.entries(byPhase).map(([phase, byRole]) => [phase, part(byRole)]))])),
+  decide: part(frozen.decide),
+  dispatch: part(frozen.dispatch),
+};
+
 test('every call v1.12.21 accepted is accepted, and no writer or reviewer is priced lower', { timeout: 600000 }, async () => {
-  const now = await evaluate(root, frozen.lists, flows, frozen);
+  const now = await evaluate(root, frozen.lists, flows, asked);
   const refused = [];
   const cheaper = [];
-  for (const [task, byPhase] of Object.entries(frozen.route)) {
+  for (const [task, byPhase] of Object.entries(asked.route)) {
     for (const [phase, byRole] of Object.entries(byPhase)) {
       for (const [role, row] of Object.entries(byRole)) {
         const was = row.split(' ');
@@ -75,10 +86,10 @@ test('every call v1.12.21 accepted is accepted, and no writer or reviewer is pri
       }
     }
   }
-  for (const [key, was] of Object.entries(frozen.decide)) {
+  for (const [key, was] of Object.entries(asked.decide)) {
     if (was && !now.decide[key]) refused.push(`strategy decide ${key}`);
   }
-  for (const [key, was] of Object.entries(frozen.dispatch)) {
+  for (const [key, was] of Object.entries(asked.dispatch)) {
     const is = now.dispatch[key];
     if (!is) { refused.push(`dispatch ${key}`); continue; }
     const role = key.split('|')[2];
@@ -87,7 +98,7 @@ test('every call v1.12.21 accepted is accepted, and no writer or reviewer is pri
   // `--role general-purpose` (Claude Code's own agent) routes as it did. One deliberate change: whoever writes takes the
   // area's implementation floor in every phase, so in an area with a `non_writing` floor it is priced higher, never lower.
   const drift = [];
-  for (const [task, byPhase] of Object.entries(frozen.route)) {
+  for (const [task, byPhase] of Object.entries(asked.route)) {
     for (const [phase, byRole] of Object.entries(byPhase)) {
       const was = byRole['general-purpose']?.split(' ');
       const is = now.route[task]?.[phase]?.['general-purpose']?.split(' ');
@@ -97,7 +108,7 @@ test('every call v1.12.21 accepted is accepted, and no writer or reviewer is pri
       });
     }
   }
-  for (const [key, was] of Object.entries(frozen.dispatch)) if (key.endsWith('|general-purpose') && now.dispatch[key] !== was) drift.push(key);
+  for (const [key, was] of Object.entries(asked.dispatch)) if (key.endsWith('|general-purpose') && now.dispatch[key] !== was) drift.push(key);
   assert.deepEqual(drift, [], 'general-purpose routes as in v1.12.21');
   assert.deepEqual(refused.slice(0, 40), [], `${refused.length} call(s) v1.12.21 accepted are refused now`);
   assert.deepEqual(cheaper.slice(0, 40), [], `${cheaper.length} writer or reviewer seat(s) priced lower than v1.12.21`);

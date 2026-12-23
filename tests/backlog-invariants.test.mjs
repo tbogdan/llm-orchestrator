@@ -9,6 +9,7 @@
  *    with no seal (no key), an odd state never hangs a hook and never lets the close through.
  */
 import './state-preload.mjs';
+import { FULL } from './full-suite.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
@@ -106,11 +107,13 @@ async function session(t, { id = 's1' } = {}) {
 }
 
 // ------------------------------------------------------------------ A: quote removal
+/** `npm run test:full` asks every case; `npm test` one spelling a word and one shape a place, in turn. */
 /** The spellings of `word` the shell runs as `word`. */
 function spellings(word) {
   const cut = Math.max(1, Math.floor(word.length / 2));
   const [head, tail] = [word.slice(0, cut), word.slice(cut)];
-  return [`${head}''${tail}`, `${head}""${tail}`, `${head}\\${tail}`, `'${word}'`, `${head}\\\n${tail}`];
+  const all = [`${head}''${tail}`, `${head}""${tail}`, `${head}\\${tail}`, `'${word}'`, `${head}\\\n${tail}`];
+  return all.filter((_, at) => FULL || at === word.length % all.length);
 }
 
 test('A: mentions reads the raw text or the text the shell runs; $\'…\' always counts', () => {
@@ -262,10 +265,12 @@ const PLACES = {
   'state root': (s) => s.state,
 };
 
-for (const [place, where] of Object.entries(PLACES)) {
-  test(`B: ${place} as {mode 000, directory, FIFO, symlink, regular file}: bin/gate.mjs answers in time, refuses the unreviewed close, and a new review recovers`, async (t) => {
+const shapesOf = (at) => Object.entries(SHAPES).filter((_, index) => FULL || index === at % Object.keys(SHAPES).length);
+for (const [at, [place, where]] of Object.entries(PLACES).entries()) {
+  const shapes = shapesOf(at);
+  test(`B: ${place} as {${shapes.map(([shape]) => shape).join(', ')}}: bin/gate.mjs answers in time, refuses the unreviewed close, and a new review recovers`, async (t) => {
     const failures = [];
-    for (const [shape, make] of Object.entries(SHAPES)) {
+    for (const [shape, make] of shapes) {
       const s = await session(t, { id: `${place.replace(/\W/g, '')}${shape.replace(/\W/g, '')}` });
       await s.implement();
       const path = await where(s);
@@ -289,7 +294,7 @@ for (const [place, where] of Object.entries(PLACES)) {
 
 test('B: with no seal (the state root cannot be written), an odd state never hangs a hook and never lets the close through', async (t) => {
   const failures = [];
-  for (const [shape, make] of Object.entries(SHAPES)) {
+  for (const [shape, make] of shapesOf(2)) {
     const s = await session(t, { id: `noseal${shape.replace(/\W/g, '')}` });
     await s.implement();
     // The state root becomes a file: no key, so nothing is sealed from here on, and the seal written so far is not read.

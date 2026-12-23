@@ -36,11 +36,12 @@ jobs:
           # No lockfile and no dependencies: nothing to cache.
           package-manager-cache: false
       - run: node --version
-      # The pipe keeps the TAP output; pipefail makes a failing npm test fail the step too.
+      # The pipe keeps the TAP output; pipefail makes a failing suite fail the step too.
+      # test:full: every case of the property and matrix files, of which npm test runs a reduced part.
       - name: Run the suite and keep its TAP output
         shell: bash -o pipefail {0}
-        run: npm test 2>&1 | tee test-output.tap
-      # npm test can exit 0 with failures in its TAP summary, so the summary decides as well.
+        run: npm run test:full 2>&1 | tee test-output.tap
+      # The suite can exit 0 with failures in its TAP summary, so the summary decides as well.
       - name: Fail the job when the TAP summary reports a failure
         run: grep -q '^# fail 0$' test-output.tap
       - run: npm run attribution:check

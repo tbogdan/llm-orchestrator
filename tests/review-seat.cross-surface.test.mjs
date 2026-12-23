@@ -258,7 +258,7 @@ test('dispatch: the review seat\'s route arguments are the run\'s ledger and the
   const log = join(f.base, 'routes.jsonl');
   writeFileSync(log, '');
   const copy = loggingPackage(f.base, log);
-  assert.equal(f.run('llm-orchestrator.mjs', ['run', 'start', '--type', 'FEATURE', '--shards', '3', '--project', f.project]).status, 0);
+  assert.equal(f.run('llm-orchestrator.mjs', ['run', 'start', '--type', 'FEATURE', '--shards', '3']).status, 0);
   const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith('LLM_ORCHESTRATOR_') && !name.startsWith('CLAUDE')));
   const dispatch = (args) => spawnSync(process.execPath, [join(copy, 'bin', 'dispatch.mjs'), ...args, '--harness', 'claude', '--json', '--project', f.project],
     { encoding: 'utf8', cwd: f.project, env: { ...env, HOME: f.base, LLM_ORCHESTRATOR_STATE: f.state, LLM_ORCHESTRATOR_SESSION: f.session } });

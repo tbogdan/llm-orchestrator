@@ -47,9 +47,11 @@ for (const [name, command] of Object.entries(LINES)) {
     // The best of three: one run slowed by another process does not decide.
     let best = Infinity;
     for (let run = 0; run < 3; run += 1) {
-      const started = performance.now();
+      // The deadline counts CPU time, so other processes' load does not decide.
+      const started = process.cpuUsage();
       read(command);
-      best = Math.min(best, performance.now() - started);
+      const { user, system } = process.cpuUsage(started);
+      best = Math.min(best, (user + system) / 1000);
     }
     assert.ok(best < READ_DEADLINE_MS * 2, `${name}: ${Math.round(best)} ms`);
   });

@@ -82,13 +82,20 @@ test('relaxed path: a dearer different model takes the seat when it clears the b
   assert.ok(!result.decision.reason.includes(NONE_LINE));
 });
 
-test('relaxed path: the best score per dollar wins, ties to the cheaper; the bar, F and estimates bar the rest', () => {
+test('relaxed path: the cheapest seat that clears the bar wins, not the best score per dollar; the bar and the ceiling bar the rest', () => {
+  // The same order on every pair keeps the floor order: a dearer pair holds this cheap seat inside its own cost.
   const better = model({ key: 'alt-b', tier: 'S', measured: { medium: [60, 1.2] } }); // 50 per dollar
-  const cheaperPoor = model({ key: 'alt-c', tier: 'S', measured: { medium: [40, 0.9] } }); // 44 per dollar
+  const cheaperPoor = model({ key: 'alt-c', tier: 'S', measured: { medium: [40, 0.9] } }); // 44 per dollar, the cheapest over the bar
   const belowBar = model({ key: 'alt-d', tier: 'S', measured: { medium: [30, 0.8] } });
   const tooDear = model({ key: 'alt-e', tier: 'S', measured: { medium: [90, 1.7] } });
   const result = review(registry(sonnet(), better, cheaperPoor, belowBar, tooDear), { writerModel: SONNET });
-  assert.equal(pickOf(result).model, 'alt-b');
+  assert.equal(pickOf(result).model, 'alt-c');
+  assert.equal(result.decision.independence, 'relaxed');
+  // Not for cents: a clearly higher score at up to the clear-gain share more than the cheapest takes the seat.
+  const near = model({ key: 'alt-f', tier: 'S', measured: { medium: [45, 0.92] } });
+  assert.equal(pickOf(review(registry(sonnet(), better, cheaperPoor, near), { writerModel: SONNET })).model, 'alt-f');
+  const level = model({ key: 'alt-g', tier: 'S', measured: { medium: [41, 0.92] } });
+  assert.equal(pickOf(review(registry(sonnet(), cheaperPoor, level), { writerModel: SONNET })).model, 'alt-c', 'a gain inside the margin is not clear');
   assert.ok(pickOf(result).est_usd_per_task <= result.mapped.est_usd_per_task * 2);
 });
 
@@ -143,8 +150,9 @@ test('estimateFlow: a review seat on the writer model says the none line, never 
 });
 
 test('SIMPLE lowers a bounded writing phase one T level; MODERATE does not', () => {
-  const moderate = classify({ task_type: 'BUG_FIX', phase: 'fix', complexity: 'MODERATE' });
-  const simple = classify({ task_type: 'BUG_FIX', phase: 'fix', complexity: 'SIMPLE' });
+  // On a ladder whose step costs few points; a steeper one keeps the pair (tests/floor-seat-strength.test.mjs).
+  const moderate = classify({ task_type: 'BUG_FIX', phase: 'fix', complexity: 'MODERATE', harness: 'claude' });
+  const simple = classify({ task_type: 'BUG_FIX', phase: 'fix', complexity: 'SIMPLE', harness: 'claude' });
   assert.equal(moderate.pair, 'S T2');
   assert.equal(simple.pair, 'S T1');
   assert.ok(simple.reason.some((line) => /SIMPLE/.test(line)));
@@ -181,8 +189,8 @@ test('estimateFlow adds a histogram by the picked model tier beside the mapped-p
 });
 
 test('a declared risk above low keeps a SIMPLE writing seat where the matrix put it', () => {
-  assert.equal(classify({ task_type: 'BUG_FIX', phase: 'fix', complexity: 'SIMPLE', risk: 'critical' }).pair, 'S T2');
-  assert.equal(classify({ task_type: 'BUG_FIX', phase: 'fix', complexity: 'SIMPLE', risk: 'low' }).pair, 'S T1');
+  assert.equal(classify({ task_type: 'BUG_FIX', phase: 'fix', complexity: 'SIMPLE', risk: 'critical', harness: 'claude' }).pair, 'S T2');
+  assert.equal(classify({ task_type: 'BUG_FIX', phase: 'fix', complexity: 'SIMPLE', risk: 'low', harness: 'claude' }).pair, 'S T1');
 });
 
 test('route --phase --writer-model gives the review seat the same independence the flow prices', async () => {
@@ -334,7 +342,7 @@ test('m3: buildShardRouting passes frontierRoom through (a paid F is barred with
 
 test('m4: dispatch of a review without --writer-model reads the earlier writing dispatch from the run ledger', async (t) => {
   const f = await fixture(t, { request: 'fix the bug' });
-  const started = f.run('llm-orchestrator.mjs', ['run', 'start', '--type', 'BUG_FIX', '--shards', '3', '--project', f.project]);
+  const started = f.run('llm-orchestrator.mjs', ['run', 'start', '--type', 'BUG_FIX', '--shards', '3']);
   assert.equal(started.status, 0, started.stderr + started.stdout);
   const writing = f.run('llm-orchestrator.mjs', ['dispatch', '--task-type', 'BUG_FIX', '--phase', 'fix', '--role', 'backend-fixer', '--area', 'none', '--harness', 'claude', '--json', '--project', f.project]);
   assert.equal(writing.status, 0, writing.stderr);

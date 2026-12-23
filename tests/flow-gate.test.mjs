@@ -13,7 +13,8 @@ import { turnEndSignal, continueNudgeFor, MAX_STOP_CONTINUES, shellCommands, res
 import { skippableIds } from '../lib/tool-use.mjs';
 import { decide, emptySession, normalizePayload, handleHook, adherenceSummary, NUDGE, LOAD_NUDGE, ENTRYPOINT_NOTICE, dispatchNudgeFor, parseRunCommand, parseRoutingCalls, projectEngagement, entrypointNoticeFor } from '../lib/flow-gate.mjs';
 
-const engagementOf = async (...args) => { const { root, ...rest } = await projectEngagement(...args); return rest; };
+// `file` (where an opt-out stands) is read by the tests of the opt-out itself (tests/opt-out-origin.test.mjs).
+const engagementOf = async (...args) => { const { root, file, chain, ...rest } = await projectEngagement(...args); return rest; };
 const DISPATCH_NUDGE = (n, type) => dispatchNudgeFor('llm-orchestrator', n, type);
 
 const root = fileURLToPath(new URL('../', import.meta.url));
@@ -66,9 +67,9 @@ test('the nudge returns on the next prompt if still no run was opened', () => {
 test('reading the orchestration instructions and calling the CLI never trigger the nudge', () => {
   const { outputs } = run([
     claude('UserPromptSubmit'),
-    tool('Read', { file_path: '/home/u/.agents/skills/orchestrate-core/SKILL.md' }),
+    tool('Read', { file_path: '/nonexistent-home/.agents/skills/orchestrate-core/SKILL.md' }),
     tool('Read', { file_path: '/p/AGENTS.md' }),
-    tool('Read', { file_path: '/home/u/.agents/skills/orchestrate-core/workflows/bug-fix.md' }),
+    tool('Read', { file_path: '/nonexistent-home/.agents/skills/orchestrate-core/workflows/bug-fix.md' }),
     bash('cat protocol.md'),
     bash('llm-orchestrator route --task BUG_FIX'),
     tool('Skill', { skill: 'orchestrate-core' }),
@@ -262,7 +263,7 @@ test('after the entrypoint is loaded, discovery reads before run start are not a
   const { outputs, history } = run([
     claude('UserPromptSubmit'),
     tool('Skill', { skill: 'orchestrate-core' }),
-    tool('Read', { file_path: '/home/u/.claude/skills/orchestrate-core/protocol.md' }),
+    tool('Read', { file_path: '/nonexistent-home/.claude/skills/orchestrate-core/protocol.md' }),
     tool('Grep', { pattern: 'toggleTodo' }),
     bash('ls'),
     bash('git status'),
@@ -676,7 +677,10 @@ test('a project opts out with .orchestrator-off, an "orchestrate-core: off" line
     assert.deepEqual(await engagementOf(project, { env, home: '/nonexistent-home' }), { engaged: false, state: 'opted_out', signal });
     for (const payload of [{ hook_event_name: 'SessionStart' }, { hook_event_name: 'UserPromptSubmit' }, HOOK_WORK,
       { hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command: 'llm-orchestrator run start --type FEATURE' } }]) {
-      assert.equal(await handleHook({ payload: { session_id: 'off', ...payload }, project, env, home: '/nonexistent-home' }), null, signal);
+      const answer = await handleHook({ payload: { session_id: 'off', ...payload }, project, env, home: '/nonexistent-home' });
+      // The session start says that the gate is off, and by what; nothing else is said or refused.
+      if (payload.hook_event_name === 'SessionStart') assert.ok(answer.hookSpecificOutput.additionalContext.includes(signal), signal);
+      else assert.equal(answer, null, signal);
     }
     assert.equal(await ledgerExists(project), false, `${signal}: an opted-out project must get no ledger, even for an explicit run start`);
   }
@@ -733,8 +737,13 @@ test('bare /cmd and /prompts:cmd invoke too; lookalikes, mid-sentence mentions a
 
 test('an invoked prompt in an opted-out project stays untouched', async () => {
   const project = await projectDir('flow-gate-invoked-off-', { '.git/HEAD': 'x\n', '.orchestrator-off': '' });
-  const out = await handleHook({ payload: { session_id: 'inv', hook_event_name: 'UserPromptSubmit', prompt: '/llm-orchestrator:task "x"' }, project, env: {}, home: '/nonexistent-home' });
-  assert.equal(out, null);
+  const state = await mkdtemp(join(tmpdir(), 'flow-gate-invoked-off-state-'));
+  const send = () => handleHook({ payload: { session_id: 'inv', hook_event_name: 'UserPromptSubmit', prompt: '/llm-orchestrator:task "x"' }, project, env: { LLM_ORCHESTRATOR_STATE: state }, home: '/nonexistent-home' });
+  // The first event of a session, of any kind, says once that the gate is off; nothing else is said or done.
+  const out = await send();
+  assert.deepEqual(Object.keys(out), ['hookSpecificOutput']);
+  assert.match(out.hookSpecificOutput.additionalContext, /^The orchestrate-core flow gate is off in this project: `\.orchestrator-off`/);
+  assert.equal(await send(), null);
   assert.equal(await ledgerExists(project), false);
 });
 
@@ -1184,7 +1193,7 @@ test('with no run open, after the reminder a read goes through and a write is re
 
 test('an absolute-path rtk is recognised like a bare one: run commands, instruction reads and the wrapped word', () => {
   const kind = (command) => normalizePayload({ hook_event_name: 'PreToolUse', session_id: 's1', cwd: '/p', tool_name: 'Bash', tool_input: { command } });
-  assert.equal(kind('/opt/homebrew/bin/rtk read /home/u/.agents/skills/orchestrate-core/SKILL.md').instruction, true);
+  assert.equal(kind('/opt/homebrew/bin/rtk read /nonexistent-home/.agents/skills/orchestrate-core/SKILL.md').instruction, true);
   assert.equal(kind('/opt/homebrew/bin/rtk read /p/AGENTS.md /p/workflows/bug-fix.md').instruction, true);
   assert.equal(kind('/opt/homebrew/bin/rtk read /p/src/a.mjs').instruction, false);
   assert.deepEqual(parseRunCommand('/opt/homebrew/bin/rtk llm-orchestrator run close'), { action: 'close' });
@@ -1347,6 +1356,8 @@ test('a session started in the home directory, or opted out by the environment, 
   const read = { file_path: join(repo, 'src', 'a.js') };
   assert.equal(await use('Read', read, { from: home }), null);
   env.LLM_ORCHESTRATOR_OFF = '1';
+  // The session's first event under the environment opt-out says once that the gate is off; it steers nowhere.
+  assert.match((await use('Read', read)).hookSpecificOutput.additionalContext, /^The orchestrate-core flow gate is off in this project: `LLM_ORCHESTRATOR_OFF`/);
   assert.equal(await use('Read', read), null);
   assert.deepEqual(await remembered(), []);
   assert.equal(await ledgerOf(repo), false);
@@ -1384,11 +1395,13 @@ test('SessionEnd closes the run in the repository and forgets the choice', async
   assert.ok(noticed(await use('Read', { file_path: join(other, 'x.js') })), 'a new choice');
 });
 
-test('a repository that opts out after it was chosen goes silent, and SessionEnd still forgets it', async () => {
+test('a repository that opts out mid-turn after it was chosen stays engaged (a tool call wrote it), and SessionEnd still forgets it', async () => {
   const { cwd, repo, send, use, shell, remembered } = await outsideWorld();
   await use('Read', { file_path: join(repo, 'src', 'a.js') });
   await writeFile(join(repo, '.orchestrator-off'), '');
-  assert.equal(await shell('llm-orchestrator run start --trivial "x"'), null);
+  // No stop and no user prompt stand between the choice and the opt-out: it is a call's, said once, and the gate stays on.
+  assert.match((await shell('llm-orchestrator run start --trivial "x"')).hookSpecificOutput.additionalContext, /The flow gate stays on in this project: .* so `\.orchestrator-off` .* does not count here/);
+  assert.equal(await ledgerOf(repo), true);
   await send('SessionEnd');
   assert.deepEqual(await remembered(), []);
   assert.deepEqual(await readdir(cwd), []);
@@ -1473,7 +1486,6 @@ test('with no run open a project change is refused at once on Claude Code and Co
     bash('ls'),
     tool('Edit', { file_path: '/p/a.js' }, { harness: 'opencode' }),
     tool('Edit', { file_path: '/p/a.js' }, { harness: 'kilo' }),
-    tool('Write', { file_path: '/p/.orchestrator-off' }),
     { ...tool('Edit', { file_path: '/p/a.js' }), noEnforce: true },
   ];
   for (const event of allowed) assert.notEqual(first(event)?.kind, 'deny', event.command ?? event.tool);

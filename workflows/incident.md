@@ -31,7 +31,8 @@ Incident orchestration workflow, adversarial-skeptic, read-only exploration agen
 | Evidence | production-telemetry-collector ×N, route-data-flow-tracer, explore (logs), db-concurrency-specialist (DB and runtime) | 4× W/S T1–T2 + S log specialist + S DB/runtime specialist | `evidence`, `specialist_evidence` |
 | Hypothesis / synthesis | orchestrator, adversarial-skeptic | X T3; F T3 only if X finds no solid hypothesis | `synthesis` |
 | Fix (standard) | backend-fixer / frontend-fixer | S T2 | `fix` |
-| Fix (money, concurrency, security) | db-concurrency-specialist, provider-webhook-specialist | X T3 | `fix` |
+| Fix (money, concurrency, security) | backend-fixer | X T3 | `fix` |
+| Fix (money, concurrency, security) | provider-webhook-specialist | X T3 | `fix` |
 | Regression test | test-engineer | S T2 | `verify` |
 | Review | code-reviewer (independent) | S T3; risk floors override upward | `review` |
 | Verify / soak | production-telemetry-collector | W T0 collection, S T2 interpretation | `verify` |
@@ -65,5 +66,5 @@ once, and only after explicit refusal carried as a `degraded:` line.
 Before a decision shard of this flow (plan, design, hypothesis, synthesis) and before any
 frontier-tier dispatch, run `strategy decide` and follow its answer: inject the stored strategy card,
 consult the `advisor` once, spend an exploratory upgrade, or dispatch as routed. Pass every
-dispatch through `budget spend` first; after G4 and G5, record the card's outcome and keep the advisor's card.
+dispatch through `dispatch` first, which records the spend; after G4 and G5, record the card's outcome and keep the advisor's card.
 See [learning](../policies/learning.md).

@@ -83,3 +83,10 @@ prohibitions: no credentials, no raw private logs, no reasoning transcripts, no 
 history. Never write permanent memory into the repository merely because a workflow suggested it, and
 never claim persistence succeeded when the adapter failed — report the gap and use the authorized
 equivalent.
+
+## Memory replaces re-reading
+
+- Before reading code for an area, search the memory server for it (`mempalace_search`, or the symbol server's `find_symbol`) and read only the lines a hit points at.
+- After each shard, the main agent files one drawer: the decision, the files with line ranges, the traps, and the commands that proved it.
+- The next subagent gets that drawer's id in its prompt, not the text it summarises.
+- At about 200,000 tokens of main context, file the state, then compact or start a fresh session from the drawer.

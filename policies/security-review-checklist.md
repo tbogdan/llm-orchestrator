@@ -71,18 +71,15 @@ Report only findings with confidence >= 8.
 
 ## Output
 
-One record per finding: `{severity, confidence, file:line, scenario, fp_verdict}`. HIGH, MEDIUM and LOW name a blocker, a
-major and a minor finding of the reviewer grammar every seat writes (policies/verification.md, Reviewer grammar), which also
-reads the key rank (blocker, major, minor or nit); end the message with a last line exactly `verdict: APPROVE` or `verdict: BLOCK`, at the start of the line (three spaces of indent at most), outside any code fence, with nothing after the token but markup or a trailing `.` or `!`; APPROVE only with zero records.
-- `scenario`: the concrete exploit path, input to impact, in one or two sentences.
-- `fp_verdict`: `TRUE POSITIVE` or `FALSE POSITIVE`, from the false-positive check (the `fp-check` skill when installed,
-  otherwise this file's exclusions and precedents applied to the finding one by one).
+One finding per defect, in the json block that ends the message (policies/verification.md, Reviewer grammar): `rank` is the
+severity (HIGH, MEDIUM and LOW name a blocker, a major and a minor finding), `place` the file:line, `problem` the scenario
+(the concrete exploit path, input to impact, in one or two sentences) and `fix` the remedy. Say the confidence and the
+false-positive check (the `fp-check` skill when installed, otherwise this file's exclusions and precedents applied to the
+finding one by one) in the prose above the block.
 
-Write the records in the final message as JSON objects or as one key and value per line, with a blank line between records.
-The flow gate reads the message, quotes, code fences, headings, tables and JSON included, up to 163,840 UTF-16 code units; a longer message is owed (over_limit). A plain record line (a rank or severity key in any letter case with no ASCII letter or digit before it, at most six spaces, tabs, quotes or markup characters, an ASCII colon, at most six characters, each one of those or an opening parenthesis or bracket, then a rank or severity word with no ASCII letter after it (a digit may follow)) is a finding, whatever the confidence, fp_verdict or status
-written with it. So write a record only for a current TRUE POSITIVE with confidence >= 8; a FALSE POSITIVE, a finding below
-confidence 8 and an earlier finding that is fixed go in prose without the key words. Any line but the last that holds the words verdict, rank or severity in any form (inside another word, split, spaced, in fullwidth or other compatibility letters, or escaped) outside a real record leaves the verdict owed, so use those three words only in real records and the last line: in prose say finding, level or outcome instead. Any line but the last that holds &, a backslash, <,
-]( or ][, or any character that is a compatibility form, case form or singleton of an ASCII letter or digit, such as a fullwidth, circled, math, ligature or superscript letter or digit, a trademark sign, a fraction, a subscript, a Roman numeral, a parenthesized digit, an ordinal indicator, the Kelvin sign, long s, dotless i or sharp s, a Unicode tag character or a bidi control, leaves it owed too (nothing is decoded).
+The flow gate reads the message, quotes, code fences, headings, tables and JSON included, up to 163,840 UTF-16 code units; a longer message is owed (over_limit). It counts every finding of the block, whatever is said of it. So list only a current TRUE POSITIVE with confidence
+>= 8; a FALSE POSITIVE, a finding below confidence 8 and an earlier finding that is fixed go in plain prose. A line of the
+older line grammar that names a severity or a BLOCK still makes the review a BLOCK (docs/REFERENCE.md, Reviewer line grammar).
 
 Limit: a standing record block is lifted like any BLOCK, by the review lift rule (policies/verification.md, Reviewer
 grammar). The gate takes the seat from the run's last review dispatch before that reviewer started (`--area security` or
@@ -94,7 +91,7 @@ seat, so the orchestrator dispatches the re-review of a security finding on it.
 - BLOCK when a finding of any severity is reported (HIGH, MEDIUM or LOW). Only a TRUE POSITIVE with confidence >= 8 is
   reported as a record; the flow gate counts every severity or rank record as a finding, and counts a review with one as
   BLOCK whatever its verdict line says, where the harness gives it the final message.
-- Every such finding is fixed in the same run: the next implementer round fixes every finding, and a new reviewer reviews again until a review finds nothing; none goes on
+- Every such finding is fixed in the same run: the next implementer round fixes every finding, and a new reviewer reviews again, except after minor findings whose fix passes the delta check; none goes on
   the todo list or to a later round. APPROVE only when no such finding is left.
 - A finding below confidence 8 is not reported as a record (see above); a FALSE POSITIVE is no finding.
 

@@ -59,7 +59,8 @@ test('M1: one fix round stays MODERATE even though its closed run is in the ledg
   const f = await fixture(t, { state: { signals: rounds(['implementation']) }, rows: [row({ session: hashPath('s1', KEY) })] });
   const brief = dispatch(f, FIX);
   assert.notEqual(brief.dispatch.complexity.level, 'COMPLEX');
-  assert.equal(`${brief.dispatch.tier} ${brief.dispatch.thinking_level}`, 'S T2');
+  // A SIMPLE reading lowers a standard seat one step, in dispatch as in route.
+  assert.equal(`${brief.dispatch.tier} ${brief.dispatch.thinking_level}`, 'S T1');
 });
 
 test('M1: a closed run of another session still counts', async (t) => {
@@ -116,7 +117,7 @@ async function gate(t) {
   const f = await fixture(t, {});
   await rm(join(f.project, '.orchestrator-run', 'sessions', 's1.json'));
   let at = NOW;
-  const send = (name, extra = {}) => handleHook({ payload: { hook_event_name: name, session_id: 's1', cwd: f.project, ...extra }, project: f.project, env: { LLM_ORCHESTRATOR_STATE: f.state }, home: '/home/u', cli: CLI, now: (at += 1000) });
+  const send = (name, extra = {}) => handleHook({ payload: { hook_event_name: name, session_id: 's1', cwd: f.project, ...extra }, project: f.project, env: { LLM_ORCHESTRATOR_STATE: f.state }, home: '/nonexistent-home', cli: CLI, now: (at += 1000) });
   const write = (path, who = {}) => send('PreToolUse', { tool_name: 'Write', tool_input: { file_path: join(f.project, path), content: 'x' }, ...who });
   const bash = (command) => send('PreToolUse', { tool_name: 'Bash', tool_input: { command } });
   const state = async () => JSON.parse(await readFile(join(f.project, '.orchestrator-run', 'sessions', 's1.json'), 'utf8'));

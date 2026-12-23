@@ -6,6 +6,7 @@
 // the real CLI (`bin/llm-orchestrator.mjs`) in a temporary project, state root and home, on all four harnesses, and the
 // parser must not reject it. A state answer (no run open, no such card) is not a rejection; a dispatch must succeed.
 import './state-preload.mjs';
+import { FULL } from './full-suite.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
@@ -176,7 +177,8 @@ test('invariant: every command a refusal or nudge prints runs through the CLI as
   }
   assert.deepEqual([...new Set(problems)], [], 'every placeholder is filled from what its message lists');
   assert.ok(jobs.size > 50, `${jobs.size} commands`);
-  const queue = [...jobs.values()];
+  // Every message is checked for its placeholders above; `npm test` runs one command in three.
+  const queue = [...jobs.values()].filter((_, index) => FULL || index % 3 === 0);
   const results = [];
   const worker = async () => {
     for (let job = queue.shift(); job; job = queue.shift()) {

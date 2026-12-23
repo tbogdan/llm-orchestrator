@@ -55,10 +55,11 @@ test('C1: with no option, and with a deadline in the environment or the payload,
 
 test('C1: readEvent still clamps a caller\'s deadline to READ_DEADLINE_MS', () => {
   const payload = { hook_event_name: 'PreToolUse', session_id: 's', tool_name: 'mcp__serena__serena_repl', tool_input: { code: 's.edit.replace_content('.repeat(3500) } };
-  const started = performance.now();
-  const event = gate.readEvent(payload, { root: '/p', home: '/home/u' }, 600_000);
+  const started = process.cpuUsage();
+  const event = gate.readEvent(payload, { root: '/p', home: '/nonexistent-home' }, 600_000);
   assert.equal(event.unread, true, 'read past the clamp: unread');
-  assert.ok(performance.now() - started < gate.READ_DEADLINE_MS + 1500, 'the reading stopped near the clamp, not at the caller\'s deadline');
+  const { user, system } = process.cpuUsage(started);
+  assert.ok((user + system) / 1000 < gate.READ_DEADLINE_MS + 1500, 'the reading stopped near the clamp, not at the caller\'s deadline');
 });
 
 // ------------------------------------------------------------------ C3. every add that writes a work item is keyed

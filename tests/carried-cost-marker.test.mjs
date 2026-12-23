@@ -53,7 +53,7 @@ function registryPoint(topModels, modelKey, effort) {
 function dryRun(args) {
   const cwd = mkdtempSync(join(tmpdir(), 'carried-cost-marker-'));
   try {
-    return run('bin/dispatch.mjs', [...args, '--dry-run'], cwd);
+    return run('bin/dispatch.mjs', [...args, '--dry-run', ...(args.includes('--json') ? [] : ['--explain'])], cwd);
   } finally {
     rmSync(cwd, { recursive: true, force: true });
   }

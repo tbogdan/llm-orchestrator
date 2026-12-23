@@ -4,14 +4,16 @@
 /**
  * Hook entry point for flow adherence. Reads one harness hook payload on stdin and
  * prints at most one answer: a model-only `additionalContext`, a denial of an
- * unrouted subagent start, or a turn-end continuation. Fail-open by construction:
- * every error — bad input, unreadable ledger, missing project — ends in exit 0
- * with no output, so a broken ledger can never break or slow a session.
+ * unrouted subagent start, or a turn-end continuation. A failure of the gate itself lets the
+ * call through (exit 0), so a gate bug cannot break a session, but never silently: it is
+ * logged (lib/gate-errors.mjs) and the model is told once per session. A lock timeout is no
+ * such failure: `handleHook` answers it by the kind of call.
  */
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { hookSniffer, MAX_HOOK_PAYLOAD_BYTES, MAX_HOOK_PAYLOAD_BYTES_TEXT, overLimitPayload } from '../lib/review-tokens.mjs';
+// Loaded inside the `try` below, as every module of the package is: one that does not load is a failure to log.
+let hookSniffer, MAX_HOOK_PAYLOAD_BYTES, MAX_HOOK_PAYLOAD_BYTES_TEXT, overLimitPayload;
 
 // The unified CLI next to this script, spelled so the model can run it as-is.
 const CLI = `node "${join(dirname(fileURLToPath(import.meta.url)), 'llm-orchestrator.mjs')}"`;
@@ -89,13 +91,29 @@ function projectFrom(args, payload) {
   return process.cwd();
 }
 
+// The events whose answer may carry context for the model.
+const CONTEXT_EVENTS = new Set(['SessionStart', 'UserPromptSubmit', 'PreToolUse', 'PostToolUse', 'PostToolUseFailure']);
+
+/** Logs the gate's own failure and, once per session, tells the model that this call was not examined. Never throws. */
+async function failed(error, payload) {
+  try {
+    const { gateErrorsPath, recordGateError } = await import('../lib/gate-errors.mjs');
+    const event = payload?.hook_event_name;
+    const logged = recordGateError({ error, event, tool: payload?.tool_name, session: payload?.session_id, tell: CONTEXT_EVENTS.has(event) });
+    if (!logged.tell) return;
+    process.stdout.write(`${JSON.stringify({ hookSpecificOutput: { hookEventName: event, additionalContext: `The orchestrate-core flow gate failed on this call and let it through unexamined (${logged.error}: ${logged.message}). Further failures of this session are only logged, in ${gateErrorsPath()}. Tell the user.` } })}\n`);
+  } catch { /* the hook never fails on its own log */ }
+}
+
+let payload = null;
 try {
+  ({ hookSniffer, MAX_HOOK_PAYLOAD_BYTES, MAX_HOOK_PAYLOAD_BYTES_TEXT, overLimitPayload } = await import('../lib/review-tokens.mjs'));
   const args = process.argv.slice(2);
   if (args.includes('--help') || args.includes('-h')) {
     process.stdout.write(`Usage: llm-orchestrator gate [--project ROOT] [--harness NAME] < hook-payload.json\nHook handler for flow adherence. Adds model-only reminders and denies the calls that skip the flow: an unrouted subagent, and in a typed code run a main-thread change or an unreviewed close. At the end of a turn it may answer decision:block when a typed run is open. A PreToolUse payload past ${MAX_HOOK_PAYLOAD_BYTES_TEXT} is denied (fail closed); a SubagentStop with an agent id past the limit is handled as an end whose message is past the limit (a reviewer's end is owed over_limit); any other payload past the limit is dropped.\n`);
   } else {
     const read = await readStdin();
-    const payload = read?.over ?? (read?.text ? JSON.parse(read.text) : null);
+    payload = read?.over ?? (read?.text ? JSON.parse(read.text) : null);
     if (read?.refuse) {
       process.stdout.write(`${JSON.stringify(overCapRefusal())}\n`);
     } else if (payload && typeof payload === 'object') {
@@ -117,7 +135,7 @@ try {
       if (output) process.stdout.write(`${JSON.stringify(output)}\n`);
     }
   }
-} catch {
-  // Fail open: no output, exit 0.
+} catch (error) {
+  await failed(error, payload);
 }
 process.exitCode = 0;

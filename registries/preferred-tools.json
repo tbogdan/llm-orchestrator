@@ -14,17 +14,18 @@
       "display_name": "MemPalace",
       "recommendation_kind": "product",
       "installable": true,
-      "install": "/plugin marketplace add MemPalace/mempalace#v3.12.0 && /plugin install mempalace@mempalace",
+      "install": "/plugin marketplace add MemPalace/mempalace#4df7b830ff1398332d4118884520a24f1aab9cc1 && /plugin install mempalace@mempalace",
       "source_url": "https://github.com/MemPalace/mempalace",
       "license": "MIT",
       "importance": "Persistent local memory across sessions and projects: the agent recalls past decisions and findings instead of rediscovering them.",
       "prerequisites": [
+        "Claude Code 2.1.324+ to add its marketplace at a pinned commit",
         "Python 3.10+ and uv"
       ],
       "install_steps": {
         "claude": [
           "command -v mempalace-mcp >/dev/null || uv tool install mempalace==3.12.0",
-          "claude plugin marketplace add MemPalace/mempalace#v3.12.0",
+          { "command": "claude plugin marketplace add MemPalace/mempalace#4df7b830ff1398332d4118884520a24f1aab9cc1", "min_claude_version": "2.1.324" },
           "claude plugin install --scope user mempalace@mempalace -y"
         ],
         "codex": [
@@ -264,7 +265,7 @@
       "source_url": "https://github.com/oraios/serena",
       "license": "GPL-3.0-or-later AND MIT",
       "agent_note": "call its `initial_instructions` tool once before the first symbol call; then prefer `get_symbols_overview`, `find_symbol` and `find_referencing_symbols` over reading whole files",
-      "notes": "Symbol-level code tools over a language server: an overview of a file, a definition, every reference, and rename / replace / insert / safe-delete of a symbol across files. Worth it on a sizeable codebase, for cross-file edits and for \"who calls this\"; plain reads stay right for small files, configuration and prose. Subagents do not inherit its manual: each one calls `initial_instructions` first. Serena also ships optional `serena-hooks` (remind, activate, cleanup); its own docs call them alpha, and this package already sends the reminder from its flow gate, so do not install both.",
+      "notes": "Symbol-level code tools over a language server: an overview of a file, a definition, every reference, and rename / replace / insert / safe-delete of a symbol across files. Worth it on a sizeable codebase, for cross-file edits and for \"who calls this\"; plain reads stay right for small files, configuration and prose. Subagents do not inherit its manual: each one calls `initial_instructions` first. The registered command is the installed, pinned `serena`. A registration of the form `uvx --from git+https://github.com/oraios/serena` contacts GitHub at every start and can miss the harness's start limit: remove it (`claude mcp remove serena -s user`), then run `serena setup claude-code`. Serena also ships optional `serena-hooks` (remind, activate, cleanup); its own docs call them alpha, and this package already sends the reminder from its flow gate, so do not install both.",
       "importance": "Finds and edits code by symbol through language servers: a definition, every caller, a rename across files, reading far less.",
       "prerequisites": [
         "uv"
@@ -371,7 +372,7 @@
       "display_name": "Impeccable",
       "recommendation_kind": "product",
       "installable": true,
-      "install": "`npx -y impeccable@4.13.16 install` (shell, project root); or in Claude Code: `/plugin marketplace add pbakaus/impeccable#skill-v4.13.19` then `/plugin install impeccable@impeccable`",
+      "install": "`npx -y impeccable@4.13.16 install` (shell, project root); or in Claude Code: `/plugin marketplace add pbakaus/impeccable#6df22262fda8ad18dafced5b4f5ab5c77c5250e3` (Claude Code 2.1.324 or later) then `/plugin install impeccable@impeccable`",
       "source_url": "https://impeccable.style",
       "license": "Apache-2.0",
       "notes": "One skill, invoked /impeccable <command> <target>. `npx -y impeccable@4.13.16 install` runs from the project root and installs for every harness folder it detects (Claude Code, Codex, Cursor, Gemini CLI, OpenCode, Copilot, ...); `npx impeccable update` moves it to the newest release. The Claude Code plugin exposes it as impeccable:impeccable. Kilo is not in the impeccable README harness list (checked 2026-12-02), so on Kilo the skill is installed through the skills CLI instead.",
@@ -550,10 +551,10 @@
       "installable": true,
       "source_url": "https://github.com/nextlevelbuilder/ui-ux-pro-max-skill",
       "license": "MIT",
-      "install": "In Claude Code: `/plugin marketplace add nextlevelbuilder/ui-ux-pro-max-skill#v2.15.0` then `/plugin install ui-ux-pro-max@ui-ux-pro-max-skill` (the plugin carries design-system); elsewhere `npm install -g ui-ux-pro-max-cli@2.15.0` then `uipro init --ai <assistant>`",
+      "install": "In Claude Code: `/plugin marketplace add nextlevelbuilder/ui-ux-pro-max-skill#a38d04c3d5c298c851dbe5e6ee1965ee3de42cb5` then `/plugin install ui-ux-pro-max@ui-ux-pro-max-skill` (the plugin carries design-system); elsewhere `npm install -g ui-ux-pro-max-cli@2.15.0` then `uipro init --ai <assistant>`",
       "install_steps": {
         "claude": [
-          "claude plugin marketplace add nextlevelbuilder/ui-ux-pro-max-skill#v2.15.0",
+          { "command": "claude plugin marketplace add nextlevelbuilder/ui-ux-pro-max-skill#a38d04c3d5c298c851dbe5e6ee1965ee3de42cb5", "min_claude_version": "2.1.324" },
           "claude plugin install ui-ux-pro-max@ui-ux-pro-max-skill -y"
         ],
         "codex": [
@@ -581,6 +582,7 @@
       },
       "install_evidence": "nextlevelbuilder/ui-ux-pro-max-skill README and .claude-plugin/marketplace.json (marketplace ui-ux-pro-max-skill, plugin ui-ux-pro-max), read 2026-12-16; the Codex route assumes Codex reads Claude marketplaces as the codex CLI help shows; not run",
       "prerequisites": [
+        "Claude Code 2.1.324+ to add its marketplace at a pinned commit",
         "Node.js"
       ]
     },
@@ -772,16 +774,17 @@
       "display_name": "Caveman",
       "recommendation_kind": "product",
       "installable": true,
-      "install": "/plugin marketplace add JuliusBrussee/caveman#v5.1.0 && /plugin install caveman@caveman",
+      "install": "/plugin marketplace add JuliusBrussee/caveman#35c0b3066f039a5e49f07faec2585270da15e37f && /plugin install caveman@caveman",
       "source_url": "https://github.com/JuliusBrussee/caveman",
       "license": "Apache-2.0",
       "importance": "Compressed, complete messages between the agents: fewer tokens, the same facts, code and errors kept exact.",
       "prerequisites": [
+        "Claude Code 2.1.324+ to add its marketplace at a pinned commit",
         "Node.js 22.13+"
       ],
       "install_steps": {
         "claude": [
-          "claude plugin marketplace add JuliusBrussee/caveman#v5.1.0",
+          { "command": "claude plugin marketplace add JuliusBrussee/caveman#35c0b3066f039a5e49f07faec2585270da15e37f", "min_claude_version": "2.1.324" },
           "claude plugin install caveman@caveman -y"
         ],
         "codex": [
@@ -847,7 +850,7 @@
         "claude": [
           {
             "command": "claude plugin marketplace add anthropics/claude-plugins-official",
-            "unpinned": "anthropics/claude-plugins-official publishes no release tag, and Claude Code pins a marketplace to a branch or tag only, so this reads its newest commit"
+            "unpinned": "anthropics/claude-plugins-official publishes no release tag, and Claude Code refuses a commit pin for that reserved marketplace name, so this reads its newest commit"
           },
           "claude plugin install superpowers@claude-plugins-official -y"
         ],
@@ -982,19 +985,19 @@
       "display_name": "Sequential Thinking",
       "recommendation_kind": "product",
       "installable": true,
-      "install": "`claude mcp add --scope user sequential-thinking -- npx -y @modelcontextprotocol/server-sequential-thinking@2.2.1`",
+      "install": "`claude mcp add --scope user sequential-thinking -- npx -y @modelcontextprotocol/server-sequential-thinking@1.0.0`",
       "source_url": "https://github.com/modelcontextprotocol/servers/tree/main/src/sequentialthinking",
       "license": "Apache-2.0 AND MIT",
       "importance": "Written, revisable step-by-step reasoning for plans, diagnoses and tradeoffs.",
       "prerequisites": [
-        "Node.js 24+"
+        "Node.js 22+"
       ],
       "install_steps": {
         "claude": [
-          "claude mcp add --scope user sequential-thinking -- npx -y @modelcontextprotocol/server-sequential-thinking@2.2.1"
+          "claude mcp add --scope user sequential-thinking -- npx -y @modelcontextprotocol/server-sequential-thinking@1.0.0"
         ],
         "codex": [
-          "codex mcp add sequential-thinking -- npx -y @modelcontextprotocol/server-sequential-thinking@2.2.1"
+          "codex mcp add sequential-thinking -- npx -y @modelcontextprotocol/server-sequential-thinking@1.0.0"
         ],
         "opencode": {
           "commands": [],
@@ -1006,7 +1009,7 @@
                 "command": [
                   "npx",
                   "-y",
-                  "@modelcontextprotocol/server-sequential-thinking@2.2.1"
+                  "@modelcontextprotocol/server-sequential-thinking@1.0.0"
                 ],
                 "enabled": true
               }
@@ -1024,7 +1027,7 @@
                 "command": [
                   "npx",
                   "-y",
-                  "@modelcontextprotocol/server-sequential-thinking@2.2.1"
+                  "@modelcontextprotocol/server-sequential-thinking@1.0.0"
                 ],
                 "enabled": true
               }
@@ -1032,7 +1035,8 @@
           }
         }
       },
-      "install_evidence": "official README checked 2026-12-01"
+      "install_evidence": "official README checked 2026-12-01",
+      "notes": "Pinned to 1.0.0: the 2.x releases declare Node.js 24 or later (npm registry, checked 2026-12-22) and this package runs on Node.js 22; 1.0.0 declares no engine floor and answered a tool call on Node 22.18."
     },
     {
       "id": "native-decision-checkpoints",
@@ -1478,18 +1482,19 @@
       "display_name": "Trail of Bits security review skills (differential-review, fp-check)",
       "recommendation_kind": "product",
       "installable": true,
-      "install": "In Claude Code: `/plugin marketplace add trailofbits/skills` then `/plugin install differential-review@trailofbits` and `/plugin install fp-check@trailofbits`. In Codex: `codex plugin marketplace add trailofbits/skills --ref c8b882174a4a67ef0ff56ea9eb1f02fd62e764e5` then `codex plugin add differential-review@trailofbits` and `codex plugin add fp-check@trailofbits`. Optional: `static-analysis@trailofbits` (semgrep, CodeQL)",
+      "install": "In Claude Code: `/plugin marketplace add trailofbits/skills#c8b882174a4a67ef0ff56ea9eb1f02fd62e764e5` then `/plugin install differential-review@trailofbits` and `/plugin install fp-check@trailofbits`. In Codex: `codex plugin marketplace add trailofbits/skills --ref c8b882174a4a67ef0ff56ea9eb1f02fd62e764e5` then `codex plugin add differential-review@trailofbits` and `codex plugin add fp-check@trailofbits`. Optional: `static-analysis@trailofbits` (semgrep, CodeQL)",
       "source_url": "https://github.com/trailofbits/skills",
       "license": "CC-BY-SA-4.0",
       "importance": "A security-area review runs differential-review on the diff and fp-check on each finding, so a BLOCK rests on a verified, exploitable finding; without them the reviewer works from the built-in checklist alone (a declared gap).",
       "prerequisites": [
+        "Claude Code 2.1.324+ to add its marketplace at a pinned commit",
         "Claude Code or Codex with plugin marketplaces; optional static-analysis needs semgrep or CodeQL on PATH"
       ],
       "install_steps": {
         "claude": [
           {
-            "command": "claude plugin marketplace add trailofbits/skills",
-            "unpinned": "trailofbits/skills publishes no release tag, and Claude Code pins a marketplace to a branch or tag only, so this reads its newest commit"
+            "command": "claude plugin marketplace add trailofbits/skills#c8b882174a4a67ef0ff56ea9eb1f02fd62e764e5",
+            "min_claude_version": "2.1.324", "note": "a marketplace pinned to a commit needs Claude Code 2.1.324 or later"
           },
           "claude plugin install differential-review@trailofbits -y",
           "claude plugin install fp-check@trailofbits -y"

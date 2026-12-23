@@ -199,7 +199,7 @@ test('A2: a light or OPS run\'s `check && run close` does not take pipefail from
 
 // ------------------------------------------------------------------ A3
 const facts = (root, cwd, command) => {
-  const event = normalizePayload({ hook_event_name: 'PreToolUse', session_id: 's', cwd, tool_name: 'Bash', tool_input: { command } }, { root, home: '/home/u' });
+  const event = normalizePayload({ hook_event_name: 'PreToolUse', session_id: 's', cwd, tool_name: 'Bash', tool_input: { command } }, { root, home: '/nonexistent-home' });
   return { change: event.projectChange, paths: event.projectPaths, risk: event.risk, riskPaths: event.riskPaths, source: event.sourceChange, opsRisk: event.opsRisk };
 };
 

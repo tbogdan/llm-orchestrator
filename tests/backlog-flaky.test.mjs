@@ -19,7 +19,7 @@ const TOOL_SKIPS = skippableIds().filter((id) => id !== 'review' && id !== 'dele
 
 // ------------------------------------------------------------------ the startup-file reading
 
-const event = (command) => normalizePayload({ hook_event_name: 'PreToolUse', session_id: 's', cwd: '/p', tool_name: 'Bash', tool_input: { command } }, { root: '/p', home: '/home/u' });
+const event = (command) => normalizePayload({ hook_event_name: 'PreToolUse', session_id: 's', cwd: '/p', tool_name: 'Bash', tool_input: { command } }, { root: '/p', home: '/nonexistent-home' });
 const cpuTimed = (fn) => {
   const started = process.cpuUsage();
   const value = fn();

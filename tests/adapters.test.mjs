@@ -128,7 +128,7 @@ test('renders one agent file per registry role into the harness-specific agent d
     assert.deepEqual(agents.map(({path, content}) => ({path, content})), expected, `${harness}: agent files must use the ${harness} frontmatter`);
     for (const {content} of agents) {
       assert.match(content, /^---\nname: /);
-      assert.match(content, /Mandatory — before acting/);
+      assert.match(content, /never open or close one|never open a second one/);
       assert.match(content, /Permission profile: /);
     }
   }
@@ -207,7 +207,7 @@ test('every rendered agent file has YAML-safe frontmatter: plain id name, JSON-q
       assert.equal(JSON.parse(values.description), role.description, `${where}: description must round-trip`);
       for (const [key, value] of top.slice(2)) {
         // Every other value is a plain scalar with no YAML indicator characters.
-        if (value !== '') assert.match(value, /^[A-Za-z][A-Za-z0-9 ,]*$/, `${where}: ${key} value is not a plain scalar: ${value}`);
+        if (value !== '') assert.match(value, /^[A-Za-z0-9][A-Za-z0-9_ ,-]*$/, `${where}: ${key} value is not a plain scalar: ${value}`);
       }
       for (const [parent, entries] of Object.entries(nested)) {
         for (const [key, value] of entries) assert.match(value, /^[a-z]+$/, `${where}: ${parent}.${key} value is not a plain scalar: ${value}`);
@@ -221,12 +221,19 @@ test('Claude agent files deny edit tools to roles whose permission profile does 
     const role = agentRegistry.roles.find(({id}) => path === `agents/${id}.md`);
     const {top} = parseFrontmatter(splitFrontmatter(content).frontmatter, role.id);
     const keys = top.map(([key]) => key);
+    const values = Object.fromEntries(top);
+    const tools = values.tools;
     if (editDenied(role)) {
-      // The advisor alone is pinned, to the frontier alias.
-      assert.deepEqual(keys, ['name', 'description', 'disallowedTools', ...(role.id === 'advisor' ? ['model'] : [])], `${role.id}: frontmatter keys`);
-      assert.equal(Object.fromEntries(top).disallowedTools, 'Write, Edit, NotebookEdit', `${role.id}: disallowedTools`);
+      // The advisor alone is pinned, to the frontier alias. An open role has no tools line.
+      assert.deepEqual(keys, ['name', 'description', ...(tools ? ['tools'] : []), 'disallowedTools', ...(values.autoCompactWindow ? ['autoCompactWindow'] : []), ...(role.id === 'advisor' ? ['model'] : [])], `${role.id}: frontmatter keys`);
+      assert.match(values.disallowedTools, /^Write, Edit, NotebookEdit/, `${role.id}: disallowedTools starts with the edit tools`);
+      // An open read-only role inherits every tool, so it also withholds the known write tools of both servers.
+      if (!tools) assert.match(values.disallowedTools, /mcp__serena__replace_symbol_body, .*mcp__mempalace__mempalace_add_drawer\b/, `${role.id}: an open read-only role withholds the known write tools`);
+      else assert.equal(values.disallowedTools, 'Write, Edit, NotebookEdit', `${role.id}: an allowlist names only read tools, so only the edit tools are withheld`);
+      assert.ok(!tools || !/(^|, )(Edit|Write|NotebookEdit)(,|$)/.test(tools), `${role.id}: a read-only role's allowlist carries no write tool`);
     } else {
-      assert.deepEqual(keys, ['name', 'description'], `${role.id}: an RW role keeps the default tool set`);
+      assert.deepEqual(keys, ['name', 'description', ...(tools ? ['tools'] : []), ...(values.autoCompactWindow ? ['autoCompactWindow'] : [])], `${role.id}: an RW role has no denial line`);
+      if (tools) assert.match(tools, /, Edit, Write(,|$)/, `${role.id}: an RW role's allowlist names Edit and Write`);
     }
     assert.ok(!keys.includes('mode') && !keys.includes('permission'), `${role.id}: Claude files carry no OpenCode keys`);
   }
@@ -289,9 +296,14 @@ test('every registry role carries a charter and its rendered body is a role-spec
       ...profile.rules.filter((rule) => !REVIEWERS.includes(role.id) || !rule.startsWith('Bash '))]) {
       assert.ok(body.includes(text), `${role.id}: body is missing "${text}"`);
     }
-    for (const item of [...role.skills, ...role.mcps]) assert.ok(body.includes(`\`${item}\``), `${role.id}: body does not name ${item}`);
+    // A Claude Code file whose role has no Skill tool names no skill (the Skills line is dropped).
+    const toolsLine = rendered.find(({path}) => path === `agents/${role.id}.md`).content.match(/^tools: (.*)$/m);
+    const canLoadSkills = !toolsLine || toolsLine[1].split(', ').includes('Skill');
+    for (const item of [...(canLoadSkills ? role.skills : []), ...role.mcps]) assert.ok(body.includes(`\`${item}\``), `${role.id}: body does not name ${item}`);
     assert.ok(body.includes(`\nBest for: ${role.best_for}\n`), `${role.id}: body is missing its "Best for:" line`);
-    for (const universal of [/Mandatory — before acting/, /Permission profile: /, /question_for_user/, /used_mcps/, /exit status/, /owned files/]) {
+    // The orchestrate-core load is the orchestrator's; a worker carries the run rules instead.
+    const run = role.permission_profile === 'ORCHESTRATOR' ? /Mandatory — before acting/ : /never open or close one/;
+    for (const universal of [run, /Permission profile: /, /question_for_user/, /used_mcps/, /exit status/, /owned files/]) {
       assert.match(body, universal, `${role.id}: body is missing ${universal}`);
     }
     assert.doesNotMatch(body, /^---\s*$/m, `${role.id}: body must not contain a YAML fence line`);
@@ -420,10 +432,14 @@ test('read-only roles state that edit denial does not sandbox shell writes', () 
 });
 
 // The global skill and the project bridge are two files; the agents name both, as commands.mjs does.
-test('agent bodies name the orchestrate-core skill and the project bridge separately', () => {
+test('only the orchestrator body loads orchestrate-core, naming the skill and the project bridge separately', () => {
   for (const {path, content} of agentFiles('agents')) {
     const {body} = splitFrontmatter(content);
-    assert.ok(body.includes('Mandatory — before acting, load and follow the `orchestrate-core` skill (or, in a project install, the bridge `.agents/skills/orchestrate/SKILL.md`).'), `${path}: orchestrate-core line conflates the skill and the bridge`);
+    if (path === 'agents/orchestrator.md') {
+      assert.ok(body.includes('Mandatory — before acting, load and follow the `orchestrate-core` skill (or, in a project install, the bridge `.agents/skills/orchestrate/SKILL.md`).'), `${path}: orchestrate-core line conflates the skill and the bridge`);
+    } else {
+      assert.doesNotMatch(body, /orchestrate-core/, `${path}: a worker never loads the core skill`);
+    }
   }
 });
 

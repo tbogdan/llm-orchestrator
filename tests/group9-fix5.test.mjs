@@ -35,7 +35,7 @@ const rev = { agent_id: 'rev1', agent_type: REVIEWER };
 const fix = { agent_id: 'fix1', agent_type: FIXER };
 const reviewPasses = (run) => Boolean(run?.reviewed && (run.executed || run.unrun_accepted));
 const heldFor = (why) => /test/i.test(why ?? '');
-const event = (command, extra = {}) => normalizePayload({ hook_event_name: 'PreToolUse', session_id: 's', cwd: '/p', tool_name: 'Bash', tool_input: { command }, ...extra }, { root: '/p', home: '/home/u' });
+const event = (command, extra = {}) => normalizePayload({ hook_event_name: 'PreToolUse', session_id: 's', cwd: '/p', tool_name: 'Bash', tool_input: { command }, ...extra }, { root: '/p', home: '/nonexistent-home' });
 
 const MODERATE = (() => {
   const parts = ['Implement the following interfaces.'];

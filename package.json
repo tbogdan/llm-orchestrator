@@ -55,6 +55,7 @@
   ],
   "scripts": {
     "test": "node --import=./tests/state-preload.mjs --test tests/*.test.mjs tests/models/*.test.mjs",
+    "test:full": "node --import=./tests/full-preload.mjs --import=./tests/state-preload.mjs --test tests/*.test.mjs tests/models/*.test.mjs",
     "attribution:check": "node bin/attribution-check.mjs"
   },
   "publishConfig": {

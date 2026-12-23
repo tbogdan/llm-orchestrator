@@ -163,7 +163,7 @@ async function session(t, { type = 'REFACTOR', repo = true, prepare = null, subd
     /** The close passes because the files are as they were: allowed, said, and recorded in the history row. */
     async keptByProof() {
       const answer = allowed(await s.close(), 'run close with the files unchanged');
-      const printed = spawnSync(process.execPath, [CLI_FILE, 'run', 'close', '--project', project], { encoding: 'utf8', cwd: project, env: { ...cleanEnv(), HOME: home, LLM_ORCHESTRATOR_STATE: state, LLM_ORCHESTRATOR_SESSION: 's1' } });
+      const printed = spawnSync(process.execPath, [CLI_FILE, 'run', 'close'], { encoding: 'utf8', cwd: project, env: { ...cleanEnv(), HOME: home, LLM_ORCHESTRATOR_STATE: state, LLM_ORCHESTRATOR_SESSION: 's1' } });
       assert.match(`${contextOf(answer)}\n${printed.stdout}`, /unchanged/i, 'the close says the files are unchanged');
       assert.equal((await s.history()).at(-1)?.review_kept_by, 'snapshot', 'the history row says what kept the review');
     },

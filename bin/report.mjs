@@ -11,6 +11,8 @@ import { resolve } from 'node:path';
 import { projectEngagement, readHistory } from '../lib/flow-gate.mjs';
 import { readDispatches } from '../lib/budget.mjs';
 import { DEFAULT_CONFIG, reportId, sameTopic } from '../lib/signals.mjs';
+import { renderCost } from '../lib/cost-figure.mjs';
+import { contextOf } from '../lib/usage.mjs';
 
 const USAGE = 'Usage: llm-orchestrator report [--project <dir>]\nRounds per topic (hashed keys), complaints, failed reviews, and tokens per model, from the closed runs in .orchestrator-run/history.jsonl;\nthe deviations dispatches declared (declined upgrades, reopens, under-declared areas), from .orchestrator-run/dispatches.jsonl.';
 
@@ -46,14 +48,21 @@ export function renderReport(rows, { project = '', dispatches = [] } = {}) {
   const tokens = {};
   for (const row of rows) {
     for (const [model, used] of Object.entries(row.tokens ?? {})) {
-      const total = (tokens[model] ??= { input: 0, output: 0, cache_read: 0 });
+      const total = (tokens[model] ??= { input: 0, output: 0, cache_read: 0, cache_write: 0, usd_list_price: 0 });
       for (const key of Object.keys(total)) total[key] += Number.isFinite(used?.[key]) ? used[key] : 0;
     }
   }
   lines.push('', 'Tokens per model (closed runs on Claude Code)');
   const models = Object.entries(tokens);
   if (models.length === 0) lines.push('  none recorded');
-  for (const [model, used] of models) lines.push(`  ${model}  input ${used.input}  output ${used.output}  cache_read ${used.cache_read}`);
+  for (const [model, used] of models) {
+    // Rows recorded before cache writes and prices were kept have neither.
+    const written = used.cache_write > 0 ? `  cache_write ${used.cache_write}` : '';
+    const priced = used.usd_list_price > 0 ? `  at list price ${renderCost({ usd: used.usd_list_price, usd_estimated: false }, { unit: '' })}` : '';
+    lines.push(`  ${model}  input ${used.input}  output ${used.output}  cache_read ${used.cache_read}${written}${priced}`);
+  }
+  const measured = rows.map(contextLine).filter(Boolean);
+  if (measured.length > 0) lines.push('', 'Context per run (requests of the run, subagents included)', ...measured.slice(-SHARDS_SHOWN));
   lines.push('', 'Subagents per shard (from each SubagentStop; a field its transcript did not give is not available)');
   const shards = rows.flatMap((row) => (Array.isArray(row.shards) ? row.shards.map((shard) => ({ ...shard, task_type: row.task_type })) : []));
   if (shards.length === 0) lines.push('  none recorded');
@@ -62,6 +71,16 @@ export function renderReport(rows, { project = '', dispatches = [] } = {}) {
   lines.push('', 'Declared deviations (dispatch ledger)');
   lines.push(...(deviations.length === 0 ? ['  none recorded'] : deviations));
   return lines.join('\n');
+}
+
+/** One run's context cost: its average request, the requests that made one tool call, and the starting prefix. Null when not recorded. */
+function contextLine(row) {
+  const used = Object.values(row.tokens ?? {});
+  const total = (pick) => used.reduce((sum, entry) => sum + (pick(entry) || 0), 0);
+  const requests = total((entry) => entry.requests);
+  if (requests === 0) return null;
+  const first = used.map((entry) => entry.first_request_context).find(Number.isFinite);
+  return `  ${row.task_type ?? '-'}  ${row.task_id ?? '-'}  requests ${requests}  average context per request ${Math.round(total(contextOf) / requests)}  requests with a single tool call ${total((entry) => entry.single_tool_requests)}  first request ${first ?? 'not available'}`;
 }
 
 // The last shards listed, and the tool calls past which a shard is noted (lib/flow-gate.mjs records `large`).

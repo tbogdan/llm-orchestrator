@@ -126,7 +126,9 @@ test('(b) the equal-score reason line: the saving carries estimated exactly when
 // ---------------------------------------------------------------------------
 
 const MIXED_FLOW = ['--task', 'INCIDENT', '--flow', '--complexity', 'MODERATE', '--area', 'auth', '--harness', 'claude'];
-const NON_HEAD = only('claude-sonnet-5-6:high');
+// Opus low is patched to within the noise band of Sonnet high, so the tracer keeps Sonnet and the phase stays mixed
+// (on the real points Opus low is a clear gain at nearly the same price, and takes both groups).
+const NON_HEAD = { ...only('claude-sonnet-5-6:high'), patch: { 'claude-opus-5-6:low': { score: 55 } } };
 
 const phaseOf = (flow, name) => flow.phases.find((phase) => phase.phase === name) ?? assert.fail(`no phase ${name}`);
 
@@ -327,21 +329,6 @@ test('(f) the delta of the below-tier line (`$D more`/`less`) says estimated whe
 // ---------------------------------------------------------------------------
 
 const read = (path) => readFileSync(join(root, path), 'utf8');
-const paragraphs = (text) => text.split(/\n\s*\n/);
-
-test('(g) policies/routing.md does not claim --cheapest-thinking ignores estimated points (lines ~516, 669, 686, 736)', () => {
-  const text = read('policies/routing.md');
-  assert.doesNotMatch(text, /`--cheapest-thinking`\s+ignores/, 'policies/routing.md:669 still says --cheapest-thinking ignores estimated points');
-  const block = paragraphs(text).find((paragraph) => /An estimate never dominates a measured point/.test(paragraph)) ?? assert.fail('the estimated-points paragraph moved');
-  assert.match(block, /`--cheapest-thinking`[^.]*\b(keeps|includes|counts)\b[^.]*(carried|usd_estimated)/i, 'the paragraph must say --cheapest-thinking keeps carried-cost (usd_estimated) points');
-  assert.match(block, /`--cheapest-thinking`[\s\S]*marks? (them|it|the figure)[^.]*`estimated`|`estimated`[^.]*`--cheapest-thinking`/i, 'the paragraph must say --cheapest-thinking marks them `estimated`');
-});
-
-test('(g) every paragraph of policies/routing.md that quotes a `~$` figure beside --cheapest-thinking says estimated (lines ~516, 736)', () => {
-  for (const paragraph of paragraphs(read('policies/routing.md')).filter((entry) => entry.includes('--cheapest-thinking') && /~\$\d/.test(entry))) {
-    assert.match(paragraph, /\bestimated\b/, `no "estimated" beside the figure: ${paragraph.slice(0, 160)}`);
-  }
-});
 
 test('(g) docs/REFERENCE.md says the --cheapest-thinking score is measured and a carried $/task is marked estimated (line ~1473)', () => {
   const line = read('docs/REFERENCE.md').split('\n').find((entry) => entry.startsWith('- `--cheapest-thinking`')) ?? assert.fail('the --cheapest-thinking bullet moved');

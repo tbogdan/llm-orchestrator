@@ -143,7 +143,7 @@ for (const [name, args] of Object.entries(NOT_STARTS)) {
   test(`run start with ${name} is refused by the CLI, and opens no run in the gate`, async (t) => {
     const s = await session(t);
     const cli = spawnSync(process.execPath, [BIN, ...args], { cwd: s.project, encoding: 'utf8', env: { ...cleanEnv(), ...GIT_ENV, HOME: dirname(s.project) } });
-    assert.equal(cli.status, 1, `the CLI refuses ${name}: ${cli.stdout}`);
+    assert.equal(cli.status, 2, `the CLI refuses ${name}: ${cli.stdout}`);
     assert.match(cli.stderr, /Usage: llm-orchestrator run start --type </);
     await s.sh(`llm-orchestrator ${args.join(' ')}`);
     refused(await s.edit(), NO_RUN, `after a start the CLI refused (${name}) there is no run`);

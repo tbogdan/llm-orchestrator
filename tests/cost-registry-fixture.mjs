@@ -139,7 +139,7 @@ export function routeText(spec, args) {
 
 /** `bin/dispatch.mjs --dry-run` on a variant (never a real dispatch: that writes the ledger). */
 export function dispatchDry(spec, args, { json = false } = {}) {
-  const result = runCli(variantPackage(spec), 'bin/dispatch.mjs', [...args, '--dry-run', ...(json ? ['--json'] : [])]);
+  const result = runCli(variantPackage(spec), 'bin/dispatch.mjs', [...args, '--dry-run', ...(json ? ['--json'] : ['--explain'])]);
   if (result.status !== 0) throw new Error(`dispatch ${args.join(' ')} --dry-run exited ${result.status}: ${result.stderr}`);
   return json ? JSON.parse(result.stdout) : result.stdout.split('\n');
 }

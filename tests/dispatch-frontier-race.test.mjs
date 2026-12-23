@@ -46,7 +46,7 @@ test('a paid F review seat refused at spend time is routed again with --frontier
   const log = join(f.base, 'calls.jsonl');
   writeFileSync(log, '');
   const copy = stubPackage(f.base, log);
-  const started = f.run('llm-orchestrator.mjs', ['run', 'start', '--type', 'FEATURE', '--shards', '3', '--project', f.project]);
+  const started = f.run('llm-orchestrator.mjs', ['run', 'start', '--type', 'FEATURE', '--shards', '3']);
   assert.equal(started.status, 0, started.stderr + started.stdout);
   // A writer whose bar no non-F model clears within 2x the mapped seat: the review seat is a paid tier F pick.
   const args = ['--task-type', 'FEATURE', '--phase', 'review', '--role', 'code-reviewer', '--area', 'none', '--complexity', 'MODERATE',

@@ -136,14 +136,14 @@ test('G1: repl writes count toward the short-flow file limit, an unreadable path
 
 test('G1: normalizePayload places repl paths in the project and marks an unknown write a source change', () => {
   const root = '/work/proj';
-  const event = normalizePayload({ hook_event_name: 'PreToolUse', session_id: 's', cwd: `${root}/sub`, tool_name: 'mcp__serena__serena_repl', tool_input: { code: "s.edit.replace_content('src/a.mjs', 'x', 'y', mode='literal')" } }, { root, home: '/home/u' });
+  const event = normalizePayload({ hook_event_name: 'PreToolUse', session_id: 's', cwd: `${root}/sub`, tool_name: 'mcp__serena__serena_repl', tool_input: { code: "s.edit.replace_content('src/a.mjs', 'x', 'y', mode='literal')" } }, { root, home: '/nonexistent-home' });
   assert.deepEqual(event.projectPaths, ['src/a.mjs'], 'relative to the project root, as Serena reads it');
   assert.equal(event.projectChange, true);
   assert.equal(event.support, false);
-  const unknown = normalizePayload({ hook_event_name: 'PreToolUse', session_id: 's', cwd: root, tool_name: 'serena_serena_repl', tool_input: { code: "s.shell.execute_shell_command('make')" } }, { root, home: '/home/u' });
+  const unknown = normalizePayload({ hook_event_name: 'PreToolUse', session_id: 's', cwd: root, tool_name: 'serena_serena_repl', tool_input: { code: "s.shell.execute_shell_command('make')" } }, { root, home: '/nonexistent-home' });
   assert.equal(unknown.projectChange, true);
   assert.equal(unknown.sourceChange, true);
-  const read = normalizePayload({ hook_event_name: 'PreToolUse', session_id: 's', cwd: root, tool_name: 'serena_serena_repl', tool_input: { code: "s.lsp.find_symbol('A')" } }, { root, home: '/home/u' });
+  const read = normalizePayload({ hook_event_name: 'PreToolUse', session_id: 's', cwd: root, tool_name: 'serena_serena_repl', tool_input: { code: "s.lsp.find_symbol('A')" } }, { root, home: '/nonexistent-home' });
   assert.equal(read.projectChange, false, 'probe: a read is no change');
   assert.equal(read.support, true, 'probe: and stays support');
 });

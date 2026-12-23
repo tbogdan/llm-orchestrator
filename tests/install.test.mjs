@@ -178,7 +178,10 @@ test('uninstall leaves the shared external core for another project', async () =
 
 test('a later install safely upgrades the retained global core after project detach', async () => {
   const fx = await fixture();
+  const stays = join(fx.root, 'second-project');
+  await mkdir(stays);
   await applyInstallation(options(fx));
+  await applyInstallation({...options(fx), project: stays});
   await uninstallInstallation(options(fx));
   await writeFile(join(fx.source, 'SKILL.md'), '# Core v2\n');
   const upgraded = await applyInstallation(options(fx));
@@ -189,6 +192,9 @@ test('a later install safely upgrades the retained global core after project det
 
 test('uninstall dry run reports the owned project changes without removing them', async () => {
   const fx = await fixture();
+  const stays = join(fx.root, 'second-project');
+  await mkdir(stays);
+  await applyInstallation({...options(fx), project: stays});
   await applyInstallation(options(fx));
   const plan = await planUninstall(options(fx));
   assert.ok(plan.changes.some(({path}) => path === '.agents/skills/orchestrate/SKILL.md'));

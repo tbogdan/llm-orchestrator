@@ -181,7 +181,7 @@ async function flowReport(root, harness, home, env) {
   // The same resolution install --global uses (CODEX_HOME, XDG_CONFIG_HOME), against the real home path.
   home = await realpath(home).catch(() => home);
   const GLOBAL_TARGETS = await resolveGlobalTargets({ home, env });
-  const { readHistory, adherenceSummary, countOpenRuns, projectEngagement } = await import('../lib/flow-gate.mjs');
+  const { readHistory, adherenceSummary, countOpenRuns, cliEngagement, OPT_OUT_RULE } = await import('../lib/flow-gate.mjs');
   const carries = async (base, path, marker) => {
     try { return Boolean(path) && (await readFile(join(base, path), 'utf8')).includes(marker); } catch { return false; }
   };
@@ -192,7 +192,7 @@ async function flowReport(root, harness, home, env) {
   const globalHooks = await carries(home, globalTarget?.hooks?.path, FLOW_MARKER);
   const globalInstruction = await carries(home, globalTarget?.instructions, GLOBAL_MARKER);
   const projectInstruction = await carries(root, 'AGENTS.md', 'orchestrate-core:agents:begin');
-  const project = await projectEngagement(root, { home });
+  const project = await cliEngagement(root, { home });
   const isGlobal = viaPlugin || globalHooks || globalInstruction;
   const isProject = installed || projectInstruction;
   const engagement = {
@@ -246,6 +246,7 @@ async function flowReport(root, harness, home, env) {
   if (mapNote) notes.push(mapNote);
   if (stale.length > 0) notes.push(`the flow hooks in ${stale.join(' and ')} have no post-tool hook for the question tool, so \`tools skip review|delegation\` stays refused even after the user answers; run install again (with --global for the user-scope file) to add it`);
   if (untested.length > 0) notes.push(`the flow hooks in ${untested.join(' and ')} do not report a shell call's result, so a DEPLOY run's \`git push\` and \`npm publish\` stay refused even after the tests pass; run install again (with --global for the user-scope file) to add it`);
+  if (project.optOutRefused) notes.push(`an opt-out (${project.optOutRefused}) is not honoured in this session, which already works in this project with the gate on: the gate stays on there. ${OPT_OUT_RULE}`);
   if (engagement.mode === 'opted_out') notes.push(`this project opted out of orchestrate-core (${project.signal}); the hooks stay silent here and no ledger is written`);
   else if (project.state === 'not_a_project') notes.push('this directory does not look like a project (no .git, AGENTS.md, CLAUDE.md or ledger), so the hooks stay silent here until a run is started or a prompt opens with a package command such as /llm-orchestrator:task');
   if (!hooksOn) notes.push('flow hooks not installed for this harness; run install (without --no-flow-hooks) to add them, or install --global to steer every project');
@@ -283,6 +284,11 @@ async function flowReport(root, harness, home, env) {
   const { doneDefinitionNote } = await import('../lib/done-definition.mjs');
   const doneNote = await doneDefinitionNote(root).catch(() => null);
   if (doneNote) notes.push(doneNote);
+  const { countGateErrors, gateErrorsNote } = await import('../lib/gate-errors.mjs');
+  // The hooks' own state root: `--home` moves it, as it moves the rest of the report.
+  const gateLog = { env: process.argv.includes('--home') ? {} : process.env, home };
+  const errorsNote = gateErrorsNote(gateLog);
+  if (errorsNote) notes.push(errorsNote);
   if (doubleFiring.length > 0) notes.push(`flow hooks fire twice: the llm-orchestrator Claude Code plugin is enabled and its hooks are also installed in ${doubleFiring.slice(1).join(' and ')}; run install again without --flow-hooks (it withdraws the copy), or disable the plugin`);
   return {
     hooks: { installed: hooksOn, double_firing: doubleFiring, source: installed ? target.path : viaPlugin ? 'claude plugin' : globalHooks ? `~/${globalTarget.hooks.path}` : null, ...(codexHooks ? { codex_untrusted: codexHooks.untrusted } : {}) },
@@ -290,6 +296,7 @@ async function flowReport(root, harness, home, env) {
     engagement,
     ...(harness === 'claude' ? { model_aliases: modelAliases } : {}),
     other_core_copies: otherCopies,
+    gate_errors_7d: countGateErrors(gateLog),
     adherence: { ...adherenceSummary(await readHistory(root)), open_runs: await countOpenRuns(root) },
     notes,
   };

@@ -43,7 +43,7 @@ async function sandbox(t) {
   const cli = (args, extra = {}) => spawnSync(process.execPath, [CLI, ...args], { cwd: project, env: { ...env, ...extra }, encoding: 'utf8' });
   const probe = (extra) => cli(PROBE.split(' '), extra);
   const dispatch = (extra, json = true) => {
-    const result = cli(['dispatch', '--task-type', 'FEATURE', '--phase', 'implementation', '--harness', 'claude', '--dry-run', '--project', project, ...(json ? ['--json'] : [])], extra);
+    const result = cli(['dispatch', '--task-type', 'FEATURE', '--phase', 'implementation', '--harness', 'claude', '--dry-run', '--project', project, ...(json ? ['--json'] : ['--explain'])], extra);
     assert.equal(result.status, 0, result.stderr);
     return json ? JSON.parse(result.stdout) : result.stdout;
   };
@@ -106,7 +106,7 @@ test('dispatch names what the alias runs, and says when the routed model is not 
   const brief = s.dispatch();
   const { model, agent_model: alias, model_effective: effective } = brief.dispatch;
   assert.match(effective, new RegExp(`^claude-${alias}-`));
-  assert.ok(s.dispatch({}, false).includes(`model "${alias}" (runs ${effective} here)`));
+  assert.match(s.dispatch({}, false), new RegExp(`model "${alias}" and effort "[a-z]+" \\(runs ${effective} here\\)`));
   assert.ok(!brief.next.some((line) => line.includes(PROBE)));
 
   const key = `ANTHROPIC_DEFAULT_${alias.toUpperCase()}_MODEL`;

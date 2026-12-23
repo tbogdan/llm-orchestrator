@@ -45,10 +45,10 @@ test('records-block-lifts-only-after-change-and-explicit-approve', async (t) => 
   const lifted = reviewState(settleVerdicts([block, END('verdict: APPROVE', 60, 40, 'rev2')]), [['c', 30, 30], ['r', 40]]);
   assert.deepEqual([lifted.open, lifted.security, lifted.hold], [null, null, null]);
 
-  // The gate: a nit record with `verdict: BLOCK`; a later reviewer with no change ends APPROVE: the close stays refused.
+  // The gate: a major record with `verdict: BLOCK`; a later reviewer with no change ends APPROVE: the close stays refused.
   const b = await built(t);
   await b.review('rev1');
-  await stop(b, 'rev1', NIT);
+  await stop(b, 'rev1', NIT.replace('rank: nit', 'rank: major'));
   await b.review('rev2');
   await stop(b, 'rev2', 'Looked again, all good.\nverdict: APPROVE');
   await settleOthers(b);
@@ -143,15 +143,15 @@ test('skeptic-conditions-map-to-block', async () => {
   const skeptic = await readFile(join(ROOT, 'agents', 'adversarial-skeptic.md'), 'utf8');
   const done = await roleDoneWhen('adversarial-skeptic');
   for (const text of [skeptic, done]) {
-    assert.match(text, /holds is `verdict: APPROVE`/);
-    assert.match(text, /holds with conditions or does not hold is `verdict: BLOCK`, with one record per condition/);
+    assert.match(text, /APPROVE when it holds;/);
+    assert.match(text, /BLOCK when it holds with conditions or does not hold, with one finding per condition/);
   }
   // Every place that names the conditional verdict maps it to BLOCK.
   for (const dir of ['agents', 'registries', 'policies', 'docs']) {
     for (const name of await readdir(join(ROOT, dir))) {
       if (!/\.(md|json)$/.test(name)) continue;
       for (const line of (await readFile(join(ROOT, dir, name), 'utf8')).split('\n').filter((row) => /holds with conditions/.test(row))) {
-        assert.match(line, /verdict: BLOCK/, `${dir}/${name}: ${line.trim().slice(0, 120)}`);
+        assert.match(line, /BLOCK when it holds with conditions|verdict: BLOCK/, `${dir}/${name}: ${line.trim().slice(0, 120)}`);
       }
     }
   }

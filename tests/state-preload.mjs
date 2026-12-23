@@ -13,6 +13,9 @@ const within = (path, base) => resolve(path) === base || resolve(path).startsWit
 // A variable of the developer's that points elsewhere would win over the root set here.
 if (!temporary(process.env.LLM_ORCHESTRATOR_STATE)) delete process.env.LLM_ORCHESTRATOR_STATE;
 
+// The Codex session the suite may run in is not the session a test drives.
+for (const name of ['CODEX_SESSION_ID', 'CODEX_THREAD_ID']) delete process.env[name];
+
 // `XDG_STATE_HOME` beats the temporary home a test passes, so processes sharing one root would see each other's state:
 // each process makes its own, under the base the first one made. A temporary root a test sets on purpose is kept.
 const inherited = process.env.XDG_STATE_HOME;

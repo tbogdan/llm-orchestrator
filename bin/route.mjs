@@ -6,7 +6,7 @@ import { basename } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { canonicalArea, canonicalComplexity, canonicalHarness, canonicalRisk, canonicalTaskType, readDispatch, readScoreMargin, splitEquals, AREAS, DEFAULT_COMPLEXITY } from '../lib/vocabulary.mjs';
 import { costFields, derivedCost } from '../lib/cost-figure.mjs';
-import { classify, RouteRefusal, REFUSAL_CODES, reviewContext, assertWriter, frontierRoomFor, seatable, configuredOnly, trustConfigured, cheapestThinkingFor, seatDecision, seatEscalated, estimatedNote, inventoryLadder, estimateFlow, explain, rowEstimated, TASK_TYPES, COMPLEXITIES, RISKS, HARNESSES, loadMatrix, loadTopModels, registryProviders, canonicalProvider, EFFORT_ORDER as EFFORT_LEVELS } from '../lib/router.mjs';
+import { REVIEW_BAR_RULE, REVIEW_TIER_RULE, classify, RouteRefusal, REFUSAL_CODES, reviewContext, assertWriter, frontierRoomFor, seatable, configuredOnly, trustConfigured, cheapestThinkingFor, seatDecision, seatEscalated, estimatedNote, inventoryLadder, estimateFlow, explain, rowEstimated, TASK_TYPES, COMPLEXITIES, RISKS, HARNESSES, loadMatrix, loadTopModels, registryProviders, canonicalProvider, EFFORT_ORDER as EFFORT_LEVELS } from '../lib/router.mjs';
 
 // The accepted providers are whatever the model registry carries, never a fixed pair.
 const PROVIDERS = registryProviders();
@@ -50,23 +50,19 @@ const USAGE = `Usage: route.mjs --task <${TASK_TYPES.join('|')}> [--phase <phase
   --score-margin <n|off> the equal-score rule dispatch applies: a cheaper (model, effort), in any tier, that
                          scores within <n> points (default 2) of the mapped seat replaces it; 0 = exact ties only, off
                          = never. A downward swap needs SIMPLE or MODERATE work outside a judgment phase; a W-tier
-                         model never replaces a higher seat in a strict-risk area; a review seat never moves a tier down:
-                         it takes only its tier or higher.
+                         model never replaces a higher seat in a strict-risk area; ${REVIEW_TIER_RULE}.
                          An estimated point (shown with ~) is a swap candidate on a non-critical seat only
   --writer-model <key>   the model that wrote the change (a registry key, an id a registry model records, or an alias the
                          --harness's own alias table holds; with no --harness no alias resolves; one that resolves nowhere
                          is refused); it takes the place of the --ledger's writer: a review seat takes the
-                         first row, under one order (at most the mapped cost first, by price; then dearer rows within 2x
-                         by score per dollar), of another model's measured rows at or above the review bar, or of the writer's own model at a strictly
+                         first row, under one order (at most the mapped cost first, by price; then dearer rows within 2x,
+                         by price too: the cheapest seat that clears the bar, or one that scores clearly higher at up to 5% more), of another model's measured rows at or above the review bar, or of the writer's own model at a strictly
                          higher effort (within 2.4x the mapped cost: independence rests on a higher thinking level, status
                          effort); any tier F seat
                          is paid frontier work and needs room under the cap (a dearer F also needs no non-F row); the reason says "review independence: none within the ceiling" exactly when the
                          seat is the writer's model at the writer's effort or lower
-  --writer-effort <e>    the effort the writer ran at: with --writer-model it gives the writer's measured score, and a review seat
-                         on SIMPLE or MODERATE work outside the strict-risk areas is judged first against that + 3
-                         (REVIEW_OVER_WRITER_POINTS; on a T3 pair never below the mapped seat's score); when no other model
-                         clears it, against the mapped seat's score (status below_bar); unknown or unmeasured, the mapped
-                         seat's score is the bar
+  --writer-effort <e>    the effort the writer ran at: with --writer-model it gives the writer's measured score:
+                         ${REVIEW_BAR_RULE}
   --ledger <json|file>   the run's dispatches, as dispatch passes them: a JSON array (or a file holding one) of
                          { "kind": "dispatch", "phase", "model", "effort" } entries. With no --writer-model the writer is
                          the last one in a writing phase, else the last one in a mechanical phase (its review bar is then
@@ -80,11 +76,13 @@ const USAGE = `Usage: route.mjs --task <${TASK_TYPES.join('|')}> [--phase <phase
                          lib/router.mjs frontierRoomFor shares with the budget); with --flow each paid pick counts
   --tier <W|S|X|F>       lower the routed seat to this tier (dispatch, after the frontier budget refused the routed
                          tier); a tier above the routed one, or a lowered pair with no matrix row, is refused
-  --explore <F>          an exploratory upgrade (dispatch, when the learning step answers explore): the seat is raised to
-                         the frontier tier at the routed thinking level and seated there by the one seat decision, with
-                         no equal-score swap (the exploration is the point of the seat). Only the frontier tier, never with
-                         --tier, never with --flow, and only on an exploration phase (registries/learning.json
-                         advisor.exploration_phases) for a seat that is not the advisor's or a review seat; refused otherwise
+  --explore <F>          an exploratory upgrade (dispatch, when the learning step answers explore): the cheapest seat
+                         that scores above the one this dispatch would run by more than the score margin and
+                         that no cheaper seat matches, on a tier of
+                         registries/learning.json advisor.tiers, at the routed thinking level and with no equal-score
+                         swap. Named with the frontier tier only, never with --tier or --flow, and only on an exploration
+                         phase (advisor.exploration_phases) for a seat that is not the advisor's or a review seat; refused
+                         otherwise, and when no such seat exists
   --provider <name>      rank only that provider's models; any provider in the model registry
   --inventory <file>     runtime inventory: only models it marks exposed or verified are seated,
                          under the ids it uses; ids it cannot match are listed as unrated.
@@ -222,7 +220,7 @@ function equalScoreOutcome(mapped, decision) {
     // `free`, `paid` or null: how a tier F review seat taken for independence counts against the frontier cap.
     frontier: decision.frontier ?? null,
     mapped: mapped ? { model: mapped.model, api_id: mapped.api_id, effort: mapped.effort, score: mapped.score, ...seatCost(mapped) } : null,
-    swap: row ? { model: row.model, api_id: row.api_id, registry_api_id: row.registry_api_id, effort: row.effort, score: row.score, ...seatCost(row), ...derivedCost('saved_usd', decision.swap.saved_usd, row, mapped), score_gain: decision.swap.score_gain, same_price: decision.swap.same_price === true, independence: decision.independence ?? null, frontier: decision.frontier ?? null, ...(decision.swap.evidence ? { evidence: decision.swap.evidence } : {}), tier: loadTopModels().models.find((entry) => entry.key === row.model)?.tier ?? null } : null,
+    swap: row ? { model: row.model, api_id: row.api_id, registry_api_id: row.registry_api_id, effort: row.effort, score: row.score, ...seatCost(row), ...derivedCost('saved_usd', decision.swap.saved_usd, row, mapped), score_gain: decision.swap.score_gain, same_price: decision.swap.same_price === true, ...(decision.swap.tier_note ? { tier_note: decision.swap.tier_note } : {}), independence: decision.independence ?? null, frontier: decision.frontier ?? null, ...(decision.swap.evidence ? { evidence: decision.swap.evidence } : {}), tier: loadTopModels().models.find((entry) => entry.key === row.model)?.tier ?? null } : null,
   };
 }
 
@@ -288,6 +286,9 @@ function execute(argv) {
       inventory,
       lowered_tier: values.tier ?? null,
       explore_tier: values.explore ?? null,
+      explicit_capped: explicitCapped,
+      include_candidates: includeCandidates,
+      score_margin: scoreMargin,
     });
   } catch (error) {
     // `fix` is the BUG_FIX phase; a FEATURE builds in `implementation`.
@@ -311,8 +312,9 @@ function execute(argv) {
     pair: result.pair, reviewFloor: result.review_floor ?? null, independentReview: result.independent_review,
     rank: { provider, harness, inventory, explicitCapped, includeCandidates }, ctx: context, floorCtx: floorContext,
     // A seat the review streak or a step-up raised takes no downward swap.
-    // An explored seat takes no swap: the seat is the frontier pair's mapped seat.
+    // An explored seat takes no swap: classify already chose it.
     swap: { area: values.area ?? null, complexity: result.complexity, phase: result.phase, margin: scoreMargin, explored: result.explored === true, escalated: seatEscalated(result),
+      exploreSeat: result.explore_seat ?? null, advisor: result.advisor_seat === true,
       frontierRoom: values.frontier_spent !== true && (!values.frontier || frontierRoomFor(values.frontier.count, values.frontier.total)) },
   });
   const { blocked } = decided;

@@ -192,7 +192,7 @@ test('coherence 4: the ten task types are identical across protocol, registries,
 });
 
 // ---------------------------------------------------------------- class 5
-test('coherence 5: agent role ids are identical across registries, routing prose and the renderer', () => {
+test('coherence 5: agent role ids are identical across registries, workflow tables and the renderer', () => {
   const roles = json('registries/agent-roles.json').roles.map((role) => role.id);
   const ids = new Set(roles);
   const matrix = json('registries/routing-matrix.json');
@@ -205,15 +205,12 @@ test('coherence 5: agent role ids are identical across registries, routing prose
   }
   for (const role of Object.keys(matrix.agent_default_notes ?? {})) assert.ok(ids.has(role), `agent_default_notes names unknown role ${role}`);
 
-  const routingText = read('policies/routing.md');
-  const agentSection = routingText.slice(routingText.indexOf('## Agent defaults'), routingText.indexOf('## Flow matrix'));
   for (const role of ['explore', 'route-data-flow-tracer', 'production-telemetry-collector', 'test-engineer', 'code-simplifier', 'backend-fixer', 'frontend-fixer', 'code-reviewer', 'general', 'db-migration-author', 'adversarial-skeptic', 'frontend-specialist', 'db-concurrency-specialist', 'provider-webhook-specialist', 'orchestrator', 'advisor']) {
-    assert.ok(ids.has(role), `policies/routing.md Agent defaults names unknown role ${role}`);
-    assert.ok(agentSection.includes(role), `policies/routing.md Agent defaults is missing ${role}`);
+    assert.ok(ids.has(role), `registries/agent-roles.json is missing the role ${role}`);
   }
 
-  // Class 5 used to check only routing-matrix.json and the "Agent defaults"
-  // section, so `planner`, `code-architect` and `code-explorer` sat in the
+  // Class 5 used to check only routing-matrix.json and the routing policy's
+  // role list, so `planner`, `code-architect` and `code-explorer` sat in the
   // workflow and protocol role tables without ever being defined as roles. A
   // name in a Roles column is a name something will be asked to dispatch, so
   // every one of them has to resolve — either to a core role, or to a tool the

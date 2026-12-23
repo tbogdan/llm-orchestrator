@@ -56,7 +56,7 @@ async function seeded(t, { explorations = 0 } = {}) {
   const env = { ...cleanEnv(), HOME: home, LLM_ORCHESTRATOR_STATE: state, LLM_ORCHESTRATOR_SESSION: 's1', CLAUDE_PROJECT_DIR: root };
   const cli = (args) => spawnSync(process.execPath, [CLI, ...args], { encoding: 'utf8', cwd: root, env });
   // `dispatch` from a copy of the package (its own bin/), in this session.
-  const dispatchFrom = (packageRoot, args) => spawnSync(process.execPath, [join(packageRoot, 'bin', 'dispatch.mjs'), ...args], { encoding: 'utf8', cwd: root, env });
+  const dispatchFrom = (packageRoot, args) => spawnSync(process.execPath, [join(packageRoot, 'bin', 'dispatch.mjs'), ...args, ...(args.includes('--json') ? [] : ['--explain'])], { encoding: 'utf8', cwd: root, env });
   const command = async (args) => { const run = cli(args); await shell(`llm-orchestrator ${args.map(quote).join(' ')}`); return run; };
   // The gate credits a start for the `budget spend` it saw (the dispatch's own spend runs in the CLI, outside the hook).
   const credited = async (tool_input) => { await shell('llm-orchestrator budget spend --tier S --area none'); return tool('Agent', tool_input); };
@@ -71,7 +71,7 @@ async function seeded(t, { explorations = 0 } = {}) {
   for (let index = 0; index < 40; index += 1) await recordDispatch({ project: root, tier: 'S', kind: 'task', signature, task: `old-${index % 3}` }, config);
   for (let index = 0; index < explorations; index += 1) await recordDispatch({ project: root, tier: 'F', kind: 'exploration', signature: 'other', task: `explored-${index}` }, config);
   const dispatch = async (extra = []) => {
-    const run = await command(['dispatch', ...IMPLEMENT, '--harness', 'claude', ...extra, '--project', root]);
+    const run = await command(['dispatch', ...IMPLEMENT, '--harness', 'claude', ...extra, '--explain', '--project', root]);
     assert.equal(run.status, 0, run.stderr);
     return run.stdout;
   };
@@ -89,27 +89,28 @@ async function seeded(t, { explorations = 0 } = {}) {
   return { root, base, dispatch, dispatchFrom, ledger, decisions, start, cli, command, credited };
 }
 
-test('explore seat: a real exploratory dispatch seats the frontier model on every surface (header, start line, ledger, decisions)', async (t) => {
+test('explore seat: a real exploratory dispatch seats the cheapest undominated seat that scores clearly higher, on every surface (header, start line, ledger, decisions)', async (t) => {
   const s = await seeded(t);
   const out = await s.dispatch();
   assert.match(out, /^learning: explore/m, `setup: the learning step explores:\n${out}`);
   const header = out.split('\n')[0];
-  assert.match(header, /^dispatch: F T2 — claude-fable-5-2 \(effort medium\)/, header);
-  assert.match(out, /start the subagent with model "fable"/, out);
+  // The cheapest seat above the noise margin: not the top score, and not the frontier tier.
+  assert.match(header, /^dispatch: X T2 — claude-opus-5-6 \(effort low\)/, header);
+  assert.match(out, /start the subagent with model "opus"/, out);
   assert.doesNotMatch(out, /no seat is known for tier/, out);
   const line = (await s.ledger()).at(-1);
   assert.equal(line.kind, 'exploration');
-  assert.equal(line.tier, 'F');
+  assert.equal(line.tier, 'X');
   assert.ok(line.model, `the ledger line names the model: ${JSON.stringify(line)}`);
   assert.ok(line.effort, `the ledger line names the effort: ${JSON.stringify(line)}`);
   const row = (await s.decisions()).at(-1);
-  assert.equal(row.family, 'fable', JSON.stringify(row));
+  assert.equal(row.family, 'opus', JSON.stringify(row));
   assert.equal(row.exploration, true, JSON.stringify(row));
-  assert.equal(row.tier, 'F');
+  assert.equal(row.tier, 'X');
   assert.ok(row.model && row.effort, JSON.stringify(row));
 });
 
-test('explore seat: the gate holds the start to the explored family: a start on sonnet or opus is refused, naming fable', async (t) => {
+test('explore seat: the gate holds the start to the explored family: a start on sonnet or fable is refused, naming opus', async (t) => {
   const s = await seeded(t);
   // The FEATURE order first: the tdd dispatch and the test-engineer's start on the family it printed.
   const tdd = await s.command(['dispatch', '--task-type', 'FEATURE', '--phase', 'tdd', '--role', ROLE('test-engineer'), '--area', 'none', '--harness', 'claude', '--json', '--project', s.root]);
@@ -118,26 +119,26 @@ test('explore seat: the gate holds the start to the explored family: a start on 
   assert.equal(denied(await s.credited({ subagent_type: ROLE('test-engineer'), description: 'failing test', prompt: `Write the failing test. Read ${requestPath(s.root, 's1')} first.`, model: family })), null, 'setup: the test-engineer starts');
   const out = await s.dispatch();
   assert.match(out, /^learning: explore/m, out);
-  for (const lower of ['sonnet', 'opus']) {
+  for (const lower of ['sonnet', 'fable']) {
     const reason = denied(await s.start(lower));
     assert.ok(reason, `a start on "${lower}" must be refused`);
-    assert.match(reason, /fable/, `the refusal names the printed family: ${reason}`);
+    assert.match(reason, /opus/, `the refusal names the printed family: ${reason}`);
   }
-  assert.equal(denied(await s.start('fable')), null, 'the start on the printed family "fable" goes ahead');
+  assert.equal(denied(await s.start('opus')), null, 'the start on the printed family "opus" goes ahead');
 });
 
-test('explore seat: an inventory with no tier F model explores nothing: the base seat runs and no exploration is recorded', async (t) => {
+test('explore seat: an inventory with no seat above explores nothing: the base seat runs and no exploration is recorded', async (t) => {
   const s = await seeded(t);
   const inventory = join(s.base, 'inventory.json');
   await writeFile(inventory, JSON.stringify({ harness: 'claude', models: [
-    { id: 'claude-sonnet-5-5', availability: 'exposed' }, { id: 'claude-opus-5-5', availability: 'exposed' }, { id: 'claude-haiku-5-5', availability: 'exposed' },
+    { id: 'claude-sonnet-5-5', availability: 'exposed' }, { id: 'claude-haiku-5-5', availability: 'exposed' },
   ] }));
   const out = await s.dispatch(['--inventory', inventory]);
   const header = out.split('\n')[0];
   assert.match(header, /^dispatch: S T2 — \S+/, header);
   assert.doesNotMatch(header, /no seat/, header);
   assert.doesNotMatch(out, /start the subagent with model "fable"/, out);
-  assert.match(out, /note: .*exploration.*tier F/, `a note says why nothing was explored:\n${out}`);
+  assert.match(out, /note: exploration not taken: .*no undominated seat scores clearly above/, `a note says why nothing was explored:\n${out}`);
   const line = (await s.ledger()).at(-1);
   assert.notEqual(line.kind, 'exploration', JSON.stringify(line));
   assert.notEqual(line.tier, 'F', JSON.stringify(line));
@@ -238,7 +239,8 @@ for (const harness of ['claude', 'codex']) {
     const json = s.dispatchFrom(PACKAGE, [...args, '--json']);
     assert.equal(json.status, 0, json.stderr);
     await assertNotExplored(s, text.stdout, JSON.parse(json.stdout), `declined on ${harness}`, { declined: true, harness });
-    assert.match(text.stdout, /upgrade declined: tier S, not F/, text.stdout);
+    // The exploration goes to the cheapest seat clearly above: tier X on both ladders.
+    assert.match(text.stdout, /upgrade declined: tier S, not X/, text.stdout);
     assert.match(JSON.parse(json.stdout).learning.reason, /--decline-upgrade: the routed seat is enough/);
   });
 }
@@ -256,11 +258,11 @@ test('explore seat: an exploration the budget refuses at spend time runs as a no
   assert.match(text.stdout, /^note: exploration not taken: the frontier budget refused it \(the exploration cap is spent\); it runs on its routed seat, tier S/m, text.stdout);
 });
 
-test('explore seat: an exploration route refuses (no tier F model in the inventory) says the same on every surface', async (t) => {
+test('explore seat: an exploration route refuses (no seat above in the inventory) says the same on every surface', async (t) => {
   const s = await seeded(t);
   const inventory = join(s.base, 'inventory.json');
   await writeFile(inventory, JSON.stringify({ harness: 'claude', models: [
-    { id: 'claude-sonnet-5-5', availability: 'exposed' }, { id: 'claude-opus-5-5', availability: 'exposed' }, { id: 'claude-haiku-5-5', availability: 'exposed' },
+    { id: 'claude-sonnet-5-5', availability: 'exposed' }, { id: 'claude-haiku-5-5', availability: 'exposed' },
   ] }));
   const args = [...IMPLEMENT, '--harness', 'claude', '--inventory', inventory, '--project', s.root];
   const text = s.dispatchFrom(PACKAGE, args);
@@ -276,7 +278,7 @@ test('route --explore: every refusal names its reason; the frontier cap state do
   const refused = [
     [[...base, '--explore', 'F', '--tier', 'S'], /--explore and --tier are not taken together/],
     [['--task', 'FEATURE', '--flow', '--explore', 'F', '--harness', 'claude'], /--explore routes one dispatch: it is not taken with --flow/],
-    [[...base, '--explore', 'X'], /--explore X: an exploration seats the frontier tier F only/],
+    [[...base, '--explore', 'X'], /--explore X: an exploration is named with the frontier tier F, the highest it may take/],
     [[...base, '--explore', 'Q'], /Unknown tier: Q/],
     [['--task', 'FEATURE', '--phase', 'plan', '--role', 'advisor', '--harness', 'claude', '--explore', 'F'], /--explore: the advisor is the frontier consult itself/],
     [['--task', 'FEATURE', '--phase', 'review', '--role', 'code-reviewer', '--harness', 'claude', '--explore', 'F'], /--explore: a review seat is never an exploration/],
@@ -297,7 +299,7 @@ test('route --explore: every refusal names its reason; the frontier cap state do
     const run = route([...base, '--explore', 'F', ...spent, '--json']);
     assert.equal(run.status, 0, run.stderr);
     const routed = JSON.parse(run.stdout);
-    assert.equal(routed.pair, 'F T2');
+    assert.equal(routed.pair, 'X T2');
     assert.equal(routed.explored, true);
     assert.ok(routed.seat?.model, JSON.stringify(routed.seat));
   }

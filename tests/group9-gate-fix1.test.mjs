@@ -101,7 +101,7 @@ async function reviewed(t) {
   return r;
 }
 
-const event = (command, { root = '/p', cwd = root } = {}) => normalizePayload({ hook_event_name: 'PreToolUse', session_id: 's', cwd, tool_name: 'Bash', tool_input: { command } }, { root, home: '/home/u' });
+const event = (command, { root = '/p', cwd = root } = {}) => normalizePayload({ hook_event_name: 'PreToolUse', session_id: 's', cwd, tool_name: 'Bash', tool_input: { command } }, { root, home: '/nonexistent-home' });
 
 /** The last decision of a light run that changed a file and then ran `line`. */
 function lightClose(line) {
@@ -453,7 +453,7 @@ test('G15: parallel starts of one role are each matched to an unconsumed dispatc
   await r.tool('Skill', { skill: 'orchestrate-core' });
   await r.shell('llm-orchestrator run start --type FEATURE --shards 3');
   const cli = (args) => spawnSync(process.execPath, [CLI, ...args], { encoding: 'utf8', cwd: r.root, env: { ...process.env, HOME: r.home, LLM_ORCHESTRATOR_STATE: join(r.home, 'state'), LLM_ORCHESTRATOR_SESSION: 's1', CLAUDE_PROJECT_DIR: r.root } });
-  assert.equal(cli(['run', 'start', '--type', 'FEATURE', '--shards', '3', '--project', r.root]).status, 0);
+  assert.equal(cli(['run', 'start', '--type', 'FEATURE', '--shards', '3']).status, 0);
   const decisions = join(r.root, '.orchestrator-run', 'decisions.jsonl');
   const text = await readFile(decisions, 'utf8').catch(() => '');
   // Three dispatches of backend-fixer as the CLI writes them (lib/decisions.mjs): security twice (opus), then none (sonnet).

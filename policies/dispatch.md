@@ -13,8 +13,11 @@ prints one brief:
    line saying so (see [routing](routing.md), "Equal score, cheaper seat"). A SIMPLE writing phase is routed one thinking
    level below its matrix pair (never below the area floor), and `route --flow` seats a review seat on a model other
    than the flow's writer: the first row, under one order (at most the mapped cost first, by price; then dearer rows within
-   2x by score per dollar), of the rows another model than the writer's holds at or above the review bar (the writer's
-   score + 3 on SIMPLE or MODERATE work outside the strict-risk areas, else the mapped seat's score; when no other model
+   2x, by price too; a seat that scores clearly higher, above the margin, at up to 5% more than that one takes its place),
+   of the rows another model than the writer's holds at or above the review bar (the writer's score + 3 on SIMPLE or
+   MODERATE work with no T4/T5 pair, and on a T3 pair, in a strict-risk area and under the independent-review rule never
+   below the mapped seat's score; else the mapped seat's
+   score; when no other model
    clears the writer + 3, the first that clears the mapped seat's score, status `below_bar`; routing, "Reviewer
    independence"); `dispatch` passes `route` the run's dispatches (`--ledger`) and the harness, and a named
    `--writer-model` / `--writer-effort` as given: `route` reads the writer off them by the one rule
@@ -25,7 +28,7 @@ prints one brief:
    tier, consult the advisor once, explore an upgrade that is in budget, or run as routed;
 3. **budget spend** — the dispatch recorded under the frontier cap; a refused frontier dispatch
    falls back one tier and the brief says so. A cheaper equal-score swap onto F is recorded as kind
-   `equal-score`: never refused, not counted against the cap.
+   `equal-score`, and it counts against the cap like any other tier F dispatch.
 
 In a `FEATURE`, `BUG_FIX` or `REFACTOR` run the brief also prints a `next:` line for a role that writes the
 change (RW) or reviews it: put the user's request file (`.orchestrator-run/request-<session>.md`, written by the flow gate
@@ -43,9 +46,9 @@ for a subagent only with `--area <area|none>`, and an invalid value never pays.
 **The run's area is a shard's floor only without the shard's own evidence.** The files this session already touched in a risk area (the run's area) raise a shard that names no `--area`, and one that gives `--area none` with no `--files` (nothing shows it stays out of them). A shard that gives `--area none` and `--files` that imply no risk area is seated at its own floor: the run's area does not apply to it. A review or re-review covers the run's changes and keeps the run's area. Either way a `decided:` line says whether the run's area was applied and why; `--area-reason` still keeps a named area. A security, auth or payments floor is never lowered for a shard whose `--files` or declared `--area` name that area, and the review's under-declared check (below) routes at the area of the files the run actually changed.
 
 **Enforcement tasks (area `security` or `auth`).** The decision phase freezes an acceptance matrix (must refuse, must allow, known gaps), and the `tdd` brief has the tests written from it, one test per row.
-**Reviewer charter** (a review or re-review on area `security` or `auth`, or any review after a failed one): block on regressions and failing matrix rows; a new heuristic bypass is a known-gap candidate, not a block, except a security escape.
+**Reviewer charter** (a review or re-review on area `security` or `auth`, or any review after a failed one): check the regressions and every matrix row; a new heuristic bypass is a finding too, and a security escape is a blocker.
 **A re-review on `security` or `auth`** (`--phase re_review`) checks the fixes of a round the first review already read in full, so it is routed one tier below the first review (X T4 becomes X T3), never below the area's implementation floor, and the reviewer stays independent. The brief's `why` lines say so. Other areas, payments included, keep their review floor.
-**Review findings.** Every review brief says: APPROVE only when the review found nothing; any real defect, a minor one or a nit included, is a BLOCK (`review record --verdict BLOCK --findings N`; an APPROVE with findings is refused). The reviewer reports every finding in one pass; the next implementer round fixes every finding, and a new reviewer reviews again until a review finds nothing (with no `--reopen` and no fix-loop breaker on that first round after the BLOCK). No finding goes to the todo list or to a later round, and no "skip or fix?" question is needed to fix one. An item that is no defect (a documented known gap, an action only the user can do, a false positive) is not counted as a finding.
+**Review findings.** Every review brief says: APPROVE only when the review found nothing; any real defect, a minor one or a nit included, is a BLOCK (`review record --verdict BLOCK --findings N`; an APPROVE with findings is refused). The reviewer reports every finding in one pass; the next implementer round fixes every finding, and a new reviewer reviews again, except after minor findings whose fix passes the delta check (with no `--reopen` and no fix-loop breaker on that first round after the BLOCK); the delta check is stated in [verification](verification.md). No finding goes to the todo list or to a later round, and no "skip or fix?" question is needed to fix one. An item that is no defect (a documented known gap, an action only the user can do, a false positive) is not counted as a finding.
 **A `SendMessage` that resumes an implementer** after a review or a user complaint is a fix round, held like a restart (fix-loop breaker, decision phase, advisor, `systematic-debugging`) and counted. A resume with no review or complaint since the implementer last started is mid-work: it is no fix round and is not counted. A `SendMessage` resumes a subagent by its id or by the name it was started with. One sent to a reviewer is no review by itself: a reviewer resumed after the last change counts once it executes a check that writes nothing into the project. Codex's `send_input` (by the spawned agent's `id`) counts exactly as a `SendMessage`. A resume by a type several implementers of the run share names none of them and counts no round, except while a fix round is owed: then it is that round, held and counted, with a note. A fix round over delivered work never takes an exploratory upgrade.
 **A confirmation is not a task.** A request file holding only a confirmation ("yes, continue"), or a confirmation with a short reference to what it confirms ("yes, continue with group 6", "ok, go ahead with the plan"), is no evidence of complexity (MODERATE default), and the brief asks for the agreed scope in the subagent's brief. A confirmation that adds work ("yes, and also add X to Y") is an instruction and is read as one.
 **An OPS run** (`run start --type OPS --pre "<state before>" --rollback "<how to undo>"`) is the type for ssh, server and deploy work. It is opened with the state it starts from (`--pre`) and the way back (`--rollback`), changes no project source file and no risk-area file (that is a reviewed FEATURE or BUG_FIX run), and closes only after a check command ran after the last change.
@@ -88,25 +91,25 @@ so the hold never blocks a consult; it is waived with the consult (`tools skip a
 learning answers `advisor` prints both commands.
 
 **The advisor's seat.** `dispatch --role advisor` seats the frontier tier (F T3; on Claude Code the top tier's
-family, `topFamily()` in lib/model-families.mjs, today `fable`, passed as `model: "<family>"`), whatever the phase pair or the complexity, with no equal-score swap. It
+family, `topFamily()` in lib/model-families.mjs, passed as `model: "<family>"`), whatever the phase pair or the complexity, with no equal-score swap. It
 is a frontier dispatch of kind `advisor`, outside the 10% cap: the cap is for tier F seats on normal tasks, so the
 advisor is never refused by it and is not counted in it (`budget status` shows `advisor_count` apart). A tier F seat
 that reviewer independence picks is free when it costs no more than the reference (the first admitted non-F seat, else
-the mapped one; within the same-price share) and scores higher (an equal-score seat, never refused, not counted). Any
+the mapped one; within the same-price share) and scores higher (an equal-score seat, counted against the cap like any tier F dispatch). Any
 other F seat is a paid step-up, taken only with room under the cap and no admitted non-F seat; it counts like any
 normal-task F seat. When the budget refuses a paid pick at spend time (the cap filled after dispatch read it), dispatch
 drops it and routes the seat again with `--frontier-spent`; the brief and the ledger carry that seat. When the budget
 refuses the routed tier itself, dispatch routes the seat again at the lower tier (`route --tier <tier> --frontier-spent`
 with the same ledger, lowering only) and runs that seat and its equal-score decision. An exploratory upgrade is seated
-the same way: dispatch routes the pair again with `route --explore F` (the frontier pair at the routed thinking level,
+the same way: dispatch routes the pair again with `route --explore F` (the cheapest seat that scores clearly above the routed one, on tier X or F,
 no swap) and runs that seat; the brief, the ledger line and the decisions row name it, and the gate holds the start to
-its family. When route seats no tier F model there, or the budget refuses the exploration, the dispatch runs on its
+its family. When route finds no such seat, or the budget refuses the exploration, the dispatch runs on its
 routed seat and records no exploration. Every dispatch, whatever its kind, takes its seat only from route's `seat` for
 the pair it runs on: the tier it prints is the tier route decided (`routed_pair`), and a seat that is not blocked always
 names a model and an effort. The gate accepts the start on the printed model and refuses one on a lower model.
 
 **Review streak (`FEATURE`, `BUG_FIX`, `REFACTOR`).** The streak is the number of trailing BLOCK verdicts
-(`review record --verdict BLOCK`) of the open run; an APPROVE, a new run, or a `--reopen` after an APPROVE
+(`review record --verdict BLOCK`) of the open run whose worst finding is a blocker or a major (no `--worst` counts as a major); an APPROVE, a new run, or a `--reopen` after an APPROVE
 starts it at 0. At 2 the next fix round is not one more of the same kind:
 - The gate refuses an implementer start (`review_streak`) until an advisor or a plan subagent (the
   `orchestrator` role or the built-in Plan) started after the last BLOCK. At 2, 4 and 6 in a row (`advisor_at` in
@@ -154,7 +157,7 @@ printed the family of its Agent `model`, and uses it up: the latest unused one, 
 (its tier) is not weaker than the latest unused one's. With none, the start is refused, so parallel starts of one role
 routed apart each need their own dispatch, and a stronger-routed dispatch starts before an earlier weaker one (the
 refusal names its model). A call with no `model` runs the agent definition's model, else the main thread's (from SessionStart); when
-neither is known, only a printed `haiku` is held. A role-less dispatch, or a run the CLI did not open (`run start`),
+neither is known, only the alias that dispatch printed is held. A role-less dispatch, or a run the CLI did not open (`run start`),
 sets no expectation.
 
 **The brief is the router's input.** `dispatch --brief-file <path>` reads the brief the subagent will get: the
@@ -269,9 +272,9 @@ external harness limits; project configuration cannot raise them.
     "pair": "S T2",
     "tier": "S",
     "thinking_level": "T2",
-    "model_requested": "claude-sonnet-5-5",
+    "model_requested": "<model-id>",
     "effort_requested": "medium",
-    "model_effective": "claude-sonnet-5-5",
+    "model_effective": "<model-id>",
     "effort_effective": "medium",
     "review_floor": "S T3",
     "independent_review": false,

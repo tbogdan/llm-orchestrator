@@ -458,7 +458,8 @@ test('D6 [control]: `todo done|drop|handoff|list|assess` need no key: none is re
 
 test('D7 [control]: in an opted-out project the hook says nothing to a bare `todo add`', async (t) => {
   const b = await bench(t, { optOut: true });
-  assert.equal(await b.prompt(FIRST), null);
+  // The session's first event says once that the gate is off (lib/opt-out.mjs); after it the hook says nothing.
+  assert.match((await b.prompt(FIRST))?.hookSpecificOutput?.additionalContext ?? '', /flow gate is off in this project/);
   assert.equal(await b.shell(ADD), null, 'the opted-out project is gated');
   assert.equal(await exists(b.ledger), false, 'the hook made a ledger in an opted-out project');
 });

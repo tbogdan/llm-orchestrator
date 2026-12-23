@@ -6,6 +6,7 @@
 import './state-preload.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { isDeepStrictEqual } from 'node:util';
 
 import { rankModels, admittedModels, equalScoreDecision, SAME_PRICE_SHARE, classify, reviewContext, seatEscalated, loadMatrix, loadTopModels } from '../lib/router.mjs';
 import { isReviewerRole } from '../lib/roles.mjs';
@@ -70,6 +71,8 @@ test('no resolved writer: the decision is the baseline\'s (outcome, swap row, sa
   const head = await headRouter();
   const base = Number(process.env.REVIEW_SEAT_SEED ?? 20261220);
   let judged = 0;
+  let compared = 0;
+  let moved = 0;
   for (let index = 0; index < 9000 && judged < 3000; index += 1) {
     const seed = base + index;
     const c = generate(random(seed));
@@ -93,7 +96,18 @@ test('no resolved writer: the decision is the baseline\'s (outcome, swap row, sa
           .replace(/<\$0\.0001\//g, () => '$0.00/')
           .replace(/a W-tier model takes no higher seat in a strict-risk area \(([^)]*)\)/g, (_, area) => `a W-tier model replaces a higher seat only on a writing seat outside the strict-risk areas (${area})`)
         : reason);
-      assert.deepEqual({ ...now, reason: unmark(now.reason) }, { ...then, reason: unmark(then.reason) }, `seed ${seed}: ${JSON.stringify({ ...c, topModels: undefined, extra })}`);
+      const label = `seed ${seed}: ${JSON.stringify({ ...c, topModels: undefined, extra })}`;
+      const [said, before] = [{ ...now, reason: unmark(now.reason) }, { ...then, reason: unmark(then.reason) }];
+      compared += 1;
+      if (!isDeepStrictEqual(said, before) && c.reviewSeat && c.pair.startsWith('F ')) {
+        // The third rule (tests/floor-seat-strength.test.mjs): a review floor on tier F takes the stronger seat, which may cost more.
+        const [seat, old] = [seatOf(mapped, now.swap, c.topModels), seatOf(mapped, then.swap, c.topModels)];
+        assert.ok(seat.score >= old.score, `${label}: the seat scores ${seat.score}, the baseline's ${old.score}`);
+        assert.match(now.reason, /so it is never chosen|a higher floor never gets a weaker seat/, label);
+      } else if (!isDeepStrictEqual(said, before) && newRuleReaches(mapped, then.swap, c.topModels, c.margin ?? 2)) {
+        moved += 1;
+        assertNoWorse(seatOf(mapped, now.swap, c.topModels), seatOf(mapped, then.swap, c.topModels), label);
+      } else assert.deepEqual(said, before, label);
       // ... and that change is complete: every figure of a bridged seat (`estimated score S, $X/task`) is marked.
       for (const match of String(now.reason ?? '').matchAll(/estimated score [^,]+, (~?<?\$[\d.]+\/task)( estimated)?/g)) {
         assert.ok(match[2] && match[1].startsWith('~'), `seed ${seed}: the bridged figure ${match[1]} is not marked: ${now.reason}`);
@@ -102,7 +116,35 @@ test('no resolved writer: the decision is the baseline\'s (outcome, swap row, sa
     judged += 1;
   }
   assert.ok(judged >= 3000, `only ${judged} cases mapped a seat`);
+  // The exception stays an exception: the two rules move about 1.5% of the cases, and some case shows them.
+  assert.ok(moved > 0 && moved <= compared * MOVED_SHARE, `${moved} of ${compared} decisions differ from the baseline by the two new rules`);
 });
+
+// Two rules changed after the baseline and have their own tests (tests/seat-choice.test.mjs): a clear gain at nearly the
+// same price is taken, and a row another row beats on cost without scoring lower is never seated. A decision may differ from
+// the baseline only where one of them reaches it, and then the seat scores at least as high and costs at most the tolerance more.
+const MOVED_SHARE = 0.03;
+const LIVE_MOVES = ['claude-sonnet-5-6 high -> claude-opus-5-6:low'];
+const CLEAR_GAIN_SHARE = loadMatrix().review_seat.clear_gain_price_share;
+const pointsIn = (top) => top.models.flatMap((entry) => Object.values(entry.measured ?? {})).filter((point) => typeof point?.score === 'number' && typeof point?.usd_per_task === 'number');
+/** The score and cost of the seat a decision gives: its swap (`model:effort`), else the mapped seat. */
+const seatOf = (mapped, swap, top) => {
+  const [key, effort] = (swap ?? '').split(':');
+  const entry = swap ? top.models.find((model) => model.key === key) : null;
+  const point = [entry?.measured?.[effort], entry?.estimated?.[effort]].find((found) => typeof found?.score === 'number');
+  return point ? { score: point.score, usd: point.usd_per_task } : { score: mapped.score, usd: mapped.est_usd_per_task };
+};
+function newRuleReaches(mapped, swap, top, margin) {
+  if (!mapped) return false;
+  const old = seatOf(mapped, swap, top);
+  const at = mapped.est_usd_per_task;
+  return pointsIn(top).some((point) => (typeof margin === 'number' && point.usd_per_task > at && point.usd_per_task <= at * (1 + CLEAR_GAIN_SHARE) && point.score - mapped.score > margin)
+    || (point.usd_per_task < old.usd && point.score >= old.score));
+}
+function assertNoWorse(now, old, label) {
+  assert.ok(now.score >= old.score, `${label}: the seat scores ${now.score}, the baseline's ${old.score}`);
+  assert.ok(now.usd <= old.usd * (1 + CLEAR_GAIN_SHARE), `${label}: the seat costs ${now.usd}, the baseline's ${old.usd}`);
+}
 
 // Router level, with no writer: every flow phase, with no role, each phase role, a reviewer and a writer role, on no
 // harness, claude and codex, with the default margin and off. The one intended change is the review-seat rule
@@ -154,6 +196,7 @@ test('router level, no writer: ranking and reason are the baseline\'s outside th
   const matrix = loadMatrix();
   let compared = 0;
   let inPredicate = 0;
+  const movedLive = new Set();
   for (const [task, flow] of Object.entries(matrix.task_flows)) {
     for (const entry of flow.phases) {
       for (const role of [...new Set([null, ...(entry.roles ?? []), 'code-reviewer', 'backend-fixer'])]) {
@@ -169,7 +212,9 @@ test('router level, no writer: ranking and reason are the baseline\'s outside th
             const rank = { pair: now.pair, provider: null, harness, inventory: null, independentReview: now.independent_review, topModels: LIVE };
             const ranked = rankModels({ ...rank, reviewSeat: ctx.reviewSeat });
             const swap = { provider: null, harness, inventory: null, area: null, complexity: 'MODERATE', phase: now.phase, margin, escalated: seatEscalated(now), pair: now.pair, independentReview: now.independent_review };
-            const reason = equalScoreDecision(admittedModels(ranked)[0] ?? null, { ...swap, ctx }).reason;
+            const mapped = admittedModels(ranked)[0] ?? null;
+            const decision = equalScoreDecision(mapped, { ...swap, ctx });
+            const { reason } = decision;
             const label = `${task} ${entry.phase} role ${role} harness ${harness} margin ${margin}`;
             assert.doesNotMatch(reason, /independence/, `${label}: no writer, nothing about independence`);
             // The baseline ranked on classify's review_seat and decided the swap on review_seat or a reviewer role.
@@ -187,8 +232,13 @@ test('router level, no writer: ranking and reason are the baseline\'s outside th
             }
             if (ctx.reviewSeat === headSwapSeat) {
               const headRanked = head.rankModels({ ...rank, reviewSeat: headRankSeat });
-              const headReason = head.equalScoreDecision(head.admittedModels(headRanked)[0] ?? null, { ...swap, reviewSeat: headSwapSeat, seat: headSwapSeat ? 'review' : 'write' }).reason;
-              if (!predicate) assert.equal(pluralNeutral(withoutCostText(reason)), pluralNeutral(headReason), `${label}: baseline reason`);
+              const headDecision = head.equalScoreDecision(head.admittedModels(headRanked)[0] ?? null, { ...swap, reviewSeat: headSwapSeat, seat: headSwapSeat ? 'review' : 'write' });
+              const [said, before] = [pluralNeutral(withoutCostText(reason)), pluralNeutral(headDecision.reason)];
+              const oldSwap = view(headDecision).swap;
+              if (!predicate && said !== before && newRuleReaches(mapped, oldSwap, LIVE, margin === undefined ? 2 : margin)) {
+                movedLive.add(`${mapped.model} ${mapped.effort} -> ${view(decision).swap}`);
+                assertNoWorse(seatOf(mapped, view(decision).swap, LIVE), seatOf(mapped, oldSwap, LIVE), label);
+              } else if (!predicate) assert.equal(said, before, `${label}: baseline reason`);
             } else {
               assert.ok(predicate, `${label}: a swap-seat change outside the predicate`);
             }
@@ -200,4 +250,6 @@ test('router level, no writer: ranking and reason are the baseline\'s outside th
   }
   assert.ok(compared > 500, `compared ${compared}`);
   assert.ok(inPredicate > 0, 'the predicate holds somewhere');
+  // Every seat the two new rules move on the shipped registry, by name: another one is looked at before it is added.
+  assert.deepEqual([...movedLive].sort(), LIVE_MOVES);
 });

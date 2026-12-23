@@ -169,8 +169,9 @@ test('t208: the writer floor is never lowered: one dispatch of a mixed phase is 
   assert.equal(phaseOf(result, 'review').pair, 'X T4');
 });
 
+// --score-margin off keeps the mapped seats: with the swap both roles take the same clear-gain seat and price alike.
 test('t208: route --flow prints the split and the lower total for INCIDENT CRITICAL payments', () => {
-  const run = spawnSync(process.execPath, [bin('route.mjs'), '--task', 'INCIDENT', '--flow', '--complexity', 'CRITICAL', '--area', 'payments', '--harness', 'claude', '--json'], { encoding: 'utf8' });
+  const run = spawnSync(process.execPath, [bin('route.mjs'), '--task', 'INCIDENT', '--flow', '--complexity', 'CRITICAL', '--area', 'payments', '--harness', 'claude', '--score-margin', 'off', '--json'], { encoding: 'utf8' });
   assert.equal(run.status, 0, run.stderr);
   const result = JSON.parse(run.stdout);
   const phase = phaseOf(result, 'specialist_evidence');

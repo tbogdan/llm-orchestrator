@@ -363,7 +363,7 @@ test('a reopened run keeps what it used and was told; memory recall holds for th
   assert.equal(reopened.reminders.filter((rule) => rule === 'memory.recall').length, 1, 'reopening a run does not repeat a reminder');
   const prompt = normalizePayload({ hook_event_name: 'UserPromptSubmit', session_id: 's1', prompt_id: 'p2' });
   assert.ok(!play([start(), recall, close(), prompt, start(), ...work(5)]).reminders.includes('memory.recall'));
-  assert.deepEqual(toolUseFacts({ toolName: 'Read', path: '/home/u/.agents/skills/systematic-debugging/SKILL.md' }).satisfies, ['workflow.systematic_debugging'], 'a harness without a Skill tool reads the skill file');
+  assert.deepEqual(toolUseFacts({ toolName: 'Read', path: '/nonexistent-home/.agents/skills/systematic-debugging/SKILL.md' }).satisfies, ['workflow.systematic_debugging'], 'a harness without a Skill tool reads the skill file');
   assert.deepEqual(play([start('BUG_FIX'), recall, ...work(2)]).reminders, ['workflow.systematic_debugging']);
 });
 

@@ -137,7 +137,7 @@ test('the CLI and the question say which steps fetch the newest code', async () 
   const base = await scratch();
   const env = { PATH: process.env.PATH, HOME: base, LLM_ORCHESTRATOR_STATE: join(base, 'state'), LLM_ORCHESTRATOR_INSTALL_DRY_RUN: '1' };
   const cli = (...args) => spawnSync(process.execPath, [fileURLToPath(new URL('../bin/tools.mjs', import.meta.url)), ...args, '--project', base], { encoding: 'utf8', cwd: base, env }).stdout;
-  assert.match(cli('install', 'trailofbits-security', '--harness', 'claude'), /fetches the newest code: claude plugin marketplace add trailofbits\/skills \(.*no release tag/);
+  assert.match(cli('install', 'superpowers-workflows', '--harness', 'claude'), /fetches the newest code: claude plugin marketplace add anthropics\/claude-plugins-official \(.*no release tag/);
   assert.doesNotMatch(cli('install', 'humanizer', '--harness', 'claude'), /newest code/);
   const all = cli('install', '--all-missing', '--harness', 'claude', '--yes');
   assert.match(all, /Left out, each needs the user's yes by name: .*tools install .*superpowers-workflows.* --harness claude --yes/);
@@ -180,7 +180,11 @@ test('a marketplace the user has at another ref is kept; the same name from anot
       if (repo && harness === 'claude') await writeFile(join(home, '.claude', 'settings.json'), JSON.stringify({ extraKnownMarketplaces: { caveman: { source: { source: 'github', repo } } } }));
       if (repo && harness === 'codex') await writeFile(join(home, '.codex', 'config.toml'), `[marketplaces.caveman]\nsource_type = "git"\nsource = "https://github.com/${repo}.git"\n`);
       const calls = [];
-      const run = async (command) => { calls.push(command); return /marketplace add/.test(command) ? { command, code: 1, output: says[harness] } : { command, code: 0, output: '' }; };
+      const run = async (command) => {
+        if (command === 'claude --version') return { command, code: 0, output: '99.0.0 (Claude Code)' };
+        calls.push(command);
+        return /marketplace add/.test(command) ? { command, code: 1, output: says[harness] } : { command, code: 0, output: '' };
+      };
       const [result] = await installTools(['caveman'], { harness, yes: true, home, env: {}, run, ...mac });
       assert.equal(result.status, status, `${harness} ${repo}`);
       assert.equal(calls.length, status === 'installed' ? 2 : 1, 'no plugin is installed from a source we did not name');

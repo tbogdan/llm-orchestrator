@@ -132,8 +132,8 @@ if (args.length === 0 || args[0] === '--help' || args[0] === '-h') {
   try {
     const options = parse(args);
     const start = options.project ?? process.env.CLAUDE_PROJECT_DIR ?? process.cwd();
-    const { projectEngagement } = await import('../lib/flow-gate.mjs');
-    if (options.action !== 'show' && (await projectEngagement(start)).state === 'opted_out') {
+    const { cliEngagement } = await import('../lib/flow-gate.mjs');
+    if (options.action !== 'show' && (await cliEngagement(start)).state === 'opted_out') {
       process.stdout.write('not recorded: this project opted out of the orchestrator (.orchestrator-off, LLM_ORCHESTRATOR_OFF or an "orchestrate-core: off" line), so it keeps no impact map\n');
     } else {
       const project = await resolveProjectRoot(start);

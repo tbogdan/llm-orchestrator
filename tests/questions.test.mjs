@@ -34,13 +34,13 @@ test('policies/questions.md names the native mechanism for every harness', () =>
   assert.ok(text.includes('`blocked_pending_user`'), 'no answer must resolve to blocked_pending_user');
 });
 
-test('policies/questions.md lists exactly the four cases execution.md allows', () => {
+test('policies/questions.md lists the cases execution.md allows, and execution.md defers to it', () => {
   const text = read('policies/questions.md');
   for (const phrase of ['Mandatory-tool gap', 'Batched minor findings', 'Destructive or irreversible action', 'Genuine scope ambiguity']) {
     assert.ok(text.includes(phrase), `questions.md is missing the "${phrase}" case`);
   }
   const execution = read('policies/execution.md');
-  assert.ok(execution.includes('exactly four\n   exceptions'), 'execution.md must still say the exceptions are exhaustive');
+  assert.ok(execution.includes('with the exceptions, which take precedence'), 'execution.md must still say the exceptions take precedence');
   assert.ok(execution.includes('[questions](questions.md)'), 'execution.md must point at the questions policy');
   assert.ok(read('policies/verification.md').includes('[questions](questions.md)'), 'the minor-findings rule must point at the questions policy');
 });

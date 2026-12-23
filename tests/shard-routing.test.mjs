@@ -349,9 +349,7 @@ test('on a critical seat the requested model is the measured seat-holder, never 
   const { loadTopModels, resolveInventoryModel } = await import('../lib/router.mjs');
   const cases = [
     [{ task_type: 'BUG_FIX', phase: 'fix', area: 'refund' }, 'codex', 'gpt-6.2-sol', 'high'],
-    [{ task_type: 'FEATURE', phase: 'review' }, 'claude', 'claude-sonnet-5-6', 'high'],
     [{ task_type: 'FEATURE', phase: 'implementation', risk: 'critical' }, 'claude', 'claude-sonnet-5-6', 'medium'],
-    [{ kind: 'frontier', risk: 'critical' }, 'claude', 'claude-fable-5-2', 'high'],
     [{ kind: 'frontier', risk: 'critical' }, 'codex', 'gpt-6.3-astra', 'high'],
     [{ kind: 'critical_risk' }, 'codex', 'gpt-6.2-sol', 'high'],
   ];
@@ -365,6 +363,12 @@ test('on a critical seat the requested model is the measured seat-holder, never 
     const point = loadTopModels().models.find((entry) => entry.key === resolveInventoryModel(model).model.key).measured[effort];
     assert.equal(typeof point?.score, 'number', `${model} \`${effort}\` must be a measured point`);
   }
+  // A review seat takes a clear gain at nearly the same price: Opus 5.6 `low` (59 @ $1.44) over Sonnet 5.6 `high` (54 @ $1.42).
+  const review = buildShardRouting({ task_type: 'FEATURE', phase: 'review' }, { harness: 'claude' });
+  assert.deepEqual([review.model_requested, review.effort_requested, review.model_effective, review.effort_effective], ['claude-sonnet-5-6', 'high', 'claude-opus-5-6', 'low']);
+  // A mapped frontier seat that another seat beats on cost without scoring lower is requested and not run.
+  const frontier = buildShardRouting({ kind: 'frontier', risk: 'critical' }, { harness: 'claude' });
+  assert.deepEqual([frontier.model_requested, frontier.effort_requested, frontier.model_effective, frontier.effort_effective], ['claude-fable-5-2', 'high', 'claude-opus-5-6', 'low']);
   // Off a critical seat the same successor is requested; the equal-score rule may seat a cheaper model that scores at least as high:
   // Opus 5.6 `low` (59 @ $1.44) replaces Fable 5.2 `high` (58 @ $11.16).
   const plain = buildShardRouting({ kind: 'frontier' }, { harness: 'claude' });

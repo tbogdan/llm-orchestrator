@@ -44,7 +44,8 @@ test('F1: dispatch of the fix round runs on the routed tier, not the frontier ti
   await returningClass(f);
   const first = JSON.parse(f.dispatch([...CLASS, '--role', 'llm-orchestrator:backend-fixer', '--complexity', 'SIMPLE', '--task', 'task-2'], { json: true }).stdout);
   assert.equal(first.learning.action, 'explore', 'the guard: the first round is explored');
-  assert.equal(first.dispatch.tier, 'F');
+  // The exploration takes the cheapest undominated seat clearly above, which is not on the frontier tier here.
+  assert.equal(first.dispatch.tier, 'X');
   await f.record(['implementation', 'review']);
   const round = JSON.parse(f.dispatch([...CLASS, '--role', 'llm-orchestrator:backend-fixer', '--complexity', 'SIMPLE', '--task', 'task-2'], { json: true }).stdout);
   assert.notEqual(round.learning.action, 'explore', round.learning.reason);

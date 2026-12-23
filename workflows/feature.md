@@ -33,7 +33,7 @@ the full flow below applies from then on.
   then `/impeccable shape` before any UI code; **Build** — an ordinary `/impeccable` new-work
   request after `shape`, or the targeted command the plan names (`layout`, `typeset`, `colorize`,
   `animate`, `adapt`, …); **Review** — `/impeccable critique` + `/impeccable audit` on the changed
-  surface; **Verify** — `/impeccable polish` before G5. Design-system, UI-styling,
+  surface, run by the main thread, which passes the findings to the reviewer; **Verify** — `/impeccable polish` before G5. Design-system, UI-styling,
   `frontend-design` and `ui-ux-pro-max` skills are complements, never a substitute.
 
 ## Optional (trigger)
@@ -90,5 +90,5 @@ every plan, handoff and report.
 Before a decision shard of this flow (plan, design, hypothesis, synthesis) and before any
 frontier-tier dispatch, run `strategy decide` and follow its answer: inject the stored strategy card,
 consult the `advisor` once, spend an exploratory upgrade, or dispatch as routed. Pass every
-dispatch through `budget spend` first; after G4 and G5, record the card's outcome and keep the advisor's card.
+dispatch through `dispatch` first, which records the spend; after G4 and G5, record the card's outcome and keep the advisor's card.
 See [learning](../policies/learning.md).

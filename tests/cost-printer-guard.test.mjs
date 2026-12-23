@@ -153,7 +153,7 @@ test('layer 1: the only whole file allowed is lib/cost-figure.mjs; every other a
   assert.deepEqual(ALLOWED_FILES, ['lib/cost-figure.mjs']);
   assert.equal(ALLOWED_FILES.length, 1);
   for (const entry of ALLOWED_LINES) assert.ok(typeof entry.why === 'string' && entry.why.length > 10, `${entry.file}: an allowance needs a why`);
-  for (const [file, lineNumber] of [['lib/review-tokens.mjs', 43], ['lib/review-tokens.mjs', 278]]) {
+  for (const [file, lineNumber] of [['lib/review-tokens.mjs', 49], ['lib/review-tokens.mjs', 284]]) {
     const line = readFileSync(join(root, file), 'utf8').split('\n')[lineNumber - 1].trim();
     assert.ok(ALLOWED_LINES.some((entry) => entry.file === file && entry.line === line), `${file}:${lineNumber} (toLocaleString on a non-cost) is not allow-listed explicitly: ${line}`);
   }

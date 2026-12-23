@@ -38,18 +38,18 @@ The run declared 2 shards: one implementation shard (a fixer) and one review.
 
 ## Dispatch output
 
-The `dispatch` and `next:` lines (`--role backend-fixer --area business-logic --tags ⟨tags⟩`):
+The `dispatch` and `next:` lines (`--role backend-fixer --area business-logic --tags ⟨tags⟩ --score-margin off`):
 
 ```
 dispatch: S T3 — claude-sonnet-5-6 (effort high), role backend-fixer, about $1.42 per task
-next: start the subagent with model "sonnet" (runs claude-sonnet-5-6 by the package's model map of 2026-12-19) (Agent tool `model` parameter) and ask for T3 thinking in its prompt; a subagent does not inherit them
+next: start the subagent with model "sonnet" and effort "high" (Agent tool `model` and `effort` parameters)
 ```
 
 For the review:
 
 ```
 dispatch: X T3 — claude-opus-5-6 (effort medium), role code-reviewer, about $1.62 per task
-next: start the subagent with model "opus" (runs claude-opus-5-6 by the package's model map of 2026-12-19) (Agent tool `model` parameter) and ask for T3 thinking in its prompt; a subagent does not inherit them
+next: start the subagent with model "opus" and effort "medium" (Agent tool `model` and `effort` parameters)
 ```
 
 ## Worker prompt
@@ -104,7 +104,7 @@ Reviewer, started with the model and effort the dispatch named, read-only, told 
 **Verdict: approve with changes.** I found no deadlock.
 ```
 
-Under the current rule this review is a BLOCK with two findings (`llm-orchestrator review record --verdict BLOCK --findings 2`): the next implementer round fixes every finding, and a new reviewer reviews again until a review finds nothing; the run cannot close until then. The fix round is below.
+Under the current rule this review is a BLOCK with two findings (`llm-orchestrator review record --verdict BLOCK --findings 2`): the next implementer round fixes every finding, and a new reviewer reviews again, except after minor findings whose fix passes the delta check; the run cannot close until the BLOCK lifts. The fix round is below.
 
 <details>
 <summary>The two majors (condensed)</summary>

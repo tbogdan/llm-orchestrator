@@ -51,7 +51,7 @@ export async function fixture(t, { request = null, rounds = [], session = 's1', 
   if (request !== null && rounds.length === 0) await writeRequest(project, session, [request]);
   if (rounds.length > 0) await f.record(rounds);
   /** `dispatch --dry-run` (the brief, as text, or as JSON with `json: true`). */
-  f.dispatch = (args, { json = false, env = {} } = {}) => spawnSync(process.execPath, [binOf('dispatch.mjs'), ...args, '--harness', 'claude', '--dry-run', '--project', project, ...(json ? ['--json'] : [])],
+  f.dispatch = (args, { json = false, env = {} } = {}) => spawnSync(process.execPath, [binOf('dispatch.mjs'), ...args, '--harness', 'claude', '--dry-run', '--explain', '--project', project, ...(json ? ['--json'] : [])],
     { encoding: 'utf8', cwd: project, env: { ...cleanEnv(), HOME: base, LLM_ORCHESTRATOR_STATE: state, LLM_ORCHESTRATOR_SESSION: session, ...env } });
   /** Any other command of the CLI, in this session. */
   f.run = (script, args, env = {}) => spawnSync(process.execPath, [binOf(script), ...args], { encoding: 'utf8', cwd: project, env: { ...cleanEnv(), HOME: base, LLM_ORCHESTRATOR_STATE: state, LLM_ORCHESTRATOR_SESSION: session, ...env } });

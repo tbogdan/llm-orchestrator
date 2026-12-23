@@ -23,8 +23,8 @@ them:
 
 ```bash
 llm-orchestrator strategy decide --task-type FEATURE --phase plan --area api-crud --tags rest,pagination --complexity COMPLEX --task T-42
-llm-orchestrator budget spend --tier F --kind advisor --signature "FEATURE/plan/api-crud" --task T-42   # exit 0 recorded, exit 2 refused
-llm-orchestrator budget spend --tier S --signature "FEATURE/plan/api-crud" --task T-42                  # every other dispatch
+llm-orchestrator budget spend --tier F --kind advisor --signature "FEATURE/plan/api-crud" --task T-42   # only for a consult `dispatch` did not record; exit 0 recorded, exit 2 refused
+llm-orchestrator budget spend --tier S --signature "FEATURE/plan/api-crud" --task T-42                  # only for a subagent started without `dispatch`
 llm-orchestrator strategy add --task-type FEATURE --phase plan --area api-crud --tags rest,pagination --title "…" --file -
 llm-orchestrator strategy outcome --id s-… --result pass
 llm-orchestrator strategy explored --task-type FEATURE --phase implementation --area api-crud --result same
@@ -43,7 +43,8 @@ the frontier cap; the schema refuses a registry that does.
 
 **The project** is the repository root: the nearest directory at or above the working directory
 that holds a `.git` entry. The ledger and the project's card scope belong to it, so a session started
-in a subdirectory reads and writes the same ones.
+in a subdirectory reads and writes the same ones. The nearest folder, the working directory or
+one above it, where the session has a run open stays the project until the run closes.
 
 **The task class** is `--task-type`, `--phase` and `--area`, and the CLI refuses a value it does
 not know, listing the accepted ones:
@@ -69,8 +70,8 @@ is offered. It returns one action:
 | Action | Meaning | What the orchestrator does |
 |---|---|---|
 | `inject` | A stored card matches this task | Dispatch on the routed tier with the card block in the subagent's prompt. No frontier call |
-| `advisor` | A hard or novel decision with no usable card, or a failed verifier the ladder did not fix | `budget spend --tier F --kind advisor`; on exit 0 consult the advisor once, then dispatch the routed tier with the advice |
-| `explore` | A small task of a class that came back in an earlier task, while frontier headroom is unused | `budget spend --tier F --kind exploration`; on exit 0 one exploratory upgrade, then `strategy explored` |
+| `advisor` | A hard or novel decision with no usable card, or a failed verifier the ladder did not fix | Consult the advisor once, then dispatch the routed tier with the advice. The consult gets one ledger line of its own, from `dispatch --role advisor` or `strategy advisor --run`; run `budget spend --tier F --kind advisor` only when neither recorded it |
+| `explore` | A small task of a class that came back in an earlier task, while frontier headroom is unused | `dispatch` seats the one exploratory upgrade and records it (kind `exploration`): run no `budget spend`. Then `strategy explored` |
 | `normal` | None of the above, or the cap is spent | Dispatch as routed |
 
 The decision phases are `plan`, `design`, `hypothesis`, `synthesis` and `analysis`: the plan of a
@@ -90,8 +91,7 @@ unchanged. The decision never changes the tier of the worker and never touches a
 - **Unit and window.** The unit is one dispatch. The window is the last 100 dispatches recorded for
   the project. "Frontier" means tier F on any provider. The main session's own model is not a
   dispatch and is not counted.
-- **Spend before every dispatch.** `budget spend --tier <W|S|X|F> --kind <task|advisor|exploration|review-floor|equal-score>`,
-  with the `--signature` that `strategy decide` printed and the task's id as `--task`. It checks the
+- **`dispatch` spends.** For every dispatch it runs `budget spend --tier <W|S|X|F> --kind <task|advisor|exploration|review-floor|equal-score>` with the signature `strategy decide` printed and the task's id; do not run it again. It checks the
   cap and writes the ledger line as one locked step, so shards dispatched in parallel cannot each
   take the same last frontier slot. Exit 0: recorded, dispatch. Exit 2: refused, nothing recorded —
   do not dispatch on F. Tiers below F are never refused, except an exploratory upgrade.
@@ -111,11 +111,11 @@ unchanged. The decision never changes the tier of the worker and never touches a
   Never give up a risk-floor dispatch to stay under the cap. Because it is never refused, a
   project with many such dispatches can stand above 10% on F; optional frontier work is then
   refused until the window is back under the cap.
-- **A cheaper equal-score swap onto F is not frontier work.** When the equal-score rule
+- **A cheaper equal-score swap onto F is paid frontier work.** When the equal-score rule
   ([routing](routing.md)) seats a frontier model that is strictly cheaper than the seat the pair maps
-  (or the same price, within 1%, with a strictly higher score), and the pair is routed below F, `dispatch` writes the line as `--kind equal-score`. It is recorded
-  and never refused, and it is left out of the frontier count the cap and the exploration headroom
-  read; it stays one of the window's dispatches, and `budget status` lists it apart (`equal_score`:
+  (or the same price, within 1%, with a strictly higher score), and the pair is routed below F, `dispatch` writes the line as `--kind equal-score`. It counts in
+  the frontier count the cap and the exploration headroom read, and it is written only with room
+  under the cap (a swap with no room keeps the mapped seat); it is one of the window's dispatches, and `budget status` lists it apart (`equal_score`:
   count, share, saved USD). The kind is valid only on tier F and only with its evidence,
   `--swapped-from <model:effort>` (the seat it replaced) and `--saves <usd>` (a positive saving per
   task; a same-price swap gives `--saves 0` with `--score-gain <points>`, a positive gain over the
@@ -193,7 +193,8 @@ larger model. Use the first that applies:
   (default F), kind `advisor`, or `exploration` with `--exploration`. An advisor consult is never refused by the cap;
   an exploration is, and then it exits 2 and does not call the model. When the call then fails, the dispatch stays recorded — the model
   may have been called — and the error says so. Do not also run `budget spend` for a `--run` consult.
-  For the `native`, `subagent` and `same-model` modes, run `budget spend` yourself first.
+  In the `native`, `subagent` and `same-model` modes `dispatch --role advisor` records the consult; run `budget spend`
+  yourself first only when you start the advisor without it.
 - The OpenCode and Kilo headless commands were not verified against those CLIs; the command says so
   when it prints them. Check the flags before relying on `--run` there.
 - A degraded advisor still answers as a card, and the card is validated like any other.
@@ -335,8 +336,8 @@ running comparisons. Keep it small: one card per dispatch, short cards, and reco
 
 ## Exploration
 
-Exploration answers one question: would a frontier model take this small task in a significantly
-different direction?
+Exploration answers one question: would a better-scoring model take this small task in a significantly
+different direction? It takes the cheapest seat that scores clearly above the routed one (tier X or F), not the top one.
 
 - **Eligible** only when `strategy decide` answers `explore`. All of these hold: the task is SIMPLE
   or MODERATE; its phase is one where a direction can still change (`advisor.exploration_phases`:
@@ -347,9 +348,10 @@ different direction?
 - **Earlier tasks, not earlier dispatches.** Pass `--task <id>` to `strategy decide` and to
   `budget spend`: sibling shards of the task in hand are then not counted as a repeat of its
   class. A ledger line without a task id counts as one earlier task.
-- **Spend it** with `budget spend --tier F --kind exploration`. The share, headroom and gap rules
+- **`dispatch` spends it** (kind `exploration`); only an upgrade run without `dispatch` needs
+  `budget spend --tier <X or F> --kind exploration`. The share, headroom and gap rules
   apply on whichever tier the upgrade runs, and it counts inside the 10%.
-- **One run.** The frontier model receives the task with the existing card or the usual approach and
+- **One run.** The explored model receives the task with the existing card or the usual approach and
   states `same direction` or `different direction`, with the cue that leads to the different one. Do
   not run the task a second time to compare.
 - **Record the result** with `strategy explored … --result same|different`.

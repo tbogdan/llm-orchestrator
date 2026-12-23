@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 
 import {
   builtinTypePattern, canonicalHarness, DEFAULT_HARNESS, HARNESS_IDS, HARNESSES, hasFlag, instructionFileNames,
-  projectSkillDirectories, sessionKeyNames, toolNames,
+  projectSkillDirectories, sessionIdOf, sessionKeyNames, toolNames,
 } from '../lib/harness.mjs';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
@@ -117,7 +117,10 @@ test('the accessors give the same answers the per-module tables gave', () => {
   assert.equal(toolNames('dispatchTools').size, 5);
   assert.equal(toolNames('questionTools').size, 4);
   assert.deepEqual(instructionFileNames(), ['AGENTS.override.md', 'AGENTS.md', 'CLAUDE.md']);
-  assert.deepEqual(sessionKeyNames(), ['LLM_ORCHESTRATOR_SESSION', 'CLAUDE_CODE_SESSION_ID', 'CLAUDE_SESSION_ID']);
+  assert.deepEqual(sessionKeyNames(), ['LLM_ORCHESTRATOR_SESSION', 'CLAUDE_CODE_SESSION_ID', 'CLAUDE_SESSION_ID', 'CODEX_SESSION_ID', 'CODEX_THREAD_ID']);
+  assert.equal(sessionIdOf({ CODEX_THREAD_ID: 't', CODEX_SESSION_ID: 's' }), 's');
+  assert.equal(sessionIdOf({ CODEX_THREAD_ID: 't' }), 't');
+  assert.equal(sessionIdOf({}), null);
   assert.deepEqual(projectSkillDirectories(), ['.claude/skills', '.agents/skills', '.codex/skills', '.opencode/skill', '.opencode/skills', '.kilo/skills', '.kilocode/skills']);
   assert.equal(hasFlag('claude', 'delegates'), true);
   assert.equal(hasFlag('opencode', 'delegates'), false);

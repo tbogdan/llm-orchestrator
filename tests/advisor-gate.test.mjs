@@ -247,7 +247,7 @@ test('dispatch lists a card of another phase as related, without injecting it', 
   assert.deepEqual([near.related, near.strategy], [{ id, title: 'Hook wiring' }, null]);
   assert.equal(decided('--area', 'api-crud', '--tags', 'node,css').related, null);
   assert.equal(decided('--tags', 'node,hooks').related, null);
-  const brief = cli('dispatch.mjs', ['--task-type', 'CONFIG', '--phase', 'change', '--area', 'api-crud', '--tags', 'node,hooks', '--role', 'backend-fixer', '--harness', 'claude', '--dry-run']);
+  const brief = cli('dispatch.mjs', ['--task-type', 'CONFIG', '--phase', 'change', '--area', 'api-crud', '--tags', 'node,hooks', '--role', 'backend-fixer', '--harness', 'claude', '--dry-run', '--explain']);
   assert.match(brief.stdout, new RegExp(`related: ${id} "Hook wiring"`), brief.stderr);
   assert.doesNotMatch(brief.stdout, /- cue/);
 });
@@ -338,7 +338,7 @@ test('the gate reads what strategy explored recorded in the project', async () =
 test('the review refusal and the review brief say a script run needs a new reviewer', () => {
   const note = /script run after the review requires a new reviewer.*node --test.*npm test/;
   assert.match(denialFor('cli', 'close_incomplete', { missing: [], review: 'FEATURE' }), note);
-  const brief = (phase, role = 'code-reviewer') => spawnSync(process.execPath, [bin('dispatch.mjs'), '--task-type', 'FEATURE', '--phase', phase, '--role', role, '--harness', 'claude', '--dry-run'], { encoding: 'utf8' });
+  const brief = (phase, role = 'code-reviewer') => spawnSync(process.execPath, [bin('dispatch.mjs'), '--task-type', 'FEATURE', '--phase', phase, '--role', role, '--harness', 'claude', '--dry-run', '--explain'], { encoding: 'utf8' });
   const review = brief('review');
   assert.equal(review.status, 0, review.stderr);
   assert.match(review.stdout, note);
@@ -418,11 +418,11 @@ test('decide and dispatch inject a decision-phase card, say where it comes from 
   assert.deepEqual([decided.learning.action, decided.strategy?.id, decided.related], ['inject', id, null]);
   assert.match(decided.learning.reason, /from the plan phase/);
   assert.deepEqual((await readDeliveries(project)).map((entry) => [entry.kind, entry.id]), [['required', id]]);
-  const brief = cli('dispatch.mjs', ['--phase', 'tdd', '--role', 'test-engineer', '--harness', 'claude', '--dry-run']);
+  const brief = cli('dispatch.mjs', ['--phase', 'tdd', '--role', 'test-engineer', '--harness', 'claude', '--dry-run', '--explain']);
   assert.match(brief.stdout, /from the plan phase/, brief.stderr);
   assert.match(brief.stdout, new RegExp(`--- strategy card ${id} ---`));
   assert.doesNotMatch(brief.stdout, /related:/);
-  const review = cli('dispatch.mjs', ['--phase', 'review', '--role', 'code-reviewer', '--harness', 'claude', '--dry-run']);
+  const review = cli('dispatch.mjs', ['--phase', 'review', '--role', 'code-reviewer', '--harness', 'claude', '--dry-run', '--explain']);
   assert.match(review.stdout, new RegExp(`related: ${id} `), review.stderr);
   assert.doesNotMatch(review.stdout, /- cue/);
 });

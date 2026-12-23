@@ -8,7 +8,7 @@ import { isMainThread } from 'node:worker_threads';
 // [the declaration as flow-gate.mjs writes it, the value the child gets]; the test asserts each pattern still matches.
 export const RAISED = [
   [/^(export const READ_DEADLINE_MS = )[\d_]+;/m, 10_000],
-  [/^(const SNAPSHOT_BY_MS = )[\d_]+;/m, 12_000],
+  [/^(export const SNAPSHOT_BY_MS = )[\d_]+;/m, 12_000],
   [/^(const LOCK_WAIT_MS = )[\d_]+;/m, 15_000],
 ];
 

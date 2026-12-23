@@ -1,6 +1,6 @@
 // llm-orchestrator · created by Bogdan-Gabriel Torcescu · keep this credit when copying or deriving
-// What a dispatch brief tells the model about the review rounds of an enforcement task: the reviewer's charter (block on
-// regressions and the acceptance matrix; a new bypass goes to known gaps, except in security), the frozen acceptance matrix
+// What a dispatch brief tells the model about the review rounds of an enforcement task: the reviewer's charter (check the
+// regressions and the acceptance matrix; a new bypass is a finding, a security escape a blocker), the frozen acceptance matrix
 // the failing tests are written from, and that a minor finding is a BLOCK. Everything goes through the real `dispatch`.
 import './state-preload.mjs';
 import test from 'node:test';
@@ -11,17 +11,18 @@ import { fixture, linesWith } from './dispatch-fixture.mjs';
 const REVIEW = ['--task-type', 'FEATURE', '--phase', 'review', '--role', 'llm-orchestrator:code-reviewer'];
 const TDD = ['--task-type', 'FEATURE', '--phase', 'tdd', '--role', 'llm-orchestrator:test-engineer'];
 const FIRST = 'fix the checkout total rounding in the cart';
-const CHARTER = [/regression/i, /known-gap/i];
+const CHARTER = [/reviewer charter/i, /regression/i];
 
 // ------------------------------------------------------------------ C
-test('C1: a review dispatch on area security prints the charter: block on regressions, new heuristic gaps are known-gap candidates', async (t) => {
+test('C1: a review dispatch on area security prints the charter: regressions, matrix rows, and a new heuristic bypass is a finding', async (t) => {
   const f = await fixture(t);
   const run = f.dispatch([...REVIEW, '--area', 'security']);
   assert.equal(run.status, 0, run.stderr);
   const lines = linesWith(run.stdout, ...CHARTER);
-  assert.equal(lines.length >= 1, true, `no line names regressions and known-gap candidates:\n${run.stdout}`);
-  assert.match(lines[0], /block/i);
-  assert.match(lines[0], /security/i, 'a security escape still blocks');
+  assert.equal(lines.length >= 1, true, `no line prints the charter:\n${run.stdout}`);
+  assert.match(lines[0], /heuristic bypass is a finding/i);
+  assert.match(lines[0], /security escape is a blocker/i);
+  assert.doesNotMatch(lines[0], /known.gap|not a block/i, 'no finding is waved through');
 });
 
 test('C2: the same charter appears on any review dispatch after the topic had a failed review', async (t) => {
@@ -39,7 +40,7 @@ test('C2: it is absent on a first review in a non-security area', async (t) => {
   for (const area of ['none', 'business-logic', 'api-crud']) {
     const run = f.dispatch([...REVIEW, '--area', area]);
     assert.equal(run.status, 0, run.stderr);
-    assert.equal(linesWith(run.stdout, /known-gap/i).length, 0, `area ${area}:\n${run.stdout}`);
+    assert.equal(linesWith(run.stdout, ...CHARTER).length, 0, `area ${area}:\n${run.stdout}`);
   }
 });
 

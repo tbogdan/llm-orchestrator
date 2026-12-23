@@ -12,7 +12,7 @@ import { homedir } from 'node:os';
 import { closeRunTask, openRunTask } from '../lib/budget.mjs';
 import { currentRun, releaseUnstarted, sessionOfEnv } from '../lib/decisions.mjs';
 import { doneDefinitionBrief, readDoneDefinition, readRunRecord, surfaceTable } from '../lib/done-definition.mjs';
-import { canonicalType, followUpNoteFor, INLINE_REASON, NO_INLINE_TYPES, notDoneNoteFor, opsLines, parseRunArgs, projectEngagement, runDeclarationErrors, TASK_TYPES } from '../lib/flow-gate.mjs';
+import { canonicalType, cliEngagement, followUpNoteFor, INLINE_REASON, NO_INLINE_TYPES, notDoneNoteFor, opsLines, parseRunArgs, projectEngagement, runDeclarationErrors, TASK_TYPES, unknownRunOptions } from '../lib/flow-gate.mjs';
 import { samePath } from '../lib/project-root.mjs';
 import { leftItems, listItems, markListed, takeShown } from '../lib/todo.mjs';
 
@@ -39,7 +39,7 @@ async function markRun(action) {
   let note = null;
   let listed = async () => {};
   try {
-    const { root, state } = await projectEngagement(process.env.CLAUDE_PROJECT_DIR ?? process.cwd());
+    const { root, state } = await cliEngagement(process.env.CLAUDE_PROJECT_DIR ?? process.cwd());
     if (state !== 'opted_out') {
       const todo = await todoNote(root, action);
       listed = todo.listed;
@@ -122,6 +122,12 @@ async function releaseShown() {
 const args = process.argv.slice(2);
 if (args.length === 0 || args.includes('--help') || args.includes('-h')) {
   process.stdout.write(`${USAGE}\n`);
+} else if (unknownRunOptions(args).length > 0) {
+  const unknown = unknownRunOptions(args);
+  if (unknown.some((word) => /^--project(=|$)/.test(word))) process.stderr.write(`run ${args[0]} takes no --project: it acts on the project of the current directory. Run it in that project's directory.\n`);
+  else process.stderr.write(`Unknown ${unknown.length === 1 ? 'option' : 'options'} of run ${args[0]}: ${unknown.join(' ')}\n`);
+  process.stderr.write(`${USAGE}\n`);
+  process.exitCode = 2;
 } else if (args[0] === 'start' && runDeclarationErrors(args).length > 0) {
   // A declared code the registry does not list is refused before anything is written: the run is not opened.
   process.stderr.write(`${runDeclarationErrors(args).join('\n')}\n${USAGE}\n`);
@@ -159,4 +165,4 @@ if (args.length === 0 || args.includes('--help') || args.includes('-h')) {
     if (note) process.stdout.write(`${note}\n`, (error) => { if (!error) listed(); });
   }
 }
-if (process.exitCode === 1 && (args[0] === 'start' || args[0] === 'close')) await releaseShown();
+if (process.exitCode && (args[0] === 'start' || args[0] === 'close')) await releaseShown();

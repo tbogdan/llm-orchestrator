@@ -93,7 +93,7 @@ async function deploy(t) {
 }
 const held = async (r, command) => /test/i.test(denied(await r.shell(command)) ?? '');
 
-const event = (command) => normalizePayload({ hook_event_name: 'PreToolUse', session_id: 's', cwd: '/p', tool_name: 'Bash', tool_input: { command } }, { root: '/p', home: '/home/u' });
+const event = (command) => normalizePayload({ hook_event_name: 'PreToolUse', session_id: 's', cwd: '/p', tool_name: 'Bash', tool_input: { command } }, { root: '/p', home: '/nonexistent-home' });
 /** CPU time of this process since `since`, in ms: a busy machine does not stretch it the way it stretches wall time. */
 const cpuMs = (since) => { const used = process.cpuUsage(since); return (used.user + used.system) / 1000; };
 const timed = (fn) => {
@@ -266,7 +266,7 @@ async function dispatched(t, families) {
   await r.tool('Skill', { skill: 'orchestrate-core' });
   await r.shell('llm-orchestrator run start --type FEATURE --shards 3');
   const cli = (args) => spawnSync(process.execPath, [CLI, ...args], { encoding: 'utf8', cwd: r.root, env: { ...process.env, HOME: r.home, LLM_ORCHESTRATOR_STATE: join(r.home, 'state'), LLM_ORCHESTRATOR_SESSION: 's1', CLAUDE_PROJECT_DIR: r.root } });
-  assert.equal(cli(['run', 'start', '--type', 'FEATURE', '--shards', '3', '--project', r.root]).status, 0);
+  assert.equal(cli(['run', 'start', '--type', 'FEATURE', '--shards', '3']).status, 0);
   const decisions = join(r.root, '.orchestrator-run', 'decisions.jsonl');
   const text = await readFile(decisions, 'utf8').catch(() => '');
   const { currentRun } = await import('../lib/decisions.mjs');

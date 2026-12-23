@@ -30,7 +30,7 @@ async function session(t, { type = 'FEATURE', env = {}, harness } = {}) {
   let now = Date.parse('2026-12-03T10:00:00Z');
   const send = (hook_event_name, extra) => handleHook({
     payload: { hook_event_name, session_id: 's1', cwd: project, ...(harness ? { harness } : {}), ...extra },
-    project, env: hookEnv, home: '/home/u', now: (now += 1000),
+    project, env: hookEnv, home: '/nonexistent-home', now: (now += 1000),
   });
   const bash = (command) => send('PreToolUse', { tool_name: 'Bash', tool_input: { command } });
   const start = () => send('PreToolUse', { tool_name: 'Agent', tool_input: { subagent_type: 'llm-orchestrator:backend-fixer', prompt: 'do it' } });

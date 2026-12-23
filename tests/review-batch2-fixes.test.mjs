@@ -22,6 +22,9 @@ import { join } from 'node:path';
 import { dodLines, isMoneyPath, matchesGlob, MONEY_WORD_TABLE, moneyWordsOf, readDoneDefinition } from '../lib/done-definition.mjs';
 import { ageTodoItems, CLI, dodBench, E2E_QUESTION, refusal, ROOT } from './fixtures/dod-bench.mjs';
 
+/** CPU time of this process since `since`, in ms: a loaded machine does not grow it as it grows wall time. */
+const cpuMs = (since) => { const used = process.cpuUsage(since); return (used.user + used.system) / 1000; };
+
 const CORPUS = JSON.parse(readFileSync(join(ROOT, 'tests', 'fixtures', 'money-path-corpus.json'), 'utf8')).rows;
 const SKIP_ENV = 'LLM_ORCHESTRATOR_SKIP_TOOLS';
 const E2E_LINE = /End-to-end question/;
@@ -111,14 +114,14 @@ test('B4: the segment matcher: `**` a whole segment (zero or more), `*` and `?` 
 test('B4: the adversarial globs against a 4096-character path finish under 200 ms in all', () => {
   const globs = ['**/'.repeat(31) + 'b', '*a'.repeat(128), '**a'.repeat(85), `${'**/a'.repeat(15)}/b`, `${'*a'.repeat(127)}b`];
   const paths = ['a'.repeat(4096), `${'a/'.repeat(2047)}a`, `${'aa/'.repeat(1365)}a`];
-  const started = performance.now();
+  const started = process.cpuUsage();
   for (const glob of globs) for (const path of paths) matchesGlob(path, glob);
-  const spent = performance.now() - started;
+  const spent = cpuMs(started);
   assert.ok(spent < 200, `${spent.toFixed(1)} ms`);
   // The case the review timed: it hung for more than 20 seconds.
-  const once = performance.now();
+  const once = process.cpuUsage();
   assert.equal(matchesGlob('a'.repeat(60), '**a**a**a**a**a**a**a**a**b'), false);
-  assert.ok(performance.now() - once < 50);
+  assert.ok(cpuMs(once) < 50);
 });
 
 test('B4: an over-cap glob is ignored with one warning naming it; the others and the word table keep working', async (t) => {
@@ -380,13 +383,13 @@ test('N1: paywall, chargeback, payout, coupon, entitlement and receipt are table
 });
 
 test('N3: the word table reads a path within the caps: an over-cap path is cut, never read in full, and the time stays bounded', () => {
-  const started = performance.now();
+  const started = process.cpuUsage();
   for (let index = 0; index < 20; index += 1) {
     moneyWordsOf(`src/${'A'.repeat(30_000)}.ts`);
     moneyWordsOf(Array.from({ length: 64 }, () => 'A'.repeat(4000)).join('/'));
     isMoneyPath(`src/${'aB'.repeat(20_000)}/billing.ts`);
   }
-  const elapsed = performance.now() - started;
+  const elapsed = cpuMs(started);
   assert.ok(elapsed < 1500, `60 over-cap paths took ${elapsed.toFixed(0)} ms`);
   assert.deepEqual(moneyWordsOf(`billing/${'a'.repeat(10_000)}.ts`), ['billing'], 'a cut path is still read for the words it starts with');
   assert.deepEqual(moneyWordsOf(`${'a'.repeat(5000)}/billing.ts`), [], 'a word past the cap is not read');

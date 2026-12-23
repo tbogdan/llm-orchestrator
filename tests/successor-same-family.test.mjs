@@ -265,7 +265,7 @@ test('R5 the residual-limit line is NOT printed for a review seat that is the wr
   const dir = mkdtempSync(join(tmpdir(), 'successor-residual-'));
   const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith('LLM_ORCHESTRATOR_') && !name.startsWith('CLAUDE')));
   const result = spawnSync(process.execPath, [root + 'bin/dispatch.mjs', '--task-type', 'FEATURE', '--phase', 'review', '--role', 'code-reviewer', '--area', 'none',
-    '--complexity', 'MODERATE', '--harness', 'claude', '--writer-model', 'claude-opus-5-6', '--writer-effort', 'medium', '--dry-run', '--project', dir],
+    '--complexity', 'MODERATE', '--harness', 'claude', '--writer-model', 'claude-opus-5-6', '--writer-effort', 'medium', '--dry-run', '--explain', '--project', dir],
   { encoding: 'utf8', cwd: dir, env: { ...env, LLM_ORCHESTRATOR_STATE: join(dir, 'state') } });
   assert.equal(result.status, 0, `dispatch exited ${result.status}: ${result.stderr || result.stdout}`);
   assert.doesNotMatch(result.stdout, /residual limit: this review seat runs on the writer's own model/);
@@ -275,7 +275,7 @@ test('R5 control: the residual-limit line IS printed when the seat is the writer
   const dir = mkdtempSync(join(tmpdir(), 'successor-residual-control-'));
   const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith('LLM_ORCHESTRATOR_') && !name.startsWith('CLAUDE')));
   const result = spawnSync(process.execPath, [root + 'bin/dispatch.mjs', '--task-type', 'FEATURE', '--phase', 'review', '--role', 'code-reviewer', '--area', 'none',
-    '--complexity', 'CRITICAL', '--harness', 'codex', '--writer-model', 'gpt-6-2-sol', '--writer-effort', 'xhigh', '--dry-run', '--project', dir],
+    '--complexity', 'CRITICAL', '--harness', 'codex', '--writer-model', 'gpt-6-2-sol', '--writer-effort', 'xhigh', '--dry-run', '--explain', '--project', dir],
   { encoding: 'utf8', cwd: dir, env: { ...env, LLM_ORCHESTRATOR_STATE: join(dir, 'state') } });
   assert.equal(result.status, 0, result.stderr);
   assert.match(result.stdout, /residual limit: this review seat runs on the writer's own model \(gpt-6\.2-sol\)/);
