@@ -259,13 +259,17 @@ test('an orchestrator CLI counts only under an install root; a copy elsewhere, w
   const { parseHoldLine, holdVerdict } = await import('../lib/hold-grammar.mjs');
   const root = fileURLToPath(new URL('..', import.meta.url)).replace(/\/$/, '');
   const cli = join(root, 'bin', 'llm-orchestrator.mjs');
-  const context = (extra) => ({ cwd: '/', home: tmpdir(), stateRoot: join(tmpdir(), 'no-such-state-root'), ...extra });
+  // The checkout may lie in a temp folder (a release clone), so the temp-folder rule is switched off here and tested alone below.
+  const context = (extra) => ({ cwd: '/', home: tmpdir(), stateRoot: join(tmpdir(), 'no-such-state-root'), tempFolder: () => false, ...extra });
   const parsed = parseHoldLine(`node ${cli} todo list`);
   assert.equal(parsed.ok, true, JSON.stringify(parsed));
   const elsewhere = holdVerdict(parsed, context({ installRoots: [join(tmpdir(), 'no-such-install-root')] }));
   assert.equal(elsewhere.allowed, false);
   assert.equal(elsewhere.why, 'orchestrator path');
   assert.equal(holdVerdict(parsed, context({ installRoots: [dirname(root)] })).allowed, true);
+  const inTemp = holdVerdict(parsed, context({ installRoots: [dirname(root)], tempFolder: () => true }));
+  assert.equal(inTemp.allowed, false, 'a CLI in a temp folder is refused even under its install root');
+  assert.equal(inTemp.why, 'orchestrator path');
   assert.equal(holdVerdict(parsed, context({ installRoots: [dirname(root).toUpperCase()] })).allowed, process.platform === 'darwin');
   assert.equal(holdVerdict(parsed, context({ installRoots: [], ownCli: cli })).allowed, true);
   assert.equal(holdVerdict(parsed, context({ installRoots: [dirname(root)], cwd: root })).allowed, false, 'a copy under the working folder');
