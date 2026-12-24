@@ -142,11 +142,11 @@ function tools(t, first = '') {
   return { ...process.env, PATH: [dir, process.env.PATH].join(delimiter) };
 }
 
-/** What the reviewer's brief says of the static check: `text`, and the `targets` of its semgrep commands. */
+/** What the reviewer's brief says of the static check: its `lines`, their `text`, and the `targets` of its semgrep commands. */
 async function staticCheck(project, env, files = []) {
-  const lines = (await securityReviewLines({ project, harness: 'claude', files, env })).map((line) => line.brief);
-  const text = lines.filter((line) => /semgrep/.test(line)).join('\n');
-  return { text, targets: [...text.matchAll(/`semgrep scan --config p\/default --metrics=off --error -- ([^`]+)`/g)].map((match) => match[1]) };
+  const lines = (await securityReviewLines({ project, harness: 'claude', files, env })).map((line) => line.brief).filter((line) => /semgrep/.test(line));
+  const text = lines.join('\n');
+  return { lines, text, targets: [...text.matchAll(/`semgrep scan --config p\/default --metrics=off --error -- ([^`]+)`/g)].map((match) => match[1]) };
 }
 
 /** A repository with a changed link and a new, broken one; a.js is changed too, unless `edit` is false. */
@@ -251,4 +251,124 @@ test('a folder that is not a git repository has no list: the brief says that, an
   assert.deepEqual(targets, ['.'], text);
   assert.match(text, /not a git repository/);
   assert.doesNotMatch(text, /git failed|no file to scan/);
+});
+
+// ---------------------------------------------------------------- names as shell words
+// The invariant: every word the brief writes for a name from the repository is one word in every POSIX shell, on one line,
+// inside the backtick span of the command. A name that cannot be written so is not named: the scan takes the folder.
+const SHELLS = ['/bin/sh', process.env.PATH.split(delimiter).map((dir) => join(dir, 'dash')).find((path) => existsSync(path))].filter(Boolean);
+const NOT_SHOWN = /[\p{Cc}\p{Cf}\u2028\u2029]/u;
+const injected = (char) => `a${char}'; touch PWNED; #`;
+// Each name, and how the list of symbolic links shows it.
+const UNSAFE = [
+  ['a newline', injected('\n'), injected('?')],
+  ['a newline at the end', 'PWNED.js\n', 'PWNED.js?'],
+  ...Object.entries({ CR: '\r', tab: '\t', ESC: '\x1b', DEL: '\x7f', 'U+0085': '\u0085', 'U+2028': '\u2028', 'U+202E': '\u202e' })
+    .map(([label, char]) => [label, injected(char), injected('?')]),
+  ['a backtick', 'a`touch PWNED`.js', 'a`touch PWNED`.js'],
+];
+const NAMED = ['a b.js', "it's.js", 'a"b.js', '$(touch PWNED).js', 'a;touch PWNED;b.js', 'a&touch PWNED&b.js', 'a|touch PWNED|b.js', '*',
+  '(g).js', '[id].js', 'a\\b.js', '-rf.js', 'café.js'];
+
+/** The words a shell reads in `words`, run in `cwd`, each in angle brackets. */
+function shellWords(shell, words, cwd) {
+  const r = spawnSync(shell, ['-c', `printf '<%s>' ${words}`], { cwd, encoding: 'utf8' });
+  assert.equal(r.status, 0, r.stderr);
+  return r.stdout;
+}
+
+for (const [label, name, shown] of UNSAFE) {
+  test(`a file name with ${label} is not in the command, and as a link it is one word on one line`, async (t) => {
+    const { dir, write } = repo(t);
+    const env = tools(t);
+    write(name);
+    for (const [project, files] of [[dir, []], [dir, [name]], [null, [name]]]) {
+      const { lines, text, targets } = await staticCheck(project, env, files);
+      assert.deepEqual(targets, ['.'], text);
+      assert.match(text, /1 changed file name holds a character .*suspicious/);
+      assert.match(text, /only the findings in the changed files, and read by hand/);
+      assert.doesNotMatch(text, /PWNED|\$'|too many to name|git failed/);
+      assert.ok(!lines.some((line) => NOT_SHOWN.test(line)), text);
+    }
+    unlinkSync(join(dir, name));
+    symlinkSync('x', join(dir, name));
+    const { lines, text, targets } = await staticCheck(dir, env);
+    assert.deepEqual(targets, [], text);
+    const list = lines.find((line) => /by hand/.test(line));
+    assert.ok(!NOT_SHOWN.test(list) && !list.includes("$'"), list);
+    assert.equal(/`\?` stands for a character that is not shown/.test(list), shown !== name, list);
+    for (const shell of SHELLS) assert.equal(shellWords(shell, list.slice(list.lastIndexOf(': ') + 2), dir), `<${shown}>`, shell);
+    assert.ok(!existsSync(join(dir, 'PWNED')), 'no part of the name ran');
+  });
+}
+
+test('a name a shell can take in single quotes stays named, and the command gives semgrep exactly these names', async (t) => {
+  const { dir, write } = repo(t);
+  const env = tools(t);
+  writeFileSync(join(env.PATH.split(delimiter)[0], 'semgrep'), '#!/bin/sh\nprintf "<%s>" "$@"\n', { mode: 0o755 });
+  for (const name of NAMED) write(name);
+  const { text, targets } = await staticCheck(dir, env);
+  assert.equal(targets.length, 1, text);
+  assert.ok(targets[0].includes("'it'\\''s.js'"), text);
+  assert.doesNotMatch(text, /project folder/);
+  for (const shell of SHELLS) {
+    const r = spawnSync(shell, ['-c', text.match(/`(semgrep scan [^`]+)`/)[1]], { cwd: dir, env, encoding: 'utf8' });
+    const [options, names] = r.stdout.split('<-->');
+    assert.equal(options, '<scan><--config><p/default><--metrics=off><--error>', shell);
+    assert.deepEqual(names.slice(1, -1).split('><').sort(), [...NAMED].sort(), shell);
+  }
+  for (const name of NAMED) {
+    unlinkSync(join(dir, name));
+    symlinkSync('x', join(dir, name));
+    const list = (await staticCheck(dir, env, [name])).lines.find((line) => /by hand/.test(line));
+    assert.doesNotMatch(list, /stands for/);
+    for (const shell of SHELLS) assert.equal(shellWords(shell, list.slice(list.lastIndexOf(': ') + 2), dir), `<${name}>`, shell);
+  }
+  assert.ok(!existsSync(join(dir, 'PWNED')), 'no part of a name ran');
+});
+
+const LS_FILES_FAILS = 'case " $* " in *" ls-files "*) exit 128;; esac';
+/** A repository where `names` are staged, with no commit yet. */
+function staged(t, names) {
+  const { dir, git, write } = repo(t);
+  for (const name of names) write(name);
+  git('add', '.');
+  return dir;
+}
+const many = Array.from({ length: 101 }, (_, n) => `f${n}.js`);
+
+test('git failed and a name is unsafe: the brief gives both reasons, and the count as the least there is', async (t) => {
+  const { text, targets } = await staticCheck(staged(t, [injected('\n')]), tools(t, LS_FILES_FAILS));
+  assert.deepEqual(targets, ['.'], text);
+  assert.match(text, /git failed.*find out by hand which files changed.*at least 1 changed file name holds/);
+  assert.doesNotMatch(text, /too many to name|PWNED/);
+});
+
+test('too many files and a name is unsafe: the brief gives both reasons', async (t) => {
+  const { text, targets } = await staticCheck(staged(t, [...many, injected('\n'), injected('\t')]), tools(t));
+  assert.deepEqual(targets, ['.'], text);
+  assert.match(text, /there are 103 changed files, too many to name.*2 changed file names hold a character/);
+  assert.doesNotMatch(text, /git failed|at least|PWNED/);
+});
+
+test('git failed and there are too many files: the brief gives both reasons', async (t) => {
+  const { text, targets } = await staticCheck(staged(t, many), tools(t, LS_FILES_FAILS));
+  assert.deepEqual(targets, ['.'], text);
+  assert.match(text, /git failed.*there are at least 101 changed files, too many to name/);
+  assert.doesNotMatch(text, /file names? holds?/);
+});
+
+test('a changed path that is not valid UTF-8 is an unsafe name, also as the only change and beside a file named like its decoded form', async (t) => {
+  // The stub gives the bytes: macOS makes no file with such a name.
+  const env = tools(t, String.raw`case " $* " in *" ls-files "*) printf 'a\377.js\0a\357\277\275.js\0'; exit 0;; esac`);
+  const { dir, write } = repo(t);
+  const check = async () => {
+    const { text, targets } = await staticCheck(dir, env);
+    assert.deepEqual(targets, ['.'], text);
+    assert.match(text, /1 changed file name holds a character/);
+    assert.doesNotMatch(text, /no file to scan/);
+  };
+  await check();
+  write('a\uFFFD.js');
+  await check();
 });
