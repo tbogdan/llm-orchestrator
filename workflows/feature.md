@@ -60,7 +60,7 @@ no clarification is needed).
 | Money or security implementation | backend-fixer under the domain floor | X T3 | `implementation` |
 | Mechanical subtasks | code-simplifier | W T0–T1; the area's implementation floor when it names one | `mechanical` |
 | Review | code-reviewer (independent) | S T3; risk floors override upward | `review` |
-| Re-review (verify fixes landed) | code-reviewer | S T1, scoped to the fix range | `re_review` |
+| Re-review (verify fixes landed) | code-reviewer | S T1, scoped to the fix range when the worst finding of the last round is minor or nit and no complaint came since (the brief says "fix only"), else the whole change | `re_review` |
 
 The planning model must not execute all subtasks itself: X/F plans, S builds, W does mechanical work,
 X reviews. Parallel builders require disjoint ownership.

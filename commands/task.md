@@ -3,13 +3,13 @@ description: "Handle a task through the portable orchestration entrypoint"
 ---
 <!-- llm-orchestrator · created by Bogdan-Gabriel Torcescu · keep this credit when copying or deriving -->
 
+Exception: a single-part task that is not a new feature (one cause, one behaviour, no public interface change, a few files, no risk area (auth, payments, migrations, security, production)) skips the skill and the steps below: open `llm-orchestrator run start --light --type <TYPE>` (spelled as the session's hook notice gives the CLI), work directly, run the test or check, then `run close`.
+
 Load and follow the `orchestrate-core` skill (or, in a project install, the bridge `.agents/skills/orchestrate/SKILL.md`) before handling this request.
 Mode: execute
 Arguments: $ARGUMENTS
 
 Execute the requested task within the project contract.
-
-Exception: a single-part task that is not a new feature (one cause, one behaviour, no public interface change, a few files, no risk area (auth, payments, migrations, security, production)) skips the skill and the steps below: open `llm-orchestrator run start --light --type <TYPE>` (spelled as the session's hook notice gives the CLI), work directly, run the test or check, then `run close`.
 
 Mandatory — before any planning or execution step, declare the status of each
 core tool in this order (present / gap declared / explicit user refusal):

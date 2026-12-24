@@ -280,7 +280,8 @@ test('the first-prompt notice and the load-first texts offer the light path with
     assert.ok(entrypointNoticeFor(cli).includes(needle), needle);
   }
   assert.ok(ENTRYPOINT_NOTICE.length < 800, `the notice stays short: ${ENTRYPOINT_NOTICE.length}`);
-  assert.ok(LOAD_NUDGE.endsWith(NUDGE));
+  // The load instruction and its "no skill load" are the whole difference: every other word is the plain nudge.
+  assert.equal(LOAD_NUDGE.replace(', no skill load', '').replace(/load the orchestrate-core skill, .*?, then /, ''), NUDGE);
 });
 
 test('the hook speaks every light-run text with the runnable CLI', async () => {
@@ -347,7 +348,8 @@ test('the task command, the skill, the protocol and the instruction sentences ca
     assert.equal(content.includes('--light'), path === 'commands/task.md', path);
   }
   const task = read('commands/task.md');
-  assert.ok(task.indexOf('Load and follow the `orchestrate-core` skill') < task.indexOf('--light'));
+  // The light run comes first: a small task never loads the skill.
+  assert.ok(task.indexOf('--light') < task.indexOf('Load and follow the `orchestrate-core` skill'));
   for (const text of [task, read('SKILL.md'), read('protocol.md'), read('docs/REFERENCE.md'), AGENTS_SENTENCE, globalSentence('~/x/SKILL.md')]) {
     assert.match(text, /run start --light --type/);
   }

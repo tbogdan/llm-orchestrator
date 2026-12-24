@@ -19,7 +19,8 @@ Open it with `llm-orchestrator run start --type OPS --shards <n> --pre "<state b
   shell command, in the main thread or a subagent's (the Verify phase's test-engineer): an MCP call does not
   count. A command that changes a server's state (`ssh host "<change>"`, `systemctl restart`, `kubectl apply`,
   `docker compose up`, `helm upgrade`, `terraform apply`: `ops_state_commands` in `registries/signals.json`)
-  is a change too and owes a check; a read (`curl`, `kubectl get`, `systemctl status`) is the check. A child
+  is a change too and owes a check; a read (`curl`, `kubectl get`, `systemctl status`) is the check. A `git push` is a
+  change as well: `git ls-remote` checks it, and only it, so another change still unchecked owes its own check. A child
   shell's script (`bash -c '…'`, a here-string, a heredoc, `echo '…' | sh`) is read like the line: what it writes or
   changes is a change, and it is the check only when its exit status is the check's (`bash -c 'curl -s … | tail'` or
   `… || true` inside is none). A script a shell reads from any other pipe (`curl … | sh`, a group or a subshell such as

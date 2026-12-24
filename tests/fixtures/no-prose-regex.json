@@ -9,6 +9,14 @@
   },
   "files": {
     "lib/flow-gate.mjs": {
+      "pushesToRemote": {
+        "verdict": "CODE",
+        "reason": "shell-grammar"
+      },
+      "leavesRunning": {
+        "verdict": "CODE",
+        "reason": "shell-grammar"
+      },
       "ancestorCommandLines": {
         "verdict": "CODE",
         "reason": "shell-grammar"
@@ -823,7 +831,7 @@
         "verdict": "CODE",
         "reason": "shell-grammar"
       },
-      "endsHeredoc": {
+      "heredocBody": {
         "verdict": "CODE",
         "reason": "shell-grammar"
       },
@@ -844,6 +852,10 @@
         "reason": "shell-grammar"
       },
       "variableExpander": {
+        "verdict": "CODE",
+        "reason": "shell-grammar"
+      },
+      "INSTALL_WORD": {
         "verdict": "CODE",
         "reason": "shell-grammar"
       },

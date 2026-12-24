@@ -183,8 +183,12 @@ test('decideRouting: only a failed review or a complaint steps the tier up, by o
 test('decideRouting: the reason of a step-up names what is owed, not a complaint nobody made', () => {
   const owed = (signals) => decide({ signals: { rounds: 1, reopened: false, review_failed: false, failures: 0, stepped_for: 0, pending_fix: true, ...signals } }).why.join(' ');
   assert.match(owed({}), /: a review of this topic came before it$/);
-  assert.match(owed({ review_failed: true }), /: a review failed$/);
-  assert.match(owed({ reopened: true }), /: the user reopened this topic$/);
+  // The counts a session holds with these facts: each is one failure no round answered.
+  assert.match(owed({ review_failed: true, failures: 1 }), /: a review failed$/);
+  assert.match(owed({ reopened: true, failures: 1, complaint: true }), /: the user reopened this topic$/);
+  // Without counts (a bare signals object) the facts themselves are the cause.
+  assert.match(decide({ signals: { rounds: 1, reopened: false, review_failed: true } }).why.join(' '), /: a review failed$/);
+  assert.match(decide({ signals: { rounds: 1, reopened: true, review_failed: true } }).why.join(' '), /: the user reopened this topic$/);
 });
 
 test('decideRouting: touched risk files give the area when none was named, and never replace one that was', () => {

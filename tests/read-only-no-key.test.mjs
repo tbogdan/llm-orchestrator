@@ -22,7 +22,7 @@ const readOnly = (project) => [
   ['budget', 'status'], ['budget', 'check', '--tier', 'S'],
   ['strategy', 'list'], ['strategy', 'match', '--task-type', 'BUG_FIX', '--phase', 'implementation', '--role', 'backend-fixer', '--area', 'none'],
   ['tools', 'status'], ['tools', 'missing'], ['tools', 'check', '--harness', 'claude'],
-  ['route', '--task', 'BUG_FIX', '--phase', 'implementation'], ['models', 'report'], ['render', '--harness', 'claude'],
+  ['route', '--task', 'BUG_FIX', '--phase', 'implementation'], ['models', 'report', '--check'], ['render', '--harness', 'claude'],
   ['dispatch', '--task-type', 'BUG_FIX', '--phase', 'build', '--role', 'backend-fixer', '--area', 'none', '--dry-run'],
   ['install', '--project', project, '--harness', 'claude'], ['init', '--project', project, '--harness', 'claude'],
 ];

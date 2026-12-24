@@ -25,7 +25,7 @@ import { promisify } from 'node:util';
 import { loadLearning } from '../lib/budget.mjs';
 import { costFields, costFlag } from '../lib/cost-figure.mjs';
 import { isDecisionPhase } from '../lib/learning.mjs';
-import { cardBlock, requireCard } from '../lib/card-delivery.mjs';
+import { cardBlock, requireCard, showBlock } from '../lib/card-delivery.mjs';
 import { noteAdvisorEvent } from '../lib/advisor.mjs';
 import { AREA_TYPES, DISPATCH_ALONE_LINE, isShortFlow, REVIEW_RUNS, SCRIPT_AFTER_REVIEW, SHORT_FLOW_DISPATCH } from '../lib/flow-gate.mjs';
 import { listingStaleNote } from '../lib/harness-listings.mjs';
@@ -36,18 +36,18 @@ import { resolveProjectRoot } from '../lib/project-root.mjs';
 import { useProjectRiskAreas } from '../lib/risk-paths.mjs';
 import { areaBelow, complexityFor, complexityLine, decideRouting } from '../lib/complexity.mjs';
 import { announceProfileChange, readProfileInfo } from '../lib/profile.mjs';
-import { declaresRepair, readSessionRun, readSessionSignals } from '../lib/session-signals.mjs';
+import { declaresRepair, readSessionRun, readSessionSignals, reportedAgain } from '../lib/session-signals.mjs';
 import { currentRequestFile, requestStepFor } from '../lib/request-file.mjs';
 import { cheapestFor, EFFORT_ORDER, estimatedNote, loadMatrix, loadTopModels, REFUSAL_CODES, resolveWriterKey, REVIEW_BAR_RULE, REVIEW_TIER_RULE, seatKind } from '../lib/router.mjs';
 import { chargedTier, frontierRefusalSeat } from '../lib/dispatch-contract.mjs';
-import { agentNameFor, reviewingShard, roleOfAgent } from '../lib/roles.mjs';
+import { agentNameFor, judgingShard, reviewingShard, roleOfAgent } from '../lib/roles.mjs';
 import { ensureLedgerDirectory, writeFileAtomic } from '../lib/safe-write.mjs';
 import { resolveEffort } from '../lib/seats.mjs';
 import { AREAS, DISPATCH_BOOLEAN, DISPATCH_VALUED, readDispatch, splitEquals } from '../lib/vocabulary.mjs';
-import { defaultStateRoot, showStrategy } from '../lib/strategy-store.mjs';
+import { cardKey, cardName, defaultStateRoot, nearStrategies, scopeFlag, showStrategy } from '../lib/strategy-store.mjs';
 import { budgetStatus, readDispatches, signatureHash } from '../lib/budget.mjs';
 import { considerFor, ledgerArgument, noteDecision, runDecisions, sessionOfEnv } from '../lib/decisions.mjs';
-import { MINOR_LIFT_RULE, reviewState, verdictCounts } from '../lib/review-state.mjs';
+import { FIX_ONLY_BRIEF, fixOnlyReview, MINOR_LIFT_RULE, reviewState, verdictCounts } from '../lib/review-state.mjs';
 import { claudeRolesBare, dispatchHeader, evidenceLines, readBrief, underDeclaration, withBareRoles, withBrief } from '../lib/dispatch-evidence.mjs';
 import { isMoneyArea, SANDBOX_MINIMUM } from '../lib/done-definition.mjs';
 import { RANKS, REVIEW_ANY_FINDING_RULE, REVIEW_FIX_ROUND_RULE } from '../lib/review-tokens.mjs';
@@ -56,6 +56,8 @@ import { REVIEW_RECORD_RULE, securityReviewLines } from '../lib/security-review.
 const run = promisify(execFile);
 // The default answer's size; the full reasoning is behind --explain. A card block to paste comes on top of it.
 const OUTPUT_LIMIT = 1000;
+// The near cards a dispatch without a card names.
+const NEAR_CARDS = 2;
 // The one line every implementer and reviewer brief carries.
 const BRIEF_RULE = 'read by symbol or line range, cap test output, search project memory for the area before reading code, and put independent reads and searches in one message or one shell line';
 // One rule for every review brief, quoted from its owners: the highest rank found decides what follows the fix.
@@ -239,15 +241,21 @@ if (args.length === 0 || args.includes('--help') || args.includes('-h')) {
     // What the session observed of this topic (rounds, a reopened complaint, a failed review, files touched in risk
     // areas) decides the complexity, a tier step and the area floor; the model sets no flag for any of them.
     const reopenReason = typeof options.reopen === 'string' && options.reopen.trim() ? options.reopen.trim() : null;
-    const observed = await readSessionSignals({ project, env: process.env, stateRoot, reopen: declaresRepair(options.reopen, options.phase) });
+    const seen = await readSessionSignals({ project, env: process.env, stateRoot, reopen: declaresRepair(options.reopen, options.phase) });
+    // What this run's dispatches decided (the CLI's own records): the area its implementation declared, a verdict.
+    const runEntries = await runDecisions(project, { key: sessionOfEnv() }).catch(() => []);
+    // The review after minor findings looks at the fix only, on the first review's seat: the rounds of the topic, which
+    // raise the complexity and owe a step up, are not read for it. The files touched still set its area and its floor.
+    // A complaint or a reopen after that review says it missed something: then the review is full and every signal is read.
+    const complaints = await reportedAgain({ project, env: process.env, stateRoot });
+    const fixOnly = fixOnlyReview(runEntries, { phase: options.phase, role: options.role, complaints, reopen: declaresRepair(options.reopen, options.phase) });
+    const observed = fixOnly ? { ...seen, signals: null } : seen;
     // No --complexity: the request file says how hard the task reads; an explicit one is never replaced, but a signal
     // makes a lower one void.
     // The brief the subagent gets is the router's input too: the larger of what it and the request imply stands.
     const briefInput = options['brief-file'] ? await readBrief(options['brief-file']) : null;
     const complexity = withBrief(await complexityFor({ declared: options.complexity, reason: options['complexity-reason'], project, signals: observed.signals }), briefInput);
     const files = String(options.files ?? '').split(',').map((path) => path.trim()).filter(Boolean);
-    // What this run's dispatches decided (the CLI's own records): the area its implementation declared, a verdict.
-    const runEntries = await runDecisions(project, { key: sessionOfEnv() }).catch(() => []);
     // A review compares the area the implementation declared with the one the files it changed imply.
     // Every reviewing phase, and a reviewer role on any phase, reads the run's changes (`reviewingShard`).
     const reviewsRun = reviewingShard(options.phase, options.role);
@@ -275,7 +283,8 @@ if (args.length === 0 || args.includes('--help') || args.includes('-h')) {
     // What stands of the run's reviews, by the rule every reader shares. The gate's review log is not readable here (`null`).
     const standing = reviewState(runEntries, null);
     const streak = STREAK_TYPES.has(taskType) ? standing.streak : 0;
-    const escalating = streak >= STREAK.escalate_at;
+    // A review of the fix only is no escalation: the last round had no blocker and no major.
+    const escalating = streak >= STREAK.escalate_at && !fixOnly;
     // The writer a review seat must differ from is route's to read (lib/router.mjs reviewContext, the one rule): dispatch
     // passes the run's dispatches (`--ledger`) and the harness, and a named --writer-model / --writer-effort. An alias name
     // of the harness's alias table (a --writer-model, or a ledger entry's model) is resolved first through the same
@@ -296,11 +305,14 @@ if (args.length === 0 || args.includes('--help') || args.includes('-h')) {
     const frontierArgs = (spent) => (spent ? ['--frontier-spent'] : ['--frontier', `${frontierStatus.frontier.count}/${frontierStatus.dispatches}`]);
     const routeArgs = (stepUp, spent = frontierSpent) => ['--task', options['task-type'].toUpperCase(), ...pass(options, ['phase', 'role', 'area', 'complexity', 'risk', 'inventory', 'score-margin']), ...ledgerArgs, ...frontierArgs(spent), ...(harness ? ['--harness', harness] : []),
       ...(stepUp ? ['--step-up'] : []), ...(escalating ? ['--review-streak', String(streak)] : []), ...(profile.name === 'balanced' ? [] : ['--profile', profile.name]), '--cheap-read-only', '--json'];
-    // A declined upgrade routes without the step; the stepped tier is kept for the record.
+    // A declined upgrade routes without the step; the stepped tier is kept for the record. On a step-up both routes are read,
+    // so whether a lower tier exists to decline to is known with or without the flag.
     const declineReason = typeof options['decline-upgrade'] === 'string' && options['decline-upgrade'].trim() ? options['decline-upgrade'].trim() : null;
-    const stepped = decision.stepUp && declineReason ? JSON.parse((await call('route.mjs', routeArgs(true))).stdout) : null;
+    const stepped = decision.stepUp ? JSON.parse((await call('route.mjs', routeArgs(true))).stdout) : null;
     const stepFlag = Boolean(decision.stepUp) && !declineReason;
-    let routed = JSON.parse((await call('route.mjs', routeArgs(stepFlag))).stdout);
+    let routed = stepFlag ? stepped : JSON.parse((await call('route.mjs', routeArgs(false))).stdout);
+    // The routed tier with no step (the tier a declined step-up runs on); the same route when no step is routed.
+    const unsteppedTier = stepped && stepFlag ? JSON.parse((await call('route.mjs', routeArgs(false))).stdout).tier : routed.tier;
     // The tier the pair routes on before any exploration: the tier a refused exploration falls back to, and the one a
     // re-route lowers from.
     const baseTier = routed.tier;
@@ -315,31 +327,45 @@ if (args.length === 0 || args.includes('--help') || args.includes('-h')) {
     // dispatch follows it instead of asking for either.
     const short = taskType === 'FEATURE' && isShortFlow(await readSessionRun({ project, env: process.env }));
     let learning = short && (decided.learning.action === 'advisor' || decided.learning.action === 'inject')
-      ? { ...decided.learning, action: 'normal', capture: false, strategy_id: undefined, reason: `${SHORT_FLOW_DISPATCH} (the learning step would have said ${decided.learning.action})` }
+      ? { ...decided.learning, action: 'normal', capture: false, strategy_id: undefined, strategy_scope: undefined, strategy_status: undefined, reason: `${SHORT_FLOW_DISPATCH} (the learning step would have said ${decided.learning.action})` }
       : decided.learning;
+    // A review of the fix only takes no exploration and no consult: it is a smaller review than the one before it.
+    if (fixOnly && (learning.action === 'explore' || learning.action === 'advisor')) {
+      learning = { ...learning, action: 'normal', budget_kind: null, capture: false, reason: `this review looks at the fix of minor findings only, on the first review's seat (the learning step would have said ${learning.action})` };
+    }
     // The advisor role is the frontier consult: it is seated on the frontier tier (under the cap) and asks for no consult of its own.
     const advisorRole = typeof options.role === 'string' && roleOfAgent(options.role.split(':').pop().toLowerCase()) === 'advisor';
     if (advisorRole && learning.action === 'advisor') learning = { ...learning, action: 'normal', budget_kind: null, reason: `this dispatch is the advisor consult itself (${learning.reason})` };
     // What `strategy consider` recorded for this run, type and phase: a card chosen instead of the consult, or "continue the
     // advisor call". A chosen card is injected where the learning step would have consulted the advisor.
     const considered = considerFor(runEntries, { taskType, phase: options.phase });
+    const notes = [];
     let consideredCard = null;
     if (learning.action === 'advisor' && considered?.card) {
-      consideredCard = await showStrategy({ stateRoot, project, id: considered.card }).catch(() => null);
-      if (consideredCard) {
-        learning = { ...learning, action: 'inject', strategy_id: consideredCard.id, strategy_status: consideredCard.status, budget_kind: null, capture: false,
-          reason: `strategy consider chose card ${consideredCard.id} for ${taskType}/${options.phase} in this run: it is injected and the advisor consult is skipped` };
+      const chosen = { id: considered.card, scope: considered.scope };
+      const stored = await showStrategy({ stateRoot, project, ...chosen }).catch(() => null);
+      if (!stored || stored.status === 'retired') notes.push(`considered card ${cardName(stored ?? chosen)} is ${stored ? 'retired' : 'not stored'}, not injected`);
+      else {
+        consideredCard = stored;
+        learning = { ...learning, action: 'inject', strategy_id: consideredCard.id, strategy_scope: consideredCard.scope, strategy_status: consideredCard.status, budget_kind: null, capture: false,
+          reason: `strategy consider chose card ${cardName(consideredCard)} for ${taskType}/${options.phase} in this run: it is injected and the learning step's advisor consult is skipped; a review streak's advisor still starts` };
       }
     }
-    const notes = [];
-    // What was declined: the stepped tier, or the tier of an exploration's seat, for the routed one.
+    // The exploration's seat, read once: route's `--explore` answer for this pair, for the decline, the advice and the
+    // exploration itself. Its error (or a blocked answer) is the cause an exploration is not taken for.
+    const exploreRead = learning.action === 'explore'
+      ? await call('route.mjs', [...routeArgs(stepFlag), '--explore', FRONTIER]).then((answer) => ({ explored: JSON.parse(answer.stdout) })).catch((error) => ({ why: error.message.replace(/^route\.mjs: /, '') }))
+      : null;
+    const exploreSeat = exploreRead?.explored && !exploreRead.explored.blocked && exploreRead.explored.seat ? exploreRead.explored : null;
+    // The upgrade this dispatch would run above its seat, if it is taken: the tier an exploration's seat is on, or the tier a
+    // step-up lifts the seat to. A seat with neither (the advisor on the frontier tier, or a dispatch with no step-up and no
+    // exploration) has none. Whether it is still taken is settled below, for the brief's advice.
+    const upgradeTier = learning.action === 'explore' ? exploreSeat?.tier ?? null : stepped && stepped.tier !== unsteppedTier ? stepped.tier : null;
+    // What was declined: the upgrade (`from`, the higher tier) and the tier it was routed down to (`to`).
     let declined = null;
     if (declineReason) {
-      // The tier of the seat the exploration would have taken is route's to say; none when no seat is above the current one.
-      const exploreTier = learning.action === 'explore' ? await call('route.mjs', [...routeArgs(stepFlag), '--explore', FRONTIER]).then((answer) => JSON.parse(answer.stdout).tier).catch(() => null) : null;
-      const from = learning.action === 'explore' ? exploreTier : stepped && stepped.tier !== routed.tier ? stepped.tier : null;
-      if (from) declined = { from, to: routed.tier, reason: declineReason };
-      else notes.push('--decline-upgrade: this dispatch has no upgrade to decline (no step-up, no exploration); routed as is and nothing was recorded');
+      if (upgradeTier) declined = { from: upgradeTier, to: routed.tier, reason: declineReason };
+      else notes.push('--decline-upgrade: no upgrade to decline (this dispatch runs on its routed seat); routed as is and nothing was recorded');
     }
 
     // An exploratory upgrade is the seat route names above the current one (`route --explore`): the brief, the ledger line
@@ -358,15 +384,11 @@ if (args.length === 0 || args.includes('--help') || args.includes('-h')) {
       if (!declinedBy) notes.push(`exploration not taken: ${cause}; it runs on its routed seat, tier ${runsOn}, and no exploration is recorded`);
       learning = { ...learning, action: 'normal', budget_kind: null, capture: false, reason: `the exploration was ${declinedBy ? 'declined' : 'not taken'}: ${cause}; run as routed` };
     };
-    if (learning.action === 'explore' && (declined || declineReason)) explorationNotTaken(`--decline-upgrade: ${declineReason.slice(0, 120)}`, routed.tier, { declinedBy: true });
+    if (learning.action === 'explore' && declined) explorationNotTaken(`--decline-upgrade: ${declineReason.slice(0, 120)}`, routed.tier, { declinedBy: true });
     exploring = learning.action === 'explore';
     if (exploring) {
-      let explored = null;
-      let why = null;
-      try {
-        explored = JSON.parse((await call('route.mjs', [...routeArgs(stepFlag), '--explore', FRONTIER])).stdout);
-        if (explored.blocked || !explored.seat) { why = explored.blocked ?? 'no seat'; explored = null; }
-      } catch (error) { why = error.message.replace(/^route\.mjs: /, ''); }
+      const explored = exploreSeat;
+      const why = exploreSeat ? null : exploreRead.why ?? exploreRead.explored.blocked ?? 'no seat';
       if (explored) {
         baseRouted = routed;
         routed = explored;
@@ -542,12 +564,21 @@ if (args.length === 0 || args.includes('--help') || args.includes('-h')) {
     const block = injected ? cardBlock(injected.id, injected.body) : null;
     if (block && !options['dry-run']) {
       const project = await resolveProjectRoot(options.project ?? process.env.CLAUDE_PROJECT_DIR ?? process.cwd());
-      await requireCard(project, { id: injected.id, role: options.role, stateRoot: defaultStateRoot() });
+      await requireCard(project, { id: injected.id, revision: injected.revision, scope: injected.scope, role: options.role, stateRoot: defaultStateRoot() });
     }
     if (learning.action === 'inject' && learning.strategy_id) {
-      say(`paste the strategy card block below, whole, into this subagent's prompt (the start is refused without it); print it again with: ${CLI_COMMAND} strategy show --id ${learning.strategy_id} --block`, 'paste the card block below, whole, into its prompt (the start is refused without it)');
-      say(`after the shard is verified: ${CLI_COMMAND} strategy outcome --id ${learning.strategy_id} --result <pass|fail>`, `after verify: \`strategy outcome --id ${learning.strategy_id} --result <pass|fail>\``);
+      const card = injected ?? { id: learning.strategy_id, scope: learning.strategy_scope };
+      const settle = `strategy outcome --id ${card.id}${scopeFlag(card)} --result none`;
+      say(`paste the strategy card block below, whole, into this subagent's prompt (the start is refused without it); print it again with: ${CLI_COMMAND} ${showBlock(card)}`, 'paste the card block below, whole, into its prompt (the start is refused without it)');
+      say(`the first review's verdict records this card's outcome at the close; only when the card was not the cause: ${CLI_COMMAND} ${settle}`, `card not the cause: \`${settle}\``);
     }
+    // Without a card, the cards that share a tag are named: the reader decides, nothing is injected. A shard that judges the
+    // work and the short flow (which takes no card) are told of none.
+    const near = !injected && !short && options.tags && !judgingShard(options.phase, options.role)
+      ? (await nearStrategies({ stateRoot, project, signature: { task_type: taskType, phase: options.phase, area: options.area, tags: options.tags }, tagged: true }).catch(() => []))
+        .slice(0, NEAR_CARDS).map(({ id, scope, title }) => ({ id, scope, title }))
+      : [];
+    const nearText = (cards) => (cards.length > 0 ? [`near cards, not injected: ${cards.map((card) => `${card.id}${scopeFlag(card)} "${clip(card.title, 60)}"`).join('; ')}; read one that may fit: ${CLI_COMMAND} strategy show --id <id> (a \`--scope\` shown beside a card goes with its id in every command)`] : []);
     // The frontier seat of this harness: the model the advisor runs on, named in the consult line. It is route's seat for the
     // advisor role on this phase, with the same harness and inventory as this dispatch (null when route seats none).
     const advisorSeat = async () => {
@@ -565,7 +596,7 @@ if (args.length === 0 || args.includes('--help') || args.includes('-h')) {
       const area = options.area ?? 'none';
       say(`before the consult, look at what is already known: \`${CLI_COMMAND} strategy match --near --task-type ${taskType} --phase ${options.phase} --area ${area} --tags <a,b>\` (strategy cards of another type, phase or area that share a tag or the area) and memory (a MemPalace search, or the project's memory notes) for the same problem`,
         `before the consult: \`strategy match --near --task-type ${taskType} --phase ${options.phase} --area ${area} --tags <a,b>\` and a memory search, then \`strategy consider --task-type ${taskType} --phase ${options.phase} --card <id>|--none --reason "<why>" --memory-checked\``);
-      say(`then record the decision: \`${CLI_COMMAND} strategy consider --task-type ${taskType} --phase ${options.phase} --card <id> --memory-checked\` (use card <id>: the next dispatch of this phase injects it and skips the consult) or \`${CLI_COMMAND} strategy consider --task-type ${taskType} --phase ${options.phase} --none --reason "<why nothing fits>" --memory-checked\` (continue the advisor call); the advisor start waits for it, and --none is always accepted`, null);
+      say(`then record the decision: \`${CLI_COMMAND} strategy consider --task-type ${taskType} --phase ${options.phase} --card <id> --memory-checked\` (use card <id>: the next dispatch of this phase injects it and skips the learning step's advisor consult; a review streak's advisor still starts) or \`${CLI_COMMAND} strategy consider --task-type ${taskType} --phase ${options.phase} --none --reason "<why nothing fits>" --memory-checked\` (continue the advisor call); the advisor start waits for it, and --none is always accepted`, null);
     };
     if (learning.action === 'advisor') {
       const frontierEffort = AGENT_EFFORTS.has(frontierRow?.effort) ? frontierRow.effort : null;
@@ -592,7 +623,7 @@ if (args.length === 0 || args.includes('--help') || args.includes('-h')) {
         'order: refused until a tdd dispatch and its test-engineer ran; name the failing test in its prompt');
     }
     if (!short && taskType === 'FEATURE' && options.phase === 'tdd') say('order: this failing test comes before the implementation; dispatch the implementer once the test was seen to fail (RED)', null);
-    if (learning.capture) say(`after the answer, write it up as a strategy card (When / Steps / Traps / Verify): ${CLI_COMMAND} strategy add …`, 'after the answer: write it up as a card with `strategy add`');
+    if (learning.capture) say(`after the answer, extend the strategy card that covers it (${CLI_COMMAND} strategy extend …), or add one if none does: strategy add …`, 'after the answer: `strategy extend` the near card, else `strategy add`');
     const roles = JSON.parse(readFileSync(join(here, '..', 'registries', 'agent-roles.json'), 'utf8')).roles;
     const writerRole = roles.some((role) => role.id === options.role?.split(':').pop() && role.permission_profile === 'RW');
     // A subagent that writes or reviews a code run's change reads the user's full request first.
@@ -637,6 +668,7 @@ if (args.length === 0 || args.includes('--help') || args.includes('-h')) {
     if (enforcement && isDecisionPhase(options.phase, config)) tell('acceptance matrix: freeze it here, before any test: must refuse, must allow, known gaps; later rounds do not add rows');
     if (enforcement && options.phase === 'tdd') tell('acceptance matrix: write the tests from the frozen matrix (must refuse, must allow, known gaps), one test per row; a known gap is a test that records it, not a fix');
     if (reviewing) tell(REVIEW_RUNS);
+    if (fixOnly) tell(FIX_ONLY_BRIEF);
     if (reviewing) say(SCRIPT_AFTER_REVIEW, null);
     // The charter of a review round on enforcement work, or after a failed review.
     if (reviewing && (enforcement || observed.signals?.review_failed)) {
@@ -754,7 +786,7 @@ if (args.length === 0 || args.includes('--help') || args.includes('-h')) {
       signature: decided.signature, seenBefore: decided.seen_before ?? 0, classRecords: records.filter((record) => record.signature === classHash), verdicts,
       // A blocked seat (route's `blocked`) seats nothing: no cost of a registry row is shown as the seat's.
       tier, pair: `${tier} ${routed.thinking_level}`, thinking: routed.thinking_level, cost: routed.blocked ? null : chosenCost, costEstimated: chosenEstimated, belowTier, belowCost: routed.blocked ? null : belowRow?.est_usd_per_task ?? null, belowCostEstimated: costFlag(belowRow), notSeated: Boolean(routed.blocked),
-      learning: exploring ? learning : { ...learning, action: learning.action === 'explore' ? 'normal' : learning.action }, stepUp: Boolean(decision.stepUp), declined: Boolean(declined), area: options.area ?? 'none',
+      learning: exploring ? learning : { ...learning, action: learning.action === 'explore' ? 'normal' : learning.action }, declinable: exploring ? upgradeTier !== null : Boolean(stepFlag && stepped && stepped.tier !== unsteppedTier && tier === stepped.tier), declined: Boolean(declined), area: options.area ?? 'none',
       areaChanged: derivedArea || Boolean(under), approved: standing.delivered && !observed.plannedShard,
       // An APPROVE recorded over a BLOCK: whether it counts is the close's to say (it reads the gate's review log), so the
       // brief claims neither that the work is delivered nor that a change is still owed.
@@ -793,8 +825,10 @@ if (args.length === 0 || args.includes('--help') || args.includes('-h')) {
       decided: automatic.map(shown),
       profile: { name: profile.name, source: profile.source, scope: profile.scope, changed: profileChanged },
       learning: { ...learning, signature: decided.signature, seen_before: decided.seen_before },
+      strategy: injected ? { id: injected.id, scope: injected.scope } : null,
       budget,
       related: decided.related ?? null,
+      near,
       notes,
       next,
       evidence,
@@ -813,6 +847,8 @@ if (args.length === 0 || args.includes('--help') || args.includes('-h')) {
         ...(learning.action === 'advisor' ? { advisor: true } : {}), ...(escalating ? { review_streak: streak } : {}),
         // The cheaper swap onto the frontier tier this dispatch paid for: the gate reads a start on that seat as a worker's, not a consult.
         ...(kind === 'equal-score' ? { equal_score: true } : {}),
+        // Read when the run ends (lib/card-outcome.mjs): the card this worker gets, its text, and the store it is in.
+        ...(injected ? { card: injected.id, revision: injected.revision, scope: injected.scope, state: defaultStateRoot() } : {}),
       }).catch(() => {});
     }
     if (options.json) process.stdout.write(`${JSON.stringify(brief)}\n`);
@@ -834,7 +870,9 @@ if (args.length === 0 || args.includes('--help') || args.includes('-h')) {
         `profile: ${profile.name} (${profile.source}${profile.scope === 'default' ? '' : `; ${profile.scope} profile`})`,
         `learning: ${learning.action} — ${learning.reason}${decided.seen_before ? ` (this class of task was seen ${decided.seen_before} ${decided.seen_before === 1 ? 'time' : 'times'} before)` : ''}`,
         budgetLine,
-        ...(brief.related ? [`related: ${brief.related.id} "${brief.related.title}" (another phase, not injected)`] : []),
+        // Each card is named once: the related one has a line of its own.
+        ...nearText(near.filter((card) => !brief.related || cardKey(card) !== cardKey(brief.related))),
+        ...(brief.related ? [`related: ${brief.related.id}${scopeFlag(brief.related)} "${brief.related.title}" (another phase, not injected)`] : []),
         ...notes.map((note) => `note: ${note}`),
         ...escalationLines.map((line) => `escalation: ${line}`),
         ...degradedLines,
@@ -875,6 +913,8 @@ if (args.length === 0 || args.includes('--help') || args.includes('-h')) {
           ...(exploring ? evidence.filter((line) => line.includes('strategy explored')) : []),
           ...steps.map((step) => `next: ${step}`),
           ...(marker ? [marker] : []),
+          // Last, so it is the first line left out of an answer over the limit.
+          ...nearText(near),
         ];
         // A Bash call the gate refuses runs none of its commands: a dispatch chained in one pays for no subagent.
         const tail = options['dry-run'] ? [] : [DISPATCH_ALONE_LINE];

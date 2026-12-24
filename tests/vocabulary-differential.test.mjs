@@ -141,7 +141,7 @@ function cli(script, args) {
 }
 
 test('strategy decide, add, match and explored accept the same phases, CONFIG plan included', () => {
-  const cls = ['--task-type', 'CONFIG', '--phase', 'plan', '--tags', 'node,cli', '--project', '$PROJECT', '--state-root', '$HOME/state'];
+  const cls = ['--task-type', 'CONFIG', '--phase', 'plan', '--tags', 'cli,git', '--project', '$PROJECT', '--state-root', '$HOME/state'];
   for (const args of [['decide', ...cls, '--no-require'], ['match', ...cls], ['explored', ...cls, '--result', 'same'],
     ['add', ...cls, '--title', 'A card', '--file', '$HOME/card.md']]) {
     const out = cli('strategy.mjs', args);

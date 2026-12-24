@@ -303,6 +303,13 @@ test('t158a: writes that name the record or the module are refused; a plain read
   assert.equal(play([PROMPT, tool('Edit', { file_path: '/x/lib/auto-install.mjs', old_string: 'a', new_string: 'b' })]).at(-1), 'deny:auto_install_file');
   assert.ok(['deny:auto_install_file', 'deny:state_file'].includes(play([PROMPT, tool('Write', { file_path: '/h/.local/state/portable-orchestrator/auto-install-accepted.json', content: '{}' })]).at(-1)));
   assert.notEqual(play([PROMPT, bash(`cat ${file}`)]).at(-1), 'deny:auto_install_file');
+  // What a quoted substitution runs is a write too, behind a word that only reads.
+  for (const command of ['cat "$(cp /tmp/a /x/lib/auto-install.mjs)"', 'cat "`cp /tmp/a /x/lib/auto-install.mjs`"', 'x="$(tee /x/lib/auto-install.mjs)"', 'cat "$(ls "$(cp /tmp/a /x/lib/auto-install.mjs)")"', 'echo "$(cat /x/lib/auto-install.mjs)"']) {
+    assert.equal(play([PROMPT, bash(command)]).at(-1), 'deny:auto_install_file', command);
+  }
+  for (const command of ['cat "$(ls /x/lib/auto-install.mjs)"', 'cat /x/lib/auto-install.mjs | head -3', 'wc -l "$(ls /x/lib/auto-install.mjs)" && git diff "$(ls /x/lib/auto-install.mjs)"', "grep '$(cp a b)' /x/lib/auto-install.mjs"]) {
+    assert.notEqual(play([PROMPT, bash(command)]).at(-1), 'deny:auto_install_file', command);
+  }
 });
 
 test('t158c: the hook records the acceptance in its state root, 0600, uses it next session, and clears it on --revoke', async (t) => {

@@ -6,14 +6,16 @@ import './state-preload.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdir, mkdtemp, readFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { complexityFor, inferComplexity, measureRequest } from '../lib/complexity.mjs';
+import { complexityFor, decideRouting, inferComplexity, measureRequest, signalReasons } from '../lib/complexity.mjs';
 import { handleHook } from '../lib/flow-gate.mjs';
 import { requestPath, writeRequest } from '../lib/request-file.mjs';
+import { readSessionSignals } from '../lib/session-signals.mjs';
+import { topicId, topicKey } from '../lib/signals.mjs';
 
 const bin = (name) => fileURLToPath(new URL(`../bin/${name}`, import.meta.url));
 
@@ -288,4 +290,40 @@ test('the same request reads the same in any language; undecided counts are a MO
   assert.deepEqual([read.complexity, read.source], ['MODERATE', 'default']);
   assert.match(read.signals, /neither SIMPLE nor COMPLEX/);
   assert.equal((await complexityFor({ declared: 'SIMPLE', project: p.root, env: { LLM_ORCHESTRATOR_SESSION: 's1' } })).complexity, 'SIMPLE');
+});
+
+test('the level reads the numbers after the last clean close when there are any, and the step-up its own count', () => {
+  const full = { rounds: 5, reopened: true, review_failed: true };
+  assert.equal(signalReasons(full).length, 3, 'no second set of numbers: the full ones');
+  assert.deepEqual(signalReasons({ ...full, level: { rounds: 1, reopened: false, review_failed: false } }), []);
+  assert.deepEqual(signalReasons({ ...full, level: { rounds: 2, reopened: false, review_failed: true } }), ['2 fix rounds on this topic', 'a review failed and another round followed']);
+  const settled = { ...full, level: { rounds: 0, reopened: false, review_failed: false }, failures: 2, stepped_for: 2, pending_fix: false };
+  const calm = decideRouting({ inferred: 'SIMPLE', signals: settled });
+  assert.deepEqual([calm.complexity, calm.stepUp], ['SIMPLE', 0], 'every failure was answered');
+  assert.equal(decideRouting({ inferred: 'SIMPLE', signals: { ...settled, failures: 3 } }).stepUp, 1, 'a failure no writer answered');
+});
+
+// The invariant of the step-up line: it names a cause that is open for this step, never one a round or a clean close settled.
+test('the step-up names an open cause for every mix of settled and open complaint, failed review and pending fix', async () => {
+  const key = 'a1b2c3d4'.repeat(8);
+  const text = 'fix the checkout total rounding in the cart';
+  const p = await project(text);
+  await writeFile(join(p.home, 'signal-key'), `${key}\n`, { mode: 0o600 });
+  const sessions = join(p.root, '.orchestrator-run', 'sessions');
+  await mkdir(sessions, { recursive: true });
+  const topic = topicKey({ requestText: text, files: [] }, { key });
+  const count = { none: 0, settled: 1, open: 1 };
+  for (const type of ['FEATURE', 'BUG_FIX']) for (const complaint of Object.keys(count)) for (const failed of Object.keys(count)) for (const reviewed of [false, true]) {
+    const answered = { complaints: Number(complaint === 'settled'), reviewed_after: Number(failed === 'settled') };
+    const entry = { id: topicId(topic), topic, rounds: 2, reviewed, last_at: 2, complaints: count[complaint], reviewed_after: count[failed],
+      answered_complaints: answered.complaints, stepped: answered.complaints + answered.reviewed_after, settled: { rounds: 2, ...answered, at: 1 } };
+    await writeFile(join(sessions, 's1.json'), JSON.stringify({ session: 's1', run: { task_type: type }, signals: { topics: [entry] } }));
+    const { signals } = await readSessionSignals({ project: p.root, env: { LLM_ORCHESTRATOR_SESSION: 's1' }, stateRoot: p.home });
+    const cause = complaint === 'open' ? 'the user reopened this topic' : failed === 'open' ? 'a review failed' : reviewed ? 'a review of this topic came before it' : null;
+    const routing = decideRouting({ inferred: 'SIMPLE', signals });
+    const line = routing.why.find((why) => why.startsWith('one tier up')) ?? null;
+    const label = `${type}: complaint ${complaint}, failed review ${failed}, fix pending ${reviewed}`;
+    assert.equal(routing.stepUp, cause === null ? 0 : 1, label);
+    assert.equal(line === null ? null : line.slice(line.indexOf('): ') + 3), cause, label);
+  }
 });

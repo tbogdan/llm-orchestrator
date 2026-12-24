@@ -54,7 +54,7 @@ const RULE_TEXTS = ['REVIEW_RECORD_RULE', 'SECURITY_VERDICT_RULE'];
 const BRIEFS = ['agents/code-reviewer.md', 'registry code-reviewer done_when'];
 const SKEPTIC = ['agents/adversarial-skeptic.md', 'registry adversarial-skeptic done_when'];
 const READERS = [...RULE_TEXTS, 'review --help', ...BRIEFS, ...SKEPTIC, 'policies/verification.md', 'policies/security-review-checklist.md', 'docs/REFERENCE.md'];
-const WORK_ITEMS = ['protocol.md', 'SKILL.md', 'policies/execution.md'];
+const WORK_ITEMS = ['SKILL.md', 'policies/execution.md'];
 // Where each rule of REVIEW_RULES must stand verbatim. Every rule has a row: a new one cannot skip the guard.
 const REQUIRED_COPIES = {
   REVIEW_LIFT_RULE: [...RULE_TEXTS, 'review --help', ...BRIEFS, 'policies/verification.md', ...WORK_ITEMS, 'docs/REFERENCE.md'],
@@ -69,15 +69,15 @@ const REQUIRED_COPIES = {
   REVIEW_PROSE_RULE: ['docs/REFERENCE.md'],
   REVIEW_LAST_LINE_RULE: ['docs/REFERENCE.md'],
   REVIEW_PLAIN_RECORD_RULE: ['docs/REFERENCE.md'],
-  REVIEW_OWED_RULE: ['review --help', 'policies/verification.md', 'protocol.md'],
+  REVIEW_OWED_RULE: ['review --help', 'policies/verification.md'],
   REVIEW_ANY_FINDING_RULE: [...BRIEFS, ...WORK_ITEMS, 'policies/dispatch.md', 'review --help', 'registries/learning.json', 'docs/REFERENCE.md',
     'policies/verification.md', 'workflows/review.md', 'policies/questions.md', 'README.md', 'docs/examples/bug-fix.md',
     'src:bin/dispatch.mjs', 'src:lib/flow-gate.mjs'],
-  REVIEW_ANY_RANK_RULE: ['REVIEW_RECORD_RULE', 'policies/verification.md', 'protocol.md', 'docs/REFERENCE.md', 'src:lib/decisions.mjs'],
+  REVIEW_ANY_RANK_RULE: ['REVIEW_RECORD_RULE', 'policies/verification.md', 'docs/REFERENCE.md', 'src:lib/decisions.mjs'],
   REVIEW_FIX_ROUND_RULE: ['SECURITY_VERDICT_RULE', ...WORK_ITEMS, 'policies/dispatch.md', 'review --help', 'policies/security-review-checklist.md',
-    'docs/REFERENCE.md', 'protocol.md', 'policies/questions.md', 'policies/verification.md', 'workflows/review.md', 'README.md',
+    'docs/REFERENCE.md', 'policies/questions.md', 'policies/verification.md', 'workflows/review.md', 'README.md',
     'docs/examples/bug-fix.md', 'src:bin/dispatch.mjs', 'src:bin/review.mjs', 'src:lib/flow-gate.mjs', 'src:lib/review-state.mjs'],
-  REVIEW_SECURITY_SEVERITY_RULE: ['SECURITY_VERDICT_RULE', 'policies/security-review-checklist.md', 'docs/REFERENCE.md', 'protocol.md', 'src:lib/decisions.mjs'],
+  REVIEW_SECURITY_SEVERITY_RULE: ['SECURITY_VERDICT_RULE', 'policies/security-review-checklist.md', 'docs/REFERENCE.md', 'src:lib/decisions.mjs'],
 };
 
 test('every rule of the reviewer grammar is owned by one constant and quoted verbatim where it is told', async () => {

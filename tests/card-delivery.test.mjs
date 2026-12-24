@@ -9,6 +9,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { readDeliveries, requireCard } from '../lib/card-delivery.mjs';
 import { handleHook } from '../lib/flow-gate.mjs';
 
 const bin = (name) => fileURLToPath(new URL(`../bin/${name}`, import.meta.url));
@@ -73,6 +74,83 @@ test('dispatch prints the block, and the subagent it paid for must carry it', as
   assert.equal(denied(await b.agent(`Fix it.\n  ${block.replaceAll('\n', '\n   ')}`)), null);
   const passed = await b.outcome();
   assert.equal(passed.status, 0, passed.stderr);
+});
+
+test('the record of a delivery names the session it happened in', async () => {
+  const b = await bench();
+  await b.open();
+  await b.dispatch();
+  assert.equal(denied(await b.agent(b.block())), null);
+  assert.deepEqual((await readDeliveries(b.project)).filter((entry) => entry.kind === 'delivered').map(({ id, session }) => ({ id, session })), [{ id: b.id, session: 's1' }]);
+});
+
+const GLOBAL_CARD = CARD.replace('2. Release it.', '2. Read the lock table.');
+
+/** A global card with the id of the project's card and other steps; `prefer` gives it the better record, so it is the one injected. */
+async function twinBench() {
+  const b = await bench();
+  const added = b.cli('strategy.mjs', ['add', ...CLASS, '--tags', 'cache,locking', '--title', 'Locks', '--scope', 'global', '--file', '-'], GLOBAL_CARD);
+  assert.equal(added.status, 0, added.stderr);
+  assert.equal(JSON.parse(added.stdout).id, b.id, 'setup: the title and the class give the id');
+  const prefer = () => assert.equal(b.cli('strategy.mjs', ['outcome', '--id', b.id, '--result', 'fail', '--scope', 'project']).status, 0);
+  const blockOf = (scope) => b.cli('strategy.mjs', ['show', '--id', b.id, '--block', '--scope', scope]).stdout;
+  return { ...b, prefer, blockOf };
+}
+
+test('a start is held to the global card dispatch injected, not to the project card of the same id', async () => {
+  const b = await twinBench();
+  b.prefer();
+  await b.open();
+  const printed = await b.dispatch();
+  assert.ok(printed.includes(b.blockOf('global').trimEnd()), `setup: the global card is injected\n${printed}`);
+  assert.equal(denied(await b.agent(b.blockOf('global'))), null);
+});
+
+test('the refusal over a global card names the command that prints that card', async () => {
+  const b = await twinBench();
+  b.prefer();
+  await b.open();
+  await b.dispatch();
+  const reason = denied(await b.agent(b.blockOf('project')));
+  assert.ok(reason?.includes(`strategy show --id ${b.id} --scope global --block`), String(reason));
+});
+
+test('the command dispatch prints for a global card shows the block it injected', async () => {
+  const b = await twinBench();
+  b.prefer();
+  const printed = b.cli('dispatch.mjs', [...CLASS, '--area', 'none', '--tags', 'cache,locking', '--role', 'llm-orchestrator:backend-fixer', '--explain']).stdout;
+  const shown = /strategy (show --id \S+(?: --scope \S+)? --block)/.exec(printed)?.[1];
+  assert.ok(shown, printed);
+  assert.equal(b.cli('strategy.mjs', shown.split(' ')).stdout, b.blockOf('global'));
+});
+
+test('strategy decide records the scope of the card it injects', async () => {
+  const b = await twinBench();
+  b.prefer();
+  await b.open();
+  assert.equal(b.cli('strategy.mjs', ['decide', ...CLASS, '--tags', 'cache,locking']).status, 0);
+  assert.deepEqual((await readDeliveries(b.project)).filter((entry) => entry.kind === 'required').map(({ id, scope }) => ({ id, scope })), [{ id: b.id, scope: 'global' }]);
+});
+
+test('a delivered global card settles its own requirement, not that of the project card of the same id', async () => {
+  const b = await twinBench();
+  await b.open();
+  assert.ok((await b.dispatch()).includes('Release it.'), 'setup: the project card is injected first');
+  b.prefer();
+  assert.ok((await b.dispatch()).includes('Read the lock table.'), 'setup: then the global one');
+  assert.equal(denied(await b.agent(b.blockOf('global'))), null);
+  const entries = await readDeliveries(b.project);
+  const [, second] = entries.filter((entry) => entry.kind === 'required');
+  assert.deepEqual(entries.filter((entry) => entry.kind === 'delivered').map(({ uid }) => uid), [second.uid]);
+});
+
+test('a requirement without a scope is read as before: the project card first', async () => {
+  const b = await twinBench();
+  await b.open();
+  await requireCard(b.project, { id: b.id, revision: 1, role: 'llm-orchestrator:backend-fixer', stateRoot: b.state });
+  await b.shell('llm-orchestrator budget spend --tier S --area none');
+  assert.ok(denied(await b.agent(b.blockOf('global')))?.includes(`strategy show --id ${b.id} --block`));
+  assert.equal(denied(await b.agent(b.blockOf('project'))), null);
 });
 
 test('an unrelated subagent is not blocked, and fail is always accepted', async () => {

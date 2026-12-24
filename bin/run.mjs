@@ -10,10 +10,12 @@
 import { homedir } from 'node:os';
 
 import { closeRunTask, openRunTask } from '../lib/budget.mjs';
+import { settleCards } from '../lib/card-outcome.mjs';
 import { currentRun, releaseUnstarted, sessionOfEnv } from '../lib/decisions.mjs';
 import { doneDefinitionBrief, readDoneDefinition, readRunRecord, surfaceTable } from '../lib/done-definition.mjs';
 import { canonicalType, cliEngagement, followUpNoteFor, INLINE_REASON, NO_INLINE_TYPES, notDoneNoteFor, opsLines, parseRunArgs, projectEngagement, runDeclarationErrors, TASK_TYPES, unknownRunOptions } from '../lib/flow-gate.mjs';
 import { samePath } from '../lib/project-root.mjs';
+import { cardName } from '../lib/strategy-store.mjs';
 import { leftItems, listItems, markListed, takeShown } from '../lib/todo.mjs';
 
 const USAGE = `Usage: llm-orchestrator run start --type <${TASK_TYPES.join('|')}> [--shards N] [--inline "stateful:<what>"]
@@ -48,12 +50,26 @@ async function markRun(action) {
     // The dispatches of the run that ends here (a close, or a start that replaces it) which no subagent ever started stop
     // counting in the budget window: they reserved nothing. A failure here never blocks the run command.
     await releaseUnstarted(root).catch(() => 0);
+    note = [note, await cardNote(root)].filter(Boolean).join('\n') || null;
     if (action === 'close') await closeRunTask(root);
     else if (state !== 'opted_out' && !(await samePath(root, homedir()))) await openRunTask(root);
   } catch (error) {
     process.stderr.write(`note: the run's task id was not ${action === 'close' ? 'removed' : 'written'}: ${error.message}\n`);
   }
   return { note, listed };
+}
+
+/** Records what the ending run's reviews say of its strategy cards, and says each in one line. Never blocks the run command. */
+async function cardNote(root) {
+  try {
+    const { recorded, failed } = await settleCards(root);
+    const named = (card) => `strategy card ${cardName(card)}`;
+    for (const card of failed) process.stderr.write(`note: the outcome of ${named(card)} was not recorded in full: ${card.message}\n`);
+    return recorded.map((card) => `${named(card)}: ${card.result} recorded from the first review after it`).join('\n') || null;
+  } catch (error) {
+    process.stderr.write(`note: the outcomes of the run's strategy cards were not recorded: ${error.message}\n`);
+    return null;
+  }
 }
 
 /**

@@ -546,7 +546,7 @@ test('CLI: twenty parallel adds keep twenty cards, and thirty parallel outcomes 
   const project = await temp('project');
   const common = ['--project', project, '--state-root', stateRoot];
   const adds = await Promise.all(Array.from({ length: 20 }, (_, index) => cliAsync(
-    ['strategy', 'add', '--task-type', 'FEATURE', '--phase', 'plan', '--area', 'api-crud', '--tags', 'rest,endpoint', '--title', `Card ${index}`, '--file', '-', ...common],
+    ['strategy', 'add', '--task-type', 'FEATURE', '--phase', 'plan', '--area', 'api-crud', '--tags', 'rest,endpoint', '--title', `Card ${index}`, '--distinct', '--file', '-', ...common],
     { input: CARD },
   )));
   assert.deepEqual(adds.filter((result) => result.status !== 0).map((result) => result.stderr), []);

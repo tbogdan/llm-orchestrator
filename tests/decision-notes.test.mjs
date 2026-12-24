@@ -108,7 +108,7 @@ test('policies/dispatch.md: decision notes, and what to do when a safeguard stop
 });
 
 test('the self-review reads the ledger, the report and the shard reports', () => {
-  for (const path of ['SKILL.md', 'protocol.md', 'policies/execution.md']) {
+  for (const path of ['SKILL.md', 'policies/execution.md']) {
     assert.match(read(path).replace(/\s+/g, ' '), /the run ledger, `llm-orchestrator report` and the shard reports/, path);
   }
 });

@@ -147,7 +147,7 @@ test('strategy.mjs records a consult only when it answered, and each card add', 
   await fake('echo "## When"');
   assert.equal(consult().status, 0);
   assert.deepEqual(await kinds(), ['consult_failed', 'consult_failed', 'consult']);
-  const add = (body) => { return writeFile(join(project, 'card.md'), body).then(() => strategy('add', '--task-type', 'CONFIG', '--phase', 'plan', '--tags', 'node,hooks', '--title', 't', '--file', join(project, 'card.md'))); };
+  const add = (body) => { return writeFile(join(project, 'card.md'), body).then(() => strategy('add', '--task-type', 'CONFIG', '--phase', 'plan', '--tags', 'node,hooks', '--new-tags', '--title', 't', '--file', join(project, 'card.md'))); };
   assert.notEqual((await add('nothing\n')).status, 0);
   const good = await add('## When\n- cue\n## Steps\n- do\n## Traps\n- trap\n## Verify\n- check\n');
   assert.equal(good.status, 0, good.stderr);
@@ -240,11 +240,11 @@ test('dispatch lists a card of another phase as related, without injecting it', 
   await writeFile(join(root, 'card.md'), '## When\n- cue\n## Steps\n- do\n## Traps\n- trap\n## Verify\n- check\n');
   const env = { ...process.env, LLM_ORCHESTRATOR_STATE: join(root, 'state'), HOME: root };
   const cli = (name, args) => spawnSync(process.execPath, [bin(name), ...args, '--project', project], { encoding: 'utf8', env });
-  const added = cli('strategy.mjs', ['add', '--task-type', 'CONFIG', '--phase', 'review', '--area', 'api-crud', '--tags', 'node,hooks', '--title', 'Hook wiring', '--file', join(root, 'card.md')]);
-  const { id } = JSON.parse(added.stdout);
+  const added = cli('strategy.mjs', ['add', '--task-type', 'CONFIG', '--phase', 'review', '--area', 'api-crud', '--tags', 'node,hooks', '--new-tags', '--title', 'Hook wiring', '--file', join(root, 'card.md')]);
+  const { id, scope } = JSON.parse(added.stdout);
   const decided = (...args) => JSON.parse(cli('strategy.mjs', ['decide', '--task-type', 'CONFIG', '--phase', 'change', ...args, '--json']).stdout);
   const near = decided('--area', 'api-crud', '--tags', 'node,hooks');
-  assert.deepEqual([near.related, near.strategy], [{ id, title: 'Hook wiring' }, null]);
+  assert.deepEqual([near.related, near.strategy], [{ id, scope, title: 'Hook wiring' }, null]);
   assert.equal(decided('--area', 'api-crud', '--tags', 'node,css').related, null);
   assert.equal(decided('--tags', 'node,hooks').related, null);
   const brief = cli('dispatch.mjs', ['--task-type', 'CONFIG', '--phase', 'change', '--area', 'api-crud', '--tags', 'node,hooks', '--role', 'backend-fixer', '--harness', 'claude', '--dry-run', '--explain']);

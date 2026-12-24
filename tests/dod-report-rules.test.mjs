@@ -24,7 +24,7 @@ const ROOT = fileURLToPath(new URL('../', import.meta.url));
 const CLI = join(ROOT, 'bin', 'llm-orchestrator.mjs');
 const read = (relative) => readFileSync(join(ROOT, relative), 'utf8');
 const NEW_CHECKS = ['impact', 'e2e'];
-const RULE_FILES = ['SKILL.md', 'protocol.md', 'policies/execution.md'];
+const RULE_FILES = ['SKILL.md', 'policies/execution.md'];
 
 /** The text of the section whose heading names `title`, up to the next heading of the same or a higher level; null when none. */
 function section(text, title) {

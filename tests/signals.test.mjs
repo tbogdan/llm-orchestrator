@@ -118,6 +118,19 @@ test('rows written before the signals existed keep working', () => {
   assert.deepEqual(signalsFor({}, [old], topic, CFG, NOW), { rounds: 0, reopened: false, review_failed: false });
 });
 
+test('the numbers for the level leave out settled rows, and are there only for a run that may continue approved work', () => {
+  const topic = topicKey({ requestText: FIX, files: ['src/cart.mjs'] });
+  const row = (more) => ({ topic, rounds: 2, complaints: 0, closed_at: iso(NOW - DAY), ...more });
+  const seen = (rows, state = {}, options = { continuation: true }) => signalsFor(state, rows, topic, CFG, NOW, options);
+  const none = { rounds: 0, reopened: false, review_failed: false };
+  assert.deepEqual(seen([row({ settled: true, complaints: 1 })]), { rounds: 2, reopened: true, review_failed: false, level: none });
+  assert.deepEqual(seen([row({ settled: true }), row()]).level, { ...none, rounds: 2 }, 'a row of an older version counts in full');
+  assert.deepEqual(seen([row({ settled: 'yes' })]).level, { ...none, rounds: 2 }, 'only the value the gate writes');
+  assert.equal('level' in seen([row({ settled: true }), row({ complaints: 1 })]), false, 'a complaint no clean close settled');
+  assert.equal('level' in seen([row({ settled: true })], { unplaced_complaint_at: NOW }), false, 'the user reopened work of another session');
+  assert.equal('level' in seen([row({ settled: true })], {}, {}), false, 'a run of another type');
+});
+
 test('recordRound and signalsFor are pure: the input state is not changed', () => {
   const topic = topicKey({ requestText: FIX, files: ['src/cart.mjs'] });
   const before = {};

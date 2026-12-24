@@ -26,7 +26,8 @@ llm-orchestrator strategy decide --task-type FEATURE --phase plan --area api-cru
 llm-orchestrator budget spend --tier F --kind advisor --signature "FEATURE/plan/api-crud" --task T-42   # only for a consult `dispatch` did not record; exit 0 recorded, exit 2 refused
 llm-orchestrator budget spend --tier S --signature "FEATURE/plan/api-crud" --task T-42                  # only for a subagent started without `dispatch`
 llm-orchestrator strategy add --task-type FEATURE --phase plan --area api-crud --tags rest,pagination --title "…" --file -
-llm-orchestrator strategy outcome --id s-… --result pass
+llm-orchestrator strategy extend --id s-… --trap "…" --check "…"
+llm-orchestrator strategy outcome --id s-… --result none      # only when the card was not the cause of the verdict
 llm-orchestrator strategy explored --task-type FEATURE --phase implementation --area api-crud --result same
 llm-orchestrator budget status
 ```
@@ -82,9 +83,10 @@ its own: a review is never handed to the advisor.
 `strategy decide` prints the `signature` of the task class and the normalised `tags`. Pass that
 signature to `budget spend`, and use those tags the next time the same kind of task comes up.
 
-The shard records the result in a `learning` block beside `routing`, with these six names:
-`action`, `strategy_id`, `strategy_status`, `budget_kind`, `capture`, `reason`. The routing block is
-unchanged. The decision never changes the tier of the worker and never touches a review floor.
+The shard records the result in a `learning` block beside `routing`, with these seven names:
+`action`, `strategy_id`, `strategy_scope`, `strategy_status`, `budget_kind`, `capture`, `reason`. A
+card is its id plus its scope: `learning.strategy_scope` is the scope the card is stored in. The
+routing block is unchanged. The decision never changes the tier of the worker and never touches a review floor.
 
 ## Frontier budget
 
@@ -239,10 +241,15 @@ A card records decisions, not output. It must fit in 60 lines.
   one sentence.
 
 **Capture only when all of these hold:** a frontier model was used; the task passed its gates; the
-class of task can come back. Then store the card with `strategy add`.
+class of task can come back. Then extend the near card if there is one (`strategy extend`), and add
+a new card only if there is none (`strategy add`). Write nothing when nothing was learned; that does
+not lift the card a consult owes at the close.
+
+**Keep it general.** A cue, an action and a check hold for the next task of the class; file names,
+line numbers and ticket ids belong to the report. A reference such as `name.ext:123` is refused.
 
 **Enforced at close.** A typed run of any type (not light, not trivial) with a consult that happened
-and no later `strategy add` is refused at every `run close` and every `run start` over it. A consult
+and no later `strategy add` or `strategy extend` is refused at every `run close` and every `run start` over it. A consult
 happened when the `advisor` subagent or a frontier-tier subagent that is no reviewer or skeptic
 (a review floor seats those) started, or when `strategy advisor
 --run` returned an answer; a request, a failed call or a declined one asks for nothing. Only the user
@@ -258,13 +265,22 @@ not know passes — so read the card before adding it.
 **Adding.** `strategy add … --file card.md`, or `--file -` to pass the card on standard input, which
 is how a role that cannot write files stores one.
 
+**Extending.** `strategy extend --id <id>` adds what a task taught to a card: `--cue`, `--action`,
+`--trap` and `--check` each add one item to When, Steps, Traps or Verify, and each may be given
+again. The card keeps its counters and is provisional until its next pass. `strategy add` refuses a
+new title beside a live card of the same type or area that shares two tags, and names that card:
+extend it, or pass `--distinct` for a card that is truly another one. A revision of a stored card is
+never refused for another card.
+
 **Scope.** A card is stored for the project by default. Use `--scope global` only for a card that
 names nothing of the project. `project` and `global` are the only scopes. Cards live under the
 package state root, outside every repository. Mirroring a card to project memory is allowed; the
-store stays the source the matcher reads.
+store stays the source the matcher reads. The commands that take a card's id (`--id`, `strategy consider --card`,
+`strategy advisor --existing`) use the project's card before a global one with the same id; `--scope` names the one meant.
 
 **Same title, same class: a revision.** Adding a card with the task type, phase, area and title of
-an existing one replaces its text. New text has earned nothing yet: the card is `provisional` again
+an existing one of the same scope replaces its text. The title is one line: line breaks, control and format characters
+become a space, and case, width and spacing do not make another title. New text has earned nothing yet: the card is `provisional` again
 and its counters start at zero. The totals of the text it replaces are kept in the card's
 `history`, and the earlier text is kept on disk. Adding the same text again changes nothing but the
 tags.
@@ -280,11 +296,12 @@ card.
 
 - Give **2 to 5** tags, nouns: the technology (`rest`, `graphql`, `websocket`, `grpc`, `docker`) and
   the operation or object (`pagination`, `validation`, `migration`, `cache`, `form`).
-- Take them from the vocabulary first: `strategy.tag_synonyms` in `registries/learning.json`, fewer
-  than fifty tags across backend, frontend, data, infrastructure and testing. Its synonyms are folded in
+- Take them from the vocabulary first: `strategy.tag_synonyms` in `registries/learning.json`, a
+  short list across backend, frontend, data, infrastructure, testing and tooling. Its synonyms are folded in
   on both sides: `paging`, `paginate` and `pagination` are one tag, as are `rest-api` and `rest`.
-- A tag outside the vocabulary is allowed and is matched literally. Reuse the spelling
-  `strategy decide` printed the last time.
+- `strategy add` needs two known tags: from the vocabulary, or on a live card already. It refuses
+  fewer and names the closest known ones; `--new-tags` stores the card as it is. A tag outside the
+  vocabulary is matched literally, so reuse the spelling of the earlier card.
 - Do not tag with the task type, the phase or the area; they are matched on their own. Do not tag
   with names of files, people or tickets.
 
@@ -308,13 +325,14 @@ card.
 - Retired cards are not matched. Neither are cards that were neither used nor revised for 90 days.
 
 Injecting a card that does not fit is worse than injecting none: a model follows what it is given.
-When no card matches, do not go looking for a near one.
+When no card matches, `dispatch` names at most two near cards that share a tag, and injects none:
+read one that may fit, and use what holds. A shard that reviews or verifies is told of none.
 
-**Injection.** Paste the card block `dispatch` prints (again: `strategy show --id <id> --block`)
+**Injection.** Paste the card block `dispatch` prints (again: `strategy show --id <id> --block`, with `--scope global` for a global card)
 whole into the shard's brief, under a heading that says it is a stored strategy from an earlier
 task, with its status. The flow gate refuses a subagent start for a `dispatch --role` whose prompt
 lacks the card id and its steps, and `strategy outcome --result pass` is refused while the card's
-latest requirement has reached no subagent; `--result fail` stays accepted.
+latest requirement, and every earlier one of the run, has reached no subagent; `--result fail` stays accepted.
 `LLM_ORCHESTRATOR_NO_ENFORCE=1` lifts the start refusal, not the outcome one. Tell the worker to follow it where its cues hold and to report
 any step that did not fit. A card is advice to the worker and never a change to acceptance checks.
 
@@ -323,14 +341,21 @@ any step that did not fit. A card is advice to the worker and never a change to 
 A new card is `provisional`. It is validated by the next real task of its class: the routed tier runs
 with the card injected and the task's own gates decide.
 
-- After **G4** and **G5** resolve, record `strategy outcome --id <id> --result pass|fail` once per
-  task that used a card.
-- `fail` means the task failed a gate on work the card directed. A failure from an environment
-  problem or an unrelated regression is not recorded against the card.
+- The outcome is recorded by itself when the run ends (`run close`, or a `run start` over the open
+  run), once per card, from the first review that began after the first start that received it: an APPROVE
+  is a pass, a BLOCK with a blocker or major finding is a fail when no other card was in play by then.
+  A BLOCK without a rank, or no verdict, records nothing. The close prints one line per recorded card.
+- A card whose text reached no subagent scores nothing and is not in play. When `strategy add`
+  replaced the text after the dispatch, the run records nothing for that card; after
+  `strategy extend` it does.
+- When the card was not the cause (an environment problem, an unrelated regression), run
+  `strategy outcome --id <id> --result none` (with `--scope global` for a global card) before the close:
+  nothing is recorded for the card.
+  `--result pass|fail` settles it by hand, and the close then leaves it alone.
 - Three passes and **no failure at all** in the current revision promote a card. One failure takes
   a promoted card back to `provisional`. Two failures that are not outnumbered by passes retire it.
   A retired card is kept and no longer matched; a new revision of it starts again as `provisional`.
-- Work with no deterministic verifier has nothing to record an outcome against. Its cards stay
+- Work with no deterministic verifier and no review has nothing to record an outcome against. Its cards stay
   provisional and its decisions stay on the advisor path.
 
 A bad card is therefore found at its second use, not before. That is the accepted price of not
@@ -367,8 +392,9 @@ different direction? It takes the cheapest seat that scores clearly above the ro
 
 - **Enforced by the CLI:** a `budget spend` past the cap is refused and writes nothing, also when
   many run at once; `strategy advisor --run` spends before it calls a model; `review-floor` is
-  accepted only for an area with a tier-F floor; a card with too few tags, an unknown class, a
-  known secret pattern or an unknown scope is not stored.
+  accepted only for an area with a tier-F floor; a card with too few known tags, an unknown class, a
+  known secret pattern, a `name.ext:123` reference or an unknown scope is not stored, nor one beside a
+  live card that covers it (`--new-tags` and `--distinct` lift the tag and the near-card refusal).
 - **Not enforced, by design:** no hook sees which model a harness ran. The ledger is what the
   orchestrator declares. **An orchestrator that never calls the CLI is not capped**, and one that
   dispatches on F after an exit 2 is not stopped. `budget record` writes a dispatch that is over

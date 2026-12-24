@@ -209,7 +209,16 @@
       "e2e": ["end-to-end", "e2e-test"],
       "fixture": ["fixtures", "factory", "factories"],
       "mock": ["mocks", "mocking", "stub", "stubs"],
-      "regression": ["regression-test"]
+      "regression": ["regression-test"],
+      "review": ["reviews"],
+      "gate": ["gates"],
+      "hook": ["hooks"],
+      "cli": ["clis"],
+      "parser": ["parsers"],
+      "git": [],
+      "wording": ["wordings"],
+      "cost": ["costs"],
+      "model-routing": []
     },
     "promote": { "helpful_min": 3, "harmful_max": 0 },
     "retire": { "harmful_min": 2 },
@@ -227,7 +236,7 @@
     },
     "simple": { "max_bytes": 1500, "max_interfaces": 1, "max_code_blocks": 1, "max_list_items": 3, "max_files": 2 },
     "complex": { "min_signals": 2, "needs_one_of": ["interfaces", "code_blocks"], "bytes": 8000, "interfaces": 4, "code_blocks": 4, "list_items": 12, "files": 6 },
-    "gate": { "decision_phase": { "FEATURE": "plan", "BUG_FIX": "hypothesis", "REFACTOR": "analysis" }, "complexities": ["COMPLEX", "CRITICAL"] }
+    "gate": { "decision_phase": { "FEATURE": "plan", "BUG_FIX": "hypothesis", "REFACTOR": "analysis" }, "complexities": ["COMPLEX", "CRITICAL"], "continuation_types": ["FEATURE"] }
   },
   "review_streak": {
     "rationale": "Consecutive review BLOCKs of one run whose worst finding is a blocker or a major mean the fix plan, not the fixer's effort, is what fails: another round of the same kind repeats the last one. The streak is the count of trailing `verdict: BLOCK` rows of the open run in .orchestrator-run/decisions.jsonl (`review record --verdict BLOCK`) whose `worst` rank is blocker or major, or not given; a BLOCK of minor findings or nits is not counted; an APPROVE, a new run, or a --reopen after an APPROVE starts it at 0. At `escalate_at` the next implementer start waits for a re-analysis (an advisor or a plan subagent that started after the last BLOCK; at the `advisor_at` levels, 2, 4 and 6, only an advisor that started after the last BLOCK) and the dispatch steps the seats up (registries/routing-matrix.json review_streak); at `user_decides_at` the user decides, through the question tool, whether to redesign, descope or continue. Only the user waives the hold (`tools skip review_streak`), and the waiver stands until the next BLOCK.",

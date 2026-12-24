@@ -915,7 +915,7 @@ for (const codex of [false, true]) {
       const cards = [];
       for (const [name, tags] of [['locks', 'cache,locking'], ['taxes', 'tax,invoice']]) {
         await writeFile(join(b.project, `${name}.md`), `## When\n- ${name} fail.\n## Steps\n1. Check the ${name}.\n## Traps\n- Old ${name}.\n## Verify\n- Run the test.\n`);
-        const added = b.cli('strategy', 'add', '--task-type', 'BUG_FIX', '--phase', 'fix', '--tags', tags, '--title', name, '--file', `${name}.md`);
+        const added = b.cli('strategy', 'add', '--task-type', 'BUG_FIX', '--phase', 'fix', '--tags', tags, '--new-tags', '--title', name, '--file', `${name}.md`);
         assert.equal(added.status, 0, added.stderr);
         const { id } = JSON.parse(added.stdout);
         cards.push({ id, tags, block: b.cli('strategy', 'show', '--id', id, '--block').stdout });

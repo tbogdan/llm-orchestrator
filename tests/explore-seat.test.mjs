@@ -202,7 +202,7 @@ async function assertNotExplored(s, text, json, label, { declined = false, harne
   const said = declined ? 'declined' : 'not taken';
   assert.match(text, /^dispatch: S T2 — \S+ \(effort \w+\)/m, `${label}: the base seat:\n${text}`);
   assert.match(text, new RegExp(`^learning: normal — the exploration was ${said}: `, 'm'), `${label}: the learning line:\n${text}`);
-  assert.doesNotMatch(text, /one exploratory upgrade|start the subagent with model "fable"|write it up as a strategy card|^evidence: explore now:/m, `${label}:\n${text}`);
+  assert.doesNotMatch(text, /one exploratory upgrade|start the subagent with model "fable"|extend the strategy card that covers it|^evidence: explore now:/m, `${label}:\n${text}`);
   assert.match(text, /^budget: recorded as task;/m, `${label}: the budget line:\n${text}`);
   if (declined) assert.doesNotMatch(text, /^note: exploration not taken: /m, `${label}: no refusal note:\n${text}`);
   else assert.match(text, /^note: exploration not taken: /m, `${label}: the note:\n${text}`);

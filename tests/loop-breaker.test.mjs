@@ -7,15 +7,21 @@
 import './state-preload.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdir, mkdtemp, readFile, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { handleHook } from '../lib/flow-gate.mjs';
+import { loadLearning } from '../lib/budget.mjs';
+import { decideRouting, signalReasons } from '../lib/complexity.mjs';
+import { handleHook, recordImplementation } from '../lib/flow-gate.mjs';
 import { requestPath } from '../lib/request-file.mjs';
+import { readSessionSignals } from '../lib/session-signals.mjs';
+import { continuationStart, continuesClean, pendingFix, recordRound, sessionFailures, settledBy, steppedFor, topicId, topicKey } from '../lib/signals.mjs';
 import { skippableIds } from '../lib/tool-use.mjs';
+import { gateBench } from './fixtures/gate-bench.mjs';
+import { LIFTED } from './fixtures/reviewed-run.mjs';
 
 const CLI_FILE = fileURLToPath(new URL('../bin/llm-orchestrator.mjs', import.meta.url));
 const T0 = Date.parse('2026-12-03T10:00:00Z');
@@ -127,6 +133,26 @@ test('at the second implementation round on a topic the writer is refused until 
 
   await s.decide();
   allowed(await s.writer(), 'the second writer with both steps');
+});
+
+test('the breaker refusal says which words are read, and where: in the prompt of the start or the message that resumes', async (t) => {
+  const s = await session(t);
+  await s.review();
+  await s.debug();
+  await s.decide();
+  const start = (prompt) => s.pre('Agent', { subagent_type: 'llm-orchestrator:backend-fixer', prompt: `The user's request is in ${requestPath(s.project, 's1')}. ${prompt}` });
+  // The same step in other words, or in a file the prompt names, is not read; so the refusal has to say what is.
+  await mkdir(join(s.project, 'notes'), { recursive: true });
+  await writeFile(join(s.project, 'notes', 'brief.md'), 'every caller, every sibling path and one regression test\n');
+  for (const prompt of ['Fix every place that uses totalOf() and add one test at the invariant.', `Do what ${join(s.project, 'notes', 'brief.md')} says.`]) {
+    const answer = await start(prompt);
+    refused(answer, prompt, BREAKER);
+    const clause = reasonOf(answer).split(/(?<=\.) /).find((sentence) => /words/.test(sentence)) ?? '';
+    for (const word of ['caller', 'sibling', 'regression test']) assert.ok(clause.includes(`"${word}"`), `the refusal names the word "${word}": ${clause}`);
+    assert.match(clause, /prompt/, 'and where it is read');
+    assert.match(clause, /not in a file/, 'and where it is not');
+  }
+  allowed(await start('Every caller, every sibling path, and one regression test at the invariant.'), 'the three words in the prompt');
 });
 
 test('the decision phase alone does not release the breaker: the skill is needed too', async (t) => {
@@ -428,4 +454,428 @@ test('a ledger-only match answered `reopened` applies the breaker the same way a
   const rows = await s2.history();
   assert.equal(rows.length, 2, 'the old run and this one');
   assert.ok(rows[1].complaints >= 1, `the user said the earlier fix failed: ${JSON.stringify(rows[1].complaints)}`);
+});
+
+// ------------------------------------------------------------------ a later run on work an earlier run closed approved
+const APPROVED = 'All is well.\nverdict: APPROVE';
+const MAJOR = 'rank: major\nfile:line: src/cart.mjs:1 wrong total\nverdict: BLOCK';
+const HELD_AS_ROUND = 'the first writer of the next run is another round on delivered work';
+const WRITE_PHASE = { FEATURE: 'implementation', BUG_FIX: 'fix' };
+
+/**
+ * One session whose runs are opened and closed for the gate and by the real CLI, on a rising clock, so a reviewer's
+ * verdict is recorded in the run's decisions as it is in use. No test loads the debugging skill or dispatches a plan.
+ */
+async function sessionOfRuns(t) {
+  const s = await gateBench(t, { git: false });
+  // A real repository: the delta check compares the files with those the reviewer left.
+  assert.equal(spawnSync('git', ['-C', s.project, 'init', '-q']).status, 0);
+  await writeFile(join(s.project, '.gitignore'), '.orchestrator-run/\n');
+  s.env.LLM_ORCHESTRATOR_SKIP_TOOLS = TOOL_SKIPS;
+  let clock = Date.now();
+  let agents = 0;
+  const cliEnv = { ...cleanEnv(), HOME: s.home, LLM_ORCHESTRATOR_STATE: s.state, LLM_ORCHESTRATOR_SESSION: s.id, CLAUDE_PROJECT_DIR: s.project };
+  // Every step has a later time than the one before it.
+  const after = async (work) => {
+    if (Date.now() <= clock) await new Promise((resolve) => { setTimeout(resolve, clock - Date.now() + 1); });
+    const done = await work();
+    clock = Date.now();
+    return done;
+  };
+  const send = (name, extra = {}) => after(() => s.send(name, extra, { now: Date.now() }));
+  const pre = (tool_name, tool_input, extra) => send('PreToolUse', { tool_name, tool_input, ...extra });
+  const bash = (command, extra) => pre('Bash', { command }, extra);
+  const brief = `do it. The user's request is in ${requestPath(s.project, s.id)}`;
+  const b = {
+    ...s, send, pre, bash, type: 'FEATURE', writer: null,
+    cli: (...args) => after(() => {
+      const run = spawnSync(process.execPath, [CLI_FILE, ...args], { encoding: 'utf8', cwd: s.project, env: cliEnv });
+      assert.equal(run.status, 0, `${args.join(' ')}: ${run.stderr}`);
+      return run;
+    }),
+    prompt: (text) => send('UserPromptSubmit', { prompt: text }),
+    async open(type) {
+      b.type = type;
+      allowed(await bash(`llm-orchestrator run start --type ${type} --shards 1`), `run start --type ${type}`);
+      await b.cli('run', 'start', '--type', type, '--shards', '1');
+      if (type !== 'FEATURE') return;
+      // The failing test comes before the builder; its writer is no implementer.
+      allowed(await bash('llm-orchestrator dispatch --task-type FEATURE --area none --phase tdd --role test-engineer'), 'the test dispatch');
+      allowed(await pre('Agent', { subagent_type: 'llm-orchestrator:test-engineer', prompt: brief }), 'the test writer');
+    },
+    async start(more = '') {
+      allowed(await bash(`llm-orchestrator dispatch --task-type ${b.type} --area none --phase ${WRITE_PHASE[b.type]} --role backend-fixer`), 'the dispatch');
+      const answer = await pre('Agent', { subagent_type: 'llm-orchestrator:backend-fixer', prompt: `${brief}${more}` });
+      if (decision(answer) !== 'deny') {
+        b.writer = { agent_id: `impl-${(agents += 1)}`, agent_type: 'llm-orchestrator:backend-fixer' };
+        await send('SubagentStart', b.writer);
+      }
+      return answer;
+    },
+    async edit(text = 'one') {
+      allowed(await pre('Edit', { file_path: join(s.project, 'src', 'cart.mjs'), old_string: 'zero', new_string: text }, b.writer), 'the edit');
+      await mkdir(join(s.project, 'src'), { recursive: true });
+      await writeFile(join(s.project, 'src', 'cart.mjs'), text);
+      await b.cli('impact', 'none', '--reason', 'one internal function');
+      allowed(await bash('llm-orchestrator impact none --reason "one internal function"'), 'the impact');
+    },
+    async review(message = APPROVED) {
+      allowed(await bash(`llm-orchestrator dispatch --task-type ${b.type} --area none --phase review --role code-reviewer`), 'the review dispatch');
+      const agent = { agent_id: `review-${(agents += 1)}`, agent_type: 'llm-orchestrator:code-reviewer' };
+      allowed(await pre('Agent', { subagent_type: agent.agent_type, prompt: brief }), 'the reviewer start');
+      await send('SubagentStart', agent);
+      allowed(await bash('npm test', agent), 'the reviewer\'s check');
+      await send('SubagentStop', { ...agent, last_assistant_message: message });
+    },
+    close: () => bash('llm-orchestrator run close'),
+    /** The user answers a question, then the check `id` is waived. */
+    async waive(id) {
+      allowed(await pre('AskUserQuestion', ASKED, { tool_use_id: 'q-1' }), 'the question');
+      await send('PostToolUse', { tool_name: 'AskUserQuestion', tool_input: ASKED, tool_response: { ...ASKED, answers: { [QUESTION]: 'Yes' } }, tool_use_id: 'q-1' });
+      allowed(await bash(`llm-orchestrator tools skip ${id} --reason "the user said so"`), `the waiver of ${id}`);
+    },
+    stateOf: async () => JSON.parse(await readFile(s.sessionFile, 'utf8')),
+    /** What `dispatch` reads of the session for its tier. */
+    signals: () => readSessionSignals({ project: s.project, env: { LLM_ORCHESTRATOR_SESSION: s.id }, stateRoot: s.state }).then(({ signals }) => signals),
+  };
+  await b.prompt('add a cart total column to the csv export');
+  allowed(await pre('Skill', { skill: 'orchestrate-core' }), 'loading the skill');
+  return b;
+}
+
+/** A first FEATURE run with one change, still open; its review ended with `message` (null: no reviewer started). */
+async function firstRun(t, { message = APPROVED } = {}) {
+  const b = await sessionOfRuns(t);
+  await b.open('FEATURE');
+  allowed(await b.start(), 'the first writer of the first run');
+  await b.edit();
+  if (message !== null) await b.review(message);
+  return b;
+}
+
+/** The next run on the same words, its prompt classified as more of the same work, opened and with no implementer yet. */
+async function nextRun(b, type = 'FEATURE') {
+  await b.prompt('add a cart total column to the csv export, with a header row');
+  await b.cli('signal', '--prompt-kind', 'followup');
+  await b.open(type);
+}
+
+test('a FEATURE run on work an earlier run closed approved: its first writer is no fix round, for every reader of that start', async (t) => {
+  const b = await firstRun(t);
+  allowed(await b.close(), 'the close of the approved run');
+  await nextRun(b);
+  const before = await b.signals();
+  assert.equal(before.pending_fix, false, 'the approved review waits for no fix');
+  assert.ok(!(before.failures > before.stepped_for), `no step-up is owed: ${JSON.stringify(before)}`);
+  allowed(await b.start(), 'the first writer, with neither the debugging skill nor a plan');
+  const { run, signals } = await b.stateOf();
+  assert.ok(!run.review_failed, 'the start follows no failed review');
+  assert.deepEqual(signals.topics.map((entry) => entry.reviewed_after ?? 0), [0], 'nor is it counted as a failure of the topic');
+  assert.deepEqual(signals.topics.filter((entry) => 'closed_clean' in entry), [], 'the fact is used up');
+  const later = await b.signals();
+  assert.equal(later.pending_fix, false);
+  assert.ok(!(later.failures > later.stepped_for), `no step-up is owed after the start either: ${JSON.stringify(later)}`);
+});
+
+test('a message that resumes a writer before the run counted a start gets the same answer as a start', async (t) => {
+  const b = await firstRun(t);
+  allowed(await b.close(), 'the close of the approved run');
+  await nextRun(b);
+  // A writer the gate saw start without its Agent call: known to the run, and no start counted yet.
+  await b.send('SubagentStart', { agent_id: 'impl-9', agent_type: 'llm-orchestrator:backend-fixer' });
+  // A reviewer started since: without feedback after its start the message is mid-work, and no round.
+  await b.send('SubagentStart', { agent_id: 'review-9', agent_type: 'llm-orchestrator:code-reviewer' });
+  allowed(await b.pre('SendMessage', { to: 'impl-9', message: 'add the header row' }), 'the resume');
+  const { run, signals } = await b.stateOf();
+  assert.equal(run.implementer_starts, 1, 'the resume is the first writer of the run');
+  assert.ok(!run.review_failed);
+  assert.equal(signals.topics[0].reviewed_after ?? 0, 0);
+});
+
+test('a BLOCK inside the later FEATURE run still waits for its fix', async (t) => {
+  const b = await firstRun(t);
+  allowed(await b.close(), 'the close of the approved run');
+  await nextRun(b);
+  allowed(await b.start(), 'the first writer');
+  await b.edit('two');
+  await b.review(MAJOR);
+  assert.equal((await b.signals()).pending_fix, true);
+});
+
+test('a BUG_FIX run on work an earlier run closed approved is a round, as before', async (t) => {
+  const b = await firstRun(t);
+  allowed(await b.close(), 'the close of the approved run');
+  await nextRun(b, 'BUG_FIX');
+  assert.equal((await b.signals()).pending_fix, true);
+  refused(await b.start(), HELD_AS_ROUND, BREAKER);
+});
+
+test('a `reopened` signal after the approved close holds the next FEATURE run', async (t) => {
+  const b = await firstRun(t);
+  allowed(await b.close(), 'the close of the approved run');
+  await b.prompt('the cart total column in the csv export is still wrong');
+  await b.cli('signal', '--prompt-kind', 'reopened');
+  await b.open('FEATURE');
+  assert.equal((await b.signals()).pending_fix, true);
+  refused(await b.start(), HELD_AS_ROUND, BREAKER);
+});
+
+test('an approved run replaced by the next one had no close of its own and leaves no fact: the next FEATURE run is held', async (t) => {
+  const b = await firstRun(t);
+  await nextRun(b);
+  assert.deepEqual((await b.stateOf()).signals.topics.filter((entry) => 'closed_clean' in entry), []);
+  refused(await b.start(), HELD_AS_ROUND, BREAKER);
+});
+
+test('the end of the session closes an approved run without the fact, and takes the session\'s topics with it', async (t) => {
+  const b = await firstRun(t);
+  await b.send('SessionEnd', { reason: 'other' });
+  await assert.rejects(b.stateOf(), { code: 'ENOENT' }, 'no session state is left to carry a fact');
+  const rows = await readFile(join(b.ledger, 'history.jsonl'), 'utf8');
+  assert.match(rows, /"closed_by":"session_end"/);
+  assert.ok(!rows.includes('closed_clean'), 'nor does the ledger row carry one');
+});
+
+test('a run closed with one of the checks waived leaves no fact', async (t) => {
+  // A waived debugging skill is kept in the run as `fix_round`.
+  for (const id of ['review', 'loop_breaker', 'systematic-debugging', 'review_streak']) {
+    const b = await firstRun(t);
+    await b.waive(id);
+    allowed(await b.close(), `the close with ${id} waived`);
+    await nextRun(b);
+    refused(await b.start(), `${id} was waived: ${HELD_AS_ROUND}`, BREAKER);
+  }
+});
+
+test('a close that passes with enforcement off, over an open BLOCK or with no review, leaves no fact', async (t) => {
+  for (const message of [MAJOR, null]) {
+    const b = await firstRun(t, { message });
+    b.env.LLM_ORCHESTRATOR_NO_ENFORCE = '1';
+    await b.close();
+    delete b.env.LLM_ORCHESTRATOR_NO_ENFORCE;
+    assert.equal((await b.stateOf()).run, null, 'the run is closed');
+    await nextRun(b);
+    refused(await b.start(), `closed over ${message === null ? 'no review' : 'a BLOCK'}: ${HELD_AS_ROUND}`, BREAKER);
+  }
+});
+
+test('a minor BLOCK lifted by a delta check is no approval: the next FEATURE run is held', async (t) => {
+  const b = await firstRun(t, { message: 'rank: minor\nfile:line: src/cart.mjs:1 a name\nverdict: BLOCK' });
+  await b.edit('two');
+  const check = { tool_name: 'Bash', tool_input: { command: 'npm test' }, tool_use_id: 'tests-1' };
+  await b.send('PreToolUse', check);
+  await b.send('PostToolUse', { ...check, tool_response: { stdout: '', stderr: '', interrupted: false } });
+  await b.cli('todo', 'add', '--kind', 'finding', '--source', 'review', '--title', 'a name');
+  const { items } = JSON.parse(await readFile(join(b.ledger, 'todo.json'), 'utf8'));
+  const closed = await b.bash(`llm-orchestrator todo done ${items.find((item) => item.kind === 'finding').id} --evidence "npm test" && llm-orchestrator run close`);
+  allowed(closed, 'the close');
+  assert.match(closed?.hookSpecificOutput?.additionalContext ?? '', LIFTED);
+  await nextRun(b);
+  refused(await b.start(), HELD_AS_ROUND, BREAKER);
+});
+
+test('the fact is used once: a second later FEATURE run is held when the one before it closed without an APPROVE', async (t) => {
+  const b = await firstRun(t);
+  allowed(await b.close(), 'the close of the approved run');
+  await nextRun(b);
+  allowed(await b.start(), 'the first writer of the second run');
+  await b.edit('two');
+  await b.waive('review');
+  allowed(await b.close(), 'the close of the second run, its review waived');
+  await nextRun(b);
+  refused(await b.start(), HELD_AS_ROUND, BREAKER);
+});
+
+test('an entry without the fact, or with a complaint after it, counts as before', async (t) => {
+  const b = await firstRun(t);
+  allowed(await b.close(), 'the close of the approved run');
+  const [entry] = (await b.stateOf()).signals.topics;
+  assert.equal(entry.closed_clean, true, 'the approved close is recorded');
+  const { closed_clean: _, ...older } = entry;
+  assert.equal(continuesClean(entry, true), true);
+  assert.equal(continuesClean(entry, false), false, 'a start of another type, or a later one of the run');
+  assert.equal(continuesClean(older, true), false, 'an entry an older version wrote');
+  assert.equal(continuesClean({ ...entry, closed_clean: 'true' }, true), false, 'a value that is no boolean');
+  assert.equal(continuesClean({ ...entry, complaints: 2, answered_complaints: 1 }, true), false, 'a complaint after the close');
+});
+
+test('one start answers for every entry of its topic: none keeps the fact or an approved review that waits for a fix', () => {
+  const key = 'k'.repeat(64);
+  const topic = topicKey({ requestText: 'add a cart total column', files: [] }, { key });
+  const approved = { topic, rounds: 1, reviewed: true, reviewed_after: 0, complaints: 0, answered_complaints: 0, closed_clean: true };
+  const session = () => ({ run: { task_type: 'FEATURE', topic }, signals: { topics: [{ ...approved, id: 'a'.repeat(12) }, { ...approved, id: 'b'.repeat(12) }] } });
+  const free = session();
+  recordImplementation(free, { hashKey: key }, T0, { continuation: true });
+  assert.deepEqual(free.signals.topics.map(({ reviewed, reviewed_after, closed_clean }) => ({ reviewed, reviewed_after, closed_clean })),
+    Array(2).fill({ reviewed: false, reviewed_after: 0, closed_clean: undefined }));
+  assert.equal(pendingFix(free.signals, topic), false);
+  assert.ok(!free.run.review_failed);
+  const held = session();
+  recordImplementation(held, { hashKey: key }, T0);
+  assert.equal(held.run.review_failed, true, 'a start that continues nothing follows a review, as before');
+  assert.deepEqual(held.signals.topics.map((entry) => [entry.reviewed_after, 'closed_clean' in entry]), [[1, false], [0, false]]);
+});
+
+test('the types a run may continue approved work with come from the registry; a missing or broken list names none', () => {
+  const learning = (value) => ({ complexity_inference: { gate: { continuation_types: value } } });
+  const run = { task_type: 'FEATURE' };
+  assert.deepEqual(loadLearning().complexity_inference.gate.continuation_types, ['FEATURE'], 'the shipped list');
+  assert.equal(continuationStart(run, learning(['FEATURE'])), true);
+  for (const broken of [undefined, null, 'FEATURE', { FEATURE: true }, [], ['BUG_FIX']]) {
+    assert.equal(continuationStart(run, learning(broken)), false, JSON.stringify(broken));
+  }
+  for (const registry of [undefined, null, {}]) assert.equal(continuationStart(run, registry), false);
+  assert.equal(continuationStart({ ...run, implementer_starts: 1 }, learning(['FEATURE'])), false, 'only the first writer of the run');
+  assert.equal(continuationStart(null, learning(['FEATURE'])), false);
+});
+
+// ------------------------------------------------------------------ what a clean close settled asks for no dearer level
+const reasonsOf = async (b) => signalReasons(await b.signals());
+const ROUNDS = (count) => `${count} fix rounds on this topic`;
+const AGAIN = 'the user reopened this topic';
+const FAILED = 'a review failed and another round followed';
+const CLASS_LEVEL = ' Class-level step: the callers of totalOf() and every sibling path that adds a column are cart.mjs and invoice.mjs; one regression test at the invariant, which the reviewer runs.';
+
+/** One more run of the session with a change, reviewed and closed approved. */
+async function cleanRun(b, text) {
+  await nextRun(b);
+  allowed(await b.start(), 'the first writer');
+  await b.edit(text);
+  await b.review();
+  allowed(await b.close(), 'the close');
+}
+
+/** The user reports the topic again and the next run is of `type`; both steps of the breaker are taken, so its writer may start. */
+async function complaintRun(b, type) {
+  await b.prompt('the cart total column in the csv export is still wrong');
+  await b.cli('signal', '--prompt-kind', 'reopened');
+  await b.open(type);
+  allowed(await b.pre('Skill', { skill: 'superpowers:systematic-debugging' }), 'the debugging skill');
+  allowed(await b.bash(`llm-orchestrator dispatch --task-type ${type} --area none --phase ${type === 'FEATURE' ? 'plan' : 'hypothesis'} --role backend-fixer`), 'the decision phase');
+}
+
+test('rounds, a failed review and a complaint that a clean close settled do not raise the level of a later FEATURE run', async (t) => {
+  const b = await firstRun(t);
+  allowed(await b.close(), 'the close of the approved run');
+  await cleanRun(b, 'two');
+  await nextRun(b);
+  let seen = await b.signals();
+  assert.equal(seen.rounds, 2, 'the full number stays for every other reader');
+  assert.deepEqual(signalReasons(seen), [], 'two approved, closed runs');
+  assert.equal(decideRouting({ inferred: 'SIMPLE', signals: seen }).complexity, 'SIMPLE');
+  const { stdout } = await b.cli('dispatch', '--task-type', 'FEATURE', '--area', 'none', '--phase', 'implementation', '--role', 'backend-fixer');
+  assert.match(stdout, /^dispatch: S /m, 'the brief of the real CLI');
+  assert.doesNotMatch(stdout, /fix rounds on this topic/);
+  allowed(await b.start(), 'the first writer');
+  assert.deepEqual(await reasonsOf(b), [], 'one round since the close');
+  await b.edit('three');
+  await b.review();
+  allowed(await b.close(), 'the close of the third run');
+
+  await complaintRun(b, 'BUG_FIX');
+  allowed(await b.start(CLASS_LEVEL), 'the writer that answers the complaint');
+  assert.deepEqual(await reasonsOf(b), [ROUNDS(4), AGAIN, FAILED], 'a BUG_FIX run sees every number');
+  await b.edit('four');
+  await b.review();
+  allowed(await b.close(), 'the close of the BUG_FIX run');
+  await nextRun(b);
+  seen = await b.signals();
+  assert.deepEqual([seen.rounds, seen.reopened, seen.review_failed], [4, true, true]);
+  assert.deepEqual(signalReasons(seen), [], 'the complaint and its fix were approved and closed');
+
+  // What comes after the close counts as before.
+  allowed(await b.start(), 'the first writer of the last run');
+  await b.edit('five');
+  await b.review(MAJOR);
+  allowed(await b.pre('Skill', { skill: 'superpowers:systematic-debugging' }), 'the debugging skill');
+  allowed(await b.start(CLASS_LEVEL), 'the fix after the BLOCK');
+  assert.deepEqual(await reasonsOf(b), [ROUNDS(2), FAILED]);
+});
+
+test('a complaint after the clean close brings every number back, also once a writer answered it', async (t) => {
+  const b = await firstRun(t);
+  allowed(await b.close(), 'the close of the approved run');
+  await cleanRun(b, 'two');
+  await complaintRun(b, 'FEATURE');
+  assert.deepEqual(await reasonsOf(b), [ROUNDS(2), AGAIN]);
+  allowed(await b.start(CLASS_LEVEL), 'the writer that answers it');
+  const after = await reasonsOf(b);
+  assert.ok(after.includes(ROUNDS(3)) && after.includes(AGAIN), JSON.stringify(after));
+});
+
+test('only a listed type and a state that says how much was settled leave numbers out', async (t) => {
+  const b = await firstRun(t);
+  allowed(await b.close(), 'the close of the approved run');
+  await cleanRun(b, 'two');
+  await nextRun(b, 'BUG_FIX');
+  assert.deepEqual(await reasonsOf(b), [ROUNDS(2)], 'a BUG_FIX run');
+  const state = await b.stateOf();
+  state.run.task_type = 'FEATURE';
+  const [entry] = state.signals.topics;
+  const read = async (change = {}, signals = {}) => {
+    await writeFile(b.sessionFile, JSON.stringify({ ...state, signals: { ...state.signals, ...signals, topics: [{ ...entry, ...change }] } }));
+    return reasonsOf(b);
+  };
+  assert.deepEqual(await read(), [], 'the same state in a FEATURE run');
+  for (const settled of [undefined, null, true, {}, { ...entry.settled, rounds: '2' }, { ...entry.settled, at: undefined }]) {
+    assert.deepEqual(await read({ settled }), [ROUNDS(2)], `stored: ${JSON.stringify(settled)}`);
+  }
+  assert.deepEqual(await read({}, { unplaced_complaint_at: entry.settled.at }), [ROUNDS(2)], 'a complaint no topic holds, at the close or later');
+  assert.deepEqual(await read({}, { unplaced_complaint_at: entry.settled.at - 1 }), [], 'one the close came after');
+  assert.deepEqual(await read({}, { pending: { topic: entry.id, at: entry.settled.at + 1, safety_net: true } }), [ROUNDS(2)], 'a prompt that reads as a complaint and has no kind yet');
+});
+
+test('a close without an approval settles nothing and keeps what an earlier one settled; the history row says which close was clean', async (t) => {
+  const b = await firstRun(t);
+  allowed(await b.close(), 'the close of the approved run');
+  const { settled } = (await b.stateOf()).signals.topics[0];
+  assert.deepEqual({ ...settled, at: 0 }, { rounds: 1, reviewed_after: 0, complaints: 0, at: 0 });
+  await nextRun(b);
+  allowed(await b.start(), 'the first writer');
+  await b.edit('two');
+  await b.waive('review');
+  allowed(await b.close(), 'the close with the review waived');
+  assert.deepEqual((await b.stateOf()).signals.topics[0].settled, settled);
+  const rows = (await readFile(join(b.ledger, 'history.jsonl'), 'utf8')).trim().split('\n').map((line) => JSON.parse(line));
+  assert.deepEqual(rows.map((row) => row.settled), [true, undefined]);
+});
+
+test('a complaint made after the review and before the close is not settled by it', async (t) => {
+  const b = await firstRun(t);
+  await b.prompt('the cart total column in the csv export is still wrong');
+  await b.cli('signal', '--prompt-kind', 'reopened');
+  allowed(await b.close(), 'the close');
+  const [topic] = (await b.stateOf()).signals.topics;
+  assert.deepEqual([topic.complaints, topic.settled], [1, undefined], 'the topic');
+  assert.equal(JSON.parse((await readFile(join(b.ledger, 'history.jsonl'), 'utf8')).trim()).settled, undefined, 'the row');
+
+  const entry = { rounds: 2, reviewed_after: 1, complaints: 1, answered_complaints: 1, last_at: T0 };
+  assert.deepEqual(settledBy(entry, {}, T0 + 5), { rounds: 2, reviewed_after: 1, complaints: 1, at: T0 + 5 });
+  assert.equal(settledBy({ ...entry, complaints: 2 }, {}, T0 + 5), null, 'one no writer answered');
+  assert.equal(settledBy(entry, { unplaced_complaint_at: T0 }, T0 + 5), null, 'one no topic holds, at the review or later');
+  assert.ok(settledBy(entry, { unplaced_complaint_at: T0 - 1 }, T0 + 5), 'one the review came after');
+});
+
+test('a failure a writer answered owes no step-up again after work on another topic, and a first one there is not hidden', () => {
+  const key = 'k'.repeat(64);
+  const [cart, footer] = ['add a cart total column', 'rewrite invoice footer layout'].map((requestText) => topicKey({ requestText, files: [] }, { key }));
+  const session = { run: { task_type: 'BUG_FIX' }, signals: {} };
+  const round = (topic) => { session.run.topic = topic; recordImplementation(session, { hashKey: key }, T0); };
+  const owed = (topic) => sessionFailures(session.signals, topic) > steppedFor(session.signals, topic);
+  const complain = (topic) => { session.signals = recordRound(session.signals, topic, 'complaint', { now: T0 }); };
+  round(cart);
+  complain(cart);
+  assert.equal(owed(cart), true);
+  round(cart);
+  assert.equal(owed(cart), false, 'answered');
+  round(footer);
+  assert.equal(owed(cart), false, 'still answered after work on another topic');
+  round(cart);
+  complain(footer);
+  assert.equal(owed(footer), true, 'the answered failure of the other topic does not answer this one');
+  const reviewed = { ...session.signals, topics: session.signals.topics.map((entry) => (entry.id === topicId(footer) ? { ...entry, stepped: undefined } : entry)), stepped_for: 9 };
+  assert.equal(steppedFor(reviewed, footer), 0, 'a topic no writer worked on does not take the number of another one');
+  const older = { topics: [{ id: 'a'.repeat(12), topic: cart, rounds: 1, complaints: 3 }], stepped_for: 3 };
+  assert.equal(steppedFor(older, cart), 3, 'the state of an older version: the number of the session');
+  assert.equal(steppedFor({}, cart), 0);
 });

@@ -47,7 +47,7 @@ async function messages(type, harness) {
   const flow = flowPhases(type);
   const decision = { type, phase: flow[0].phase, role: flow[0].roles?.[0] ?? 'orchestrator', level: 'COMPLEX', source: 'request', signals: 'interfaces' };
   const base = {
-    harness, claudePlugin: true, type, taskType: type, review: REVIEWED.includes(type) ? type : null, ids: ['c1'], decision, tdd: { dispatched: false, started: false }, topic: 't1', session: 's1',
+    harness, claudePlugin: true, type, taskType: type, review: REVIEWED.includes(type) ? type : null, cards: [{ id: 'c1' }, { id: 'c1', scope: 'global' }], decision, tdd: { dispatched: false, started: false }, topic: 't1', session: 's1',
     needsSkill: true, surfaces: ['safari'], role: 'backend-fixer', printed: 'sonnet', shards: 2, rule: toolUseRules()[0].id, missing: toolUseRules().map((rule) => rule.id),
     grew: 'files', request: '/p/.orchestrator-run/request-x.md', capture: true, cleared: 'Write', delegates: true,
   };

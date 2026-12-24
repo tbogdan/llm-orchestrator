@@ -384,7 +384,7 @@ test('E1e: the closed run records review_streak (its largest streak) and the row
   // The advisor's answer is written up as a card: the close owes one for a consulted advisor.
   const card = join(b.root, 'advisor-card.md');
   await writeFile(card, '## When\n- Two consecutive reviews BLOCK on the same predicate.\n\n## Steps\n- Re-analyse the predicate in one place.\n\n## Traps\n- A plan subagent alone is not a re-analysis.\n\n## Verify\n- The next review passes.\n');
-  assert.equal((await b.command(['strategy', 'add', '--task-type', 'FEATURE', '--phase', 'plan', '--tags', 'review-loop,escalation', '--title', 'Re-analyse a repeated review BLOCK before the next fix', '--file', card])).status, 0, 'strategy add');
+  assert.equal((await b.command(['strategy', 'add', '--task-type', 'FEATURE', '--phase', 'plan', '--tags', 'review-loop,escalation', '--new-tags', '--title', 'Re-analyse a repeated review BLOCK before the next fix', '--file', card])).status, 0, 'strategy add');
   await b.dispatch(IMPLEMENT);
   assert.equal(denied(await b.start('backend-fixer', { prompt: `Read ${b.file} first.${CLASS_LEVEL}` })), null, 'the fix round starts');
   const fixer = await b.started('backend-fixer');

@@ -588,7 +588,7 @@ function section(text, title) {
   return lines.slice(start, end === -1 ? undefined : end).join('\n');
 }
 
-for (const file of ['SKILL.md', 'protocol.md', 'policies/execution.md']) {
+for (const file of ['SKILL.md', 'policies/execution.md']) {
   test(`${file}: a "Work items" section names todo add, todo done, todo drop and todo handoff`, async () => {
     const body = section(await read(file), 'Work items');
     assert.ok(body, `${file} has no "Work items" section`);

@@ -171,7 +171,8 @@
           "required": ["decision_phase", "complexities"],
           "properties": {
             "decision_phase": { "type": "object", "additionalProperties": { "type": "string", "pattern": "^[a-z0-9]+(_[a-z0-9]+)*$" } },
-            "complexities": { "type": "array", "minItems": 1, "items": { "enum": ["COMPLEX", "CRITICAL"] } }
+            "complexities": { "type": "array", "minItems": 1, "items": { "enum": ["COMPLEX", "CRITICAL"] } },
+            "continuation_types": { "type": "array", "items": { "type": "string", "pattern": "^[A-Z]+(_[A-Z]+)*$" }, "description": "Task types whose first implementer may continue work an earlier run of the session closed approved: the fix-loop breaker does not hold it. Missing or empty: every such start is held." }
           },
           "additionalProperties": false
         }

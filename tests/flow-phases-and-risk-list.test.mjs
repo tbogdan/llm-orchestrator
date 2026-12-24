@@ -54,7 +54,7 @@ test('every name the light-run text lists as a risk area is a risk_floors area',
 test('every light-run text that lists risk areas lists security', () => {
   const files = ['lib/flow-gate.mjs', 'lib/adapter-renderer.mjs', 'adapters/commands.mjs', 'commands/task.md'];
   for (const file of files) {
-    const lists = [...read(file).matchAll(/a few files, no risk area[^)]*\)|single-part task with no risk area \([^)]*\)/g)].map((match) => match[0]);
+    const lists = [...read(file).matchAll(/\bno risk area \([^)]*\)/g)].map((match) => match[0]);
     assert.ok(lists.length > 0, `${file} has no light-run risk list`);
     for (const list of lists) assert.match(list, /\bsecurity\b/, `${file}: ${list}`);
   }

@@ -6,11 +6,10 @@ description: Portable orchestration for planning, implementation, diagnosis, rev
 
 # Portable Orchestrator — entrypoint
 
-**This core is MANDATORY once installed.** Every request that reaches an agent in a project carrying
-this package goes through it, a [light run](#light-run) excepted: classification, capability resolution,
-dispatch, gates, verification.
-There is no "direct execution without planning" path beyond the declared [light run](#light-run).
-Skipping the core does not make the work merely worse — it makes it invalid.
+**This core is MANDATORY once installed.** A single-part task, not a new feature, with no risk area takes the
+[light run](#light-run): `llm-orchestrator run start --light --type <TYPE>`. Every other request goes through
+the core: classification, capability resolution, dispatch, gates, verification. There is no other "direct
+execution without planning" path. Skipping the core does not make the work merely worse — it makes it invalid.
 
 **Orchestrator = brain. Agents = hands.**
 
@@ -44,20 +43,17 @@ Skipping the core does not make the work merely worse — it makes it invalid.
    [dispatch](policies/dispatch.md) and [routing](policies/routing.md). For every shard whose phase
    is a decision phase (plan, design, hypothesis, synthesis, analysis), and for any shard about to
    use tier F, run `... strategy decide` and follow its action: inject the stored strategy card (paste its block into the subagent prompt),
-   consult the `advisor` once, spend an exploratory upgrade, or dispatch as routed. It may be run
-   for any other shard as well; that is how a card stored for an implementation phase is found and
-   how an exploratory upgrade is offered. With no `--complexity`, `dispatch` infers it from the request (COMPLEX
+   consult the `advisor` once, spend an exploratory upgrade, or dispatch as routed. With no `--complexity`, `dispatch` infers it from the request (COMPLEX
    for a long, multi-interface one); in a COMPLEX code run dispatch the decision phase before the first subagent that writes. In a FEATURE, BUG_FIX or REFACTOR run, a subagent that writes
    or reviews the change gets the user's request itself: the path `dispatch` prints (the gate keeps it in
    `.orchestrator-run/request-<session>.md`; a MemPalace drawer id works too) goes in its prompt, with the exact strings
-   quoted verbatim and the requirements listed item by item. `dispatch` checks the cap and writes the ledger line in one step; a frontier dispatch over the cap falls back one tier. The frontier tier is capped at 10% of the dispatches the orchestrator declares each week (from Monday 00:00 UTC)
-   this way. See [learning](policies/learning.md).
+   quoted verbatim and the requirements listed item by item. See [learning](policies/learning.md).
 7. **Enforce the gates** — G0…G6. A gate is passed, failed, unverified or `not_applicable` with a
    recorded reason. No phase starts before its predecessor gate resolves. When the provider declines a
    request, follow [a start stopped by a safeguard](policies/dispatch.md#a-start-stopped-by-a-safeguard).
 8. **Verify** — [verification](policies/verification.md). Evidence before assertions, always. Once
-   G4 and G5 resolve, record `... strategy outcome` for a card that was used, store the advisor's
-   card with `... strategy add` when a frontier model was consulted and the task passed, and record
+   G4 and G5 resolve, store the advisor's answer when a frontier model was consulted and the task
+   passed (`... strategy extend` on the card that covers it, else `... strategy add`), and record
    `... strategy explored` for an exploratory upgrade.
 9. **Persist state** — [state](policies/state.md). Drawers, not transcripts.
 10. **Clean up** — [cleanup](policies/cleanup.md). A flow is not complete while cleanup is pending
@@ -143,7 +139,7 @@ nothing is changed with no run open, a typed run dispatches named roles, a quest
 goes through the question tool, a mandatory tool ignored after its reminder holds back changes, a
 multi-shard plan is dispatched, a turn that ends sounding finished while the run is open is sent
 back once to verify and close it, and `run close` waits once for verification, the memory checkpoint
-and — after a consult that happened, at every close of a typed run, until `strategy add` — the strategy card; in a `DEPLOY` run
+and — after a consult that happened, at every close of a typed run, until stored — the strategy card; in a `DEPLOY` run
 `git push` and `npm publish` wait for a test suite that passed after the last change. A resume (`SendMessage`, Codex `send_input`)
 of an implementer after a review or a complaint is a fix round and counts. After a plugin update the gate says once to restart the
 session: until then the old hooks run. Use the tool; if it is missing, follow the
@@ -194,9 +190,8 @@ the task, and the project memory (MemPalace, or the memory notes) is searched. R
 and `strategy advisor --run` wait for it; `--none` is always accepted. The advisor role is seated on the
 frontier tier (on Claude Code its agent file pins the top tier's family alias); it is outside the 10% frontier cap, which applies to every other tier F dispatch, equal-score swaps included, so a spent cap never lowers it. With no larger model exposed at all it is declared `degraded: advisor`.
 
-**Review streak.** Two review BLOCKs with a blocker or a major in a row in a run (an APPROVE or a new run resets the count) stop the
-next implementer until an advisor or a plan subagent started after the last BLOCK: re-analyse the strategy,
-the fix plan and the checks, with every BLOCK finding in the brief. A dispatch alone releases nothing. The
+**Review streak.** Two review BLOCKs with a blocker or a major in a row in a run (an APPROVE or a new run resets it) stop the
+next implementer until an advisor started after the last BLOCK (a plan subagent too, except at 2, 4 and 6 in a row): re-analyse the strategy and checks, with every BLOCK finding. A dispatch alone releases nothing. The
 fixers' seats step up one tier (one thinking level on X, never tier F), the dispatch prints `escalation:`
 lines and a pre-review checklist, and review briefs carry the BLOCK criteria (any real defect, a minor one or a nit included, is a BLOCK; the next implementer round fixes every finding, and a new reviewer reviews again, except after minor findings whose fix passes the delta check, [verification](policies/verification.md)). At four in a row, ask the user
 through the question tool whether to redesign, descope or continue. Only the user waives the hold, until the
@@ -285,12 +280,8 @@ benchmark tables into every worker brief.
 
 ## Cross-harness note
 
-This core is harness-neutral. Codex, Claude Code, OpenCode and Kilo expose the same concepts under
-different mechanisms (command location, agent definition, dispatch primitive, plan primitive,
-worktrees, skills root, the Sequential Thinking permission key). The mapping is the **Harness
-compatibility** table in [protocol.md](protocol.md). Resolve your harness there before dispatching;
-never assume another harness's mechanism, permission syntax or agent roster, and never launch a
-second IDE/harness to obtain a capability.
+This core is harness-neutral. Resolve your harness in the **Harness compatibility** table of
+[protocol.md](protocol.md) before dispatching.
 
 ## Scope limits
 

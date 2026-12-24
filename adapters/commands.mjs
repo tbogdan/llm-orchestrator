@@ -44,7 +44,9 @@ const safeguards = {
   'incident-close': 'Close the incident only after verification evidence is recorded. Do not skip post-incident cleanup and the closing summary.',
 };
 
-// The fast path, said before the checklist it excuses a single-part task from.
+// The fast path, said before the skill and the checklist it excuses a single-part task from: a model that reads the load
+// sentence first has loaded the skill by the time it reads this. One paragraph that opens with `Exception:`, as
+// `invokesCommand` (lib/flow-gate.mjs) reads past it.
 const LIGHT_EXCEPTION = `Exception: a single-part task that is not a new feature (one cause, one behaviour, no public interface change, a few files, no risk area (auth, payments, migrations, security, production)) skips the skill and the steps below: open \`llm-orchestrator run start --light --type <TYPE>\` (spelled as the session's hook notice gives the CLI), work directly, run the test or check, then \`run close\`.`;
 
 // The `task` command carries the mandatory declare-first checklist: every
@@ -145,11 +147,11 @@ description: ${JSON.stringify(descriptions[name])}
 ---
 ${MD_MARKER}
 
-Load and follow the \`orchestrate-core\` skill (or, in a project install, the bridge \`.agents/skills/orchestrate/SKILL.md\`) before handling this request.
+${name === 'task' ? `${LIGHT_EXCEPTION}\n\n` : ''}Load and follow the \`orchestrate-core\` skill (or, in a project install, the bridge \`.agents/skills/orchestrate/SKILL.md\`) before handling this request.
 Mode: ${modes[name]}
 Arguments: $ARGUMENTS
 
 ${safeguards[name]}
-${name === 'task' ? `\n${LIGHT_EXCEPTION}\n\n${MANDATORY_CHECKLIST}\n` : ''}`,
+${name === 'task' ? `\n${MANDATORY_CHECKLIST}\n` : ''}`,
   }));
 }

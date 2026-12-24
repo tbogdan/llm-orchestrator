@@ -788,7 +788,8 @@ test('the work nudge also says to load the skill until the entrypoint was loaded
   const cold = run([claude('UserPromptSubmit'), bash('grep x')]);
   assert.equal(cold.outputs[1]?.additionalContext, LOAD_NUDGE);
   assert.match(LOAD_NUDGE, /load the orchestrate-core skill/i);
-  assert.ok(LOAD_NUDGE.endsWith(NUDGE));
+  // The load instruction and its "no skill load" are the whole difference: every other word is the plain nudge.
+  assert.equal(LOAD_NUDGE.replace(', no skill load', '').replace(/load the orchestrate-core skill, .*?, then /, ''), NUDGE);
 
   // Loaded on an earlier prompt of the same session: the per-prompt flag reset, the session one did not.
   const warm = run([claude('UserPromptSubmit'), tool('Skill', { skill: 'orchestrate-core' }), claude('UserPromptSubmit'), bash('grep x')]);
@@ -1067,7 +1068,11 @@ test('an expanded command template invokes the package command; a later mention 
   const invoked = (prompt) => normalizePayload({ hook_event_name: 'UserPromptSubmit', session_id: 's', prompt }).invoked;
   assert.equal(invoked(template), true);
   assert.equal(invoked(`\n  ${template.replace('Arguments: $ARGUMENTS', 'Arguments: fix the bug')}`), true, 'leading whitespace');
-  assert.equal(invoked('<!-- llm-orchestrator · credit -->\n\nLoad and follow the `orchestrate-core` skill (or the bridge) before handling this request.'), true);
+  assert.equal(invoked('<!-- llm-orchestrator · credit -->\n\nLoad and follow the `orchestrate-core` skill (or the bridge) before handling this request.'), true, 'a command that offers no light run, and every template of an earlier version');
+  const light = template.split('\n').find((line) => line.includes('--light'));
+  assert.ok(light.startsWith('Exception:') && template.indexOf(light) < template.indexOf('Load and follow'), 'the light run stands between the credit and the load sentence');
+  assert.equal(invoked(`<!-- llm-orchestrator · credit -->\n\n${light}\n\nfix the bug`), false, 'the light run alone');
+  assert.equal(invoked(`${light}\n\nLoad and follow the \`orchestrate-core\` skill`), false, 'no credit comment');
   assert.equal(invoked(`${'x'.repeat(500)}\n${template}`), false, 'a mention later in the prompt');
   assert.equal(invoked('<!-- llm-orchestrator · credit -->\n' + 'y'.repeat(450) + '\nLoad and follow the `orchestrate-core` skill'), false, 'beyond the first 400 characters');
   assert.equal(invoked('<!-- llm-orchestrator · credit -->\nfix the bug'), false, 'a credit comment alone');

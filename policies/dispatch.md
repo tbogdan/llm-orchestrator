@@ -49,6 +49,7 @@ for a subagent only with `--area <area|none>`, and an invalid value never pays.
 **Reviewer charter** (a review or re-review on area `security` or `auth`, or any review after a failed one): check the regressions and every matrix row; a new heuristic bypass is a finding too, and a security escape is a blocker.
 **A re-review on `security` or `auth`** (`--phase re_review`) checks the fixes of a round the first review already read in full, so it is routed one tier below the first review (X T4 becomes X T3), never below the area's implementation floor, and the reviewer stays independent. The brief's `why` lines say so. Other areas, payments included, keep their review floor.
 **Review findings.** Every review brief says: APPROVE only when the review found nothing; any real defect, a minor one or a nit included, is a BLOCK (`review record --verdict BLOCK --findings N`; an APPROVE with findings is refused). The reviewer reports every finding in one pass; the next implementer round fixes every finding, and a new reviewer reviews again, except after minor findings whose fix passes the delta check (with no `--reopen` and no fix-loop breaker on that first round after the BLOCK); the delta check is stated in [verification](verification.md). No finding goes to a later round; every finding is settled in this run: when the delta check stands in for the new review, each goes on the work list and is settled there with its check. No "skip or fix?" question is needed to fix one. An item that is no defect (a documented known gap, an action only the user can do, a false positive) is not counted as a finding.
+**A review of the fix only.** When the last verdict recorded sent the work back and the worst finding of its round is minor or nit, the brief of a `review` or `re_review` shard says `review brief: fix only`: the fix of each named finding, the callers of what it changed, and the tests. A blocker or a major found there is still a BLOCK. That review keeps the first review's seat: no step up, no exploration, no advisor. After a blocker or a major in the round, after an APPROVE, for a role that has not reviewed the change, and when the user reported the work broken after that review was dispatched (or `--reopen` declared it), it is the full review.
 **A `SendMessage` that resumes an implementer** after a review or a user complaint is a fix round, held like a restart (fix-loop breaker, decision phase, advisor, `systematic-debugging`) and counted. A resume with no review or complaint since the implementer last started is mid-work: it is no fix round and is not counted. A `SendMessage` resumes a subagent by its id or by the name it was started with. One sent to a reviewer is no review by itself: a reviewer resumed after the last change counts once it executes a check that writes nothing into the project. Codex's `send_input` (by the spawned agent's `id`) counts exactly as a `SendMessage`. A resume by a type several implementers of the run share names none of them and counts no round, except while a fix round is owed: then it is that round, held and counted, with a note. A fix round over delivered work never takes an exploratory upgrade.
 **A confirmation is not a task.** A request file holding only a confirmation ("yes, continue"), or a confirmation with a short reference to what it confirms ("yes, continue with group 6", "ok, go ahead with the plan"), is no evidence of complexity (MODERATE default), and the brief asks for the agreed scope in the subagent's brief. A confirmation that adds work ("yes, and also add X to Y") is an instruction and is read as one.
 **An OPS run** (`run start --type OPS --pre "<state before>" --rollback "<how to undo>"`) is the type for ssh, server and deploy work. It is opened with the state it starts from (`--pre`) and the way back (`--rollback`), changes no project source file and no risk-area file (that is a reviewed FEATURE or BUG_FIX run), and closes only after a check command ran after the last change.
@@ -83,7 +84,8 @@ wrote them, so one session's consult neither holds nor settles another's.
 looked at, and the outcome is recorded: `llm-orchestrator strategy match --near --task-type FEATURE --phase plan --tags <a,b>`
 (the cards near the task: the same area, a shared tag, the same type in another phase), a MemPalace search or
 the memory notes, then `llm-orchestrator strategy consider --task-type FEATURE --phase plan --card <id> --memory-checked`
-(use card X: a dispatch of the class injects it and skips the consult) or
+(use card X: a dispatch of the class injects it and skips the learning step's advisor consult; a review streak's advisor
+still starts) or
 `llm-orchestrator strategy consider --task-type FEATURE --phase plan --none --reason "<why nothing fits>" --memory-checked`
 (continue the advisor call). The `advisor` subagent's start and `strategy advisor --run` are refused until a
 `consider` row of the run exists for the type and phase of the advisor's dispatch. `--none` is always accepted,
@@ -294,8 +296,9 @@ external harness limits; project configuration cannot raise them.
 ```
 
 A shard may also carry a `learning` block beside `routing`, written from the output of
-`llm-orchestrator strategy decide`. It has six fields — `action` (`inject`, `advisor`, `explore` or
-`normal`), `strategy_id`, `strategy_status`, `budget_kind`, `capture`, `reason` — and it never
+`llm-orchestrator strategy decide`. It has seven fields — `action` (`inject`, `advisor`, `explore` or
+`normal`), `strategy_id`, `strategy_scope` (the scope the card of that id is stored in),
+`strategy_status`, `budget_kind`, `capture`, `reason` — and it never
 replaces or extends the routing block. See [learning](learning.md).
 
 ## Per-shard cost-aware model selection (Mandatory)

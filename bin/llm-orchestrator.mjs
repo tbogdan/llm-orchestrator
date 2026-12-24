@@ -20,7 +20,7 @@ const HELP = `llm-orchestrator <install|uninstall|doctor|render|route|models|run
   impact       The run's impact map, a verdict per surface: "impact set --surface <name> --verdict ..." / "none" / "show".
   e2e          The user's answer to the end-to-end question of a money run: "e2e --answer yes|no [--note <text>]".
   budget       Dispatch ledger and frontier cap: "budget spend" / "check" / "status".
-  strategy     Strategy cards: "strategy decide" / "advisor" / "add" / "outcome".
+  strategy     Strategy cards: "strategy decide" / "advisor" / "add" / "extend" / "outcome".
   todo         Work items: "todo add" / "list" / "done" / "drop" / "handoff" / "assess"; nothing stays unfinished.
   tools        Tool-use reminders and declined tools: "tools status" / "skip" / "unskip".
   signal       Classify the user's latest prompt after a fix round: "signal --prompt-kind new|followup|reopened [--topic <key>] [--reason <text>]".

@@ -77,7 +77,7 @@ async function cards(t) {
   const f = await fixture(t);
   f.cli = (args, input) => spawnSync(process.execPath, [CLI, ...args, '--project', f.project], { encoding: 'utf8', cwd: f.project, input, env: { ...cleanEnv(), HOME: f.base, LLM_ORCHESTRATOR_STATE: f.state, LLM_ORCHESTRATOR_SESSION: 's1' } });
   f.add = ({ args, title }) => {
-    const added = f.cli(['strategy', 'add', ...args, '--title', title, '--file', '-'], CARD);
+    const added = f.cli(['strategy', 'add', ...args, '--new-tags', '--title', title, '--file', '-'], CARD);
     assert.equal(added.status, 0, `setup: strategy add ${title}: ${added.stderr}`);
     return JSON.parse(added.stdout).id;
   };
