@@ -12,8 +12,8 @@ const CLI = fileURLToPath(new URL('../../bin/llm-orchestrator.mjs', import.meta.
 export const FIXER = Object.freeze({ agent_id: 'fix', agent_type: 'llm-orchestrator:backend-fixer' });
 export const LIFTED = /lifted by a delta check/;
 
-/** The run after its reviewer ran a check (`check`) and ended with `message`; `snapshot: false`: that end could not read the files. */
-export async function reviewed(t, { message = 'rank: minor\nfile:line: src/a.js:1 a name\nverdict: BLOCK', check = true, snapshot = true } = {}) {
+/** The run after its reviewer ran a check (`check`) and ended with `message`; `snapshot: false`: that end could not read the files; `around(b, end)` runs it its own way. */
+export async function reviewed(t, { message = 'rank: minor\nfile:line: src/a.js:1 a name\nverdict: BLOCK', check = true, snapshot = true, around = null } = {}) {
   const s = await gateBench(t, { git: false });
   const git = (...args) => execFileSync('git', ['-C', s.project, '-c', 'user.name=t', '-c', 'user.email=t@example.com', ...args], { stdio: 'ignore' });
   git('init', '-q');
@@ -45,11 +45,11 @@ export async function reviewed(t, { message = 'rank: minor\nfile:line: src/a.js:
     const finish = () => send(passed ? 'PostToolUse' : 'PostToolUseFailure', { ...call, tool_response: { stdout: '', stderr: '', interrupted: false } });
     return end ? finish() : finish;
   };
-  b.reviewer = async (id, said, { runs = true } = {}) => {
+  b.reviewer = async (id, said, { runs = true, options = {} } = {}) => {
     const agent = { agent_id: id, agent_type: 'llm-orchestrator:code-reviewer' };
     await send('SubagentStart', agent);
     if (runs) await b.shell('npm test', agent);
-    await send('SubagentStop', { ...agent, last_assistant_message: said });
+    await send('SubagentStop', { ...agent, last_assistant_message: said }, options);
   };
   b.record = (...args) => b.cli('review', 'record', '--verdict', 'BLOCK', ...args);
   /** The close as the gate answers it: refused (its reason) or not (its note). The first refusal for tools the run owes is passed. */
@@ -103,7 +103,7 @@ export async function reviewed(t, { message = 'rank: minor\nfile:line: src/a.js:
   await b.edit('src/a.js', 'zero', 'none');
   assert.equal(b.cli('impact', 'none', '--reason', 'one internal function').status, 0);
   await b.shell('llm-orchestrator impact none --reason "one internal function"');
-  const review = () => b.reviewer('rev1', message, { runs: check });
-  if (message !== null) await (snapshot ? review() : b.withoutGit(review));
+  const review = (options) => b.reviewer('rev1', message, { runs: check, options });
+  if (message !== null) await (around ? around(b, review) : snapshot ? review() : b.withoutGit(review));
   return b;
 }

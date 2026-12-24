@@ -37,5 +37,5 @@ test('a plugin marketplace is added at a commit, or says why it cannot be', () =
   assert.deepEqual(tags, []);
   // The text a person reads names a commit too.
   assert.deepEqual(written, []);
-  assert.ok(pinned >= 8);
+  assert.ok(pinned >= 6);
 });

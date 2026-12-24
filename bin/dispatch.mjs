@@ -18,7 +18,7 @@ import { execFile } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { readFileSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { dirname, join, resolve, relative } from 'node:path';
+import { basename, dirname, join, resolve, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 
@@ -48,7 +48,7 @@ import { cardKey, cardName, defaultStateRoot, nearStrategies, scopeFlag, showStr
 import { budgetStatus, readDispatches, signatureHash } from '../lib/budget.mjs';
 import { considerFor, ledgerArgument, noteDecision, runDecisions, sessionOfEnv } from '../lib/decisions.mjs';
 import { FIX_ONLY_BRIEF, fixOnlyReview, MINOR_LIFT_RULE, reviewState, verdictCounts } from '../lib/review-state.mjs';
-import { claudeRolesBare, dispatchHeader, evidenceLines, readBrief, underDeclaration, withBareRoles, withBrief } from '../lib/dispatch-evidence.mjs';
+import { blockedStep, claudeRolesBare, dispatchHeader, evidenceLines, readBrief, underDeclaration, withBareRoles, withBrief } from '../lib/dispatch-evidence.mjs';
 import { isMoneyArea, SANDBOX_MINIMUM } from '../lib/done-definition.mjs';
 import { RANKS, REVIEW_ANY_FINDING_RULE, REVIEW_FIX_ROUND_RULE } from '../lib/review-tokens.mjs';
 import { REVIEW_RECORD_RULE, securityReviewLines } from '../lib/security-review.mjs';
@@ -542,11 +542,16 @@ if (args.length === 0 || args.includes('--help') || args.includes('-h')) {
     const compact = new Map();
     const forSubagent = [];
     let requestLine = null;
-    const say = (full, brief = full) => { next.push(full); compact.set(full, brief); };
-    const tell = (line) => { next.push(line); compact.set(line, null); forSubagent.push(line); };
+    // The only steps an answer over the size limit may drop: advice, where nothing goes wrong or is refused when it is missed.
+    const optional = new Set();
+    const say = (full, brief = full, { advice = false } = {}) => { next.push(full); compact.set(full, brief); if (advice) optional.add(full); };
+    const tell = (brief, { full = brief, main = null } = {}) => { next.push(full); compact.set(full, main); forSubagent.push(brief); };
     // A blocked seat (route's `blocked`, lib/router.mjs blockedReason) is said first and loudly; nothing else changes and
     // nothing throws: the brief still prints what route ranked.
-    if (routed.blocked) say(`BLOCKED: ${routed.blocked}; pass --inventory or run models discover`);
+    if (routed.blocked) {
+      const step = blockedStep(routed.blocked, { inventory: Boolean(options.inventory), harness });
+      say(step.full, step.brief);
+    }
     // The residual limit, said where it holds: the review seat runs on the writer's own model (no other model cleared the
     // review bar within the cost ceiling), so this review is not independent of the writer.
     const writerKey = routed.review_context?.reviewSeat ? routed.review_context.writerKey ?? null : null;
@@ -557,7 +562,7 @@ if (args.length === 0 || args.includes('--help') || args.includes('-h')) {
     const higherEffort = Boolean(writerEffort && seat?.effort) && EFFORT_ORDER.indexOf(writerEffort) !== -1 && EFFORT_ORDER.indexOf(seat.effort) > EFFORT_ORDER.indexOf(writerEffort);
     if (writerKey && seatKey === writerKey && !higherEffort) {
       say(`residual limit: this review seat runs on the writer's own model (${seat.model}); no other model cleared the review bar within the cost ceiling, so the review is not independent of the writer: say so in the review report`,
-        "residual limit: this review seat runs on the writer's own model, so it is not independent of the writer; say so");
+        "residual limit: this reviewer is the writer's own model, not independent of it; say so");
     }
     // The card this dispatch injects: the one `strategy consider` chose, else the one the learning step matched.
     const injected = learning.action === 'inject' ? consideredCard ?? decided.strategy ?? null : null;
@@ -595,7 +600,7 @@ if (args.length === 0 || args.includes('--help') || args.includes('-h')) {
     const considerHint = () => {
       const area = options.area ?? 'none';
       say(`before the consult, look at what is already known: \`${CLI_COMMAND} strategy match --near --task-type ${taskType} --phase ${options.phase} --area ${area} --tags <a,b>\` (strategy cards of another type, phase or area that share a tag or the area) and memory (a MemPalace search, or the project's memory notes) for the same problem`,
-        `before the consult: \`strategy match --near --task-type ${taskType} --phase ${options.phase} --area ${area} --tags <a,b>\` and a memory search, then \`strategy consider --task-type ${taskType} --phase ${options.phase} --card <id>|--none --reason "<why>" --memory-checked\``);
+        `before the consult: search memory, \`strategy match --near --task-type ${taskType} --phase ${options.phase} --area ${area} --tags <a,b>\`, then \`strategy consider --task-type ${taskType} --phase ${options.phase} --card <id>|--none --reason "<why>" --memory-checked\``);
       say(`then record the decision: \`${CLI_COMMAND} strategy consider --task-type ${taskType} --phase ${options.phase} --card <id> --memory-checked\` (use card <id>: the next dispatch of this phase injects it and skips the learning step's advisor consult; a review streak's advisor still starts) or \`${CLI_COMMAND} strategy consider --task-type ${taskType} --phase ${options.phase} --none --reason "<why nothing fits>" --memory-checked\` (continue the advisor call); the advisor start waits for it, and --none is always accepted`, null);
     };
     if (learning.action === 'advisor') {
@@ -603,7 +608,7 @@ if (args.length === 0 || args.includes('--help') || args.includes('-h')) {
       const how = frontierFamily ? ` on model "${frontierFamily}"${frontierEffort ? ` and effort "${frontierEffort}"` : ''} (Agent tool \`model\`${frontierEffort ? ' and \`effort\` parameters' : ' parameter'}; the frontier seat, ${frontierModel})` : frontierModel ? ` on the frontier model ${frontierModel}` : '';
       say(`consult the advisor once before dispatching (decision packet of 50 lines or fewer): start the ${shown('llm-orchestrator:advisor')} role with it${how}, or run ${CLI_COMMAND} strategy advisor --packet PACKET.md --harness ${harness ?? '<harness>'} --model ${frontierModel ?? '<frontier model id>'} --run; `
         + `the first subagent that writes waits for it: its start is refused until the consult ran or failed, or the user waived it (question tool, then ${CLI_COMMAND} tools skip advisor)`,
-        `consult the advisor once first (packet of 50 lines or fewer): start ${shown('llm-orchestrator:advisor')}${frontierFamily ? ` with model "${frontierFamily}"${frontierEffort ? ` and effort "${frontierEffort}"` : ''}` : ''}; the first writer waits for it`);
+        `consult the advisor once first: start ${shown('llm-orchestrator:advisor')}${frontierFamily ? ` with model "${frontierFamily}"${frontierEffort ? ` and effort "${frontierEffort}"` : ''}` : ''}; the first writer waits`);
       if (!considered) considerHint();
       // Where the flow gate reads it: the answer is followed, not only printed.
       if (!options['dry-run']) await noteAdvisorEvent(await resolveProjectRoot(options.project ?? process.env.CLAUDE_PROJECT_DIR ?? process.cwd()), 'advisor_due');
@@ -623,7 +628,7 @@ if (args.length === 0 || args.includes('--help') || args.includes('-h')) {
         'order: refused until a tdd dispatch and its test-engineer ran; name the failing test in its prompt');
     }
     if (!short && taskType === 'FEATURE' && options.phase === 'tdd') say('order: this failing test comes before the implementation; dispatch the implementer once the test was seen to fail (RED)', null);
-    if (learning.capture) say(`after the answer, extend the strategy card that covers it (${CLI_COMMAND} strategy extend …), or add one if none does: strategy add …`, 'after the answer: `strategy extend` the near card, else `strategy add`');
+    if (learning.capture) say(`after the answer, extend the strategy card that covers it (${CLI_COMMAND} strategy extend …), or add one if none does: strategy add …`, 'after the answer: `strategy extend` a near card or `strategy add`');
     const roles = JSON.parse(readFileSync(join(here, '..', 'registries', 'agent-roles.json'), 'utf8')).roles;
     const writerRole = roles.some((role) => role.id === options.role?.split(':').pop() && role.permission_profile === 'RW');
     // A subagent that writes or reviews a code run's change reads the user's full request first.
@@ -636,7 +641,8 @@ if (args.length === 0 || args.includes('--help') || args.includes('-h')) {
           say(requestStepFor(request), `put \`${request.path}\` in its prompt, to read first; quote its exact strings and requirements`);
           requestLine = { full: requestStepFor(request), path: request.path };
         }
-        else if (request) say(`no request file of this session is here (the ${request.count} request files here belong to other sessions): set LLM_ORCHESTRATOR_SESSION to this session's id, or write the user's request into the brief verbatim, item by item; do not give the subagent another session's file`);
+        else if (request) say(`no request file of this session is here (the ${request.count} request files here belong to other sessions): set LLM_ORCHESTRATOR_SESSION to this session's id, or write the user's request into the brief verbatim, item by item; do not give the subagent another session's file`,
+          'no request file of this session is here: write the user\'s request into its prompt word for word, never another session\'s file');
       }
     }
     if (complexity.noTask) say('the request names no file and is too short to say what the task is (a confirmation, or nothing), so it says nothing of the task: write the agreed scope into the brief, quoted from the conversation, item by item', 'the request names no task: write the agreed scope into its prompt, item by item');
@@ -650,15 +656,16 @@ if (args.length === 0 || args.includes('--help') || args.includes('-h')) {
     if (family) {
       say(`start the subagent with ${passed}${effective ? ` (runs ${effective} ${alias.source === 'package' ? `by the package's model map of ${alias.observedAt}` : 'here'})` : ''} (${parameters})`,
         `start the subagent with ${passed} (${parameters})`);
-    } else say('pass the model and the thinking level in the dispatch itself; a subagent does not inherit them');
+    } else say('pass the model and the thinking level in the dispatch itself; a subagent does not inherit them', 'pass model and effort to the subagent');
     if (effective && !sameModel(seat.model, effective)) say(`routed model ${seat.model} is not selectable here, ${effective} runs; do not switch to a bigger tier because of this`);
     // The map in use is old: the one this alias came from, or the harness's committed entry.
     const aged = harness === 'claude' ? staleNote('claude', alias?.source === 'env' ? null : alias?.observedAt, { local: alias?.source === 'probe' }) : await listingStaleNote(harness);
-    if (aged) say(aged);
+    if (aged) say(aged, aged, { advice: true });
     if (alias && !effective) {
-      say(alias.status === 'ok'
+      const unknown = alias.status === 'ok'
         ? `the last probe found no model for "${family}" here`
-        : `the model alias map is ${alias.status}, so what "${family}" runs here is unknown: ${ASK_TO_PROBE}`);
+        : `the model alias map is ${alias.status}, so what "${family}" runs here is unknown: ${ASK_TO_PROBE}`;
+      say(unknown, unknown, { advice: true });
     }
 
     // An enforcement task (security or auth) is held to a fixed acceptance matrix, frozen by its decision phase.
@@ -682,9 +689,14 @@ if (args.length === 0 || args.includes('--help') || args.includes('-h')) {
     }
     // What the reviewer's final message ends with: the only lines the flow gate reads from it (lib/security-review.mjs).
     if (reviewing) tell(REVIEW_RECORD_RULE);
+    // A security-area review: the built-in checklist always, the Trail of Bits skills when installed, else a declared gap.
+    if (reviewing && options.area === 'security') {
+      // A missing tool is the reviewer's to state and the main thread's to offer to the user.
+      for (const { brief, full, main } of await securityReviewLines({ project, harness, files })) tell(brief, { full, main });
+    }
     // The verdict goes where the gate reads it: after an APPROVE no implementer starts in this run without --reopen.
     if (reviewing) say(`record the verdict once the review answers: \`${CLI_COMMAND} review record --verdict BLOCK --findings <n> --worst <${RANKS.join('|')}>\` for a review with findings, \`${CLI_COMMAND} review record --verdict APPROVE\` for one with none (an APPROVE with findings is refused); --worst names the highest rank found`,
-      `record the verdict: \`${CLI_COMMAND} review record --verdict APPROVE|BLOCK --findings <n> --worst ${RANKS.join('|')}\``);
+      `record the verdict: \`review record --verdict APPROVE|BLOCK --findings <n> --worst ${RANKS.join('|')}\`; a script after it needs a new reviewer`);
     // Every review brief says what blocks. At a review streak: the full criteria and the invariant.
     if (reviewing && escalating && STREAK.block_criteria) {
       tell(`review brief (review streak ${streak}): ${STREAK.block_criteria}; each blocking finding names the criterion it violates`);
@@ -694,19 +706,10 @@ if (args.length === 0 || args.includes('--help') || args.includes('-h')) {
       tell(`block criteria: ${REVIEW_ANY_FINDING_RULE}, whatever its severity; name for each finding what it breaks (a stated invariant, data, security, a regression, or the behaviour the change promised)`);
     }
 
-    // A security-area review: the built-in checklist always, the Trail of Bits skills when installed, else a declared gap.
-    if (reviewing && options.area === 'security') {
-      for (const line of await securityReviewLines({ project, harness, files })) {
-        tell(line);
-        // A missing skill is the reader's to declare, not only the reviewer's.
-        if (line.startsWith('declared gap:')) compact.set(line, 'declared gap: the security review skills are not installed; say so in the review');
-      }
-    }
     const builds = reviewing || writerRole || (!options.role && ['implementation', 'fix', 'mechanical_steps', 'change'].includes(options.phase));
     if (builds) {
       const line = `in the subagent's brief: ${BRIEF_RULE}`;
-      next.push(line);
-      compact.set(line, forSubagent.length > 0 ? null : line);
+      say(line, forSubagent.length > 0 ? null : line, { advice: true });
       if (forSubagent.length > 0) forSubagent.push(BRIEF_RULE);
     }
     // With a stored brief, one line of the answer names the request and the brief.
@@ -714,13 +717,15 @@ if (args.length === 0 || args.includes('--help') || args.includes('-h')) {
 
     // Consecutive review BLOCKs: what steps up, what the next implementer waits for, and the checklist before the next review.
     const escalationLines = [];
+    // The default answer's lines: what refuses a start or is the user's to decide is kept, how to brief is advice.
     const escalationShort = [];
+    const escalate = (text, { keep = false } = {}) => escalationShort.push({ text: `escalation: ${text}`, keep });
     const streakTable = loadMatrix().review_streak ?? null;
     const roleName = options.role ? roleOfAgent(options.role.split(':').pop().toLowerCase()) : null;
     if (escalating) {
       const step = routed.escalation ?? null;
       const decisionPhase = config.complexity_inference?.gate?.decision_phase?.[taskType] ?? options.phase;
-      escalationShort.push(`escalation: review streak ${streak}${step && !step.degraded ? `: this seat steps up ${step.from} -> ${tier} ${routed.thinking_level}` : ''}`);
+      escalate(`review streak ${streak}${step && !step.degraded ? `: this seat steps up ${step.from} -> ${tier} ${routed.thinking_level}` : ''}`);
       escalationLines.push(`review streak ${streak}: the last ${streak} reviews of this run BLOCKed in a row (consecutive), so this round is not one more of the same kind`);
       if (step && !step.degraded) {
         escalationLines.push(`this ${roleName} seat steps up ${step.from} -> ${tier} ${routed.thinking_level} (implementers one tier up, an X seat one thinking level more, never the frontier tier; the test-engineer one thinking level more; the reviewer keeps its seat)`);
@@ -732,7 +737,7 @@ if (args.length === 0 || args.includes('--help') || args.includes('-h')) {
       if (roleName && streakTable?.implementer_roles?.includes(roleName)) {
         // At an advisor level (streak 2, 4, 6: registries/learning.json advisor_at) only the advisor releases the hold.
         const advisorOwed = (STREAK.advisor_at ?? []).includes(streak);
-        escalationShort.push(`escalation: the implementer start is refused until an advisor${advisorOwed ? '' : ' or a plan subagent'} started after the last BLOCK`);
+        escalate(`no implementer start until an advisor${advisorOwed ? '' : ' or a plan subagent'} started after the last BLOCK`, { keep: true });
         const advisorStart = `\`${CLI_COMMAND} dispatch --task-type ${taskType} --phase ${decisionPhase} --role ${shown('llm-orchestrator:advisor')} --area <area|none>\` then \`${CLI_COMMAND} strategy consider\` and the advisor start`;
         const planStart = `\`${CLI_COMMAND} dispatch --task-type ${taskType} --phase ${decisionPhase} --role ${shown('llm-orchestrator:orchestrator')} --area <area|none>\` and the plan subagent's start`;
         escalationLines.push(advisorOwed
@@ -740,12 +745,12 @@ if (args.length === 0 || args.includes('--help') || args.includes('-h')) {
           : `the implementer start is refused (review_streak) until an advisor or a plan subagent started after the last BLOCK: ${advisorStart}, or ${planStart}; a dispatch alone releases nothing`);
       }
       if (advisorRole || roleName === 'orchestrator') {
-        escalationShort.push('escalation: brief it with every BLOCK finding of the streak and ask for the invariant in one sentence');
+        escalate('brief it with every BLOCK finding of the streak and ask for the invariant in one sentence');
         escalationLines.push('brief this subagent with every BLOCK finding of the streak: re-analyse the strategy, the fix plan and the integrity checks, and state the invariant in one sentence');
       }
-      escalationShort.push('escalation: before the next reviewer: the invariant in one sentence, one property test, one predicate (--explain)');
+      escalate('before the next reviewer: the invariant in one sentence, one property test, one predicate (--dry-run --explain)');
       escalationLines.push('pre-review checklist before the next reviewer starts: (1) the invariant in one sentence, with no "or" and no "unless"; (2) one property test of it, written before the example tests; (3) the predicate defined in one place (a search finds one definition); (4) no deadlock: every refusal names a command that clears it; (5) the full suite, run as its own command');
-      if (streak >= STREAK.user_decides_at) escalationShort.push('escalation: the user decides now, through the question tool: redesign, descope or continue');
+      if (streak >= STREAK.user_decides_at) escalate('the user decides now (question tool): redesign, descope or continue', { keep: true });
       if (streak >= STREAK.user_decides_at) escalationLines.push(`at ${streak} consecutive BLOCKs the user decides: ask through the question tool whether to redesign, descope or continue`);
     }
 
@@ -859,10 +864,10 @@ if (args.length === 0 || args.includes('--help') || args.includes('-h')) {
         ...(routed.escalation?.degraded ? [`degraded: escalation — the ${roleName} seat has no higher seat below the frontier tier, so it stays ${routed.escalation.from}`] : []),
         ...(advisorDegraded ? [`degraded: advisor — ${advisorDegraded}`] : []),
       ];
-      const header = dispatchHeader(d, { blocked: routed.blocked ?? null, inventory: Boolean(options.inventory), harness, cli: CLI_COMMAND });
+      const headerOf = (short, left = {}) => dispatchHeader(d, { blocked: routed.blocked ?? null, inventory: Boolean(options.inventory), harness, cli: CLI_COMMAND, short, ...left });
       const read = complexityLine({ complexity: d.complexity.level, source: d.complexity.source, signals: d.complexity.signals, reason: d.complexity.reason });
       const full = [
-        header,
+        headerOf(false),
         read,
         `why: ${d.why.join('; ') || 'default routing'}`,
         ...brief.decided.map((line) => `decided: ${line}`),
@@ -883,53 +888,71 @@ if (args.length === 0 || args.includes('--help') || args.includes('-h')) {
         // A Bash call the gate refuses runs none of its commands: a dispatch chained in one pays for no subagent.
         ...(options['dry-run'] ? [] : [DISPATCH_ALONE_LINE]),
       ];
-      if (options.explain) process.stdout.write(`${full.join('\n')}\n`);
-      else {
+      let printed = full;
+      if (!options.explain) {
+        // A real dispatch that cannot store a file it needs prints the full text: a rerun would not say all of it again.
+        let unstored = false;
         const stored = async (name, lines) => {
           if (options['dry-run']) return null;
           try {
             const path = join(await ensureLedgerDirectory(project, 'briefs'), name);
             await writeFileAtomic(path, `${lines.join('\n')}\n`);
             return path;
-          } catch { return null; }
+          } catch {
+            unstored = true;
+            return null;
+          }
         };
-        const steps = next.map((step) => compact.get(step)).filter(Boolean);
+        const steps = next.filter((step) => compact.get(step)).map((step) => ({ text: `next: ${compact.get(step)}`, keep: !optional.has(step) }));
+        // A stored file sits beside the request file, whose path a step of the answer gives: one long folder path is enough.
+        const beside = (path) => (requestLine && dirname(dirname(path)) === dirname(requestLine.path) ? relative(dirname(requestLine.path), path) : null);
+        let briefPath = null;
         if (forSubagent.length > 0) {
-          const path = await stored(`${dispatchId}.md`, forSubagent);
-          // The brief sits beside the request file: one long folder path is enough.
-          const read = path && requestLine && dirname(dirname(path)) === dirname(requestLine.path)
-            ? `\`${requestLine.path}\` (the request: quote its exact strings), then \`${relative(dirname(requestLine.path), path)}\` beside it,`
-            : `${requestLine ? `\`${requestLine.path}\` (the request: quote its exact strings), then ` : ''}\`${path}\``;
-          steps.push(path ? `start its prompt with: read ${read} and follow it`
-            : `${requestLine ? `put \`${requestLine.path}\` in its prompt, to read first; ` : ''}${options['dry-run'] ? 'its brief lines: --explain prints them (a real dispatch stores them in a file)' : 'its brief lines could not be stored: rerun with --dry-run --explain and paste them into its prompt'}`);
+          const path = briefPath = await stored(`${dispatchId}.md`, forSubagent);
+          const request = requestLine ? `\`${requestLine.path}\` (the request: quote its exact strings), then ` : '';
+          const text = path ? `start its prompt with: read ${request}${beside(path) ? `\`${beside(path)}\` beside it,` : `\`${path}\``} and follow it`
+            : `${requestLine ? `put \`${requestLine.path}\` in its prompt, to read first; ` : ''}its brief lines: rerun with --dry-run --explain`;
+          steps.push({ text: `next: ${text}`, keep: true });
         }
         const why = (automatic[0] && shown(automatic[0])) ?? swap?.tier_note ?? d.why.find((line) => /^(equal-score|exploration|risk floor|review seat|step-up)/.test(line)) ?? d.why[0] ?? 'default routing';
-        const head = [header, clip(read, 120), clip(`why: ${why}`, 110), clip(budgetLine, 120)];
+        const info = (text) => ({ text, keep: false });
         const actions = [
           ...escalationShort,
-          ...degradedLines.map((line) => clip(line, 120)),
-          ...notes.filter((note) => !/^(exploration not taken|frontier budget would refuse)/.test(note)).map((note) => clip(`note: ${note}`, 160)),
-          ...(profileChanged ? [clip(profileChanged, 160)] : []),
-          ...(exploring ? evidence.filter((line) => line.includes('strategy explored')) : []),
-          ...steps.map((step) => `next: ${step}`),
-          ...(marker ? [marker] : []),
+          ...degradedLines.map((line) => ({ text: clip(line, 120), keep: true })),
+          // Said once, a dry run included: no later command prints it.
+          ...(profileChanged ? [{ text: profileChanged, keep: true }] : []),
+          ...[
+            ...notes.filter((note) => !/^(exploration not taken|frontier budget would refuse)/.test(note)).map((note) => clip(`note: ${note}`, 160)),
+            ...(exploring ? evidence.filter((line) => line.includes('strategy explored')) : []),
+          ].map(info),
+          ...steps,
+          // The start is refused without the marker in the prompt.
+          ...(marker ? [{ text: marker, keep: true }] : []),
           // Last, so it is the first line left out of an answer over the limit.
-          ...nearText(near),
+          ...nearText(near).map(info),
         ];
+        const first = { text: headerOf(true), keep: true };
+        let answer = [first, ...[clip(read, 120), clip(`why: ${why}`, 110), clip(budgetLine, 120)].map(info), ...actions];
         // A Bash call the gate refuses runs none of its commands: a dispatch chained in one pays for no subagent.
-        const tail = options['dry-run'] ? [] : [DISPATCH_ALONE_LINE];
-        const bytes = (lines) => Buffer.byteLength(`${[...lines, ...tail].join('\n')}\n`);
-        let answer = [...head, ...actions];
-        // Over the limit the reasoning goes first; a step is never dropped without a place to read it.
-        if (bytes(answer) > OUTPUT_LIMIT) answer = [header, clip(budgetLine, 80), ...actions];
-        if (bytes(answer) > OUTPUT_LIMIT) {
+        let tail = options['dry-run'] ? [] : [DISPATCH_ALONE_LINE];
+        let more = [];
+        const over = () => Buffer.byteLength(`${[...answer.map((line) => line.text), ...more, ...tail].join('\n')}\n`) > OUTPUT_LIMIT;
+        // Over the limit the answer names the file that has every line in full (a dry run: the command), and its bytes count.
+        // Then the reasoning goes, the price, the reason in the credit line, the lines that are advice, from the last, and the
+        // role in the header. A kept line is never left out: with only those left, the answer goes over the limit.
+        if (over()) {
           const path = await stored(`${dispatchId}-all.txt`, full);
-          const more = path ? `more steps: read \`${path}\`` : 'more steps: rerun with --dry-run --explain';
-          while (answer.length > 2 && bytes([...answer, more]) > OUTPUT_LIMIT) answer.pop();
-          answer.push(more);
+          more = [!path ? 'more: rerun with --dry-run --explain' : `more: read ${briefPath ? `\`${basename(path)}\` beside the brief` : beside(path) ? `\`${beside(path)}\` beside the request` : `\`${path}\``}`];
+          answer = [first, info(clip(budgetLine, 80)), ...actions];
+          if (over()) answer[0] = { text: headerOf(true, { price: false }), keep: true };
+          if (over()) tail = tail.map((line) => line.replace(/;.*$/, '.'));
+          while (over() && answer.some((line) => !line.keep)) answer.splice(answer.findLastIndex((line) => !line.keep), 1);
+          if (over()) tail = [];
+          if (over()) answer[0] = { text: headerOf(true, { price: false, role: false }), keep: true };
         }
-        process.stdout.write(`${[...answer, ...(block ? ['', block] : []), ...tail].join('\n')}\n`);
+        if (!unstored) printed = [...answer.map((line) => line.text), ...more, ...(block ? ['', block] : []), ...tail];
       }
+      process.stdout.write(`${printed.join('\n')}\n`);
     }
   } catch (error) {
     process.stderr.write(`${error.message}\n`);

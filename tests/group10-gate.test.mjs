@@ -6,11 +6,12 @@
 import './state-preload.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { link, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
+import { execFileSync } from 'node:child_process';
+import { chmod, link, mkdir, mkdtemp, readFile, readdir, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { denialFor, handleHook, normalizePayload, parseRoutingCalls } from '../lib/flow-gate.mjs';
+import { UNREAD_SENTENCE, denialFor, handleHook, normalizePayload, parseRoutingCalls } from '../lib/flow-gate.mjs';
 import { requestPath } from '../lib/request-file.mjs';
 import * as toolUse from '../lib/tool-use.mjs';
 
@@ -195,6 +196,257 @@ test('A5: in a DEPLOY run `bash -c \'<<<x git push\'` is held as `git push` is',
   assert.match(denied(await r.shell("bash -c '<<<x git push'")) ?? '', /Not released yet/);
   assert.match(denied(await r.shell("sh -c '<<<x npm publish'")) ?? '', /Not released yet/);
   assert.match(denied(await r.shell("bash -c -- '<<<x git push'")) ?? '', /Not released yet/);
+});
+
+test('A5: in a DEPLOY run a git line whose aliases were not read in time is refused as unread, not as an untested release', async (t) => {
+  const r = await rig(t);
+  await r.open('DEPLOY');
+  const line = 'git diff -U0 a.mjs | cut -c1-420';
+  assert.equal(denied(await r.shell(line)), null, 'with the aliases read, the line is no release');
+  // Only the alias read asks for this key: a getter that throws stands for that read running out of time.
+  Object.defineProperty(r.env, 'GIT_CONFIG_GLOBAL', { get() { throw new Error('not read in time'); } });
+  const refused = denied(await r.shell(line)) ?? '';
+  assert.match(refused, /could not read this call in time/);
+  assert.ok(refused.endsWith(UNREAD_SENTENCE), refused);
+  assert.equal(refused.split(UNREAD_SENTENCE).length, 2, 'the sentence once');
+  assert.doesNotMatch(refused, /Not released yet/);
+  assert.match(denied(await r.shell('git push')) ?? '', /Not released yet/, 'the text alone shows this release');
+});
+
+/** A subagent's hook fields. */
+const SUBAGENT = { agent_id: 'fix1', agent_type: FIXER };
+
+/** A DEPLOY run, or `type`'s. */
+async function opened(t, type = 'DEPLOY', options = {}) {
+  const r = await rig(t, options);
+  await r.open(type);
+  return r;
+}
+
+/** A shell command that runs and ends well: its PreToolUse, let through, and its PostToolUse. */
+async function ran(r, command, more = {}) {
+  const call = { tool_use_id: `ran-${command}`, ...more };
+  assert.equal(denied(await r.shell(command, call)), null, `${command}: let through`);
+  await r.send('PostToolUse', { tool_name: 'Bash', tool_input: { command }, tool_response: { stdout: '', stderr: '', interrupted: false }, ...call });
+}
+
+test('A5: in a DEPLOY run a subagent\'s release with no passed test is refused and leaves no trace', async (t) => {
+  const r = await opened(t);
+  for (const command of ['git push', 'npm publish', 'npm test && git push']) {
+    assert.match(denied(await r.shell(command, SUBAGENT)) ?? '', /Not released yet/, command);
+  }
+  assert.equal((await r.state()).run.test_starts, undefined, 'the refused line started no test run');
+  Object.assign(r.env, { GIT_CONFIG_COUNT: '1', GIT_CONFIG_KEY_0: 'alias.pu', GIT_CONFIG_VALUE_0: 'push' });
+  assert.match(denied(await r.shell('git pu', SUBAGENT)) ?? '', /Not released yet/, 'a release through a git alias');
+});
+
+test('A5: in a DEPLOY run a test suite a subagent ran and that passed releases the push, its own and the main thread\'s', async (t) => {
+  const r = await opened(t);
+  assert.match(denied(await r.shell('git push')) ?? '', /Not released yet/, 'held before the suite');
+  await ran(r, 'npm test', SUBAGENT);
+  assert.equal(denied(await r.shell('git push', SUBAGENT)), null);
+  assert.equal(denied(await r.shell('npm publish', SUBAGENT)), null);
+  assert.equal(denied(await r.shell('git push')), null);
+});
+
+test('A5: in a DEPLOY run a subagent\'s git line that only reads passes, and is refused as unread when its aliases were not read in time', async (t) => {
+  const r = await opened(t);
+  const line = 'git diff -U0 a.mjs | cut -c1-420';
+  for (const command of [line, 'git status']) assert.equal(denied(await r.shell(command, SUBAGENT)), null, command);
+  Object.defineProperty(r.env, 'GIT_CONFIG_GLOBAL', { get() { throw new Error('not read in time'); } });
+  for (const command of [line, 'git status']) {
+    const refused = denied(await r.shell(command, SUBAGENT)) ?? '';
+    assert.match(refused, /could not read this call in time/, command);
+    assert.ok(refused.endsWith(UNREAD_SENTENCE), refused);
+    assert.equal(refused.split(UNREAD_SENTENCE).length, 2, 'the sentence once');
+    assert.doesNotMatch(refused, /Not released yet/, command);
+  }
+  // A literal push is a release whatever the aliases say: it keeps the release gate's own refusal.
+  assert.match(denied(await r.shell('git push', SUBAGENT)) ?? '', /Not released yet/);
+});
+
+test('A5: in a DEPLOY run an edit that was not read in time is refused as unread and records no change', async (t) => {
+  for (const [who, more] of [['a subagent', SUBAGENT], ['the main thread', {}]]) {
+    const r = await opened(t);
+    const { run } = await r.state();
+    const file_path = join(r.root, 'src/a.mjs');
+    // The replaced text throws when read: the call's identity is read, the edit is not.
+    const unread = { file_path, get old_string() { throw new Error('not read in time'); }, new_string: 'b' };
+    const refused = denied(await r.tool('Edit', unread, more)) ?? '';
+    assert.match(refused, /could not read this call in time/, who);
+    assert.ok(refused.endsWith(UNREAD_SENTENCE), refused);
+    assert.equal(refused.split(UNREAD_SENTENCE).length, 2, 'the sentence once');
+    assert.doesNotMatch(refused, /Not released yet/, who);
+    assert.deepEqual((await r.state()).run, run, `${who}: nothing of the edit is recorded`);
+    assert.equal(denied(await r.tool('Edit', { file_path, old_string: 'a', new_string: 'b' }, more)), null, `${who}: read in time, the edit passes`);
+  }
+});
+
+/** Every path under `folders`, sorted: what a call made or removed shows as a difference. */
+const paths = async (...folders) => (await Promise.all(folders.map(async (folder) => (await readdir(folder, { recursive: true })).map((name) => join(folder, name))))).flat().sort();
+
+test('A5: a subagent\'s call that no run counts writes nothing, in the project or in the state root', async (t) => {
+  const made = {};
+  for (const command of ['git status', 'git push', 'kubectl apply -f k8s.yaml']) {
+    const root = await mkdtemp(join(tmpdir(), 'g10-'));
+    const home = await mkdtemp(join(tmpdir(), 'g10-home-'));
+    t.after(() => Promise.all([rm(root, { recursive: true, force: true }), rm(home, { recursive: true, force: true })]));
+    await mkdir(join(root, '.git'));
+    const env = { LLM_ORCHESTRATOR_SKIP_TOOLS: skipsBut(), LLM_ORCHESTRATOR_STATE: join(home, 'state') };
+    const before = await paths(root, home);
+    const payload = { hook_event_name: 'PreToolUse', session_id: 's1', cwd: root, tool_use_id: 't1', tool_name: 'Bash', tool_input: { command }, ...SUBAGENT };
+    assert.equal(denied(await handleHook({ payload, project: root, env, home, now: Date.now() })), null, command);
+    made[command] = (await paths(root, home)).filter((path) => !before.includes(path)).map((path) => path.replace(root, 'project').replace(home, 'home'));
+  }
+  assert.deepEqual(made, { 'git status': [], 'git push': [], 'kubectl apply -f k8s.yaml': [] });
+});
+
+test('A5: with a FEATURE run open, a subagent\'s git line changes nothing and reads no git alias', async (t) => {
+  const r = await opened(t, 'FEATURE');
+  const file = join(r.root, '.orchestrator-run', 'sessions', 's1.json');
+  const [state, tree] = [await readFile(file, 'utf8'), await paths(r.root, r.home)];
+  let reads = 0;
+  Object.defineProperty(r.env, 'GIT_CONFIG_GLOBAL', { get() { reads += 1; return undefined; } });
+  for (const command of ['git status', 'git push', 'git pu']) assert.equal(denied(await r.shell(command, SUBAGENT)), null, command);
+  assert.equal(await readFile(file, 'utf8'), state, 'the state is as it was');
+  assert.deepEqual(await paths(r.root, r.home), tree, 'nothing made or removed');
+  assert.equal(reads, 0, 'no DEPLOY run: the aliases are not read');
+});
+
+/** The git alias `pu` of `push`, as the hook's environment gives it. */
+const PUSH_ALIAS = { GIT_CONFIG_COUNT: '1', GIT_CONFIG_KEY_0: 'alias.pu', GIT_CONFIG_VALUE_0: 'push' };
+
+let twice = 0;
+/**
+ * A shell call sent from `sub`, so the gate reads it twice: from there, then from the project root. `first` and `second` say
+ * how each reading ends: `read`, `unread` (it throws at the call's input, as a reading stopped by its deadline does), or
+ * `other` (the call's event is not read either, so the reading cannot name the call).
+ */
+async function readTwice(r, command, { first = 'read', second = 'read', more = {} } = {}) {
+  const cwd = join(r.root, 'sub');
+  await mkdir(cwd, { recursive: true });
+  const none = { event: 0, input: 0 };
+  let failures = { ...none, input: first === 'read' ? 0 : 1 };
+  const take = (field, value) => {
+    if (failures[field] === 0) return value;
+    failures[field] -= 1;
+    throw new Error('not read in time');
+  };
+  const payload = {
+    get hook_event_name() { return take('event', 'PreToolUse'); }, get tool_input() { return take('input', { command }); },
+    session_id: 's1', cwd, tool_use_id: `twice-${twice += 1}`, tool_name: 'Bash', ...more,
+  };
+  const answer = handleHook({ payload, project: cwd, env: r.env, home: r.home, now: Date.now() + 60_000 });
+  // The first reading is over when `handleHook` first waits: what is set here is met by the second. `other` fails twice: the
+  // reading, then the look at the call's identity that follows it.
+  const met = { ...failures };
+  failures = { read: { ...none }, unread: { ...none, input: 1 }, other: { ...none, event: 2 } }[second];
+  const output = await answer;
+  assert.deepEqual([met, failures], [none, none], 'setup: each reading met its failure');
+  return output;
+}
+
+/** How the gate answered: a release held, a call refused as unread (its sentence once, at the end), let through, or what else it said. */
+function verdict(output) {
+  const reason = denied(output);
+  if (reason === null) return 'let through';
+  if (/Not released yet/.test(reason)) return 'held';
+  return /could not read this call in time/.test(reason) && reason.split(UNREAD_SENTENCE).length === 2 && reason.endsWith(UNREAD_SENTENCE) ? 'unread' : reason;
+}
+
+test('A5: in a DEPLOY run no release passes, whichever of the two readings of the line failed, from any thread', async (t) => {
+  const expected = {};
+  const got = {};
+  for (const [who, more] of [['main thread', {}], ['subagent', SUBAGENT]]) {
+    const r = await opened(t);
+    Object.assign(r.env, PUSH_ALIAS);
+    for (const first of ['read', 'unread']) {
+      for (const command of ['git pu', 'git push']) {
+        for (const second of ['read', 'unread', 'other']) {
+          const row = `${who}, ${command}: ${first}, then ${second}`;
+          expected[row] = second === 'read' ? 'held' : 'unread';
+          got[row] = verdict(await readTwice(r, command, { first, second, more }));
+        }
+      }
+      // The last reading decides: one that finished and found no release lets the line through, whatever the first was.
+      expected[`${who}, git status: ${first}, then read`] = 'let through';
+      got[`${who}, git status: ${first}, then read`] = verdict(await readTwice(r, 'git status', { first, more }));
+    }
+  }
+  assert.deepEqual(got, expected);
+});
+
+test('A5: with no run or a FEATURE run, a subagent\'s git line read once and not from the root is refused as unread and writes nothing', async (t) => {
+  for (const type of [null, 'FEATURE']) {
+    for (const second of ['unread', 'other']) {
+      const r = type ? await opened(t, type) : await rig(t);
+      await mkdir(join(r.root, 'sub'));
+      const [state, tree] = [await r.state(), await paths(r.root, r.home)];
+      const row = `${type ?? 'no run'}: read, then ${second}`;
+      assert.equal(verdict(await readTwice(r, 'git status', { second, more: SUBAGENT })), 'unread', row);
+      assert.deepEqual(await r.state(), state, `${row}: the state is as it was`);
+      assert.deepEqual(await paths(r.root, r.home), tree, `${row}: nothing made or removed`);
+    }
+  }
+});
+
+/** What a subagent's shell line sent from `sub` made in a project the gate never wrote in: files there, and folders marked as seen. */
+async function madeBy(t, command, readings = {}) {
+  const root = await mkdtemp(join(tmpdir(), 'g10-'));
+  const home = await mkdtemp(join(tmpdir(), 'g10-home-'));
+  t.after(() => Promise.all([rm(root, { recursive: true, force: true }), rm(home, { recursive: true, force: true })]));
+  await mkdir(join(root, '.git'));
+  await mkdir(join(root, 'sub'));
+  const env = { LLM_ORCHESTRATOR_SKIP_TOOLS: skipsBut(), LLM_ORCHESTRATOR_STATE: join(home, 'state') };
+  const before = await paths(root);
+  const answer = verdict(await readTwice({ root, home, env }, command, { ...readings, more: SUBAGENT }));
+  const marks = (await paths(home)).filter((path) => path.startsWith(join(home, 'state', 'opt-out', 's1', '/')));
+  return { answer, project: (await paths(root)).length > before.length, marks: marks.length };
+}
+
+test('A5: with no run open a subagent\'s call marks the folders it stands in when its last reading gives the gate something to judge', async (t) => {
+  // Two folders, `sub` and the project. The write is one into the project only when read from its root.
+  const table = [
+    ['a test run', 'npm test', {}, { answer: 'let through', project: true, marks: 2 }],
+    ['a write only the second reading sees', 'git status && echo x > ../a.mjs', {}, { answer: 'let through', project: true, marks: 2 }],
+    ['nothing to judge', 'git status', {}, { answer: 'let through', project: false, marks: 0 }],
+    ['not read from the root', 'git status', { second: 'unread' }, { answer: 'unread', project: false, marks: 0 }],
+    // Marked at the first reading, which was not finished: until the second nothing says the gate has nothing to judge.
+    ['not read at first, then nothing to judge', 'git status', { first: 'unread' }, { answer: 'let through', project: false, marks: 2 }],
+  ];
+  const got = {};
+  for (const [label, command, readings] of table) got[label] = await madeBy(t, command, readings);
+  assert.deepEqual(got, Object.fromEntries(table.map(([label, , , expected]) => [label, expected])));
+});
+
+test('A5: a DEPLOY run whose sealed state was removed, damaged or put out of reach still refuses a subagent\'s release', async (t) => {
+  const ledger = (r) => join(r.root, '.orchestrator-run');
+  const entry = (r) => join(ledger(r), 'sessions', 's1.json');
+  const damages = {
+    removed: (r) => rm(entry(r)),
+    rewritten: (r) => writeFile(entry(r), '{}\n'),
+    'a directory': async (r) => { await rm(entry(r)); await mkdir(entry(r)); },
+    'a FIFO': async (r) => { await rm(entry(r)); execFileSync('mkfifo', [entry(r)]); },
+    'mode 000': (r) => chmod(entry(r), 0o000),
+    'its folder mode 000': (r) => chmod(join(ledger(r), 'sessions'), 0o000),
+    'the ledger a link': async (r) => { await rm(ledger(r), { recursive: true }); await symlink(r.home, ledger(r)); },
+    'the ledger a file': async (r) => { await rm(ledger(r), { recursive: true }); await writeFile(ledger(r), 'x'); },
+  };
+  for (const [label, damage] of Object.entries(damages)) {
+    for (const command of ['git push', 'git pu']) {
+      const r = await opened(t);
+      Object.assign(r.env, { GIT_CONFIG_COUNT: '1', GIT_CONFIG_KEY_0: 'alias.pu', GIT_CONFIG_VALUE_0: 'push' });
+      await damage(r);
+      assert.match(denied(await r.shell(command, SUBAGENT)) ?? '', /Not released yet/, `${label}: ${command}`);
+    }
+  }
+});
+
+test('A5: a subagent\'s release is not held outside a DEPLOY run, nor with the refusals off', async (t) => {
+  const feature = await opened(t, 'FEATURE');
+  for (const command of ['git push', 'npm publish']) assert.equal(denied(await feature.shell(command, SUBAGENT)), null, `FEATURE: ${command}`);
+  const off = await opened(t, 'DEPLOY', { env: { LLM_ORCHESTRATOR_NO_ENFORCE: '1' } });
+  for (const command of ['git push', 'npm publish']) assert.equal(denied(await off.shell(command, SUBAGENT)), null, `no enforcement: ${command}`);
 });
 
 // ------------------------------------------------------------------ A6: a version-only edit of package.json

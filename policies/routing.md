@@ -33,8 +33,8 @@ The registry wins over prose. Quote a price, score or total only as a repo comma
 
 A catalog entry, a benchmark row or a configured credential does not prove this session can dispatch a model. Never launch another harness, install a provider or spend credits only to find out.
 
-- Read the session's model picker, tool schema or a read-only model list, or `llm-orchestrator models discover --harness <h>`
-  (its `--probe` spends money: only when the user asks). Unknown access or effort stays unknown. Never emit credentials, config dumps or auth headers.
+- Read the session's model picker, tool schema or a read-only model list, or check a snapshot of it with `llm-orchestrator models discover --harness <h> --input <snapshot>`
+  (`--probe` spends money: only when the user asks). Unknown access or effort stays unknown. Never emit credentials, config dumps or auth headers.
 - Refresh on session start, account, provider or workspace change, a model or effort rejection, or a quota change.
 - Name only models the current tooling can call, never date-suffixed ids.
 
@@ -42,7 +42,7 @@ A catalog entry, a benchmark row or a configured credential does not prove this 
 
 - `dispatch` says which model the alias runs instead. That is never a reason to move to a bigger tier.
 - `blocked: "no eligible model"` or `no ladder for this harness` seats nothing: pass `--inventory` (from
-  `models discover`). Never pick a quieter tier or borrow another provider's ladder by hand.
+  `models discover --input <snapshot>`, the session's own model list; what `--config` or `--native` writes seats nothing). Never pick a quieter tier or borrow another provider's ladder by hand.
 - A substitution that violates a floor invalidates the phase. Never fall back silently: say `degraded: <item>`.
 
 ## Tiers

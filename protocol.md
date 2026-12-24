@@ -173,7 +173,7 @@ so the routed tier handles the same class of task next time. The rules are in
 A matched card or a spent cap never lowers a review floor and never removes an independent reviewer.
 The advisor seat, the equal-score swap and a risk-floor review above the cap are ruled in [learning](policies/learning.md); the hold after review BLOCKs in [dispatch](policies/dispatch.md).
 A security-area review brief always carries `policies/security-review-checklist.md`, which holds the security seat's verdict rule; the dispatch
-names the Trail of Bits `differential-review` and `fp-check` skills or declares the gap (and `semgrep --config auto` when semgrep is on PATH).
+names the Trail of Bits `differential-review` and `fp-check` skills or declares the gap, and gives the `semgrep scan` of the changed files, or says there is none.
 Every reviewer seat ends its final message with the block in [Reviewer grammar](policies/verification.md#reviewer-grammar-the-one-place-its-tokens-are-named), which also says when an outcome is owed and when a BLOCK lifts.
 Fix rounds and the delta check: [Minor findings](policies/verification.md#minor-findings-concerns-and-out-of-scope-calls).
 

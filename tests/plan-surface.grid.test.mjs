@@ -533,7 +533,7 @@ test('dispatch on a harness with no ladder and no inventory says BLOCKED first, 
     '--task-type', 'CONFIG', '--phase', matrix.task_flows.CONFIG.phases[0].phase, '--harness', 'kilo', '--dry-run', '--project', project],
   { encoding: 'utf8', env: { ...process.env, LLM_ORCHESTRATOR_NO_ENFORCE: '1' } });
   const nextLines = output.split('\n').filter((line) => line.startsWith('next: '));
-  assert.equal(nextLines[0], 'next: BLOCKED: no ladder for this harness: pass --inventory (see models discover); pass --inventory or run models discover', output);
+  assert.equal(nextLines[0], 'next: BLOCKED: put session models in <snapshot>, run `models discover --harness kilo --input <snapshot> --output <new>`; add --inventory <new>', output);
 });
 
 test('a shard writer_effort with no writer_model applies to the ledger writer, as route --writer-effort does', async () => {
@@ -626,10 +626,13 @@ async function blockedCases() {
   const { BLOCKED_NO_LADDER, BLOCKED_NO_MODEL, BLOCKED_NO_REVIEW_MODEL } = await import('../lib/router.mjs');
   const sonnet = loadTopModels().models.find((entry) => entry.key === 'claude-sonnet-5-5');
   return [
-    { reason: BLOCKED_NO_LADDER, task: 'CONFIG', phase: matrix.task_flows.CONFIG.phases[0].phase, harness: 'kilo', inventory: null, area: null },
+    { reason: BLOCKED_NO_LADDER, task: 'CONFIG', phase: matrix.task_flows.CONFIG.phases[0].phase, harness: 'kilo', inventory: null, area: null,
+      wayOut: /session('s)? model.*models discover --harness kilo --input <snapshot> --output <new>`.*(pass|add) .*--inventory/ },
     { reason: BLOCKED_NO_MODEL, task: 'CONFIG', phase: matrix.task_flows.CONFIG.phases[0].phase, harness: 'kilo', area: null,
+      wayOut: /inventory (given holds no model for this seat|has no model;).*refresh.*models discover --harness kilo --input <snapshot> --output <new>`/,
       inventory: { revision: 1, models: [{ id: 'unrated-runtime-model', provider: 'gateway', availability: 'exposed', source: 'test' }] } },
     { reason: BLOCKED_NO_REVIEW_MODEL, task: 'OPS', phase: 'pre_check', harness: 'claude', area: 'auth',
+      wayOut: /inventory (given holds no model for the review floor|has no review model).*refresh.*models discover --harness claude --input <snapshot> --output <new>`/,
       inventory: { revision: 1, models: [{ id: sonnet.api_ids?.claude ?? sonnet.key, availability: 'exposed', source: 'test' }] } },
   ];
 }
@@ -689,6 +692,15 @@ test('T1: a blocked seat describes no seat on any surface (estimateFlow, buildSh
     assert.equal(brief.dispatch.est_usd_per_task, null, `${where}: dispatch cost`);
     assert.ok(!brief.next.some((line) => /start the subagent with model/.test(line)), `${where}: no start line: ${brief.next.join(' | ')}`);
     assert.ok(brief.next[0].startsWith(`BLOCKED: ${entry.reason}`), `${where}: the BLOCKED line first`);
+    // t779: the step gives the way out of this case, in --json and in the default answer.
+    const answer = execFileSync(process.execPath, [new URL('../bin/dispatch.mjs', import.meta.url).pathname, '--task-type', entry.task, '--phase', entry.phase,
+      ...args.slice(4).filter((arg) => arg !== '--json'), '--dry-run', '--project', project],
+    { encoding: 'utf8', env: { ...process.env, LLM_ORCHESTRATOR_NO_ENFORCE: '1' } });
+    const shown = answer.split('\n').find((line) => line.startsWith('next: BLOCKED: '));
+    for (const [surface, step] of [['--json', brief.next[0]], ['default answer', shown]]) {
+      assert.match(step, entry.wayOut, `${where}: ${surface}`);
+      assert.doesNotMatch(step, /--config|--native/, `${where}: ${surface}: neither gives an inventory that dispatch can seat`);
+    }
   }
 });
 

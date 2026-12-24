@@ -125,12 +125,19 @@ test('--all-missing (what a stored acceptance runs) leaves a tool with an unpinn
 test('an OpenCode 2.x config takes the unpinned marketplace form, so it needs its own yes there and only there', async () => {
   const home = await scratch();
   const options = { harness: 'opencode', yes: true, pinnedOnly: true, home, env: {}, run: ok(), ...mac };
-  assert.equal((await installTools(['trailofbits-security'], options))[0].status, 'installed');
+  assert.equal((await installTools(['caveman'], options))[0].status, 'installed');
   await mkdir(join(home, '.config', 'opencode'), { recursive: true });
   await writeFile(join(home, '.config', 'opencode', 'opencode.json'), '{"plugins":{}}');
-  const [v2] = await installTools(['trailofbits-security'], options);
+  const [v2] = await installTools(['caveman'], options);
   assert.equal(v2.status, 'needs_explicit_yes');
   assert.match(v2.unpinned[0].step, /opencode\.json/);
+});
+
+test('trailofbits-security on Claude Code runs the pinned skills CLI, with no Claude Code minimum version and no plugin command', async () => {
+  const calls = [];
+  const [result] = await installTools(['trailofbits-security'], { harness: 'claude', yes: true, home: await scratch(), env: {}, run: ok(calls), ...mac });
+  assert.equal(result.status, 'installed');
+  assert.deepEqual(calls, ['npx -y skills@1.11.0 add trailofbits/skills#c8b882174a4a67ef0ff56ea9eb1f02fd62e764e5 -s differential-review fp-check -g -a claude-code -y']);
 });
 
 test('the CLI and the question say which steps fetch the newest code', async () => {

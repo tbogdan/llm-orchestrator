@@ -113,7 +113,8 @@ agent to use them, and tells you when one is missing, with the exact install com
 | [Impeccable](https://impeccable.style) | A design pass before building and a polish pass before review. | Any UI work |
 | [Copywriting skills](https://github.com/coreyhaines31/marketingskills) | Clear text for people, with no invented claims. | Copy, emails, docs, release notes |
 | [Playwright](https://github.com/microsoft/playwright-mcp) | Reproduces and confirms a UI bug in a real browser. | UI bugs |
-| [Trail of Bits skills](https://github.com/trailofbits/skills) (`differential-review`, `fp-check`) | A security review of the diff, then a false-positive check of each finding before it can block. Recommended; installed on your yes: as plugins on Claude Code and Codex, as skills on OpenCode and Kilo. | Security-area reviews |
+| [Trail of Bits skills](https://github.com/trailofbits/skills) (`differential-review`, `fp-check`) | A security review of the diff, then a false-positive check of each finding before it can block. Recommended; installed on your yes, as skills on every harness. | Security-area reviews |
+| [Semgrep](https://github.com/semgrep/semgrep) | A static scan of the changed files, so a security review does not rest on reading alone. The code is scanned on your machine; the rules are downloaded from semgrep.dev. Recommended; installed on your yes. | Security-area reviews |
 
 Every security-area review brief also carries a built-in checklist, `policies/security-review-checklist.md`
 (adapted from Anthropic's MIT [security-review prompt](https://github.com/anthropics/claude-code-security-review)),

@@ -73,7 +73,7 @@ test('no field drops a severity record (J5): a confidence below 8, a FALSE POSIT
 });
 
 test('prose, the checklist, the brief, templates and quoted text hold no record', async () => {
-  const brief = (await securityReviewLines({ project: null, env: { PATH: '' }, files: ['a.js'] })).join('\n');
+  const brief = (await securityReviewLines({ project: null, env: { PATH: '' }, files: ['a.js'] })).map((line) => line.brief).join('\n');
   for (const text of [
     readFileSync(join(REPO, 'policies', 'security-review-checklist.md'), 'utf8'), brief, SECURITY_VERDICT_RULE,
     'I found a HIGH severity issue with confidence 9, a TRUE POSITIVE.',

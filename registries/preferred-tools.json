@@ -1483,27 +1483,20 @@
       "display_name": "Trail of Bits security review skills (differential-review, fp-check)",
       "recommendation_kind": "product",
       "installable": true,
-      "install": "In Claude Code: `/plugin marketplace add trailofbits/skills#c8b882174a4a67ef0ff56ea9eb1f02fd62e764e5` then `/plugin install differential-review@trailofbits` and `/plugin install fp-check@trailofbits`. In Codex: `codex plugin marketplace add trailofbits/skills --ref c8b882174a4a67ef0ff56ea9eb1f02fd62e764e5` then `codex plugin add differential-review@trailofbits` and `codex plugin add fp-check@trailofbits`. Optional: `static-analysis@trailofbits` (semgrep, CodeQL)",
+      "install": "`npx -y skills@1.11.0 add trailofbits/skills#c8b882174a4a67ef0ff56ea9eb1f02fd62e764e5 -s differential-review fp-check -g -a <agent> -y`, where <agent> is `claude-code`, `codex`, `opencode` or `kilo`. Optional, by hand: the `static-analysis` plugin of the same repository (semgrep, CodeQL)",
       "source_url": "https://github.com/trailofbits/skills",
       "license": "CC-BY-SA-4.0",
       "importance": "A security-area review runs differential-review on the diff and fp-check on each finding, so a BLOCK rests on a verified, exploitable finding; without them the reviewer works from the built-in checklist alone (a declared gap).",
       "prerequisites": [
-        "Claude Code 2.1.324+ to add its marketplace at a pinned commit",
-        "Claude Code or Codex with plugin marketplaces; optional static-analysis needs semgrep or CodeQL on PATH"
+        "Node.js (npx)",
+        "optional static-analysis needs semgrep or CodeQL on PATH"
       ],
       "install_steps": {
         "claude": [
-          {
-            "command": "claude plugin marketplace add trailofbits/skills#c8b882174a4a67ef0ff56ea9eb1f02fd62e764e5",
-            "min_claude_version": "2.1.324", "note": "a marketplace pinned to a commit needs Claude Code 2.1.324 or later"
-          },
-          "claude plugin install differential-review@trailofbits -y",
-          "claude plugin install fp-check@trailofbits -y"
+          "npx -y skills@1.11.0 add trailofbits/skills#c8b882174a4a67ef0ff56ea9eb1f02fd62e764e5 -s differential-review fp-check -g -a claude-code -y"
         ],
         "codex": [
-          "codex plugin marketplace add trailofbits/skills --ref c8b882174a4a67ef0ff56ea9eb1f02fd62e764e5",
-          "codex plugin add differential-review@trailofbits",
-          "codex plugin add fp-check@trailofbits"
+          "npx -y skills@1.11.0 add trailofbits/skills#c8b882174a4a67ef0ff56ea9eb1f02fd62e764e5 -s differential-review fp-check -g -a codex -y"
         ],
         "opencode": [
           "npx -y skills@1.11.0 add trailofbits/skills#c8b882174a4a67ef0ff56ea9eb1f02fd62e764e5 -s differential-review fp-check -g -a opencode -y"
@@ -1512,18 +1505,59 @@
           "npx -y skills@1.11.0 add trailofbits/skills#c8b882174a4a67ef0ff56ea9eb1f02fd62e764e5 -s differential-review fp-check -g -a kilo -y"
         ]
       },
-      "install_evidence": "Claude Code: trailofbits/skills README (marketplace section) and .claude-plugin/marketplace.json name \"trailofbits\", checked 2026-12-16; the `claude plugin` CLI form mirrors the README slash commands as for the other marketplace entries. Codex: README Codex section, and the codex CLI help (16 Dec): `codex plugin marketplace add <SOURCE>` takes owner/repo[@ref], `codex plugin add PLUGIN@MARKETPLACE` exists. That Codex names the marketplace `trailofbits` is inferred from marketplace.json (the README's `<plugin-name>@trailofbits` agrees); not observed in a real Codex install. OpenCode and Kilo: the skills CLI reads .claude-plugin/marketplace.json (vercel-labs/skills docs (commands.md: add -g, -a <agent>, -s <skills...>, -y; agents.md agent ids claude-code, codex, opencode, kilo; creating-skills.md: .claude-plugin/marketplace.json discovery), read 2026-12-16; npx skills 1.11.0 flags verified locally by the coordinator; not run). OpenCode 2.x (`plugins` / `marketplaces` keys): shape taken from a real 2.x user config; unverified against the OpenCode CLI (not installed here)",
-      "notes": "Recommended, never mandatory; referenced by name only, their CC-BY-SA-4.0 text is not bundled. OpenCode and Kilo get the skills only, through the skills CLI (it reads the repository marketplace manifest): no plugin wiring. Every security review brief also carries the package checklist policies/security-review-checklist.md, installed or not.",
-      "repository": "https://github.com/trailofbits/skills",
-      "opencode_v2": {
-        "unpinned": "no ref form is documented for an OpenCode 2.x marketplace source, so it reads the newest commit",
-        "marketplace": "trailofbits",
-        "source": "github:trailofbits/skills",
-        "plugins": [
-          "differential-review@trailofbits",
-          "fp-check@trailofbits"
+      "install_evidence": "The skills CLI reads the repository's .claude-plugin/marketplace.json (vercel-labs/skills docs, read 2026-12-16: add -g, -a <agent>, -s <skills...>, -y; agent ids claude-code, codex, opencode, kilo). Run on macOS 2026-12-24 at this commit with `-a claude-code codex kilo`: the files are in ~/.agents/skills/<name>, linked from ~/.claude/skills/<name>, and `tools missing` then lists neither skill as missing on any of the four harnesses. `-a opencode` itself was not run.",
+      "notes": "Recommended, never mandatory; referenced by name only, their CC-BY-SA-4.0 text is not bundled. Every harness gets the skills only, through the skills CLI. Not the plugin, because the fp-check plugin adds Stop and SubagentStop prompt hooks: an extra model call at the end of every turn and every subagent, in every project. A plugin you already have still counts as present. Every security review brief also carries the package checklist policies/security-review-checklist.md, installed or not.",
+      "repository": "https://github.com/trailofbits/skills"
+    },
+    {
+      "id": "semgrep",
+      "offer": "install",
+      "kind": "cli",
+      "capabilities": [
+        "review.security"
+      ],
+      "scope": "user",
+      "source": "recommended companion for the security review gate: its executed static check (lib/security-review.mjs)",
+      "display_name": "Semgrep",
+      "recommendation_kind": "product",
+      "installable": true,
+      "install": "`uv tool install semgrep==1.190.0`",
+      "source_url": "https://github.com/semgrep/semgrep",
+      "license": "LGPL-2.1",
+      "importance": "A security-area review runs a real static scan on the changed files, so it does not rest on reading alone; without it the review says it has no executed static check.",
+      "prerequisites": [
+        "uv",
+        "Python 3.10+"
+      ],
+      "install_steps": {
+        "claude": [
+          {
+            "command": "command -v semgrep >/dev/null || uv tool install semgrep==1.190.0",
+            "note": "uv puts semgrep in ~/.local/bin, which must be on PATH; add it for new sessions if it is not there"
+          }
+        ],
+        "codex": [
+          {
+            "command": "command -v semgrep >/dev/null || uv tool install semgrep==1.190.0",
+            "note": "uv puts semgrep in ~/.local/bin, which must be on PATH; add it for new sessions if it is not there"
+          }
+        ],
+        "opencode": [
+          {
+            "command": "command -v semgrep >/dev/null || uv tool install semgrep==1.190.0",
+            "note": "uv puts semgrep in ~/.local/bin, which must be on PATH; add it for new sessions if it is not there"
+          }
+        ],
+        "kilo": [
+          {
+            "command": "command -v semgrep >/dev/null || uv tool install semgrep==1.190.0",
+            "note": "uv puts semgrep in ~/.local/bin, which must be on PATH; add it for new sessions if it is not there"
+          }
         ]
-      }
+      },
+      "verify": "command -v semgrep",
+      "install_evidence": "official quickstart (https://semgrep.dev/docs/getting-started/quickstart), README and PyPI checked 2026-12-24; `uv tool install semgrep==1.190.0` run on macOS arm64 2026-12-24, not run on Linux",
+      "notes": "Recommended, never mandatory. The review runs `semgrep scan --config p/default --metrics=off --error`: code is scanned on this machine and no usage metrics are sent; the rules are downloaded from semgrep.dev, so the first run needs the network."
     }
   ]
 }

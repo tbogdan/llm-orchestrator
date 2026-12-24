@@ -211,7 +211,7 @@ test('random sequences, fixed seed: once an event ran with the gate on over a fo
       prompt: async (d) => { await expect(d); await s.send('UserPromptSubmit', { prompt: 'go on', cwd: d }, { project: d }); },
       stop: async (d) => { await expect(d); await s.send('Stop', { cwd: d }, { project: d }); },
       'subagent write': async (d) => { await expect(d); await s.send('PreToolUse', { cwd: d, tool_name: 'Write', tool_input: { file_path: join(d, 'n.txt'), content: 'n\n' }, agent_id: 'fix', agent_type: 'llm-orchestrator:backend-fixer' }, { project: d }); },
-      // The gate is not consulted at a subagent's call that changes nothing: it marks nothing.
+      // A subagent's call the gate has nothing to judge in marks nothing until an open run counts it; no run is open here.
       'idle subagent': (d) => s.send('PreToolUse', { cwd: d, tool_name: 'Bash', tool_input: { command: 'ls' }, agent_id: 'fix', agent_type: 'llm-orchestrator:backend-fixer' }, { project: d }),
       unread: async (d) => { await expect(d); await identityUnreadAnswer({ payload: { hook_event_name: 'PreToolUse', session_id: s.id, tool_name: 'Bash', tool_input: { command: 'ls' } }, project: d, env: s.env, home: s.home }); },
       steered: async (d) => {

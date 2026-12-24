@@ -117,6 +117,30 @@ test('rejects an input snapshot for another harness', async () => {
   });
 });
 
+test('the error of a wrong snapshot names the help that shows the format', async () => {
+  await withTempDirectory(async (directory) => {
+    const input = join(directory, 'snapshot.json');
+    const [model] = snapshot().models;
+    const wrong = {
+      'no JSON': ['the models', /could not be read as JSON/],
+      'a list': ['[]', /must be an object/],
+      'a missing field': [JSON.stringify({ ...snapshot(), source: undefined }), /missing source/],
+      'an unexpected field': [JSON.stringify(snapshot({ note: 'x' })), /unexpected field/],
+      'a wrong version': [JSON.stringify(snapshot({ schema_version: 2 })), /schema_version/],
+      'another harness': [JSON.stringify(snapshot({ harness: 'claude' })), /harness does not match/],
+      'a wrong model': [JSON.stringify(snapshot({ models: [{ ...model, availability: 'here' }] })), /availability is invalid/],
+      'two records of one model that disagree': [JSON.stringify(snapshot({ models: [model, { ...model, source: 'tool-inventory' }] })), /equal-strength/i],
+    };
+    for (const [name, [text, reason]] of Object.entries(wrong)) {
+      await writeFile(input, text);
+      const result = run(['--harness', 'codex', '--input', input]);
+      assert.equal(result.status, 1, name);
+      assert.match(result.stderr, reason, name);
+      assert.match(result.stderr, /`models discover --help`/, name);
+    }
+  });
+});
+
 test('rejects an unsupported harness before performing discovery', () => {
   const result = run(['--harness', 'unlisted-runtime']);
 

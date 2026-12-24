@@ -31,13 +31,18 @@ const MAX_EFFORTS_PER_MODEL = 32;
 const MAX_LIMITATIONS = 128;
 const PROVIDER_ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
 const USAGE = 'Usage: llm-orchestrator models discover --harness <codex|claude|opencode|kilo> [--input <snapshot.json> | --native | --config [--home <dir>] | --probe] [--output <path>]\n'
-  + '  --input <snapshot.json>  validate an active-session snapshot\n'
-  + '  --native                 ask the harness CLI directly (OpenCode only)\n'
+  + '  --input <snapshot.json>  check a snapshot: the model list of the running session (its model picker or tool schema),\n'
+  + '                           written as one JSON object with exactly these fields, one entry of "models" per model:\n'
+  + '  {"schema_version":1,"harness":"<harness>","observed_at":"2026-01-31T09:00:00Z","source":"session model picker","status":"available","models":[{"id":"<model id>","provider":"<provider>","efforts":[],"availability":"exposed","source":"session model picker"}],"limitations":[]}\n'
+  + '                           availability is "exposed" when the session offers the model and "verified" when it answered\n'
+  + '                           there; "configured" is not seated. An empty "efforts" list means unknown\n'
+  + '  --native                 ask the harness CLI directly (OpenCode only; its public list proves no access, so no model\n'
+  + '                           is reported and nothing is seated from it)\n'
   + '  --config                 read the model and provider ids named in the harness configuration; every id is reported\n'
   + '                           as "configured" with its source file — a configuration entry does not prove dispatch works\n'
   + '  --home <dir>             with --config: read configuration under this directory instead of the user home;\n'
   + '                           it overrides CLAUDE_CONFIG_DIR, CODEX_HOME and XDG_CONFIG_HOME, which are honoured otherwise\n'
-  + '  --output <path>          write there instead of stdout\n'
+  + '  --output <path>          write there instead of stdout; the file must not exist yet\n'
   + '  --probe                  record on this machine what the harness has. claude: ask what each Claude Code alias runs\n'
   + '                           run, one short model call each (this spends a few cents), cache the map in the state root and\n'
   + '                           print it. It runs CLAUDE_CODE_EXECPATH or `claude`; provider configuration that lives only in a\n'
@@ -601,6 +606,14 @@ async function readBoundedSnapshot(path) {
   }
 }
 
+function parseSnapshot(contents) {
+  try {
+    return JSON.parse(contents);
+  } catch {
+    return fail('Input snapshot could not be read as JSON.');
+  }
+}
+
 async function main() {
   const options = parseArguments(process.argv.slice(2));
   if (options.probe && LISTED_HARNESSES.includes(options.harness)) {
@@ -618,14 +631,13 @@ async function main() {
   }
   let inventory;
   if (options.input) {
-    let raw;
     const contents = await readBoundedSnapshot(options.input);
+    // Every error of the format names the help that shows it.
     try {
-      raw = JSON.parse(contents);
-    } catch {
-      fail('Input snapshot could not be read as JSON.');
+      inventory = validateInventory(parseSnapshot(contents), options.harness);
+    } catch (error) {
+      fail(`${error.message} The format: \`models discover --help\`.`);
     }
-    inventory = validateInventory(raw, options.harness);
   } else if (options.native) {
     inventory = discoverNative(options.harness);
   } else if (options.config) {

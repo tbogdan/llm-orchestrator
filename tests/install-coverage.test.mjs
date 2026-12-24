@@ -76,6 +76,23 @@ test('trailofbits-security has a skills-CLI route on OpenCode and Kilo; claude p
   }
 });
 
+test('trailofbits-security is the skills CLI on Claude Code and Codex as well, with no plugin command on any harness', () => {
+  assert.deepEqual(installPlanFor(findTool('trailofbits-security'), 'claude', { platform: 'darwin' }).commands, ['npx -y skills@1.11.0 add trailofbits/skills#c8b882174a4a67ef0ff56ea9eb1f02fd62e764e5 -s differential-review fp-check -g -a claude-code -y']);
+  assert.deepEqual(installPlanFor(findTool('trailofbits-security'), 'codex', { platform: 'darwin' }).commands, ['npx -y skills@1.11.0 add trailofbits/skills#c8b882174a4a67ef0ff56ea9eb1f02fd62e764e5 -s differential-review fp-check -g -a codex -y']);
+  for (const harness of ['claude', 'codex', 'opencode', 'kilo']) {
+    for (const command of installPlanFor(findTool('trailofbits-security'), harness, { platform: 'darwin' }).commands) {
+      assert.doesNotMatch(command, /plugin (install|add|marketplace)/, `${harness}: ${command}`);
+    }
+  }
+});
+
+test('semgrep installs with the same uv route on every harness, and is a plain command, not a plugin', () => {
+  assert.ok(findTool('semgrep'), 'semgrep is in the registry');
+  for (const harness of ['claude', 'codex', 'opencode', 'kilo']) {
+    assert.deepEqual(installPlanFor(findTool('semgrep'), harness, { platform: 'darwin' }).commands, ['command -v semgrep >/dev/null || uv tool install semgrep==1.190.0'], harness);
+  }
+});
+
 test('partial routes say what they leave out', () => {
   const notes = (id, harness) => installPlanFor(findTool(id), harness, { platform: 'darwin' }).notes.join(' ');
   assert.match(notes('superpowers-workflows', 'kilo'), /skills only.*no hooks/i);

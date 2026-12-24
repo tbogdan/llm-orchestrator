@@ -87,9 +87,10 @@ async function session(t, { type = 'REFACTOR', repo = true, prepare = null, subd
   let now = Date.now();
   let calls = 0;
   let agents = 0;
+  let readDeadline = 60_000;
   const send = (hook_event_name, extra = {}) => handleHook({
     payload: { hook_event_name, session_id: 's1', cwd: project, ...extra },
-    project, env: hookEnv, home, cli: CLI, now: (now = Math.max(Date.now(), now + 1000)), readDeadline: 60_000,
+    project, env: hookEnv, home, cli: CLI, now: (now = Math.max(Date.now(), now + 1000)), readDeadline,
   });
   const pre = (tool_name, tool_input, extra = {}) => send('PreToolUse', { tool_name, tool_input, tool_use_id: `u${++calls}`, ...extra });
   const post = (command, id, extra = {}) => send('PostToolUse', { tool_name: 'Bash', tool_input: { command }, tool_response: { stdout: '', stderr: '', interrupted: false }, tool_use_id: id, ...extra });
@@ -98,6 +99,8 @@ async function session(t, { type = 'REFACTOR', repo = true, prepare = null, subd
     base, project, home, state, pre, send,
     /** The PATH the hook runs under from here on. */
     setPath: (path) => { hookEnv.PATH = path; },
+    /** How long the hook reads from here on, its snapshots included. */
+    setDeadline: (ms) => { readDeadline = ms; },
     /** A shell call as a harness runs it: the pre event, the command's effect, the post event. Returns the pre answer. */
     async sh(command, effect = null, extra = {}) {
       const id = `b${++calls}`;
@@ -409,6 +412,7 @@ for (const [what, body] of [['fails', 'exit 1'], ['does not answer', 'exec sleep
     const previous = process.env.PATH;
     t.after(() => { process.env.PATH = previous; });
     s.setPath(path);
+    s.setDeadline(5000);
     process.env.PATH = path;
     const started = Date.now();
     await s.script(READ_JSON);

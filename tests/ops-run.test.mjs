@@ -460,11 +460,14 @@ test('each state command reads its own valued options; sudo flags and exec are r
 });
 
 // ------------------------------------------------------------------ 19. nested remote commands are bounded
+/** CPU time of this process since `since`, in ms: a busy machine does not stretch it the way it stretches wall time. */
+const cpuMs = (since) => { const used = process.cpuUsage(since); return (used.user + used.system) / 1000; };
+
 test('a deeply nested ssh line still has its project write refused in a FEATURE main thread', async (t) => {
   const s = await session(t, { request: 'add a discount field to checkout' });
   allowed(await s.bash('llm-orchestrator run start --type FEATURE --shards 1'), 'the FEATURE start');
-  // Bounded time, by a ratio a loaded machine does not upset: eight times the depth costs at most a few times as much
-  // (the quickest of three calls each; at both depths the first remote line is already longer than REMOTE_LENGTH, 4000
+  // Bounded CPU time, by a ratio: eight times the depth costs at most a few times as much (the least of three calls
+  // each, all in this process; at both depths the first remote line is already longer than REMOTE_LENGTH, 4000
   // characters, so the length cap stops the reading there and the depth cap of 4 is never reached), where a reading
   // that follows every ssh costs eight to sixty-four times as much. The line is read to its end, not cut by the reading
   // deadline: it is read once more through readWithin with 5 s (readEvent would cap that at READ_DEADLINE_MS), so a
@@ -473,16 +476,16 @@ test('a deeply nested ssh line still has its project write refused in a FEATURE 
   const quickest = async (depth) => {
     let least = Infinity;
     for (let attempt = 0; attempt < 3; attempt += 1) {
-      const started = performance.now();
+      const started = process.cpuUsage();
       refused(await s.bash(line(depth)), `a write after ${depth} nested ssh`);
-      least = Math.min(least, performance.now() - started);
+      least = Math.min(least, cpuMs(started));
     }
     return least;
   };
   const shallow = await quickest(750);
   const deep = await quickest(6000);
-  assert.ok(deep < 5000, `${deep.toFixed(0)} ms for 6000 nested ssh`);
-  assert.ok(deep / Math.max(shallow, 1) < 6, `${deep.toFixed(1)} ms for 6000 nested ssh against ${shallow.toFixed(1)} ms for 750`);
+  assert.ok(deep < 5000, `${deep.toFixed(0)} ms of CPU for 6000 nested ssh`);
+  assert.ok(deep / Math.max(shallow, 1) < 6, `${deep.toFixed(1)} ms of CPU for 6000 nested ssh against ${shallow.toFixed(1)} ms of CPU for 750`);
   const read = readWithin(() => normalizePayload({ hook_event_name: 'PreToolUse', session_id: 's1', cwd: s.project, tool_name: 'Bash', tool_input: { command: line(6000) } }, { root: s.project, home: HOME }), 5000);
   assert.notEqual(read.unread, true, 'read to its end');
   assert.equal(read.projectChange, true, 'the write is seen');

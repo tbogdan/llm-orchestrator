@@ -4,11 +4,11 @@
 import './state-preload.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { mkdir, writeFile } from 'node:fs/promises';
+import { dirname, join } from 'node:path';
 
 import { LIFTED, reviewed } from './fixtures/reviewed-run.mjs';
-import { reviewState } from '../lib/review-state.mjs';
+import { DELTA_LIMIT, reviewState } from '../lib/review-state.mjs';
 import { READER_SCAN, readVerdict, reviewerEntry } from '../lib/security-review.mjs';
 
 const block = (...ranks) => ['```json', JSON.stringify({ verdict: 'BLOCK', findings: ranks.map((rank, index) => ({ rank, place: `src/a.js:${index + 1}`, problem: 'a wrong word', fix: 'correct it' })), checks: ['npm test: 4 pass'] }), '```'].join('\n');
@@ -18,6 +18,18 @@ const LABELS = [(word) => `**${word}** - src/b.js:9 loses data`, (word) => `### 
 const UNREAD = /could not read the files again/;
 const MISSING = (count) => new RegExp(`${count} still missing`);
 const FULL = /Independent review/;
+const owedFor = (why) => new RegExp(`${FULL.source}[\\s\\S]*The delta check does not lift it: [^.]*${why}[^.]*so a new review is owed`);
+
+// The local reading (`readLocal`) is the only one that runs `git check-ignore`: these stop or fail that one and nothing else,
+// so the comparison of the tracked files is read in full.
+const onlyCheckIgnore = (does) => `case " $* " in *" check-ignore "*) ${does};; esac\nPATH='${process.env.PATH}'\nexport PATH\nexec git "$@"`;
+const LATE = onlyCheckIgnore('exec /bin/sleep 60');
+// What the stopped reading is waited for; the comparison before it takes a fraction of this.
+const WAIT = { readDeadline: 5000 };
+const FAILS = onlyCheckIgnore('exit 2');
+const START = 'llm-orchestrator run start --type BUG_FIX --shards 1';
+const lateClose = (b) => b.withGit(LATE, () => b.settle(1, WAIT));
+const stranger = (...paths) => async (b) => { for (const path of paths) { await mkdir(dirname(join(b.project, path)), { recursive: true }); await writeFile(join(b.project, path), 'new'); } };
 
 // The frozen acceptance matrix. A row: the review's message, how the run goes from the fix to the close, and the refusal
 // (null: the close lifts the BLOCK with no new review).
@@ -26,6 +38,17 @@ const ROWS = {
   'drift unread: no snapshot': { snapshot: false, refused: UNREAD },
   'drift unread: a snapshot past its deadline': { close: (b) => b.withGit('exec /bin/sleep 3', () => b.settle(1, { readDeadline: undefined })), refused: UNREAD },
   'drift unread: a comparison that failed': { close: (b) => b.withGit('exit 1', () => b.settle(1)), refused: UNREAD },
+  // A local reading that ran out of time at the close adds no change to what the comparison read.
+  'late local reading at the close': { close: lateClose, refused: UNREAD },
+  'late local reading at the close, run again with a healthy git': {
+    close: async (b) => { assert.match((await lateClose(b)).refused ?? 'the close went through', UNREAD); await b.items((item) => { item.status = 'done'; }); return b.close(); }, refused: null,
+  },
+  'late local reading at the close, and a file no call accounts for': { before: stranger('src/z.js'), close: lateClose, refused: owedFor('files the gate does not know') },
+  'late local reading at the close, and a risk file': { before: stranger('src/auth/login.js'), close: lateClose, refused: owedFor('a file of a risk area') },
+  'late local reading at the close, and more files than the limit': { before: stranger(...Array.from({ length: DELTA_LIMIT.files + 1 }, (_, index) => `src/z${index}.js`)), close: lateClose, refused: owedFor(`more than ${DELTA_LIMIT.files} files`) },
+  'late local reading at the close, one of four settled': { message: four, close: lateClose, refused: MISSING(3) },
+  'local reading at the close that fails in time': { close: (b) => b.withGit(FAILS, () => b.settle(1)), refused: owedFor('files the gate does not know') },
+  "local reading lost at the reviewer's end": { review: (b, end) => b.withGit(LATE, () => end(WAIT)), refused: owedFor('files the gate does not know') },
   'four findings, no item': { message: four, close: (b) => b.settle(0), refused: MISSING(4) },
   'four findings, one settled': { message: four, close: (b) => b.settle(1), refused: MISSING(3) },
   'four findings, three settled': { message: four, close: (b) => b.settle(3), refused: MISSING(1) },
@@ -57,7 +80,7 @@ const ROWS = {
 
 test('the frozen matrix: what the delta check lifts and what it holds, through the real gate', { concurrency: 4 }, async (t) => {
   await Promise.all(Object.entries(ROWS).map(([name, row]) => t.test(name, async (t) => {
-    const b = await reviewed(t, { message: row.message ?? block('minor'), snapshot: row.snapshot ?? true });
+    const b = await reviewed(t, { message: row.message ?? block('minor'), snapshot: row.snapshot ?? true, around: row.review });
     if (row.second) await b.reviewer('rev2', row.second);
     await b.edit('src/a.js');
     await row.before?.(b);
@@ -71,11 +94,11 @@ test('the frozen matrix: what the delta check lifts and what it holds, through t
 });
 
 test('a run start over the run reads the files as the close does', async (t) => {
-  const START = 'llm-orchestrator run start --type BUG_FIX --shards 1';
   const cases = {
     clean: { refused: null },
     'a file no call accounts for': { before: (b) => writeFile(join(b.project, 'src', 'z.js'), 'new'), refused: FULL },
     'files that cannot be read': { start: (b) => b.withGit('exit 1', () => b.close(START)), refused: UNREAD },
+    'a late local reading': { start: (b) => b.withGit(LATE, () => b.close(START, WAIT)), refused: UNREAD },
   };
   for (const [name, { before, start = (b) => b.close(START), refused }] of Object.entries(cases)) {
     const b = await reviewed(t, { message: block('nit') });
