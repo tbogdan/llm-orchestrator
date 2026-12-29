@@ -28,7 +28,8 @@ prints one brief:
    tier, consult the advisor once, explore an upgrade that is in budget, or run as routed;
 3. **budget spend** — the dispatch recorded under the frontier cap; a refused frontier dispatch
    falls back one tier and the brief says so. A cheaper equal-score swap onto F is recorded as kind
-   `equal-score`, and it counts against the cap like any other tier F dispatch.
+   `equal-score`, and it counts against the cap like any other tier F dispatch. A model
+   the user asked for (`--user-model`) is recorded as kind `user-request`, outside the cap.
 
 In a `FEATURE`, `BUG_FIX` or `REFACTOR` run the brief also prints a `next:` line for a role that writes the
 change (RW) or reviews it: put the user's request file (`.orchestrator-run/request-<session>.md`, written by the flow gate

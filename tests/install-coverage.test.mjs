@@ -359,6 +359,34 @@ test('t158c: the hook records the acceptance in its state root, 0600, uses it ne
   assert.notEqual((await run('g2', 'llm-orchestrator tools install context7 --harness claude'))?.hookSpecificOutput?.permissionDecision, 'deny');
 });
 
+test('an acceptance record that cannot be written or removed refuses the command with the error, and nothing changes', async (t) => {
+  const s = sandbox(t);
+  const { handleHook } = await import('../lib/flow-gate.mjs');
+  const record = join(s.state, 'auto-install-accepted.json');
+  let at = T0;
+  const send = (payload) => handleHook({ payload: { session_id: 'g1', cwd: s.project, ...payload }, project: s.project, env: { HOME: s.home, LLM_ORCHESTRATOR_STATE: s.state }, home: s.home, cli: 'llm-orchestrator', now: (at += 1000) });
+  const run = async (command) => {
+    const { permissionDecision, permissionDecisionReason } = (await send({ hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command } }))?.hookSpecificOutput ?? {};
+    return permissionDecision === 'deny' ? permissionDecisionReason : null;
+  };
+  const accept = 'llm-orchestrator tools accept-auto-install';
+  // A folder that holds something, where the record belongs.
+  const block = () => mkdirSync(join(record, 'x'), { recursive: true });
+  await send({ hook_event_name: 'UserPromptSubmit', prompt: 'x' });
+  await send({ hook_event_name: 'PostToolUse', tool_name: 'AskUserQuestion', tool_input: OPTIONS(DEFAULT_OPTIONS), tool_response: { questions: [{ question: 'Install?' }], answers: { 'Install?': ACCEPT_LABEL } } });
+  block();
+  assert.match(await run(accept) ?? '', /could not be written \(.+\)/);
+  rmSync(record, { recursive: true });
+  assert.equal(await run(accept), null, 'the answer still stands');
+  assert.equal(JSON.parse(readFileSync(record, 'utf8')).accepted, true);
+  rmSync(record);
+  block();
+  assert.match(await run(`${accept} --revoke`) ?? '', /could not be removed \(.+\)/);
+  assert.match(await run('llm-orchestrator tools install context7 --harness claude') ?? '', /acceptance on record/, 'still in force');
+  rmSync(record, { recursive: true });
+  assert.equal(await run(`${accept} --revoke`), null);
+});
+
 test('(vii) the doctor acceptance line keeps the newest-code exception', async () => {
   const { acceptanceLine } = await import('../lib/auto-install.mjs');
   assert.match(acceptanceLine({ accepted: true, at: 'x' }), /newest code[^.]*ask|ask[^.]*newest code/i);

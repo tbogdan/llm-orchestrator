@@ -13,7 +13,7 @@
     "exploration_min_denominator": 34,
     "exploration_headroom_below": 0.07,
     "exploration_min_gap": 10,
-    "kinds": ["task", "advisor", "exploration", "review-floor", "equal-score"],
+    "kinds": ["task", "advisor", "exploration", "review-floor", "equal-score", "user-request"],
     "always_allowed_kinds": ["review-floor"],
     "risk_floor_source": "registries/routing-matrix.json#risk_floors"
   },

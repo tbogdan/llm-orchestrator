@@ -6,7 +6,7 @@ import './state-preload.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import fsp, { chmod, mkdir, readdir, readFile, rm, symlink, writeFile } from 'node:fs/promises';
+import fsp, { chmod, lstat, mkdir, readdir, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import { syncBuiltinESMExports } from 'node:module';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -147,7 +147,9 @@ test('random sequences, fixed seed: the gate and the command line use the neares
       if (ran) {
         // The hook answered; the command of the line has not run yet, and must reach the run the hook opened or closed.
         assert.equal(name(await cliRoot(s, ran.from)), name(ran.line), `${where}: the command of the line`);
-        await takeShown(ran.line, { session: sessionKey(s.id), stateRoot: s.state });
+        // The command takes the note, or it never ran and the next shell call ends it.
+        if (step % 2 === 0) await takeShown(ran.line, { session: sessionKey(s.id), stateRoot: s.state });
+        else await OPS.move(d);
       }
       // With no run above it, what was planted is a state from before any seal (a known gap): taken away here.
       for (const [folder, kind] of odd) if (!sealedAt(folder)) { await rm(kind === 'linked' ? join(folder, '.orchestrator-run') : stateOf(folder, s.id), { force: true }); odd.delete(folder); }
@@ -300,6 +302,222 @@ test('`git init` in the start folder of an open run: the stop is held, the comma
   await run(s, pkg, 'start --type BUG_FIX --shards 1');
   cli(s, pkg, ['run', 'start', '--type', 'BUG_FIX', '--shards', '1']);
   assert.deepEqual([await openIn(s, pkg), await runTask(pkg, s.id), await openIn(s, s.project)], [true, true, false], 'the next run opens there');
+});
+
+const CLOSE = 'false && llm-orchestrator run close';
+/**
+ * A nested project in the start folder of an open run, and the hook let a closing line through from there: `tool_use_id` is
+ * `line`. `event` sends one more event of that place; `reached` runs the real CLI there and says whose list got the item.
+ */
+async function answered(t, extra = {}, command = CLOSE) {
+  const { s, pkg } = await started(t);
+  await mkdir(join(pkg, '.git'));
+  const event = (name, more = {}) => s.send(name, { cwd: pkg, ...more }, { project: pkg });
+  const shell = (line, more = {}, name = 'PreToolUse') => event(name, { tool_name: 'Bash', tool_input: { command: line }, ...more });
+  // A subagent's line opens and closes no run in the seal: the main thread closed this one, and only the note steers.
+  if (extra.agent_id) {
+    await run(s, pkg, 'close');
+    await takeShown(s.project, { session: sessionKey(s.id), stateRoot: s.state });
+  }
+  const from = extra.agent_id ? s.project : pkg;
+  assert.equal(denied(await s.send('PreToolUse', { cwd: from, tool_name: 'Bash', tool_input: { command }, tool_use_id: 'line', ...extra }, { project: from })), null);
+  assert.equal(await openIn(s, s.project), false, 'no open run steers the commands');
+  let added = 0;
+  const reached = async () => {
+    const title = `item ${added += 1}`;
+    cli(s, pkg, ['todo', 'add', '--kind', 'finding', '--title', title]);
+    const has = (root) => readFile(join(root, '.orchestrator-run', 'todo.json'), 'utf8').then((text) => text.includes(title), () => false);
+    return { nested: await has(pkg), enclosing: await has(s.project) };
+  };
+  return { s, pkg, event, shell, reached };
+}
+const NESTED = { nested: true, enclosing: false };
+const ENCLOSING = { nested: false, enclosing: true };
+const SUB = { agent_id: 'agent-1', agent_type: 'general-purpose' };
+const BACKGROUND = { tool_input: { command: CLOSE, run_in_background: true } };
+const MOVED = { tool_use_id: 'line', tool_response: { stdout: '', backgroundTaskId: 'b1' } };
+
+test('a closing line that never ran its command: its note ends with the line, and the nested project gets its own commands back', async (t) => {
+  const ROWS = {
+    'the line failed': [{}, (b) => b.shell(CLOSE, { tool_use_id: 'line', error: 'Exit code 1' }, 'PostToolUseFailure')],
+    'the line ended well': [{}, (b) => b.shell(CLOSE, { tool_use_id: 'line', tool_response: { stdout: '' } }, 'PostToolUse')],
+    'denied, then the next shell call': [{}, (b) => b.shell('llm-orchestrator todo list')],
+    'the next shell call, no call id': [{}, (b) => b.shell('ls', { tool_use_id: undefined })],
+    'a line with no call id, then a shell call': [{ tool_use_id: undefined }, (b) => b.shell('ls')],
+    'a new prompt': [{}, (b) => b.event('UserPromptSubmit', { prompt: 'next' })],
+    'a session start': [{}, (b) => b.event('SessionStart', { source: 'resume' })],
+    'a session end': [{}, (b) => b.event('SessionEnd')],
+    'a background line, then a new prompt': [BACKGROUND, (b) => b.event('UserPromptSubmit', { prompt: 'next' })],
+    'a subagent\'s line, then its stop': [SUB, (b) => b.event('SubagentStop', SUB)],
+    'a subagent\'s line, then its next shell call': [SUB, (b) => b.shell('ls', SUB)],
+    'a subagent\'s line, then a new prompt': [SUB, (b) => b.event('UserPromptSubmit', { prompt: 'next' })],
+    'a PowerShell line denied, then its next call': [{ tool_name: 'PowerShell' }, (b) => b.shell('ls', { tool_name: 'PowerShell' })],
+    'a Monitor line denied, then a shell call': [{ tool_name: 'Monitor' }, (b) => b.shell('ls')],
+    'an MCP shell line denied, then its next call': [{ tool_name: 'mcp__term__run' }, (b) => b.shell('ls', { tool_name: 'mcp__term__run' })],
+    'an MCP shell line that failed': [{ tool_name: 'mcp__term__run' }, (b) => b.shell(CLOSE, { tool_name: 'mcp__term__run', tool_use_id: 'line', error: 'Exit code 1' }, 'PostToolUseFailure')],
+    'the end of the line, with no input': [{}, (b) => b.event('PostToolUse', { tool_name: 'PowerShell', tool_use_id: 'line' })],
+    'a command given as words, after the line': [{}, (b) => b.shell(['ls', '-l'], { tool_name: 'shell' })],
+    'a note of an older hook, then a shell call': [{}, async (b) => {
+      await noteShown(b.s.project, { session: sessionKey(b.s.id), stateRoot: b.s.state });
+      await b.shell('ls', { tool_use_id: undefined });
+    }],
+  };
+  for (const [why, [extra, end]] of Object.entries(ROWS)) {
+    await t.test(why, async (t) => {
+      const b = await answered(t, extra);
+      assert.equal(await cliRoot(b.s, b.pkg), b.s.project, 'control: during the line its commands reach the enclosing folder');
+      await end(b);
+      assert.deepEqual(await b.reached(), NESTED);
+      assert.deepEqual(await readdir(join(b.s.state, 'todo-shown')), [], 'the shared copy went with it');
+    });
+  }
+});
+
+test('the note stays for the whole line: what does not end the line does not end it', async (t) => {
+  const ROWS = {
+    'nothing yet': [{}, () => {}],
+    'the same call read twice': [{}, (b) => b.shell('ls', { tool_use_id: 'line' })],
+    'a call that is no shell call': [{}, (b) => b.event('PreToolUse', { tool_name: 'Read', tool_input: { file_path: join(b.pkg, 'x.mjs') } })],
+    'an edit tool whose input carries a command': [{}, (b) => b.shell('*** Begin Patch', { tool_name: 'apply_patch' })],
+    'a view by the edit tool': [{}, (b) => b.event('PreToolUse', { tool_name: 'str_replace_based_edit_tool', tool_input: { command: 'view', path: join(b.pkg, 'x.mjs') } })],
+    'the end of another call': [{}, (b) => b.shell('ls', { tool_use_id: 'other', tool_response: {} }, 'PostToolUse')],
+    'an end with no call id': [{ tool_use_id: undefined }, (b) => b.shell('ls', { tool_use_id: undefined, tool_response: {} }, 'PostToolUse')],
+    'a shell call of a subagent': [{}, (b) => b.shell('ls', SUB)],
+    'the stop of a subagent': [{}, (b) => b.event('SubagentStop', SUB)],
+    'a subagent\'s line, a shell call of the main thread': [SUB, (b) => b.shell('ls')],
+    'a subagent\'s line, the stop of another one': [SUB, (b) => b.event('SubagentStop', { ...SUB, agent_id: 'agent-2' })],
+    'another session\'s shell call and prompt': [{}, async (b) => { await b.shell('ls', { session_id: 'other' }); await b.event('UserPromptSubmit', { prompt: 'next', session_id: 'other' }); }],
+    'a prompt event of a subagent': [{}, (b) => b.event('UserPromptSubmit', { prompt: 'next', ...SUB })],
+    'a background line, its start reported, the next shell call': [BACKGROUND, async (b) => { await b.shell(CLOSE, { tool_use_id: 'line', tool_response: {} }, 'PostToolUse'); await b.shell('ls'); }],
+    'a line moved to the background, then the next shell call': [{}, async (b) => { await b.shell(CLOSE, MOVED, 'PostToolUse'); await b.shell('ls'); }],
+  };
+  for (const [why, [extra, event]] of Object.entries(ROWS)) {
+    await t.test(why, async (t) => {
+      const b = await answered(t, extra);
+      await event(b);
+      assert.deepEqual(await b.reached(), ENCLOSING, 'an earlier command of the line');
+      assert.deepEqual(await takeShown(b.s.project, { session: sessionKey(b.s.id), stateRoot: b.s.state }), [], 'the note is there for the command');
+      assert.deepEqual(await b.reached(), NESTED, 'after the last command of the line');
+      assert.deepEqual(await readdir(join(b.s.state, 'todo-shown')), [], 'both copies are used up');
+    });
+  }
+});
+
+test('a session ends its own note only: the shared copy of another one stays, for an event with no session too', async (t) => {
+  const b = await answered(t);
+  const shared = join(b.s.state, 'todo-shown', 'shared.json');
+  await noteShown(b.s.project, { session: sessionKey('other'), stateRoot: b.s.state });
+  const text = await readFile(shared, 'utf8');
+  for (const id of [b.s.id, 'unknown']) {
+    await b.event('UserPromptSubmit', { prompt: 'next', session_id: id });
+    assert.equal(await readFile(shared, 'utf8'), text, id);
+  }
+  assert.deepEqual(await b.reached(), NESTED);
+  for (const id of [undefined, 'unknown']) {
+    await noteShown(b.s.project, { stateRoot: b.s.state });
+    await b.event('UserPromptSubmit', { prompt: 'next', session_id: id });
+    assert.equal(await takeShown(b.s.project, { session: null, stateRoot: b.s.state }), null, 'a note with no session ends at an event with none');
+  }
+});
+
+const TWICE = `${CLOSE} && false && llm-orchestrator run close`;
+const notePaths = (b) => [`${sessionKey(b.s.id)}.json`, 'shared.json'].map((name) => join(b.s.state, 'todo-shown', name));
+const noteAt = async (path) => JSON.parse(await readFile(path, 'utf8'));
+const keylessTake = (b) => takeShown(b.s.project, { session: null, stateRoot: b.s.state });
+
+test('a shell with no session key uses up the shared copy alone: it still ends with its line', async (t) => {
+  const ROWS = {
+    'the end of the call': (b) => b.shell(TWICE, { tool_use_id: 'line', error: 'Exit code 1' }, 'PostToolUseFailure'),
+    'the next prompt': (b) => b.event('UserPromptSubmit', { prompt: 'next' }),
+  };
+  for (const [why, end] of Object.entries(ROWS)) {
+    await t.test(why, async (t) => {
+      const b = await answered(t, {}, TWICE);
+      await keylessTake(b);
+      assert.deepEqual(await Promise.all(notePaths(b).map(async (path) => (await noteAt(path)).calls)), [2, 1], 'control: the copies differ in their uses');
+      await end(b);
+      assert.deepEqual(await readdir(join(b.s.state, 'todo-shown')), []);
+    });
+  }
+  await t.test('moved to the background: each copy keeps its own uses', async (t) => {
+    const b = await answered(t, {}, TWICE);
+    await keylessTake(b);
+    await b.shell(TWICE, MOVED, 'PostToolUse');
+    const copies = await Promise.all(notePaths(b).map(noteAt));
+    assert.deepEqual(copies.map(({ calls, background }) => [calls, background]), [[2, true], [1, true]]);
+    await b.event('UserPromptSubmit', { prompt: 'next' });
+    assert.deepEqual(await readdir(join(b.s.state, 'todo-shown')), []);
+  });
+});
+
+test('a shared copy that is not the note\'s own stays, and the own copy still ends', async (t) => {
+  const rewrite = async (path, change) => writeFile(path, `${JSON.stringify(change(await noteAt(path)))}\n`);
+  const ROWS = {
+    'another session\'s note': (b) => noteShown(b.s.project, { session: sessionKey('other'), stateRoot: b.s.state }),
+    'another session, else only fewer uses': (b) => rewrite(notePaths(b)[1], (note) => ({ ...note, session: sessionKey('other'), calls: 1 })),
+    'a note of an older hook, with no session, fewer uses': async (b) => {
+      for (const path of notePaths(b)) await rewrite(path, ({ session, ...note }) => note);
+      await rewrite(notePaths(b)[1], (note) => ({ ...note, calls: 1 }));
+    },
+    'invalid JSON': (b) => writeFile(notePaths(b)[1], '{'),
+    'null': (b) => writeFile(notePaths(b)[1], 'null\n'),
+    'a folder': async (b) => { await rm(notePaths(b)[1]); await mkdir(notePaths(b)[1]); },
+    'a link': async (b) => { await rm(notePaths(b)[1]); await symlink(join(b.s.base, 'nowhere.json'), notePaths(b)[1]); },
+  };
+  for (const [why, put] of Object.entries(ROWS)) {
+    await t.test(why, async (t) => {
+      const b = await answered(t, {}, TWICE);
+      await put(b);
+      const shared = async () => [(await lstat(notePaths(b)[1])).mode, await readFile(notePaths(b)[1], 'utf8').catch(() => null)];
+      const before = await shared();
+      await b.event('UserPromptSubmit', { prompt: 'next' });
+      assert.equal(await lstat(notePaths(b)[0]).catch(() => null), null, 'the own copy ended');
+      assert.deepEqual(await shared(), before);
+    });
+  }
+});
+
+test('an odd thing at the note path: the hook answers, leaves a link and its target, and the shared copy of another session', async (t) => {
+  const ROWS = {
+    'a link to a note': async (own, target) => { await writeFile(target, '{"root":"/x"}\n'); await symlink(target, own); },
+    'a folder': (own) => mkdir(own),
+    'invalid JSON': (own) => writeFile(own, '{'),
+    'a note holding null': (own) => writeFile(own, 'null\n'),
+  };
+  for (const [why, put] of Object.entries(ROWS)) {
+    await t.test(why, async (t) => {
+      const b = await answered(t);
+      const notes = join(b.s.state, 'todo-shown');
+      await noteShown(b.s.project, { session: sessionKey('other'), stateRoot: b.s.state });
+      const [own, shared, target] = [join(notes, `${sessionKey(b.s.id)}.json`), join(notes, 'shared.json'), join(b.s.base, 'target.json')];
+      await rm(own);
+      await put(own, target);
+      const seen = async () => [(await lstat(own).catch(() => null))?.isSymbolicLink() ?? false, await readFile(shared, 'utf8'), await readFile(target, 'utf8').catch(() => null)];
+      const before = await seen();
+      await b.event('UserPromptSubmit', { prompt: 'next' });
+      assert.equal(denied(await b.shell('ls')), null);
+      assert.deepEqual(await seen(), before);
+    });
+  }
+});
+
+test('a line with two run commands keeps what the note says of the line after the first one took it', async (t) => {
+  const b = await answered(t, SUB, `${CLOSE} && llm-orchestrator run start --light --type BUG_FIX`);
+  await takeShown(b.s.project, { session: sessionKey(b.s.id), stateRoot: b.s.state });
+  await b.shell('ls');
+  assert.equal(await cliRoot(b.s, b.pkg), b.s.project, 'still the subagent\'s');
+  await b.event('SubagentStop', SUB);
+  assert.equal(await cliRoot(b.s, b.pkg), b.pkg);
+});
+
+test('the installed hook command ends the note when the line ends, though the line names no test and no interpreter', async (t) => {
+  const b = await answered(t);
+  const ended = spawnSync(process.execPath, [CLI, 'gate'], {
+    cwd: b.pkg, encoding: 'utf8', env: { ...process.env, ...b.s.env, HOME: b.s.home },
+    input: JSON.stringify({ hook_event_name: 'PostToolUseFailure', session_id: b.s.id, cwd: b.pkg, tool_name: 'Bash', tool_input: { command: CLOSE }, tool_use_id: 'line', error: 'Exit code 1' }),
+  });
+  assert.deepEqual([ended.status, ended.stdout], [0, '']);
+  assert.deepEqual(await b.reached(), NESTED);
 });
 
 test('a session that moved outside any project is steered to the open run, not to the repository that appeared below it', async (t) => {

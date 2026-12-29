@@ -128,7 +128,11 @@ try {
       if (after && /^(bash|shell|exec_command|local_shell)$/i.test(String(payload.tool_name ?? ''))) {
         // Read as the shell reads the words (`py''thon3`, `n\pm t''est` run the same programs): `mentions`.
         const { mentions } = await import('../lib/shell-mentions.mjs');
-        if (!mentions(command, TESTS_WORD) && !mentions(command, INTERPRETER_WORD)) process.exit(0);
+        if (!mentions(command, TESTS_WORD) && !mentions(command, INTERPRETER_WORD)) {
+          // The note left for a `run start|close` line ends with the line; nothing else of the gate reads this end.
+          if (mentions(command, /orchestrator/i)) await (await import('../lib/todo.mjs')).endShown(payload);
+          process.exit(0);
+        }
       }
       const { handleHook } = await import('../lib/flow-gate.mjs');
       const output = await handleHook({ payload, project: projectFrom(args, payload), cli: CLI });

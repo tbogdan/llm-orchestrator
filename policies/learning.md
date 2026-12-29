@@ -12,7 +12,7 @@ Three rules hold everywhere in this file:
 2. **Strategy cards are written once, from real work.** One frontier run, its answer becomes a strategy card, then the
    normal model. No replay of the same task, no with-and-without comparison run.
 3. **The cap is counted, not estimated.** At most 10% of a week's dispatches run on F; at most 3% are
-   exploratory upgrades, inside that 10%. The count starts again every Monday 00:00 UTC. It is the orchestrator's own declaration; see
+   exploratory upgrades, inside that 10%. The count starts again every Monday 00:00 UTC, or when the user asks (`budget reset`). It is the orchestrator's own declaration; see
    [What is enforced and what is not](#what-is-enforced-and-what-is-not).
 
 ## Machine-readable form
@@ -95,7 +95,26 @@ routing block is unchanged. The decision never changes the tier of the worker an
   unreadable or in the future counts in the current week. "Frontier" means tier F on any provider, one shared count
   for all of them. The main session's own model is not a
   dispatch and is not counted.
-- **`dispatch` spends.** For every dispatch it runs `budget spend --tier <W|S|X|F> --kind <task|advisor|exploration|review-floor|equal-score>` with the signature `strategy decide` printed and the task's id; do not run it again. It checks the
+- **Reset on demand.** `budget reset [--reason TEXT]` starts the count again now; the weekly reset stays. It adds one
+  marker line and deletes none: the lines after the last marker count, by their place in the file. Repeat
+  counts read past it. Each reset needs its own consent: the user types `budget reset`, or picks the one
+  option of a question whose label holds `budget-reset`. The flow gate then writes a one-use grant, and the command takes it; with
+  no grant it writes nothing and exits 1 (`budget_reset_needs_user`). A new prompt of the user in that session withdraws an unused grant. A prompt that only quotes the words `budget reset` counts as consent
+  too: that is a necessary condition, not proof, so run it only when the user asked for it. A subagent cannot run it. Run it
+  as the only command of its call, for this session's project (`--project <root>` from another folder), with nothing before it but `rtk`, and at most `2>&1`, `| tail -5` or
+  `; echo "exit $?"` after it. The gate refuses every other line that holds the words of the command, one that only quotes them too, and keeps the consent. The user can run it in their
+  own terminal with no grant; in a harness without the flow gate that is the only way. `budget status`
+  lists each reset of the week and marks one with no grant "from a terminal, not attested" and one dated in the future; `run close` says so when one with no grant fell inside
+  the run. The cap is a budget rule, not a security boundary.
+- **The model the user asked for.** `dispatch --user-model <name>` (an alias, a registry key or a model id) seats that model
+  as kind `user-request`, on any tier: never refused by the cap and not counted in the frontier share. No swap,
+  exploration or step-up applies. Below a risk floor it still runs, and the brief prints `degraded: review_floor`. The
+  start waits until the user's own words of the current request, or the option they chose, name the model. A version beside the
+  family name names that version only; the bare family name names the model its alias resolves to, and so does the family name
+  beside a number that is the version of no registry model of that family ("fable 3 agents"). That is a necessary
+  condition, not proof of a request, and a negated mention ("not opus") counts too: use the option only when the user asked for
+  that model.
+- **`dispatch` spends.** For every dispatch it runs `budget spend --tier <W|S|X|F> --kind <task|advisor|exploration|review-floor|equal-score|user-request>` with the signature `strategy decide` printed and the task's id; do not run it again. It checks the
   cap and writes the ledger line as one locked step, so shards dispatched in parallel cannot each
   take the same last frontier slot. Exit 0: recorded, dispatch. Exit 2: refused, nothing recorded —
   do not dispatch on F. Tiers below F are never refused, except an exploratory upgrade.

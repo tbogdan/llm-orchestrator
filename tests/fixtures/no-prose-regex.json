@@ -279,6 +279,10 @@
         "verdict": "CODE",
         "reason": "advisor role id grammar"
       },
+      "GENERATED_TEXT": {
+        "verdict": "STRUCTURAL",
+        "reason": "matches harness-generated tags and fixed prefixes, not the user words"
+      },
       "GENERATED_PROMPT": {
         "verdict": "STRUCTURAL",
         "reason": "matches harness-generated tags and fixed prefixes, not the user words"
@@ -875,7 +879,19 @@
         "verdict": "CODE",
         "reason": "shell-grammar"
       },
-      "toolsCalls": {
+      "RESET_TEXT": {
+        "verdict": "CODE",
+        "reason": "shell-grammar"
+      },
+      "BARE_RESET_VARIABLE": {
+        "verdict": "CODE",
+        "reason": "shell-grammar"
+      },
+      "RESET_LINE": {
+        "verdict": "CODE",
+        "reason": "shell-grammar"
+      },
+      "budgetResetOf": {
         "verdict": "CODE",
         "reason": "shell-grammar"
       },
@@ -969,6 +985,10 @@
         "reason": "shell-grammar"
       },
       "keyCase": {
+        "verdict": "CODE",
+        "reason": "shell-grammar"
+      },
+      "STATE_EXPANSION": {
         "verdict": "CODE",
         "reason": "shell-grammar"
       },

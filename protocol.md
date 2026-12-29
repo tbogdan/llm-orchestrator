@@ -163,7 +163,7 @@ so the routed tier handles the same class of task next time. The rules are in
 | When | Command | Effect |
 |---|---|---|
 | Building a shard whose phase is a decision phase (plan, design, hypothesis, synthesis, analysis), or any shard about to use tier F | `strategy decide` | One action: `inject`, `advisor`, `explore` or `normal`; it prints the signature and the tags |
-| Every dispatch | `dispatch` (it runs the spend) | Checks the cap and writes one ledger line in one locked step; a frontier dispatch over the cap falls back one tier |
+| Every dispatch | `dispatch` (it runs the spend) | Checks the cap and writes one ledger line in one locked step; over the cap, F falls back one tier; `budget reset` only when the user asks |
 | A dispatch that already happened without a spend | `budget record` | Writes the line whatever the cap says; warns when it was over |
 | Before an advisor consult | `strategy match --near`, then `strategy consider` | The advisor's start waits for this look: `--card <id>` skips the learning step's advisor consult (a review streak's advisor still starts), `--none --reason` continues it |
 | After an exploratory upgrade | `strategy explored` | Same or different direction, kept per task class |

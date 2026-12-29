@@ -9,7 +9,7 @@
  */
 import { homedir } from 'node:os';
 
-import { closeRunTask, openRunTask } from '../lib/budget.mjs';
+import { closeRunTask, openRunTask, readDispatches, runOpenedAt } from '../lib/budget.mjs';
 import { settleCards } from '../lib/card-outcome.mjs';
 import { currentRun, releaseUnstarted, sessionOfEnv } from '../lib/decisions.mjs';
 import { doneDefinitionBrief, readDoneDefinition, readRunRecord, surfaceTable } from '../lib/done-definition.mjs';
@@ -51,12 +51,27 @@ async function markRun(action) {
     // counting in the budget window: they reserved nothing. A failure here never blocks the run command.
     await releaseUnstarted(root).catch(() => 0);
     note = [note, await cardNote(root)].filter(Boolean).join('\n') || null;
-    if (action === 'close') await closeRunTask(root);
+    if (action === 'close') {
+      note = [note, await resetNote(root)].filter(Boolean).join('\n') || null;
+      await closeRunTask(root);
+    }
     else if (state !== 'opted_out' && !(await samePath(root, homedir()))) await openRunTask(root);
   } catch (error) {
     process.stderr.write(`note: the run's task id was not ${action === 'close' ? 'removed' : 'written'}: ${error.message}\n`);
   }
   return { note, listed };
+}
+
+/** One line when the frontier count was reset during this run with no consent the gate saw. Never blocks the run command. */
+async function resetNote(root) {
+  try {
+    const opened = await runOpenedAt(root);
+    const { resets } = await readDispatches(root);
+    const count = opened === null ? 0 : resets.filter(({ at, attested }) => !attested && Date.parse(at) >= opened).length;
+    return count > 0 ? `budget reset during this run, from a terminal, not attested: ${count} (\`llm-orchestrator budget status\` lists them)` : null;
+  } catch {
+    return null;
+  }
 }
 
 /** Records what the ending run's reviews say of its strategy cards, and says each in one line. Never blocks the run command. */

@@ -38,12 +38,12 @@ import { areaBelow, complexityFor, complexityLine, decideRouting } from '../lib/
 import { announceProfileChange, readProfileInfo } from '../lib/profile.mjs';
 import { declaresRepair, readSessionRun, readSessionSignals, reportedAgain } from '../lib/session-signals.mjs';
 import { currentRequestFile, requestStepFor } from '../lib/request-file.mjs';
-import { cheapestFor, EFFORT_ORDER, estimatedNote, loadMatrix, loadTopModels, REFUSAL_CODES, resolveWriterKey, REVIEW_BAR_RULE, REVIEW_TIER_RULE, seatKind } from '../lib/router.mjs';
+import { cheapestFor, EFFORT_ORDER, estimatedNote, loadMatrix, loadTopModels, REFUSAL_CODES, resolveWriterKey, REVIEW_BAR_RULE, REVIEW_TIER_RULE, seatKind, userModelSeat } from '../lib/router.mjs';
 import { chargedTier, frontierRefusalSeat } from '../lib/dispatch-contract.mjs';
 import { agentNameFor, judgingShard, reviewingShard, roleOfAgent } from '../lib/roles.mjs';
 import { ensureLedgerDirectory, writeFileAtomic } from '../lib/safe-write.mjs';
 import { resolveEffort } from '../lib/seats.mjs';
-import { AREAS, DISPATCH_BOOLEAN, DISPATCH_VALUED, readDispatch, splitEquals } from '../lib/vocabulary.mjs';
+import { AREAS, DISPATCH_BOOLEAN, DISPATCH_VALUED, readDispatch, splitEquals, TIER_ORDER, userModelConflict } from '../lib/vocabulary.mjs';
 import { cardKey, cardName, defaultStateRoot, nearStrategies, scopeFlag, showStrategy } from '../lib/strategy-store.mjs';
 import { budgetStatus, readDispatches, signatureHash } from '../lib/budget.mjs';
 import { considerFor, ledgerArgument, noteDecision, runDecisions, sessionOfEnv } from '../lib/decisions.mjs';
@@ -88,7 +88,7 @@ const USAGE = `Usage: llm-orchestrator dispatch --task-type TYPE --phase PHASE [
                 [--harness <claude|codex|opencode|kilo>] [--inventory FILE] [--novel] [--verifier-failed] [--escalated]
                 [--consults N] [--task ID] [--project ROOT] [--dry-run] [--json] [--explain]
                 [--brief-file PATH] [--decline-upgrade TEXT] [--reopen TEXT] [--score-margin <n|off>]
-                [--writer-model KEY] [--writer-effort EFFORT]
+                [--writer-model KEY] [--writer-effort EFFORT] [--user-model NAME]
 
 Run it before every subagent dispatch. One brief comes back:
   model      the tier, the thinking level and the model to pass in the dispatch — the cheapest that clear the risk floor
@@ -125,7 +125,12 @@ or, below the frontier tier, one costing up to 5% more that scores more than <n>
 0 means exact ties only, off never. A downward swap needs SIMPLE or MODERATE
 work outside a judgment phase; a W-tier model never replaces a higher seat in a strict-risk area; ${REVIEW_TIER_RULE}. A swap onto tier F that is cheaper than the mapped seat (or the same price at a higher score) is still paid frontier work: it is written as ledger
 kind equal-score and counts against this week's ${config.budget.frontier_share_max * 100}% frontier cap like any other tier F dispatch. A spent cap refuses the swap and the mapped seat stays.
-Only the advisor is outside the cap.
+Only the advisor and a model the user asked for are outside the cap.
+--user-model NAME seats the model the user asked for (an alias of the harness, a registry key or a model id): no swap, no
+exploration, no step-up, and the frontier cap neither refuses nor counts it (ledger kind user-request). The routed effort stays.
+The start of that subagent waits until the user's own words of this request, or the one option the user chose, name the model
+(a version named beside the family, "opus 5", is that version only; the bare family name, also beside a number that is no version the registry holds, is the model its alias resolves to).
+Below a risk floor the brief says degraded: review_floor. It does not go with --decline-upgrade or --score-margin.
 Real dispatch, --dry-run and route give the same seat whatever the cap says. The brief always carries an equal-score line.
 The default answer is short (the seat, one why, the budget, what to pass and do next); --explain prints the full reasoning.
 --dry-run decides and prints without writing the ledger. Exit 0: dispatch as the brief says. Exit 1: bad arguments.`;
@@ -148,6 +153,8 @@ function parse(input) {
     } else throw new Error(`Unknown option ${flag}`);
   }
   if (!options['task-type'] || !options.phase) throw new Error('dispatch needs --task-type and --phase');
+  const conflict = userModelConflict(options);
+  if (conflict) throw new Error(conflict);
   return options;
 }
 
@@ -188,6 +195,16 @@ function harnessFromEnvironment(env = process.env) {
   if (env.KILO || env.KILOCODE) return 'kilo';
   if (env.OPENCODE) return 'opencode';
   return null;
+}
+
+/** The tier the risk floor holds this seat to, or null: the review floor on a review seat, else the area's floor for the shard. */
+function riskFloorTier(routed, area) {
+  const tierOf = (pair) => pair?.split(' ')[0] ?? null;
+  if (routed.review_seat && routed.review_floor) return tierOf(routed.review_floor);
+  if (routed.floor_forced) return routed.tier;
+  const floor = tierOf(loadMatrix().risk_floors[area]?.implementation);
+  // A shard that writes nothing may sit below the area's floor for writers: its own routed tier is then the floor.
+  return floor && TIER_ORDER.indexOf(floor) > TIER_ORDER.indexOf(routed.tier) ? routed.tier : floor;
 }
 
 const TIER_BELOW = { F: 'X', X: 'S', S: 'W', W: 'W' };
@@ -232,6 +249,17 @@ if (args.length === 0 || args.includes('--help') || args.includes('-h')) {
       }
     } catch { /* a warning only */ }
     const stateRoot = defaultStateRoot();
+    // An alias name of the harness's alias table is resolved through the same resolver the session uses (resolveAlias: an
+    // env override, the probe, the map), so every reader sees the model that runs.
+    const aliasNamesHere = new Set(aliasNames(process.env, harness ?? null));
+    const unaliased = async (name) => {
+      const alias = typeof name === 'string' ? name.trim().toLowerCase() : '';
+      if (!aliasNamesHere.has(alias)) return name;
+      return (await resolveAlias(alias, { env: process.env, stateRoot }).catch(() => null))?.model ?? name;
+    };
+    // The model the user asked for, checked before anything is written.
+    const userModel = options['user-model'] === undefined ? null
+      : userModelSeat(options['user-model'], { resolved: await unaliased(options['user-model']), harness: harness ?? null, inventory: options.inventory ? JSON.parse(readFileSync(options.inventory, 'utf8')) : null });
     // Role names as this harness resolves them: Codex, OpenCode and Kilo write bare agent names only, Claude Code too
     // without the plugin. An unknown harness keeps the plugin spelling. Routing takes either spelling of --role.
     const bareRoles = harness === 'claude' ? await claudeRolesBare(project) : Boolean(harness);
@@ -286,15 +314,8 @@ if (args.length === 0 || args.includes('--help') || args.includes('-h')) {
     // A review of the fix only is no escalation: the last round had no blocker and no major.
     const escalating = streak >= STREAK.escalate_at && !fixOnly;
     // The writer a review seat must differ from is route's to read (lib/router.mjs reviewContext, the one rule): dispatch
-    // passes the run's dispatches (`--ledger`) and the harness, and a named --writer-model / --writer-effort. An alias name
-    // of the harness's alias table (a --writer-model, or a ledger entry's model) is resolved first through the same
-    // resolver the session uses (resolveAlias: an env override, the probe, the map), so route reads the model that ran.
-    const aliasNamesHere = new Set(aliasNames(process.env, harness ?? null));
-    const unaliased = async (name) => {
-      const alias = typeof name === 'string' ? name.trim().toLowerCase() : '';
-      if (!aliasNamesHere.has(alias)) return name;
-      return (await resolveAlias(alias, { env: process.env, stateRoot }).catch(() => null))?.model ?? name;
-    };
+    // passes the run's dispatches (`--ledger`) and the harness, and a named --writer-model / --writer-effort. An alias
+    // (a --writer-model, or a ledger entry's model) is resolved first (`unaliased`), so route reads the model that ran.
     if (typeof options['writer-model'] === 'string') options['writer-model'] = await unaliased(options['writer-model']);
     const ledgerEntries = await Promise.all(runEntries.map(async (entry) => (entry?.kind === 'dispatch' && typeof entry.model === 'string' ? { ...entry, model: await unaliased(entry.model) } : entry)));
     const ledgerArgs = ['--ledger', ledgerArgument(ledgerEntries), ...pass(options, ['writer-model', 'writer-effort'])];
@@ -304,12 +325,13 @@ if (args.length === 0 || args.includes('--help') || args.includes('-h')) {
     const frontierSpent = frontierStatus.frontier.allowed === false;
     const frontierArgs = (spent) => (spent ? ['--frontier-spent'] : ['--frontier', `${frontierStatus.frontier.count}/${frontierStatus.dispatches}`]);
     const routeArgs = (stepUp, spent = frontierSpent) => ['--task', options['task-type'].toUpperCase(), ...pass(options, ['phase', 'role', 'area', 'complexity', 'risk', 'inventory', 'score-margin']), ...ledgerArgs, ...frontierArgs(spent), ...(harness ? ['--harness', harness] : []),
-      ...(stepUp ? ['--step-up'] : []), ...(escalating ? ['--review-streak', String(streak)] : []), ...(profile.name === 'balanced' ? [] : ['--profile', profile.name]), '--cheap-read-only', '--json'];
+      ...(stepUp ? ['--step-up'] : []), ...(escalating && !userModel ? ['--review-streak', String(streak)] : []), ...(profile.name === 'balanced' ? [] : ['--profile', profile.name]), '--cheap-read-only', '--json'];
     // A declined upgrade routes without the step; the stepped tier is kept for the record. On a step-up both routes are read,
     // so whether a lower tier exists to decline to is known with or without the flag.
     const declineReason = typeof options['decline-upgrade'] === 'string' && options['decline-upgrade'].trim() ? options['decline-upgrade'].trim() : null;
-    const stepped = decision.stepUp ? JSON.parse((await call('route.mjs', routeArgs(true))).stdout) : null;
-    const stepFlag = Boolean(decision.stepUp) && !declineReason;
+    // The model the user asked for takes no step either: the user chose the strength.
+    const stepped = decision.stepUp && !userModel ? JSON.parse((await call('route.mjs', routeArgs(true))).stdout) : null;
+    const stepFlag = Boolean(stepped) && !declineReason;
     let routed = stepFlag ? stepped : JSON.parse((await call('route.mjs', routeArgs(false))).stdout);
     // The routed tier with no step (the tier a declined step-up runs on); the same route when no step is routed.
     const unsteppedTier = stepped && stepFlag ? JSON.parse((await call('route.mjs', routeArgs(false))).stdout).tier : routed.tier;
@@ -332,6 +354,9 @@ if (args.length === 0 || args.includes('--help') || args.includes('-h')) {
     // A review of the fix only takes no exploration and no consult: it is a smaller review than the one before it.
     if (fixOnly && (learning.action === 'explore' || learning.action === 'advisor')) {
       learning = { ...learning, action: 'normal', budget_kind: null, capture: false, reason: `this review looks at the fix of minor findings only, on the first review's seat (the learning step would have said ${learning.action})` };
+    }
+    if (userModel && learning.action === 'explore') {
+      learning = { ...learning, action: 'normal', budget_kind: null, capture: false, reason: 'the user named the model, so no upgrade is explored' };
     }
     // The advisor role is the frontier consult: it is seated on the frontier tier (under the cap) and asks for no consult of its own.
     const advisorRole = typeof options.role === 'string' && roleOfAgent(options.role.split(':').pop().toLowerCase()) === 'advisor';
@@ -399,7 +424,7 @@ if (args.length === 0 || args.includes('--help') || args.includes('-h')) {
     let tier = routed.tier;
     // The ledger kind, by the one rule (lib/router.mjs seatKind): the advisor's frontier seat is an advisor dispatch (tier
     // F, or X when the cap is spent); a swap onto tier F that is not a paid pick is equal-score (below).
-    const kindOf = ({ exploring: exploringSeat = false, seatTier = tier, seatSwap = null } = {}) => seatKind({ exploring: exploringSeat, advisorRole, advisorTiers: config.advisor.tiers, tier: seatTier, swap: seatSwap, frontierTier: FRONTIER });
+    const kindOf = ({ exploring: exploringSeat = false, seatTier = tier, seatSwap = null } = {}) => seatKind({ userModel: Boolean(userModel), exploring: exploringSeat, advisorRole, advisorTiers: config.advisor.tiers, tier: seatTier, swap: seatSwap, frontierTier: FRONTIER });
     let kind = kindOf({ exploring });
     // The equal-score swap route.mjs decided for this seat (an explored seat takes none: route weighs no swap there).
     let swap = routed.equal_score?.swap ?? null;
@@ -407,7 +432,14 @@ if (args.length === 0 || args.includes('--help') || args.includes('-h')) {
     const baseSwap = baseRouted?.equal_score?.swap ?? null;
     const exploreNote = baseSwap ? `equal-score: the swap to ${swapName(baseSwap)} is not applied: the exploratory upgrade takes its place` : null;
     if (exploreNote) equalNotes.push(exploreNote);
-    if (swap && advisorRole) {
+    // The model the user asked for takes the seat as a swap does: the pair and its tier stay the routed ones, the ledger line
+    // says the model's own tier. `routedSeat` is the seat the router would have picked, whose effort is kept. A blocked
+    // route has no seat of its own; the user's model still has one.
+    const routedSeat = routed.seat;
+    if (userModel) {
+      swap = userModel.seatAt(routedSeat?.effort ?? null, { tier: routed.tier, level: routed.thinking_level });
+      routed = { ...routed, blocked: null, seat: swap };
+    } else if (swap && advisorRole) {
       equalNotes.push(`equal-score: the swap to ${swapName(swap)} is not applied: the advisor keeps its frontier seat`);
       swap = null;
     }
@@ -415,7 +447,7 @@ if (args.length === 0 || args.includes('--help') || args.includes('-h')) {
     let advisorDegraded = null;
     // A swap onto the frontier tier from a pair routed below it is the cheaper (or same-price, higher-score) variant the algorithm
     // picked, and it is still paid frontier work: it keeps its own ledger kind (`equal-score`), but it counts against the frontier cap
-    // like any tier F dispatch, and a spent cap refuses it and the mapped seat runs. Only the advisor is outside the cap.
+    // like any tier F dispatch, and a spent cap refuses it and the mapped seat runs. Only the advisor and a model the user asked for are outside the cap.
     // (A pair routed on the frontier tier is a genuine frontier seat: the cap counts and refuses it the same way.)
     // The brief and the gate keep the routed tier; only the ledger line says tier F.
     // An independence pick of tier F is free (an equal-score seat, with its own evidence) or paid (a normal-task F seat: counted).
@@ -473,6 +505,8 @@ if (args.length === 0 || args.includes('--help') || args.includes('-h')) {
         '--signature', decided.signature, ...pass(options, ['task', 'project', 'complexity', 'complexity-reason']), ...deviations, ...seatArgs(), ...(spendKind === 'equal-score' ? swapEvidence() : [])];
       // Charged on the tier of the seat that runs: a pair routed on F that swaps to a lower tier never spends the F cap.
       let spent = await call('budget.mjs', spendArgs(chargedTier({ tier, swap }), kind));
+      // The budget never refuses the model the user asked for, and no other seat may stand in for it.
+      if (spent.code === 2 && userModel) throw new Error(`the budget refused the model the user asked for: ${spent.stdout.trim()}`);
       // A frontier seat that a risk floor demands is never refused: it is a review-floor dispatch.
       if (spent.code === 2 && tier === FRONTIER && kind === 'task' && options.area && routed.review_floor) {
         const floor = await call('budget.mjs', ['spend', '--tier', tier, '--kind', 'review-floor', '--area', options.area, '--signature', decided.signature, ...pass(options, ['task', 'project']), ...deviations, ...seatArgs()]).catch(() => null);
@@ -519,11 +553,11 @@ if (args.length === 0 || args.includes('--help') || args.includes('-h')) {
       // Every path above leaves `routed` the route of the tier this dispatch runs on.
       if (tier !== routed.tier) throw new Error(`dispatch: the seat runs on tier ${tier} but was routed on tier ${routed.tier}; nothing is started`);
       const result = JSON.parse(spent.stdout);
-      budget = { recorded: Boolean(result.recorded), kind, frontier: result.frontier, exploration: result.exploration, seen_before: result.seen_before };
+      budget = { recorded: Boolean(result.recorded), kind, frontier: result.frontier, exploration: result.exploration, last_reset: result.last_reset ?? null, seen_before: result.seen_before };
     }
 
     // A dry run writes nothing, so the frontier cap is read for the advisor's frontier seat: spent, it runs degraded below it.
-    if (options['dry-run'] && advisorRole && tier === FRONTIER) {
+    if (options['dry-run'] && advisorRole && tier === FRONTIER && !userModel) {
       const allowed = await call('budget.mjs', ['check', '--tier', FRONTIER, '--kind', 'advisor', '--project', project]);
       if (allowed.code === 2) {
         advisorDegraded = (() => { try { return JSON.parse(allowed.stdout).reason; } catch { return null; } })() ?? 'the frontier cap is spent';
@@ -561,7 +595,7 @@ if (args.length === 0 || args.includes('--help') || args.includes('-h')) {
     const writerEffort = routed.review_context?.writerEffort ?? null;
     const higherEffort = Boolean(writerEffort && seat?.effort) && EFFORT_ORDER.indexOf(writerEffort) !== -1 && EFFORT_ORDER.indexOf(seat.effort) > EFFORT_ORDER.indexOf(writerEffort);
     if (writerKey && seatKey === writerKey && !higherEffort) {
-      say(`residual limit: this review seat runs on the writer's own model (${seat.model}); no other model cleared the review bar within the cost ceiling, so the review is not independent of the writer: say so in the review report`,
+      say(`residual limit: this review seat runs on the writer's own model (${seat.model}); ${userModel ? 'the user asked for it' : 'no other model cleared the review bar within the cost ceiling'}, so the review is not independent of the writer: say so in the review report`,
         "residual limit: this reviewer is the writer's own model, not independent of it; say so");
     }
     // The card this dispatch injects: the one `strategy consider` chose, else the one the learning step matched.
@@ -754,6 +788,13 @@ if (args.length === 0 || args.includes('--help') || args.includes('-h')) {
       if (streak >= STREAK.user_decides_at) escalationLines.push(`at ${streak} consecutive BLOCKs the user decides: ask through the question tool whether to redesign, descope or continue`);
     }
 
+    // The user's model beside the seat the router would have picked, and a risk floor the model is below: said, never silent.
+    const effortName = (row) => (row?.effort ? ` (${row.effort})` : '');
+    const userLine = userModel ? `user model: ${seat.model}${effortName(seat)}, asked for by the user; the router would have picked ${routedSeat ? `${routedSeat.api_id ?? routedSeat.model}${effortName(routedSeat)}` : 'no seat'}` : null;
+    const floorTier = userModel ? riskFloorTier(routed, options.area) : null;
+    const floorMissed = floorTier && TIER_ORDER.indexOf(userModel.tier) < TIER_ORDER.indexOf(floorTier)
+      ? `degraded: review_floor — the risk floor asks for tier ${floorTier}, the user's model is tier ${userModel.tier}` : null;
+
     // The evidence behind the decision, and the one flag that declares a different choice.
     const records = await readDispatches(project, config).catch(() => []);
     const classHash = signatureHash(decided.signature);
@@ -807,6 +848,9 @@ if (args.length === 0 || args.includes('--help') || args.includes('-h')) {
         role: startName(options.role) ?? null,
         tier,
         thinking_level: routed.thinking_level,
+        // The tier of the model that runs: the routed one, unless a swap or the user's model has another.
+        model_tier: chargedTier({ tier, swap }),
+        ...(userModel ? { user_model: true } : {}),
         model: seat?.model ?? null,
         agent_model: family,
         agent_effort: effort,
@@ -824,8 +868,8 @@ if (args.length === 0 || args.includes('--help') || args.includes('-h')) {
         // The seat's $/task, flagged `usd_estimated` when carried (the key absent when measured), read off the seat's own row.
         ...costFields(seat ? seatRow : null),
         ...(seatEstimated ? { estimated: true } : {}),
-        equal_score: routed.equal_score ? { outcome: routed.equal_score.outcome, margin: routed.equal_score.margin, applied: Boolean(swap), seat: swap, mapped: routed.equal_score.mapped } : null,
-        why: [...(routed.reason ?? []), ...(routed.equal_score?.reason ? [routed.equal_score.reason] : []), ...(seatEstimate && !swap ? [seatEstimate] : []), ...equalNotes].map(shown),
+        equal_score: routed.equal_score ? { outcome: routed.equal_score.outcome, margin: routed.equal_score.margin, applied: Boolean(swap) && !userModel, seat: userModel ? null : swap, mapped: routed.equal_score.mapped } : null,
+        why: [...(routed.reason ?? []), ...(routed.equal_score?.reason && !userModel ? [routed.equal_score.reason] : []), ...(seatEstimate && !swap ? [seatEstimate] : []), ...equalNotes].map(shown),
       },
       decided: automatic.map(shown),
       profile: { name: profile.name, source: profile.source, scope: profile.scope, changed: profileChanged },
@@ -840,7 +884,7 @@ if (args.length === 0 || args.includes('--help') || args.includes('-h')) {
       ...(briefInput ? { brief: { file: options['brief-file'], first_line: briefInput.first, marker: briefInput.marker, marker_line: marker } } : {}),
       card_block: block,
       ...(escalating ? { escalation: { streak, ...(routed.escalation ? { from: routed.escalation.from, to: `${tier} ${routed.thinking_level}`, kind: routed.escalation.kind, degraded: Boolean(routed.escalation.degraded) } : {}), lines: escalationLines } } : {}),
-      ...(advisorDegraded ? { degraded: 'advisor' } : {}),
+      ...(advisorDegraded ? { degraded: 'advisor' } : floorMissed ? { degraded: 'review_floor' } : {}),
     };
     // What the gate holds the start of this role to: the model family printed, the brief, a reopen. Never on a dry run.
     if (!options['dry-run']) {
@@ -852,6 +896,8 @@ if (args.length === 0 || args.includes('--help') || args.includes('-h')) {
         ...(learning.action === 'advisor' ? { advisor: true } : {}), ...(escalating ? { review_streak: streak } : {}),
         // The cheaper swap onto the frontier tier this dispatch paid for: the gate reads a start on that seat as a worker's, not a consult.
         ...(kind === 'equal-score' ? { equal_score: true } : {}),
+        // The user's own model: the gate holds its start until the user's words name it.
+        ...(userModel ? { user_model: true } : {}),
         // Read when the run ends (lib/card-outcome.mjs): the card this worker gets, its text, and the store it is in.
         ...(injected ? { card: injected.id, revision: injected.revision, scope: injected.scope, state: defaultStateRoot() } : {}),
       }).catch(() => {});
@@ -859,10 +905,11 @@ if (args.length === 0 || args.includes('--help') || args.includes('-h')) {
     if (options.json) process.stdout.write(`${JSON.stringify(brief)}\n`);
     else {
       const d = brief.dispatch;
-      const budgetLine = `budget: ${budget.recorded ? `recorded as ${budget.kind}; frontier ${budget.frontier?.count ?? 0} this week (${((budget.frontier?.share ?? 0) * 100).toFixed(1)}% of cap ${(budget.frontier?.share_max ?? 0) * 100}%)` : budget.reason}`;
+      const budgetLine = `budget: ${budget.recorded ? `recorded as ${budget.kind}; frontier ${budget.frontier?.count ?? 0} ${budget.last_reset ? 'since the reset' : 'this week'} (${((budget.frontier?.share ?? 0) * 100).toFixed(1)}% of cap ${(budget.frontier?.share_max ?? 0) * 100}%)` : budget.reason}`;
       const degradedLines = [
         ...(routed.escalation?.degraded ? [`degraded: escalation — the ${roleName} seat has no higher seat below the frontier tier, so it stays ${routed.escalation.from}`] : []),
         ...(advisorDegraded ? [`degraded: advisor — ${advisorDegraded}`] : []),
+        ...(floorMissed ? [floorMissed] : []),
       ];
       const headerOf = (short, left = {}) => dispatchHeader(d, { blocked: routed.blocked ?? null, inventory: Boolean(options.inventory), harness, cli: CLI_COMMAND, short, ...left });
       const read = complexityLine({ complexity: d.complexity.level, source: d.complexity.source, signals: d.complexity.signals, reason: d.complexity.reason });
@@ -870,6 +917,7 @@ if (args.length === 0 || args.includes('--help') || args.includes('-h')) {
         headerOf(false),
         read,
         `why: ${d.why.join('; ') || 'default routing'}`,
+        ...(userLine ? [userLine] : []),
         ...brief.decided.map((line) => `decided: ${line}`),
         ...(profileChanged ? [profileChanged] : []),
         `profile: ${profile.name} (${profile.source}${profile.scope === 'default' ? '' : `; ${profile.scope} profile`})`,
@@ -917,6 +965,7 @@ if (args.length === 0 || args.includes('--help') || args.includes('-h')) {
         const why = (automatic[0] && shown(automatic[0])) ?? swap?.tier_note ?? d.why.find((line) => /^(equal-score|exploration|risk floor|review seat|step-up)/.test(line)) ?? d.why[0] ?? 'default routing';
         const info = (text) => ({ text, keep: false });
         const actions = [
+          ...(userLine ? [{ text: userLine, keep: true }] : []),
           ...escalationShort,
           ...degradedLines.map((line) => ({ text: clip(line, 120), keep: true })),
           // Said once, a dry run included: no later command prints it.

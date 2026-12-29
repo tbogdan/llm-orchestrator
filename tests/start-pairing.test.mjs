@@ -21,6 +21,8 @@ const weak = { family: 'sonnet', tier: 'S' };
 const weakest = { family: 'haiku', tier: 'W' };
 const NO_BRIEF = /^Subagent not started: the `dispatch` for \S+ this start goes to has a brief \(--brief-file\), and this prompt does not carry it\. /;
 const OWES_OPUS = /printed "opus"/;
+/** The way out a `model` refusal ends with when the call names a model: the user's own request for it. Regex source; `name` is the model it says. */
+const askedFor = (name) => ` If the user asked for "${name}", run \`[^\`]+ dispatch \\.\\.\\. --user-model "${name}"\` for this role instead; that start waits until the user's own words name the model\\.`;
 const used = async (b) => ((await b.run()).used_dispatches ?? []).length;
 const ITS_START = 'then start it with what that dispatch prints: its model (the `model` parameter of the subagent call) and, when it has a brief, its marker line';
 /** The refusal of a start with no open dispatch of its role, whole. The command is read from the text. */
@@ -491,7 +493,7 @@ for (const codex of [false, true]) {
     await b.dispatch({ ...strong, brief: ALPHA });
     assert.equal(await startOn(b, codex, 'opus', alpha), null);
     const { refused, behind } = await refusedWith(b, codex, 'sonnet', alpha, { model: 'haiku', marker: null, first: false });
-    assert.match(refused, /that still seats a start printed model "sonnet": the latest of them printed "haiku", and this call passes "sonnet"\. Starting another model than the router chose is a silent override\. Start it again with model "haiku" \(the `model` parameter of the subagent call\)\.$/);
+    assert.match(refused, new RegExp(`${/that still seats a start printed model "sonnet": the latest of them printed "haiku", and this call passes "sonnet"\. Starting another model than the router chose is a silent override\. Start it again with model "haiku" \(the `model` parameter of the subagent call\)\./.source}${askedFor('sonnet')}$`));
     assert.match(behind, /\n- model, as the dispatches for this role stand now: start it with model "haiku" \(the `model` parameter of the subagent call\)\.(\n|$)/);
     for (const text of [refused, behind]) claimsNothingFalse(text);
   });
@@ -500,7 +502,7 @@ for (const codex of [false, true]) {
     const b = await shardBench(t, { codex });
     const alpha = await b.dispatch({ ...weak, brief: ALPHA });
     const { refused } = await refusedWith(b, codex, 'opus', alpha, { model: 'sonnet', marker: null, first: false });
-    assert.match(refused, /this prompt carries the brief of the `dispatch` for \S+ that printed "sonnet" \(tier S\), and this call passes "opus"\. Start it with model "sonnet" \(the `model` parameter of the subagent call\)\.$/);
+    assert.match(refused, new RegExp(`${/this prompt carries the brief of the `dispatch` for \S+ that printed "sonnet" \(tier S\), and this call passes "opus"\. Start it with model "sonnet" \(the `model` parameter of the subagent call\)\./.source}${askedFor('opus')}$`));
     claimsNothingFalse(refused);
     await b.dispatch({ ...strong, brief: ALPHA });
     assert.equal(await startOn(b, codex, 'opus', alpha), null);
@@ -619,7 +621,7 @@ for (const codex of [false, true]) {
     const refused = await startOn(b, codex, 'sonnet', alpha);
     await b.dispatch({ ...weak, brief: ALPHA });
     assert.equal(await startOn(b, codex, 'sonnet', alpha), refused, 'a plain weaker dispatch of the brief changes nothing');
-    assert.match(refused ?? '', /^Subagent not started: this prompt carries the brief of the `dispatch` for \S+ that printed "opus" \(tier X\), and this call passes "sonnet"\. Start it with model "opus" \(the `model` parameter of the subagent call\)\.$/);
+    assert.match(refused ?? '', new RegExp(`${/^Subagent not started: this prompt carries the brief of the `dispatch` for \S+ that printed "opus" \(tier X\), and this call passes "sonnet"\. Start it with model "opus" \(the `model` parameter of the subagent call\)\./.source}${askedFor('sonnet')}$`));
     assert.equal(await startOn(b, codex, 'opus', alpha), null);
   });
 
@@ -734,9 +736,9 @@ const ruled = (made, briefs, model) => {
 };
 const NAMED = '\\(the `model` parameter of the subagent call\\)';
 const OWN = '(, with its own brief \\((?:its marker line `[^`]+`|its first line unchanged) in the prompt\\))?';
-const GENERAL = new RegExp(`^Subagent not started: no \`dispatch\` for \\S+ that still seats a start printed (?:model "(\\w+)"|the model this call runs): (the latest|one) of them printed "(\\w+)", and this call (?:passes "(\\w+)"|passes no model, so it runs the harness default \\(the main thread's model\\), not "(\\w+)")\\. Starting another model than the router chose is a silent override\\. Start it again with model "(\\w+)" ${NAMED}${OWN}\\.$`);
+const GENERAL = new RegExp(`^Subagent not started: no \`dispatch\` for \\S+ that still seats a start printed (?:model "(\\w+)"|the model this call runs): (the latest|one) of them printed "(\\w+)", and this call (?:passes "(\\w+)"|passes no model, so it runs the harness default \\(the main thread's model\\), not "(\\w+)")\\. Starting another model than the router chose is a silent override\\. Start it again with model "(\\w+)" ${NAMED}${OWN}\\.(?:${askedFor('(\\w+)')})?$`);
 const EARLIER = new RegExp(`^Subagent not started: (the latest|a) \`dispatch\` for \\S+ that still seats a start printed "(\\w+)" \\(tier (\\w)\\), a stronger route than the one this call's model matches\\. Start the "(\\w+)" one first \\(the \`model\` parameter of the subagent call: "(\\w+)"\\)${OWN}, then start this one again\\.$`);
-const CARRIED = new RegExp(`^Subagent not started: this prompt carries the brief of the \`dispatch\` for \\S+ that printed "(\\w+)" \\(tier (\\w)\\), and this call (?:passes "(\\w+)"|passes no model, so it runs the harness default)\\. Start it with model "(\\w+)" ${NAMED}\\.$`);
+const CARRIED = new RegExp(`^Subagent not started: this prompt carries the brief of the \`dispatch\` for \\S+ that printed "(\\w+)" \\(tier (\\w)\\), and this call (?:passes "(\\w+)"|passes no model, so it runs the harness default)\\. Start it with model "(\\w+)" ${NAMED}\\.(?:${askedFor('(\\w+)')})?$`);
 const REPLACES = new RegExp(`^Subagent not started: the \`dispatch\` for \\S+ that printed "(\\w+)" \\(tier (\\w)\\) seats no start any more: a later \`dispatch\` of the same brief has a stronger route, printed "(\\w+)" \\(tier (\\w)\\), and replaced it\\. Start it with model "(\\w+)" ${NAMED}\\.$`);
 /** What each sentence of a model refusal says of the dispatches, held to the test's own reading of them. Gives the form it has. */
 const claimsHold = (refused, made, briefs, model, codex, told) => {
@@ -757,8 +759,9 @@ const claimsHold = (refused, made, briefs, model, codex, told) => {
   const latestIs = (which, holds) => assert.ok(which === 'the latest' ? holds(open.at(-1)) : open.slice(0, -1).some(holds), `${which}, ${told()}`);
   const general = main.match(GENERAL);
   if (general) {
-    const [, none, which, printed, passed, not, step, own] = general;
+    const [, none, which, printed, passed, not, step, own, asked, askedAgain] = general;
     assert.deepEqual([none ?? null, passed ?? null, not ?? printed, step], [model, model, printed, printed], told());
+    assert.deepEqual([asked ?? null, askedAgain ?? null], [model, model], told());
     assert.ok(!open.some((row) => fitsModel(row, model)), `no open dispatch printed ${model}, ${told()}`);
     latestIs(which, (row) => row.family === printed);
     return own ? 'generalBrief' : 'general';
@@ -774,8 +777,9 @@ const claimsHold = (refused, made, briefs, model, codex, told) => {
   }
   const carried = main.match(CARRIED);
   if (carried) {
-    const [, printed, tier, passed, step] = carried;
+    const [, printed, tier, passed, step, asked, askedAgain] = carried;
     assert.deepEqual([passed ?? null, step], [model, printed], told());
+    assert.deepEqual([asked ?? null, askedAgain ?? null], [model, model], told());
     assert.ok(open.some((row) => briefs?.includes(row.brief) && row.family === printed && row.tier === tier), `the prompt carries its brief, ${told()}`);
     return 'carried';
   }

@@ -57,7 +57,7 @@ wider: 2 agents for a moderate task, up to 4 for a critical one.
 **Cost-effective by default.** Before every subagent starts, one command (`dispatch`) picks its
 model tier, thinking level and model: the cheapest that clears the risk level of that part. It also
 checks whether a saved checklist already covers this kind of work, and records the dispatch against
-the weekly 10% cap for top-tier models. When a cheaper model at higher thinking scores the same, or within 2 points (`--score-margin`), as the mapped one, the cheaper seat is taken, except where the work needs judgment or the seat is a review; a cheaper seat on a top-tier model counts against the 10% cap like any other top-tier dispatch; only the advisor is outside it. A risk area raises both the builder and the reviewer: a one-line change to a
+the weekly 10% cap for top-tier models. When a cheaper model at higher thinking scores the same, or within 2 points (`--score-margin`), as the mapped one, the cheaper seat is taken, except where the work needs judgment or the seat is a review; a cheaper seat on a top-tier model counts against the 10% cap like any other top-tier dispatch; only the advisor and a model you ask for by name are outside it. A risk area raises both the builder and the reviewer: a one-line change to a
 refund rule is built on the X tier and reviewed there with more thinking, by an agent that did not write it.
 
 **Top-tier models as consultants.** A frontier model (such as Fable or Astra) is asked for advice at a
@@ -305,7 +305,7 @@ A risk floor beats the profile every time. $/task is the Artificial Analysis ben
 ## What it does not do
 
 - It cannot see which model your IDE really ran. The weekly 10% cap counts the dispatches the orchestrator
-  reports, so it holds when the agent follows the flow.
+  reports, so it holds when the agent follows the flow. It starts again each Monday, or when you ask for `budget reset`.
 - The hooks see the main agent, not its subagents. A reminder is a sentence, not proof that a tool
   ran.
 - A strategy card is tested by the next real task, so a bad card is found at its second use. That is

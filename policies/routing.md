@@ -139,7 +139,8 @@ downward; a project adds rows or raises floors, it never renames an area.
 ## Agent defaults
 
 Each role's pair is `agent_defaults`, raised by phase, complexity and floor. The `advisor` is consulted at a decision
-point only and stays outside the frontier cap ([learning](learning.md)).
+point only and stays outside the frontier cap ([learning](learning.md)). When the user names a model for an agent, pass
+`--user-model <name>`: it takes the seat, outside the cap.
 
 ## F — only when it pays for itself
 
@@ -149,7 +150,8 @@ effort; `T4` only for the hardest case, `T5` essentially never. Provider-flexibl
 seat unless the flow is single-provider, long-context repricing is a risk, or retention terms forbid it.
 
 - **Frontier cap**: F is at most 10% of a calendar week's dispatches (from Monday 00:00 UTC), exploration at most 3%
-  (`budget.frontier_share_max`, `budget.exploration_share_max`). Equal-score swaps onto F count; the advisor is exempt.
+  (`budget.frontier_share_max`, `budget.exploration_share_max`). Equal-score swaps onto F count; the advisor and a model the user asked for
+  (`dispatch --user-model`) are exempt. `budget reset` starts the count again when the user asks ([learning](learning.md)).
   `dispatch` checks and records it; a dispatch made outside the CLI is not counted but is still bound. A risk-floor
   dispatch is never refused.
 - Spend it on decisions (plan, design, hypothesis, synthesis) and let the routed tier do the work.

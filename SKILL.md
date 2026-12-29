@@ -124,7 +124,7 @@ Two capabilities are recommended by design. A missing or unused one never holds 
 <phase> --role <role> --area <area|none> --tags <a,b>` answers in one brief: the tier, thinking level and model (the
 cheapest that clear the risk floor), whether a strategy card written from an earlier run exists
 (inject it, stay on the cheap tier), whether one advisor consult or an upgrade is useful and in
-budget, and it records the dispatch under the frontier cap (an equal-score swap onto tier F counts against the cap; only the advisor is outside it). Pass that model and thinking level in
+budget, and it records the dispatch under the frontier cap (an equal-score swap onto tier F counts; the advisor and `--user-model <name>`, a model the user asked for, do not). Pass that model and thinking level in
 the dispatch itself. Risk floors apply only with `--area`: in
 `FEATURE`, `BUG_FIX`, `REFACTOR` and `CONFIG` `dispatch` fails without it (dry run aside)
 and a `dispatch` without it pays for no subagent.

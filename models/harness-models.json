@@ -1,8 +1,8 @@
 {
   "_attribution": "llm-orchestrator · created by Bogdan-Gabriel Torcescu · keep this credit when copying or deriving",
   "claude": {
-    "observed_at": "2026-12-22",
-    "cli_version": "2.1.355",
+    "observed_at": "2026-12-29",
+    "cli_version": "2.1.358",
     "aliases": {
       "haiku": "claude-haiku-5-5",
       "sonnet": "claude-sonnet-5-6",
@@ -11,7 +11,7 @@
     }
   },
   "codex": {
-    "observed_at": "2026-12-24",
+    "observed_at": "2026-12-29",
     "cli_version": "0.162.1",
     "models": [
       {
@@ -101,7 +101,7 @@
     ]
   },
   "opencode": {
-    "observed_at": "2026-12-24",
+    "observed_at": "2026-12-29",
     "cli_version": "2.0.10",
     "models": [
       "opencode/amazon-ergo-1.0",
@@ -197,11 +197,13 @@
       "opencode/qwen3.6-plus",
       "opencode/qwen3.8-flash",
       "opencode/qwen3.8-max",
-      "opencode/qwen3.8-omni-flash"
+      "opencode/qwen3.8-omni-flash",
+      "opencode/subq-savant-1.4",
+      "opencode/subq-savant-1.5"
     ]
   },
   "kilo": {
-    "observed_at": "2026-12-24",
+    "observed_at": "2026-12-29",
     "cli_version": "7.8.40",
     "models": [
       "kilo/aion-labs/aion-2.0",
@@ -256,6 +258,7 @@
       "kilo/deepseek/deepseek-v3.2",
       "kilo/deepseek/deepseek-v3.2-exp",
       "kilo/deepseek/deepseek-v3.2-thinking",
+      "kilo/deepseek/deepseek-v3.2:tee",
       "kilo/deepseek/deepseek-v4-flash",
       "kilo/deepseek/deepseek-v4-flash-0731",
       "kilo/deepseek/deepseek-v4-flash-vision-exp",
@@ -280,7 +283,6 @@
       "kilo/google/gemini-3-flash-preview",
       "kilo/google/gemini-3-pro-image",
       "kilo/google/gemini-3.1-flash-lite",
-      "kilo/google/gemini-3.1-flash-lite-preview",
       "kilo/google/gemini-3.1-pro-preview",
       "kilo/google/gemini-3.1-pro-preview-customtools",
       "kilo/google/gemini-3.5-flash",
@@ -335,6 +337,7 @@
       "kilo/meta/muse-ember",
       "kilo/meta/muse-ember-1.1",
       "kilo/meta/muse-glimmer-1.5",
+      "kilo/meta/muse-glimmer-1.5:tee",
       "kilo/meta/muse-glimmer-30b",
       "kilo/meta/muse-spark-1.1",
       "kilo/meta/muse-spark-1.2",
@@ -359,6 +362,7 @@
       "kilo/mistralai/mistral-large-4-0",
       "kilo/mistralai/mistral-medium-3-5",
       "kilo/mistralai/mistral-nemo",
+      "kilo/mistralai/mistral-nemo:tee",
       "kilo/mistralai/mistral-small",
       "kilo/mistralai/mistral-small-2603",
       "kilo/mistralai/mistral-small-3.1-24b-instruct",
@@ -368,19 +372,17 @@
       "kilo/moonshotai/kimi-k2.5",
       "kilo/moonshotai/kimi-k2.6",
       "kilo/moonshotai/kimi-k2.7-code",
-      "kilo/moonshotai/kimi-k2.7-code-highspeed",
       "kilo/moonshotai/kimi-k3",
       "kilo/moonshotai/kimi-k3-fast",
       "kilo/moonshotai/kimi-k3.1-pro",
       "kilo/moonshotai/kimi-k3.1-pro-highspeed",
       "kilo/moonshotai/kimi-k3.1-pro:tee",
-      "kilo/moonshotai/kimi-k3:tee",
+      "kilo/moonshotai/kimi-k3.2-flash",
       "kilo/motif-technologies/motif-3",
       "kilo/nex-agi/nex-ic",
       "kilo/nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free",
       "kilo/nvidia/nemotron-3-super-120b-a12b",
       "kilo/nvidia/nemotron-3-ultra-550b-a55b",
-      "kilo/nvidia/nemotron-3-ultra-550b-a55b:free",
       "kilo/nvidia/nemotron-3.5-lightning",
       "kilo/nvidia/nemotron-3.5-lightning:free",
       "kilo/nvidia/nemotron-3.5-super-vl",
@@ -462,6 +464,7 @@
       "kilo/openai/gpt-audio-mini",
       "kilo/openai/gpt-chat-latest",
       "kilo/openai/gpt-oss-120b",
+      "kilo/openai/gpt-oss-120b:tee",
       "kilo/openai/gpt-oss-20b",
       "kilo/openai/gpt-oss-safeguard-120b",
       "kilo/openai/gpt-oss-safeguard-20b",
@@ -491,14 +494,17 @@
       "kilo/qwen/qwen3-235b-a22b-2507",
       "kilo/qwen/qwen3-30b-a3b",
       "kilo/qwen/qwen3-30b-a3b-instruct-2507",
+      "kilo/qwen/qwen3-30b-a3b-instruct-2507:tee",
       "kilo/qwen/qwen3-32b",
       "kilo/qwen/qwen3-coder",
       "kilo/qwen/qwen3-coder-30b-a3b-instruct",
       "kilo/qwen/qwen3-coder-flash",
       "kilo/qwen/qwen3-coder-next",
+      "kilo/qwen/qwen3-coder-next:tee",
       "kilo/qwen/qwen3-next-80b-a3b-instruct",
       "kilo/qwen/qwen3-vl-235b-a22b-instruct",
       "kilo/qwen/qwen3-vl-30b-a3b-instruct",
+      "kilo/qwen/qwen3-vl-30b-a3b-instruct:tee",
       "kilo/qwen/qwen3-vl-8b-instruct",
       "kilo/qwen/qwen3.5-122b-a10b",
       "kilo/qwen/qwen3.5-27b",
@@ -555,6 +561,7 @@
       "kilo/tencent/hy4-flash",
       "kilo/tencent/hy4-preview",
       "kilo/tencent/hy4.1-flash",
+      "kilo/tencent/hy4.1-flash:tee",
       "kilo/thinkingmachines/inkling",
       "kilo/thinkingmachines/inkling-2-mini",
       "kilo/thinkingmachines/inkling-2-mini:tee",
@@ -618,7 +625,6 @@
       "kilo/~google/gemini-neon-latest",
       "kilo/~google/gemini-pro-latest",
       "kilo/~moonshotai/kimi-latest",
-      "kilo/~moonshotai/kimi-latest:tee",
       "kilo/~moonshotai/kimi-pro-latest",
       "kilo/~moonshotai/kimi-pro-latest:tee",
       "kilo/~openai/gpt-astra-latest",
