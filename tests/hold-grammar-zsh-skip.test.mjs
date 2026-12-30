@@ -20,7 +20,7 @@ test('without zsh on PATH the property reports its zsh half as a skip with a rea
   const child = spawnSync(process.execPath, ['--test', '--test-reporter=tap', PROPERTY], {
     encoding: 'utf8',
     env: { PATH: bin, PROPERTY_CASES: '40' },
-    timeout: 120_000,
+    timeout: 600_000, // only against a hang: over 120 s was measured on a loaded machine
   });
   const tap = `${child.stdout}${child.stderr}`;
   const zshLine = tap.split('\n').find((line) => /^\s*(not )?ok \d+ - zsh half/.test(line)) ?? '';

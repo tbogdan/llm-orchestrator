@@ -130,7 +130,7 @@ function assertStrict(seen, what) {
   assert.deepEqual(seen.runs, [], `${what}: no orchestrator command read`);
 }
 
-/** The real hook command, as the harness runs it: one `node … gate` process, the payload on stdin, killed at half the hook timeout. */
+/** The real hook command, as the harness runs it: one `node … gate` process, the payload on stdin, killed at the hook timeout. A loaded machine stretches this wall time; `gateCpu` holds the tighter limit, in CPU time. */
 function hook(r, payload, extraEnv = {}) {
   return new Promise((resolve) => {
     const child = spawn(process.execPath, [CLI, 'gate'], {
@@ -139,7 +139,7 @@ function hook(r, payload, extraEnv = {}) {
     });
     let out = '';
     child.stdout.on('data', (chunk) => { out += chunk; });
-    const timer = setTimeout(() => child.kill('SIGTERM'), HOOK_TIMEOUT_S * 500);
+    const timer = setTimeout(() => child.kill('SIGTERM'), HOOK_TIMEOUT_S * 1000);
     child.on('close', (_code, signal) => {
       clearTimeout(timer);
       let parsed = null;
